@@ -48,6 +48,7 @@ export const RekapPresensiPrintModal: React.FC<RekapPresensiPrintModalProps> = (
   dayNumbers = [],
 }) => {
   const isDefaultLandscape = viewMode === 'MATRIX';
+  const isDualWalasKepsek = viewMode === 'SUMMARY' && !guruMapelNama;
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>(
     isDefaultLandscape ? 'landscape' : 'portrait'
   );
@@ -59,15 +60,24 @@ export const RekapPresensiPrintModal: React.FC<RekapPresensiPrintModalProps> = (
 
   // Hook SSOT Kop Surat Dinas & Sekolah
   const { tenantInfo, rawSekolah } = usePrintHeaderData();
+  const sekolahMeta = rawSekolah as unknown as {
+    kepala_sekolah?: string;
+    nama_kepala_sekolah?: string;
+    nip_kepala?: string;
+    nip_kepala_sekolah?: string;
+    kota?: string;
+    kabupaten?: string;
+  } | null;
+  const tenantMeta = tenantInfo as unknown as { nama_kepsek?: string } | null;
   const rawKepsekNama =
-    (rawSekolah as any)?.kepala_sekolah ||
-    (rawSekolah as any)?.nama_kepala_sekolah ||
-    (tenantInfo as any)?.nama_kepsek ||
+    sekolahMeta?.kepala_sekolah ||
+    sekolahMeta?.nama_kepala_sekolah ||
+    tenantMeta?.nama_kepsek ||
     'Kepala Sekolah';
   const rawNipKepsek =
-    (rawSekolah as any)?.nip_kepala || (rawSekolah as any)?.nip_kepala_sekolah || '';
+    sekolahMeta?.nip_kepala || sekolahMeta?.nip_kepala_sekolah || '';
   const rawKotaSekolah =
-    (rawSekolah as any)?.kota || (rawSekolah as any)?.kabupaten || 'Purwakarta';
+    sekolahMeta?.kota || sekolahMeta?.kabupaten || 'Purwakarta';
   const rawTanggal = new Date().toLocaleDateString('id-ID', {
     day: '2-digit',
     month: 'long',
@@ -385,33 +395,35 @@ export const RekapPresensiPrintModal: React.FC<RekapPresensiPrintModalProps> = (
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {/* Kolom 1: Ketua Murid */}
-            <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 space-y-2">
-              <span className="font-bold text-slate-800 dark:text-slate-200 block text-[10.5px]">
-                1. Perwakilan Siswa (Kiri)
-              </span>
-              <div>
-                <label className="text-[10px] text-slate-500 block">Jabatan / Judul TTD:</label>
-                <input
-                  type="text"
-                  value={kmTitle}
-                  onChange={(e) => setKmTitle(e.target.value)}
-                  className="w-full px-2 py-1 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-                  placeholder="Ketua Murid (KM)"
-                />
+          <div className={`grid grid-cols-1 ${isDualWalasKepsek ? 'md:grid-cols-2' : 'md:grid-cols-3'} gap-3`}>
+            {/* Kolom 1: Ketua Murid (Disembunyikan pada Rekap 1 Semester Wali Kelas) */}
+            {!isDualWalasKepsek && (
+              <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 space-y-2">
+                <span className="font-bold text-slate-800 dark:text-slate-200 block text-[10.5px]">
+                  1. Perwakilan Siswa (Kiri)
+                </span>
+                <div>
+                  <label className="text-[10px] text-slate-500 block">Jabatan / Judul TTD:</label>
+                  <input
+                    type="text"
+                    value={kmTitle}
+                    onChange={(e) => setKmTitle(e.target.value)}
+                    className="w-full px-2 py-1 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                    placeholder="Ketua Murid (KM)"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-500 block">Nama Siswa KM:</label>
+                  <input
+                    type="text"
+                    value={activeKmNama}
+                    onChange={(e) => setActiveKmNama(e.target.value)}
+                    className="w-full px-2 py-1 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium"
+                    placeholder="Nama Siswa KM..."
+                  />
+                </div>
               </div>
-              <div>
-                <label className="text-[10px] text-slate-500 block">Nama Siswa KM:</label>
-                <input
-                  type="text"
-                  value={activeKmNama}
-                  onChange={(e) => setActiveKmNama(e.target.value)}
-                  className="w-full px-2 py-1 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium"
-                  placeholder="Nama Siswa KM..."
-                />
-              </div>
-            </div>
+            )}
 
             {/* Kolom 2: Wali Kelas */}
             <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 space-y-2">
@@ -481,7 +493,7 @@ export const RekapPresensiPrintModal: React.FC<RekapPresensiPrintModalProps> = (
       )}
 
       {/* ── RENDERING LEMBAR DOKUMEN A4 (1 LEMBAR / 2 LEMBAR) ── */}
-      {pages.map((pageRows, pageIdx) => {
+      {pages?.map((pageRows, pageIdx) => {
         const isFirstPage = pageIdx === 0;
         const isLastPage = pageIdx === pages.length - 1;
         const startRowNum = pages.slice(0, pageIdx).reduce((acc, p) => acc + p.length, 0);
@@ -587,7 +599,7 @@ export const RekapPresensiPrintModal: React.FC<RekapPresensiPrintModalProps> = (
                       <th className={`${matrixCellPy} ${matrixCellPx} border-r border-black text-center font-mono w-12 font-bold`}>
                         NIS
                       </th>
-                      {resolvedDays.map((d) => (
+                      {resolvedDays?.map((d) => (
                         <th
                           key={d}
                           className="p-0 border-r border-black text-center font-mono text-[7px] min-w-[13px]"
@@ -617,7 +629,7 @@ export const RekapPresensiPrintModal: React.FC<RekapPresensiPrintModalProps> = (
                     </tr>
                   </thead>
                   <tbody>
-                    {pageRows.map((r, idx) => {
+                    {pageRows?.map((r, idx) => {
                       const rowNum = startRowNum + idx + 1;
                       const totalRecorded = (r.HADIR || 0) + (r.SAKIT || 0) + (r.IZIN || 0) + (r.ALPA || 0) + (r.TERLAMBAT || 0);
                       const pct = totalRecorded === 0 ? 0 : Math.round((((r.HADIR || 0) + (r.TERLAMBAT || 0)) / totalRecorded) * 100);
@@ -633,7 +645,7 @@ export const RekapPresensiPrintModal: React.FC<RekapPresensiPrintModalProps> = (
                           <td className={`${matrixCellPy} ${matrixCellPx} border-r border-black text-center font-mono text-[7px]`}>
                             {r.nis || '-'}
                           </td>
-                          {resolvedDays.map((d) => {
+                          {resolvedDays?.map((d) => {
                             const code = r.dailyMap?.[String(d)];
                             return (
                               <td
@@ -700,7 +712,7 @@ export const RekapPresensiPrintModal: React.FC<RekapPresensiPrintModalProps> = (
                     </tr>
                   </thead>
                   <tbody>
-                    {pageRows.map((r, idx) => {
+                    {pageRows?.map((r, idx) => {
                       const rowNum = startRowNum + idx + 1;
                       const totalDays =
                         (r.HADIR ?? 0) +
@@ -772,29 +784,49 @@ export const RekapPresensiPrintModal: React.FC<RekapPresensiPrintModalProps> = (
                   <div className="italic text-[7.5px]">Dokumen Resmi Absenta Digital Platform</div>
                 </div>
 
-                {/* Penandatangan 3 Kolom Sejajar Menggunakan Universal Signature Engine */}
+                {/* Penandatangan Menggunakan Universal Signature Engine */}
                 <div className="w-full page-break-inside-avoid">
-                  <UniversalDocumentSignatures
-                    layout="tri_party_row"
-                    titimangsaCity={activeKota}
-                    titimangsaDate={activeTanggal}
-                    overrideSignerLeft={{
-                      roleTitle: `Mengetahui,\n${kmTitle || 'Perwakilan Siswa'}`,
-                      personName: activeKmNama ? activeKmNama : '( ........................................ )',
-                    }}
-                    overrideSignerCenter={{
-                      roleTitle: 'Mengesahkan,\nKepala Sekolah',
-                      personName: activeKepsekNama,
-                      nip: activeKepsekNip,
-                    }}
-                    overrideSignerRight={{
-                      roleTitle: guruMapelNama ? 'Guru Mata Pelajaran,' : `Wali Kelas ${kelasNama},`,
-                      personName: guruMapelNama || activeWaliKelasNama,
-                      nip: guruMapelNip || activeWaliKelasNip,
-                    }}
-                    fontFamilyClass="font-serif"
-                    spacingHeightMm={16}
-                  />
+                  {isDualWalasKepsek ? (
+                    <UniversalDocumentSignatures
+                      layout="dual_kepsek_walas"
+                      titimangsaCity={activeKota}
+                      titimangsaDate={activeTanggal}
+                      overrideSignerLeft={{
+                        roleTitle: 'Mengetahui,\nKepala Sekolah',
+                        personName: activeKepsekNama,
+                        nip: activeKepsekNip,
+                      }}
+                      overrideSignerRight={{
+                        roleTitle: `Wali Kelas ${kelasNama},`,
+                        personName: activeWaliKelasNama,
+                        nip: activeWaliKelasNip,
+                      }}
+                      fontFamilyClass="font-serif"
+                      spacingHeightMm={16}
+                    />
+                  ) : (
+                    <UniversalDocumentSignatures
+                      layout="tri_party_row"
+                      titimangsaCity={activeKota}
+                      titimangsaDate={activeTanggal}
+                      overrideSignerLeft={{
+                        roleTitle: `Mengetahui,\n${kmTitle || 'Perwakilan Siswa'}`,
+                        personName: activeKmNama ? activeKmNama : '( ........................................ )',
+                      }}
+                      overrideSignerCenter={{
+                        roleTitle: 'Mengesahkan,\nKepala Sekolah',
+                        personName: activeKepsekNama,
+                        nip: activeKepsekNip,
+                      }}
+                      overrideSignerRight={{
+                        roleTitle: guruMapelNama ? 'Guru Mata Pelajaran,' : `Wali Kelas ${kelasNama},`,
+                        personName: guruMapelNama || activeWaliKelasNama,
+                        nip: guruMapelNip || activeWaliKelasNip,
+                      }}
+                      fontFamilyClass="font-serif"
+                      spacingHeightMm={16}
+                    />
+                  )}
                 </div>
               </div>
             )}

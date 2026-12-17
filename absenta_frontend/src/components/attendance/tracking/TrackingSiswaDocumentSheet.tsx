@@ -6,10 +6,13 @@ import {
   usePrintHeaderData,
 } from '@/components/ui/PrintHeader';
 import type { MapelMatrixData } from './MapelMultiChannelMatrixTable';
+import { PersonPhoto } from '@/components/ui/PersonPhoto';
 
 export interface TrackingSiswaDocumentSheetProps {
   siswaNama: string;
   siswaNis: string;
+  siswaFoto?: string | null;
+  includeOrtuTtd?: boolean;
   kelasNama?: string;
   jurusanNama?: string;
   tahunPelajaran?: string;
@@ -56,6 +59,8 @@ export interface TrackingSiswaDocumentSheetProps {
 export const TrackingSiswaDocumentSheet: React.FC<TrackingSiswaDocumentSheetProps> = ({
   siswaNama,
   siswaNis,
+  siswaFoto,
+  includeOrtuTtd = false,
   kelasNama = 'Kelas',
   jurusanNama,
   tahunPelajaran = '2026/2027',
@@ -78,16 +83,28 @@ export const TrackingSiswaDocumentSheet: React.FC<TrackingSiswaDocumentSheetProp
 }) => {
   // Hook SSOT Kop Surat Dinas & Sekolah
   const { tenantInfo, rawSekolah } = usePrintHeaderData();
-  const isGerbangEnabled = (tenantInfo as any)?.gerbang_enabled !== false;
+  const sekolahMeta = rawSekolah as unknown as {
+    kepala_sekolah?: string;
+    nama_kepala_sekolah?: string;
+    nip_kepala?: string;
+    nip_kepala_sekolah?: string;
+    kota?: string;
+    kabupaten?: string;
+  } | null;
+  const tenantMeta = tenantInfo as unknown as {
+    gerbang_enabled?: boolean;
+    nama_kepsek?: string;
+  } | null;
+  const isGerbangEnabled = tenantMeta?.gerbang_enabled !== false;
   const rawKepsekNama =
-    (rawSekolah as any)?.kepala_sekolah ||
-    (rawSekolah as any)?.nama_kepala_sekolah ||
-    (tenantInfo as any)?.nama_kepsek ||
+    sekolahMeta?.kepala_sekolah ||
+    sekolahMeta?.nama_kepala_sekolah ||
+    tenantMeta?.nama_kepsek ||
     'Kepala Sekolah';
   const rawNipKepsek =
-    (rawSekolah as any)?.nip_kepala || (rawSekolah as any)?.nip_kepala_sekolah || '';
+    sekolahMeta?.nip_kepala || sekolahMeta?.nip_kepala_sekolah || '';
   const rawKotaSekolah =
-    (rawSekolah as any)?.kota || (rawSekolah as any)?.kabupaten || 'Purwakarta';
+    sekolahMeta?.kota || sekolahMeta?.kabupaten || 'Purwakarta';
   const rawTanggal = new Date().toLocaleDateString('id-ID', {
     day: '2-digit',
     month: 'long',
@@ -142,20 +159,29 @@ export const TrackingSiswaDocumentSheet: React.FC<TrackingSiswaDocumentSheetProp
         {/* 3. IDENTITAS SISWA & RINGKASAN METRIK */}
         <div className="grid grid-cols-[1.2fr_1.8fr] gap-2 p-1.5 bg-slate-50/80 print:bg-transparent border border-slate-300 print:border-black rounded-lg text-[9px]">
           {/* Profil */}
-          <div className="space-y-0.5">
-            <div className="flex">
-              <span className="w-24 font-bold">Nama Siswa</span>
-              <span className="font-black uppercase">: {siswaNama}</span>
-            </div>
-            <div className="flex">
-              <span className="w-24 font-bold">NIS / NISN</span>
-              <span className="font-mono">: {siswaNis || '-'}</span>
-            </div>
-            <div className="flex">
-              <span className="w-24 font-bold">Kelas / Rombel</span>
-              <span>
-                : {kelasNama} {jurusanNama ? `(${jurusanNama})` : ''}
-              </span>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <PersonPhoto
+              name={siswaNama}
+              foto={siswaFoto}
+              variant="portrait"
+              size="sm"
+              className="!w-11 !h-14 !rounded-md border-slate-300 print:border-black"
+            />
+            <div className="space-y-0.5 min-w-0">
+              <div className="flex">
+                <span className="w-24 shrink-0 font-bold">Nama Siswa</span>
+                <span className="font-black uppercase truncate">: {siswaNama}</span>
+              </div>
+              <div className="flex">
+                <span className="w-24 shrink-0 font-bold">NIS / NISN</span>
+                <span className="font-mono">: {siswaNis || '-'}</span>
+              </div>
+              <div className="flex">
+                <span className="w-24 shrink-0 font-bold">Kelas / Rombel</span>
+                <span className="truncate">
+                  : {kelasNama} {jurusanNama ? `(${jurusanNama})` : ''}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -198,7 +224,7 @@ export const TrackingSiswaDocumentSheet: React.FC<TrackingSiswaDocumentSheetProp
                 <th className="border border-slate-400 print:border-black px-1 py-1 text-left w-36 uppercase">
                   Channel / Mata Pelajaran
                 </th>
-                {records.map((r) => {
+                {records?.map((r) => {
                   const isSelected = selectedDate === r.date;
                   return (
                     <th
@@ -243,7 +269,7 @@ export const TrackingSiswaDocumentSheet: React.FC<TrackingSiswaDocumentSheetProp
                 <td className="border border-slate-400 print:border-black px-1.5 py-0.5 font-medium pl-3">
                   Tap Masuk
                 </td>
-                {records.map((r) => {
+                {records?.map((r) => {
                   const status = r.gerbang?.datang_status;
                   const waktu = r.gerbang?.datang_waktu;
                   return (
@@ -275,7 +301,7 @@ export const TrackingSiswaDocumentSheet: React.FC<TrackingSiswaDocumentSheetProp
                 <td className="border border-slate-400 print:border-black px-1.5 py-0.5 font-medium pl-3">
                   Tap Pulang
                 </td>
-                {records.map((r) => {
+                {records?.map((r) => {
                   const status = r.gerbang?.pulang_status;
                   const waktu = r.gerbang?.pulang_waktu;
                   const isGantung = r.gerbang?.is_tap_gantung;
@@ -320,7 +346,7 @@ export const TrackingSiswaDocumentSheet: React.FC<TrackingSiswaDocumentSheetProp
                 <td className="border border-slate-400 print:border-black px-1.5 py-0.5 font-medium pl-3">
                   Presensi Pembiasaan
                 </td>
-                {records.map((r) => {
+                {records?.map((r) => {
                   const st = r.pembiasaan?.status;
                   return (
                     <td
@@ -353,14 +379,14 @@ export const TrackingSiswaDocumentSheet: React.FC<TrackingSiswaDocumentSheetProp
                   3. Sesi Belajar KBM per Mata Pelajaran
                 </td>
               </tr>
-              {mapelList.map((mapel) => {
+              {mapelList?.map((mapel) => {
                 const stat = summaryPerMapel[mapel.id];
                 return (
                   <tr key={mapel.id}>
                     <td className="border border-slate-400 print:border-black px-1.5 py-0.5 pl-3 truncate font-medium">
                       {mapel.nama_mapel}
                     </td>
-                    {records.map((r) => {
+                    {records?.map((r) => {
                       const sess = r.mapel_sessions[mapel.id];
                       if (!sess) {
                         return (
@@ -424,7 +450,7 @@ export const TrackingSiswaDocumentSheet: React.FC<TrackingSiswaDocumentSheetProp
                 <td className="border border-slate-400 print:border-black px-1.5 py-0.5 font-medium pl-3">
                   Status Akhir
                 </td>
-                {records.map((r) => {
+                {records?.map((r) => {
                   const st = r.final_status;
                   const isLibur = r.is_weekend || st === 'LIBUR';
                   return (
@@ -485,26 +511,46 @@ export const TrackingSiswaDocumentSheet: React.FC<TrackingSiswaDocumentSheetProp
 
         {/* 6. TANDA TANGAN MENGGUNAKAN UNIVERSAL SIGNATURE ENGINE */}
         <div className="pt-2 w-full page-break-inside-avoid">
-          <UniversalDocumentSignatures
-            layout="triangle_rapor"
-            titimangsaDate={activeTitimangsa}
-            showTitimangsa={false}
-            overrideSignerLeft={{
-              roleTitle: `Mengetahui,\nWali Kelas ${kelasNama}`,
-              personName: activeWalasNama,
-              nip: activeWalasNip,
-            }}
-            overrideSignerRight={{
-              roleTitle: `${activeTitimangsa}\nOrang Tua / Wali Siswa`,
-              personName: '( .................................................... )',
-            }}
-            overrideSignerCenter={{
-              roleTitle: 'Mengesahkan,\nKepala Sekolah',
-              personName: activeKepsekNama,
-              nip: activeKepsekNip,
-            }}
-            spacingHeightMm={12}
-          />
+          {includeOrtuTtd ? (
+            <UniversalDocumentSignatures
+              layout="triangle_rapor"
+              titimangsaDate={activeTitimangsa}
+              showTitimangsa={false}
+              overrideSignerLeft={{
+                roleTitle: `Mengetahui,\nWali Kelas ${kelasNama}`,
+                personName: activeWalasNama,
+                nip: activeWalasNip,
+              }}
+              overrideSignerRight={{
+                roleTitle: `${activeTitimangsa}\n${customOrtuNama || 'Orang Tua / Wali Siswa'}`,
+                personName: '( .................................................... )',
+              }}
+              overrideSignerCenter={{
+                roleTitle: 'Mengesahkan,\nKepala Sekolah',
+                personName: activeKepsekNama,
+                nip: activeKepsekNip,
+              }}
+              spacingHeightMm={12}
+            />
+          ) : (
+            <UniversalDocumentSignatures
+              layout="dual_kepsek_walas"
+              titimangsaDate={activeTitimangsa}
+              showTitimangsa={true}
+              overrideSignerLeft={{
+                roleTitle: 'Mengetahui,\nKepala Sekolah',
+                personName: activeKepsekNama,
+                nip: activeKepsekNip,
+              }}
+              overrideSignerRight={{
+                roleTitle: `Wali Kelas ${kelasNama}`,
+                personName: activeWalasNama,
+                nip: activeWalasNip,
+                topDate: activeTitimangsa,
+              }}
+              spacingHeightMm={14}
+            />
+          )}
         </div>
       </div>
     </PrintDocumentSheet>

@@ -41,6 +41,7 @@ import { cn } from '@/lib/utils';
 import { isModuleUnlocked } from '@/utils/subscriptionUtils';
 import PremiumFeatureGate from '@/components/auth/PremiumFeatureGate';
 import { AcademicPageLayout } from '@/components/academic/AcademicPageLayout';
+import { PersonPhoto } from '@/components/ui/PersonPhoto';
 import {
   type CalendarDayDetail,
   type CalendarStatistik,
@@ -113,6 +114,7 @@ interface StudentOptionResponse {
   id: string;
   nama_siswa: string;
   nis?: string;
+  foto?: string | null;
 }
 
 export interface UniversalTrackingSiswaViewProps {
@@ -212,6 +214,7 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
           (Array.isArray(res?.data) ? (res.data as StudentOptionResponse[]) : [])?.map((s) => ({
             value: s?.id || '',
             label: s?.nama_siswa || '',
+            foto: s?.foto || null,
           })) || []
         );
       } else if (propJurusanId) {
@@ -220,6 +223,7 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
           (Array.isArray(res?.data) ? (res.data as StudentOptionResponse[]) : [])?.map((s) => ({
             value: s?.id || '',
             label: s?.nama_siswa || '',
+            foto: s?.foto || null,
           })) || []
         );
       } else {
@@ -228,6 +232,7 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
           (Array.isArray(rawOpts) ? rawOpts : [])?.map((opt) => ({
             ...opt,
             label: opt?.label?.includes(' - ') ? opt.label.split(' - ')[0] : opt?.label || '',
+            foto: null as string | null,
           })) || []
         );
       }
@@ -237,15 +242,17 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
   });
 
   const siswaOptions = siswaOptionsQuery.data || [];
+  const selectedOptionFoto =
+    siswaOptions.find((s) => s.value === selectedSiswaId)?.foto || null;
 
-  // Jika selectedSiswaId belum ada di opsi dropdown, ambil detailnya (khusus non-self)
+  // Jika selectedSiswaId belum ada di opsi dropdown atau belum membawa foto, ambil detailnya (khusus non-self)
   const singleSiswaQuery = useQuery({
     queryKey: ['siswa-single-tracking', selectedSiswaId],
     queryFn: async () => {
       const res = await siswaApi.getById(selectedSiswaId);
       return res?.data || null;
     },
-    enabled: !shouldHideSelector && !!selectedSiswaId && !siswaOptions.some((s) => s.value === selectedSiswaId),
+    enabled: !shouldHideSelector && !!selectedSiswaId && !selectedOptionFoto,
     staleTime: 5 * 60 * 1000,
   });
 
@@ -348,6 +355,12 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
     (isSelfSiswa ? (user as unknown as { nis?: string; nisn?: string })?.nis || (isSelfSiswa ? (user as unknown as { nis?: string; nisn?: string })?.nisn : null) : null) ||
     '-';
 
+  const displayStudentFoto =
+    selectedOptionFoto ||
+    (singleSiswaQuery.data as unknown as { foto?: string | null })?.foto ||
+    (isSelfSiswa ? (user as unknown as { foto?: string | null })?.foto : null) ||
+    null;
+
   // Konten Utama
   const contentBody = (
     <div className="space-y-4 sm:space-y-5 w-full max-w-full min-w-0 pb-24 sm:pb-6">
@@ -385,9 +398,13 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
         <div className="flex items-center justify-between gap-3">
           {/* Identity: Avatar, Name, NIS */}
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-indigo-600 flex items-center justify-center text-white shadow-xs shrink-0 font-bold text-xs sm:text-base">
-              {displayStudentName.slice(0, 2).toUpperCase()}
-            </div>
+            <PersonPhoto
+              name={displayStudentName}
+              foto={displayStudentFoto}
+              variant="circle"
+              size="md"
+              className="rounded-xl sm:rounded-2xl"
+            />
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-xs sm:text-base font-black text-slate-900 dark:text-slate-100 truncate">
@@ -868,6 +885,7 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
             onClose={() => setIsPrintModalOpen(false)}
             siswaNama={displayStudentName}
             siswaNis={displayStudentNis}
+            siswaFoto={displayStudentFoto}
             kelasNama={propKelasNama || (singleSiswaQuery.data as unknown as { Kelas?: { nama_kelas?: string }; kelas?: { nama_kelas?: string } })?.Kelas?.nama_kelas || (singleSiswaQuery.data as unknown as { Kelas?: { nama_kelas?: string }; kelas?: { nama_kelas?: string } })?.kelas?.nama_kelas}
             jurusanNama={propJurusanNama || (singleSiswaQuery.data as unknown as { Jurusan?: { nama_jurusan?: string }; jurusan?: { nama_jurusan?: string } })?.Jurusan?.nama_jurusan || (singleSiswaQuery.data as unknown as { Jurusan?: { nama_jurusan?: string }; jurusan?: { nama_jurusan?: string } })?.jurusan?.nama_jurusan}
             bulan={bulan}

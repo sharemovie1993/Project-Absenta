@@ -18,6 +18,7 @@ export interface TrackingSiswaPrintModalProps {
   onClose: () => void;
   siswaNama: string;
   siswaNis: string;
+  siswaFoto?: string | null;
   kelasNama?: string;
   jurusanNama?: string;
   tahunPelajaran?: string;
@@ -55,6 +56,7 @@ export const TrackingSiswaPrintModal: React.FC<TrackingSiswaPrintModalProps> = (
   onClose,
   siswaNama,
   siswaNis,
+  siswaFoto,
   kelasNama = 'Kelas',
   jurusanNama,
   tahunPelajaran = '2026/2027',
@@ -70,18 +72,28 @@ export const TrackingSiswaPrintModal: React.FC<TrackingSiswaPrintModalProps> = (
   const [showLogoDaerah, setShowLogoDaerah] = useState<boolean>(true);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [showTtdConfig, setShowTtdConfig] = useState<boolean>(false);
+  const [includeOrtuTtd, setIncludeOrtuTtd] = useState<boolean>(false);
 
   // Hook SSOT Kop Surat Dinas & Sekolah
   const { tenantInfo, rawSekolah } = usePrintHeaderData();
+  const sekolahMeta = rawSekolah as unknown as {
+    kepala_sekolah?: string;
+    nama_kepala_sekolah?: string;
+    nip_kepala?: string;
+    nip_kepala_sekolah?: string;
+    kota?: string;
+    kabupaten?: string;
+  } | null;
+  const tenantMeta = tenantInfo as unknown as { nama_kepsek?: string } | null;
   const rawKepsekNama =
-    (rawSekolah as any)?.kepala_sekolah ||
-    (rawSekolah as any)?.nama_kepala_sekolah ||
-    (tenantInfo as any)?.nama_kepsek ||
+    sekolahMeta?.kepala_sekolah ||
+    sekolahMeta?.nama_kepala_sekolah ||
+    tenantMeta?.nama_kepsek ||
     'Kepala Sekolah';
   const rawNipKepsek =
-    (rawSekolah as any)?.nip_kepala || (rawSekolah as any)?.nip_kepala_sekolah || '';
+    sekolahMeta?.nip_kepala || sekolahMeta?.nip_kepala_sekolah || '';
   const rawKotaSekolah =
-    (rawSekolah as any)?.kota || (rawSekolah as any)?.kabupaten || 'Purwakarta';
+    sekolahMeta?.kota || sekolahMeta?.kabupaten || 'Purwakarta';
   const rawTanggal = new Date().toLocaleDateString('id-ID', {
     day: '2-digit',
     month: 'long',
@@ -116,6 +128,7 @@ export const TrackingSiswaPrintModal: React.FC<TrackingSiswaPrintModalProps> = (
     setCustomKepsekNama(rawKepsekNama);
     setCustomKepsekNip(rawNipKepsek);
     setCustomTitimangsa(`${rawKotaSekolah}, ${rawTanggal}`);
+    setIncludeOrtuTtd(false);
     toast.success('Pengaturan penandatangan dikembalikan ke profil resmi.');
   };
 
@@ -307,6 +320,16 @@ export const TrackingSiswaPrintModal: React.FC<TrackingSiswaPrintModalProps> = (
               />
             </div>
           </div>
+
+          <label className="flex items-center gap-2 pt-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={includeOrtuTtd}
+              onChange={(e) => setIncludeOrtuTtd(e.target.checked)}
+              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            <span>Sertakan TTD Orang Tua / Wali Siswa (mode laporan ke orang tua; default hanya Kepala Sekolah & Wali Kelas)</span>
+          </label>
         </div>
       )}
 
@@ -314,6 +337,8 @@ export const TrackingSiswaPrintModal: React.FC<TrackingSiswaPrintModalProps> = (
       <TrackingSiswaDocumentSheet
         siswaNama={siswaNama}
         siswaNis={siswaNis}
+        siswaFoto={siswaFoto}
+        includeOrtuTtd={includeOrtuTtd}
         kelasNama={kelasNama}
         jurusanNama={jurusanNama}
         tahunPelajaran={tahunPelajaran}
