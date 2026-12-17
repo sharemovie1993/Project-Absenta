@@ -59,6 +59,17 @@ export interface TrackingSiswaDocumentSheetProps {
   onDateClick?: (date: string) => void;
 }
 
+const EXACT_COLOR: React.CSSProperties = {
+  WebkitPrintColorAdjust: 'exact',
+  printColorAdjust: 'exact',
+};
+
+const pctTone = (pct: number): { bg: string; fg: string } => {
+  if (pct >= 85) return { bg: '#d1fae5', fg: '#065f46' };
+  if (pct >= 70) return { bg: '#fef3c7', fg: '#92400e' };
+  return { bg: '#fee2e2', fg: '#991b1b' };
+};
+
 export const TrackingSiswaDocumentSheet: React.FC<TrackingSiswaDocumentSheetProps> = ({
   siswaNama,
   siswaNis,
@@ -288,10 +299,14 @@ export const TrackingSiswaDocumentSheet: React.FC<TrackingSiswaDocumentSheetProp
                   const renderPrintCell = (b?: SemesterChannelBucket) => {
                     if (!b || b.total === 0) return <span className="text-slate-400">-</span>;
                     const hadirEff = b.hadir + b.terlambat;
+                    const tone = pctTone(b.persentase);
                     return (
-                      <div>
+                      <div
+                        className="rounded px-1 py-0.5"
+                        style={{ backgroundColor: tone.bg, color: tone.fg, ...EXACT_COLOR }}
+                      >
                         <div className="font-black">{b.persentase}%</div>
-                        <div className="text-[6.5px] text-slate-600 print:text-black">
+                        <div className="text-[6.5px]">
                           {hadirEff}/{b.total}
                           {b.alpa > 0 ? ` · ${b.alpa}A` : ''}
                         </div>
@@ -300,7 +315,15 @@ export const TrackingSiswaDocumentSheet: React.FC<TrackingSiswaDocumentSheetProp
                   };
                   const renderPrintTotal = (b?: SemesterChannelBucket) => {
                     if (!b || b.total === 0) return '0/0 (100%)';
-                    return `${b.hadir + b.terlambat}/${b.total} (${b.persentase}%)`;
+                    const tone = pctTone(b.persentase);
+                    return (
+                      <span
+                        className="inline-block rounded px-1.5 py-0.5"
+                        style={{ backgroundColor: tone.bg, color: tone.fg, ...EXACT_COLOR }}
+                      >
+                        {`${b.hadir + b.terlambat}/${b.total} (${b.persentase}%)`}
+                      </span>
+                    );
                   };
 
                   return (
