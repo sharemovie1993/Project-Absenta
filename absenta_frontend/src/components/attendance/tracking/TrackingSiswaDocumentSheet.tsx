@@ -6,6 +6,7 @@ import {
   usePrintHeaderData,
 } from '@/components/ui/PrintHeader';
 import type { MapelMatrixData } from './MapelMultiChannelMatrixTable';
+import type { RekapSemesterSiswaData, SemesterChannelBucket } from '@/api/attendanceGerbang.api';
 import { PersonPhoto } from '@/components/ui/PersonPhoto';
 
 export interface TrackingSiswaDocumentSheetProps {
@@ -17,6 +18,8 @@ export interface TrackingSiswaDocumentSheetProps {
   jurusanNama?: string;
   tahunPelajaran?: string;
   bulan: string; // YYYY-MM
+  viewMode?: 'MATRIX' | 'SEMESTER';
+  semesterData?: RekapSemesterSiswaData;
   matrixData?: MapelMatrixData;
   channelSummary?: {
     gerbang?: {
@@ -65,6 +68,8 @@ export const TrackingSiswaDocumentSheet: React.FC<TrackingSiswaDocumentSheetProp
   jurusanNama,
   tahunPelajaran = '2026/2027',
   bulan,
+  viewMode = 'MATRIX',
+  semesterData,
   matrixData,
   channelSummary,
   orientation = 'landscape',
@@ -149,10 +154,14 @@ export const TrackingSiswaDocumentSheet: React.FC<TrackingSiswaDocumentSheetProp
         {/* 2. JUDUL DOKUMEN & SUBJUDUL */}
         <div className="text-center py-1">
           <h3 className="text-[13px] font-black uppercase tracking-wider underline">
-            LEMBAR PELACAKAN PRESENSI MULTI-CHANNEL SISWA
+            {viewMode === 'SEMESTER'
+              ? 'LEMBAR AKUMULASI PRESENSI 1 SEMESTER SISWA'
+              : 'LEMBAR PELACAKAN PRESENSI MULTI-CHANNEL SISWA'}
           </h3>
           <p className="text-[10px] font-bold uppercase tracking-tight text-slate-600 print:text-black">
-            Periode: {bulanFormatted} | Tahun Pelajaran: {tahunPelajaran}
+            {viewMode === 'SEMESTER'
+              ? `Semester: ${semesterData?.semester_nama || 'Semester Aktif'} | Tahun Pelajaran: ${tahunPelajaran}`
+              : `Periode: ${bulanFormatted} | Tahun Pelajaran: ${tahunPelajaran}`}
           </p>
         </div>
 
@@ -186,6 +195,36 @@ export const TrackingSiswaDocumentSheet: React.FC<TrackingSiswaDocumentSheetProp
           </div>
 
           {/* Rekap Multi-Channel KPI */}
+          {viewMode === 'SEMESTER' ? (
+            <div className="grid grid-cols-4 gap-1 text-center border-l border-slate-300 print:border-black pl-2">
+              <div className="p-1 bg-white print:bg-transparent border border-slate-200 print:border-black rounded">
+                <div className="text-[7.5px] font-bold text-slate-500 uppercase">Sesi KBM</div>
+                <div className="text-[9.5px] font-black">{semesterData?.summary.persentase_kehadiran ?? 100}%</div>
+                <div className="text-[7px] text-slate-500">
+                  {(semesterData?.summary.hadir ?? 0) + (semesterData?.summary.terlambat ?? 0)}/{semesterData?.summary.total_hari_efektif ?? 0} JP
+                </div>
+              </div>
+              <div className="p-1 bg-white print:bg-transparent border border-slate-200 print:border-black rounded">
+                <div className="text-[7.5px] font-bold text-slate-500 uppercase">Pembiasaan</div>
+                <div className="text-[9.5px] font-black">{semesterData?.pembiasaan.persentase ?? 100}%</div>
+                <div className="text-[7px] text-slate-500">
+                  {(semesterData?.pembiasaan.hadir ?? 0) + (semesterData?.pembiasaan.terlambat ?? 0)}/{semesterData?.pembiasaan.total ?? 0} Sesi
+                </div>
+              </div>
+              <div className="p-1 bg-white print:bg-transparent border border-slate-200 print:border-black rounded">
+                <div className="text-[7.5px] font-bold text-slate-500 uppercase">Sakit / Izin</div>
+                <div className="text-[9.5px] font-black">
+                  {semesterData?.summary.sakit ?? 0} S / {semesterData?.summary.izin ?? 0} I
+                </div>
+                <div className="text-[7px] text-slate-500">1 Semester</div>
+              </div>
+              <div className="p-1 bg-white print:bg-transparent border border-slate-200 print:border-black rounded">
+                <div className="text-[7.5px] font-bold text-slate-500 uppercase">Total Alpa</div>
+                <div className="text-[9.5px] font-black">{semesterData?.summary.alpa ?? 0} Sesi</div>
+                <div className="text-[7px] text-slate-500">Tanpa Ket.</div>
+              </div>
+            </div>
+          ) : (
           <div className="grid grid-cols-4 gap-1 text-center border-l border-slate-300 print:border-black pl-2">
             <div className="p-1 bg-white print:bg-transparent border border-slate-200 print:border-black rounded">
               <div className="text-[7.5px] font-bold text-slate-500 uppercase">Gerbang</div>
@@ -214,10 +253,126 @@ export const TrackingSiswaDocumentSheet: React.FC<TrackingSiswaDocumentSheetProp
               </div>
             </div>
           </div>
+          )}
         </div>
 
-        {/* 4. TABEL MATRIKS MULTI-CHANNEL 31 HARI */}
+        {/* 4. TABEL MATRIKS MULTI-CHANNEL (31 HARI ATAU 1 SEMESTER) */}
         <div className="overflow-x-auto">
+          {viewMode === 'SEMESTER' && semesterData ? (
+            <table className="w-full border-collapse border border-slate-400 print:border-black text-[8px] leading-tight">
+              <thead>
+                <tr className="bg-slate-100 print:bg-slate-200 font-bold text-center">
+                  <th className="border border-slate-400 print:border-black px-2 py-1 text-left w-48 uppercase">
+                    Channel / Mata Pelajaran
+                  </th>
+                  {semesterData.months?.map((mKey) => {
+                    const [yy, mm] = mKey.split('-');
+                    const mName = new Date(Number(yy), Number(mm) - 1, 1)
+                      .toLocaleDateString('id-ID', { month: 'short' })
+                      .toUpperCase();
+                    return (
+                      <th key={mKey} className="border border-slate-400 print:border-black px-1 py-1">
+                        <div>{mName}</div>
+                        <div className="text-[6.5px] font-normal text-slate-500 print:text-black">{yy}</div>
+                      </th>
+                    );
+                  })}
+                  <th className="border border-slate-400 print:border-black px-2 py-1 w-24 uppercase">
+                    Total 1 Sem
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {(() => {
+                  const mCount = semesterData.months?.length || 0;
+                  const renderPrintCell = (b?: SemesterChannelBucket) => {
+                    if (!b || b.total === 0) return <span className="text-slate-400">-</span>;
+                    const hadirEff = b.hadir + b.terlambat;
+                    return (
+                      <div>
+                        <div className="font-black">{b.persentase}%</div>
+                        <div className="text-[6.5px] text-slate-600 print:text-black">
+                          {hadirEff}/{b.total}
+                          {b.alpa > 0 ? ` · ${b.alpa}A` : ''}
+                        </div>
+                      </div>
+                    );
+                  };
+                  const renderPrintTotal = (b?: SemesterChannelBucket) => {
+                    if (!b || b.total === 0) return '0/0 (100%)';
+                    return `${b.hadir + b.terlambat}/${b.total} (${b.persentase}%)`;
+                  };
+
+                  return (
+                    <>
+                      {isGerbangEnabled && semesterData.gerbang && (
+                        <>
+                          <tr className="bg-slate-50/90 print:bg-slate-100 font-bold">
+                            <td colSpan={mCount + 2} className="border border-slate-400 print:border-black px-2 py-0.5 text-[7.5px] uppercase">
+                              1. Pintu Gerbang Sekolah
+                            </td>
+                          </tr>
+                          <tr>
+                            <td className="border border-slate-400 print:border-black px-2 py-1 pl-3 font-medium">
+                              Tap Masuk Gerbang
+                            </td>
+                            {semesterData.months?.map((mKey) => (
+                              <td key={`pg-${mKey}`} className="border border-slate-400 print:border-black px-1 py-1 text-center">
+                                {renderPrintCell(semesterData.gerbang?.by_month?.[mKey])}
+                              </td>
+                            ))}
+                            <td className="border border-slate-400 print:border-black px-2 py-1 text-center font-bold">
+                              {renderPrintTotal(semesterData.gerbang)}
+                            </td>
+                          </tr>
+                        </>
+                      )}
+
+                      <tr className="bg-slate-50/90 print:bg-slate-100 font-bold">
+                        <td colSpan={mCount + 2} className="border border-slate-400 print:border-black px-2 py-0.5 text-[7.5px] uppercase">
+                          {isGerbangEnabled ? '2.' : '1.'} Pembiasaan &amp; Kegiatan
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="border border-slate-400 print:border-black px-2 py-1 pl-3 font-medium">
+                          Sesi Kegiatan / Pembiasaan
+                        </td>
+                        {semesterData.months?.map((mKey) => (
+                          <td key={`pp-${mKey}`} className="border border-slate-400 print:border-black px-1 py-1 text-center">
+                            {renderPrintCell(semesterData.pembiasaan?.by_month?.[mKey])}
+                          </td>
+                        ))}
+                        <td className="border border-slate-400 print:border-black px-2 py-1 text-center font-bold">
+                          {renderPrintTotal(semesterData.pembiasaan)}
+                        </td>
+                      </tr>
+
+                      <tr className="bg-slate-50/90 print:bg-slate-100 font-bold">
+                        <td colSpan={mCount + 2} className="border border-slate-400 print:border-black px-2 py-0.5 text-[7.5px] uppercase">
+                          {isGerbangEnabled ? '3.' : '2.'} Sesi Belajar KBM per Mata Pelajaran
+                        </td>
+                      </tr>
+                      {semesterData.subjects?.map((sub) => (
+                        <tr key={sub.mapel_id}>
+                          <td className="border border-slate-400 print:border-black px-2 py-1 pl-3 font-medium">
+                            {sub.nama_mapel}
+                          </td>
+                          {semesterData.months?.map((mKey) => (
+                            <td key={`ps-${sub.mapel_id}-${mKey}`} className="border border-slate-400 print:border-black px-1 py-1 text-center">
+                              {renderPrintCell(sub.by_month?.[mKey])}
+                            </td>
+                          ))}
+                          <td className="border border-slate-400 print:border-black px-2 py-1 text-center font-bold">
+                            {renderPrintTotal(sub)}
+                          </td>
+                        </tr>
+                      ))}
+                    </>
+                  );
+                })()}
+              </tbody>
+            </table>
+          ) : (
           <table className="w-full border-collapse border border-slate-400 print:border-black text-[7.5px] leading-tight">
             <thead>
               <tr className="bg-slate-100 print:bg-slate-200 font-bold text-center">
@@ -484,6 +639,7 @@ export const TrackingSiswaDocumentSheet: React.FC<TrackingSiswaDocumentSheetProp
               </tr>
             </tbody>
           </table>
+          )}
         </div>
 
         {/* 5. LEGENDA SIMBOL KECIL */}

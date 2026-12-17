@@ -11,6 +11,7 @@ import { jsPDF } from 'jspdf';
 import { toast } from 'sonner';
 import { SlidersHorizontal, UserCheck, RotateCcw, X } from 'lucide-react';
 import type { MapelMatrixData, DayMatrixRecord } from './MapelMultiChannelMatrixTable';
+import type { RekapSemesterSiswaData } from '@/api/attendanceGerbang.api';
 import { TrackingSiswaDocumentSheet } from './TrackingSiswaDocumentSheet';
 
 export interface TrackingSiswaPrintModalProps {
@@ -23,6 +24,8 @@ export interface TrackingSiswaPrintModalProps {
   jurusanNama?: string;
   tahunPelajaran?: string;
   bulan: string; // YYYY-MM
+  viewMode?: 'MATRIX' | 'SEMESTER';
+  semesterData?: RekapSemesterSiswaData;
   matrixData?: MapelMatrixData;
   channelSummary?: {
     gerbang?: {
@@ -61,6 +64,8 @@ export const TrackingSiswaPrintModal: React.FC<TrackingSiswaPrintModalProps> = (
   jurusanNama,
   tahunPelajaran = '2026/2027',
   bulan,
+  viewMode = 'MATRIX',
+  semesterData,
   matrixData,
   channelSummary,
   waliKelasNama = 'Wali Kelas',
@@ -197,7 +202,12 @@ export const TrackingSiswaPrintModal: React.FC<TrackingSiswaPrintModalProps> = (
       pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
 
       const safeSiswa = siswaNama.replace(/[^a-zA-Z0-9]/g, '_');
-      pdf.save(`Tracking_Presensi_${safeSiswa}_${bulan || 'Bulan'}.pdf`);
+      if (viewMode === 'SEMESTER') {
+        const semSlug = (semesterData?.semester_nama || 'Semester').replace(/[^a-zA-Z0-9]/g, '_');
+        pdf.save(`Tracking_Semester_${safeSiswa}_${semSlug}.pdf`);
+      } else {
+        pdf.save(`Tracking_Presensi_${safeSiswa}_${bulan || 'Bulan'}.pdf`);
+      }
       toast.success('PDF Tracking Presensi berhasil diunduh!', { id: toastId });
     } catch (err) {
       console.error('[PDF Export Error]', err);
@@ -215,8 +225,16 @@ export const TrackingSiswaPrintModal: React.FC<TrackingSiswaPrintModalProps> = (
     <UniversalDocumentModal
       isOpen={isOpen}
       onClose={onClose}
-      title={`Cetak Laporan Tracking Presensi — ${siswaNama}`}
-      subtitle={`Rekapitulasi multi-channel individual bulan ${bulanFormatted} (TP. ${tahunPelajaran})`}
+      title={
+        viewMode === 'SEMESTER'
+          ? `Cetak Akumulasi 1 Semester — ${siswaNama}`
+          : `Cetak Laporan Tracking Presensi — ${siswaNama}`
+      }
+      subtitle={
+        viewMode === 'SEMESTER'
+          ? `Matriks akumulasi multi-channel ${semesterData?.semester_nama || '1 Semester'} (TP. ${tahunPelajaran})`
+          : `Rekapitulasi multi-channel individual bulan ${bulanFormatted} (TP. ${tahunPelajaran})`
+      }
       orientation={orientation}
       allowOrientationToggle={true}
       onOrientationChange={setOrientation}
@@ -343,6 +361,8 @@ export const TrackingSiswaPrintModal: React.FC<TrackingSiswaPrintModalProps> = (
         jurusanNama={jurusanNama}
         tahunPelajaran={tahunPelajaran}
         bulan={bulan}
+        viewMode={viewMode}
+        semesterData={semesterData}
         matrixData={matrixData}
         channelSummary={channelSummary}
         orientation={orientation}

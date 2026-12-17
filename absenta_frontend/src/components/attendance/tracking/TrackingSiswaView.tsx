@@ -770,25 +770,29 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
                             const hadirEff = b.hadir + b.terlambat;
                             const pctColor =
                               b.persentase >= 85
-                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300'
+                                ? 'bg-emerald-100/90 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300'
                                 : b.persentase >= 70
-                                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
-                                  : 'bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300';
+                                  ? 'bg-amber-100/90 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
+                                  : 'bg-rose-100/90 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300';
                             return (
                               <div
                                 className="inline-flex flex-col items-center gap-0.5"
-                                title={`H:${b.hadir} T:${b.terlambat} S:${b.sakit} I:${b.izin} A:${b.alpa}`}
+                                title={`Hadir: ${b.hadir}, Telat: ${b.terlambat}, Sakit: ${b.sakit}, Izin: ${b.izin}, Alpa: ${b.alpa}`}
                               >
-                                <span className={cn('px-1.5 py-0.5 rounded font-bold text-[10px] leading-none', pctColor)}>
-                                  {hadirEff}/{b.total} ({b.persentase}%)
+                                <span className={cn('px-2 py-0.5 rounded-md font-black text-[11px] leading-tight tabular-nums', pctColor)}>
+                                  {b.persentase}%
                                 </span>
-                                {(b.sakit > 0 || b.izin > 0 || b.alpa > 0) && (
-                                  <span className="text-[9px] font-semibold text-slate-500">
-                                    {b.sakit > 0 ? `S:${b.sakit} ` : ''}
-                                    {b.izin > 0 ? `I:${b.izin} ` : ''}
-                                    {b.alpa > 0 ? <span className="text-rose-600 font-bold">A:{b.alpa}</span> : null}
-                                  </span>
-                                )}
+                                <span className="text-[9.5px] font-medium text-slate-500 dark:text-slate-400 tabular-nums inline-flex items-center gap-1">
+                                  <span>{hadirEff}/{b.total}</span>
+                                  {b.alpa > 0 && (
+                                    <span className="text-rose-600 dark:text-rose-400 font-bold">· {b.alpa}A</span>
+                                  )}
+                                  {b.alpa === 0 && (b.sakit > 0 || b.izin > 0) && (
+                                    <span className="text-sky-600 dark:text-sky-400 font-semibold">
+                                      · {b.sakit > 0 ? `${b.sakit}S` : ''}{b.sakit > 0 && b.izin > 0 ? ' ' : ''}{b.izin > 0 ? `${b.izin}I` : ''}
+                                    </span>
+                                  )}
+                                </span>
                               </div>
                             );
                           };
@@ -1007,6 +1011,8 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
             kelasNama={propKelasNama || (singleSiswaQuery.data as unknown as { Kelas?: { nama_kelas?: string }; kelas?: { nama_kelas?: string } })?.Kelas?.nama_kelas || (singleSiswaQuery.data as unknown as { Kelas?: { nama_kelas?: string }; kelas?: { nama_kelas?: string } })?.kelas?.nama_kelas}
             jurusanNama={propJurusanNama || (singleSiswaQuery.data as unknown as { Jurusan?: { nama_jurusan?: string }; jurusan?: { nama_jurusan?: string } })?.Jurusan?.nama_jurusan || (singleSiswaQuery.data as unknown as { Jurusan?: { nama_jurusan?: string }; jurusan?: { nama_jurusan?: string } })?.jurusan?.nama_jurusan}
             bulan={bulan}
+            viewMode={viewMode === 'SEMESTER' ? 'SEMESTER' : 'MATRIX'}
+            semesterData={semesterData || undefined}
             matrixData={monthData?.mapel_matrix}
             channelSummary={channelSummary}
             waliKelasNama={user?.nama || user?.name || 'Wali Kelas'}
