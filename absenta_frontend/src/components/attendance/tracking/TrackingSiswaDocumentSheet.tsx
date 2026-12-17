@@ -538,7 +538,7 @@ export const TrackingSiswaDocumentSheet: React.FC<TrackingSiswaDocumentSheetProp
               titimangsaDate={activeTitimangsa}
               showTitimangsa={true}
               overrideSignerLeft={{
-                roleTitle: 'Mengetahui,\nKepala Sekolah',
+                roleTitle: 'Kepala Sekolah',
                 personName: activeKepsekNama,
                 nip: activeKepsekNip,
               }}

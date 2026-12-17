@@ -1033,6 +1033,9 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
           kelasId={kelasId}
           kelasNama={selectedKelasLabel}
           tahunPelajaran={selectedTahunLabel}
+          tahunPelajaranId={tahunPelajaranId}
+          semesterId={effectiveSemesterId}
+          periodeLabel={viewMode === 'SUMMARY' ? `1 Semester (${namaSemester})` : undefined}
           bulan={bulan}
           waliKelasNama={rekapData?.waliKelasName}
           waliKelasNip={rekapData?.waliKelasNip}

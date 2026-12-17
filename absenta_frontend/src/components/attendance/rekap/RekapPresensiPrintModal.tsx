@@ -10,6 +10,8 @@ import html2canvas from 'html2canvas-pro';
 import { jsPDF } from 'jspdf';
 import { toast } from 'sonner';
 import { SlidersHorizontal, UserCheck, RotateCcw, X, FileText, Layers } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { raporApi } from '@/api/rapor.api';
 import type { RekapBulananKelasRow, ViewMode } from './types';
 
 export interface RekapPresensiPrintModalProps {
@@ -18,6 +20,8 @@ export interface RekapPresensiPrintModalProps {
   kelasId?: string;
   kelasNama?: string;
   tahunPelajaran?: string;
+  tahunPelajaranId?: string;
+  semesterId?: string;
   bulan?: string;
   periodeLabel?: string;
   waliKelasNama?: string;
@@ -36,6 +40,8 @@ export const RekapPresensiPrintModal: React.FC<RekapPresensiPrintModalProps> = (
   kelasId,
   kelasNama = 'Kelas',
   tahunPelajaran,
+  tahunPelajaranId,
+  semesterId,
   bulan,
   periodeLabel,
   waliKelasNama = 'Wali Kelas',
@@ -162,6 +168,45 @@ export const RekapPresensiPrintModal: React.FC<RekapPresensiPrintModalProps> = (
       setActiveKota(rawKotaSekolah);
     }
   }, [rawKepsekNama, rawNipKepsek, rawKotaSekolah]);
+
+  // Ambil Titimangsa Setting Rapor khusus mode Rekap 1 Semester (SUMMARY)
+  const raporSettingsQuery = useQuery({
+    queryKey: ['rapor-settings-print-rekap', tahunPelajaranId || 'ACTIVE', semesterId || 'ACTIVE'],
+    queryFn: () =>
+      raporApi.getRaporSettings({
+        tahun_pelajaran_id: tahunPelajaranId || undefined,
+        semester_id: semesterId || undefined,
+      }),
+    enabled: isOpen && viewMode === 'SUMMARY',
+    staleTime: 5 * 60 * 1000,
+  });
+
+  useEffect(() => {
+    if (viewMode !== 'SUMMARY') return;
+    const settings = raporSettingsQuery.data;
+    if (!settings) return;
+    if (settings.tempat_terbit) {
+      setActiveKota(settings.tempat_terbit);
+    }
+    const isGenap = /genap|2/i.test(periodeLabel || '');
+    const rawDate = isGenap
+      ? settings.tanggal_rapor_genap || settings.tanggal_rapor
+      : settings.tanggal_rapor_ganjil || settings.tanggal_rapor;
+    if (rawDate) {
+      const parsed = new Date(rawDate);
+      if (!Number.isNaN(parsed.getTime())) {
+        setActiveTanggal(
+          parsed.toLocaleDateString('id-ID', {
+            day: '2-digit',
+            month: 'long',
+            year: 'numeric',
+          })
+        );
+      } else {
+        setActiveTanggal(rawDate);
+      }
+    }
+  }, [viewMode, raporSettingsQuery.data, periodeLabel]);
 
   const handleResetTtd = () => {
     setKmTitle('Ketua Murid (KM)');
@@ -789,17 +834,18 @@ export const RekapPresensiPrintModal: React.FC<RekapPresensiPrintModalProps> = (
                   {isDualWalasKepsek ? (
                     <UniversalDocumentSignatures
                       layout="dual_kepsek_walas"
+                      kelasId={kelasId}
                       titimangsaCity={activeKota}
                       titimangsaDate={activeTanggal}
                       overrideSignerLeft={{
-                        roleTitle: 'Mengetahui,\nKepala Sekolah',
-                        personName: activeKepsekNama,
-                        nip: activeKepsekNip,
+                        roleTitle: 'Kepala Sekolah',
+                        personName: activeKepsekNama && activeKepsekNama !== 'Kepala Sekolah' ? activeKepsekNama : undefined,
+                        nip: activeKepsekNip || undefined,
                       }}
                       overrideSignerRight={{
-                        roleTitle: `Wali Kelas ${kelasNama},`,
-                        personName: activeWaliKelasNama,
-                        nip: activeWaliKelasNip,
+                        roleTitle: `Wali Kelas ${kelasNama}`,
+                        personName: activeWaliKelasNama && activeWaliKelasNama !== 'Wali Kelas' ? activeWaliKelasNama : undefined,
+                        nip: activeWaliKelasNip || undefined,
                       }}
                       fontFamilyClass="font-serif"
                       spacingHeightMm={16}
