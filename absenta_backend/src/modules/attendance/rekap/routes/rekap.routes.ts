@@ -7,6 +7,7 @@ import {
   getRekapHarianSiswa,
   getRekapHarianSiswaMe,
   getRekapBulananSiswa,
+  getRekapSemesterSiswa,
   getRekapBulananSiswaMe,
   getRekapBulananKelas,
   getRekapSemesterKelas,
@@ -262,6 +263,10 @@ export async function rekapRoutes(fastify: any) {
       },
     },
   }, getRekapBulananSiswa);
+
+  fastify.get('/siswa/:id/semester', {
+    preHandler: [allowBothModes, organizationalScopeMiddleware, requireCapability('attendance.reports.view', { exemptRoles: [RoleName.SISWA] }), determineDataScope()],
+  }, getRekapSemesterSiswa);
 
   fastify.get('/kelas/:id/harian', {
     preHandler: [allowBothModes, organizationalScopeMiddleware, requireCapability(['attendance.reports.view', 'academic.structures.view.list']), determineDataScope()],

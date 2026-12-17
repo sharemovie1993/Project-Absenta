@@ -33,7 +33,7 @@ import {
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useAuthStore } from '@/store/authStore';
 import { dropdownApi } from '@/api/dropdown.api';
-import { getTrackingHarianSiswa, getRekapBulananSiswa } from '@/api/attendanceGerbang.api';
+import { getTrackingHarianSiswa, getRekapBulananSiswa, getRekapSemesterSiswa, type RekapSemesterSiswaData } from '@/api/attendanceGerbang.api';
 import { siswaApi } from '@/api/academic.api';
 import { toLocalDate, toLocalMonth } from '@/utils/attendance/time';
 import { useGerbangEnabled } from '@/hooks/useGerbangEnabled';
@@ -170,16 +170,24 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
   const { isGerbangEnabled } = useGerbangEnabled();
 
   const isSiswaRole = user?.role === 'SISWA';
-  const mySiswaId = (user as any)?.siswa_id || (isSiswaRole ? user?.id : '');
+  const mySiswaId = (user as unknown as { siswa_id?: string })?.siswa_id || (isSiswaRole ? user?.id : '');
   const initialTargetId = propSiswaId || (isSiswaRole ? mySiswaId : '') || paramSiswaId || '';
 
   const [tanggal, setTanggal] = useState<string>(toLocalDate());
   const [bulan, setBulan] = useState<string>(toLocalMonth());
   const [selectedSiswaId, setSelectedSiswaId] = useState<string>(initialTargetId);
 
-  // Tab View Mode: 'MATRIX' | 'ANOMALY'
-  const [viewMode, setViewMode] = useState<'MATRIX' | 'ANOMALY'>('MATRIX');
+  // Tab View Mode: 'MATRIX' | 'ANOMALY' | 'SEMESTER'
+  const [viewMode, setViewMode] = useState<'MATRIX' | 'ANOMALY' | 'SEMESTER'>('MATRIX');
   const [isPrintModalOpen, setIsPrintModalOpen] = useState<boolean>(false);
+
+  const shiftMonth = (delta: number) => {
+    const [yStr, mStr] = (bulan || toLocalMonth()).split('-');
+    const y = Number(yStr) || new Date().getFullYear();
+    const m = Number(mStr) || new Date().getMonth() + 1;
+    const d = new Date(y, m - 1 + delta, 1);
+    setBulan(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  };
 
   // Sync prop changes
   useEffect(() => {
@@ -258,6 +266,21 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
   const channelSummary = monthData?.statistik?.channel_summary;
   const monthDetails = monthData?.detail || [];
 
+  const semesterRekapQuery = useQuery({
+    queryKey: ['rekap-semester-siswa', selectedSiswaId, tahunPelajaranId, semesterId],
+    queryFn: async () => {
+      const res = await getRekapSemesterSiswa(selectedSiswaId, {
+        tahun_pelajaran_id: tahunPelajaranId,
+        semester_id: semesterId,
+      });
+      return (res?.data || null) as RekapSemesterSiswaData | null;
+    },
+    enabled: !!selectedSiswaId && viewMode === 'SEMESTER' && !isLocked,
+    staleTime: 5 * 60 * 1000,
+  });
+  const semesterData = semesterRekapQuery.data;
+  const semesterLoading = semesterRekapQuery.isLoading;
+
   // Hitung jumlah anomali bulan ini
   const anomaliCount = useMemo(() => {
     if (typeof channelSummary?.anomali_count === 'number') {
@@ -314,7 +337,7 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
     result?.nama ||
     monthData?.nama_siswa ||
     (singleSiswaQuery.data as { nama_siswa?: string })?.nama_siswa ||
-    (isSelfSiswa ? (user as any)?.name || (user as any)?.nama : null) ||
+    (isSelfSiswa ? (user as unknown as { name?: string; nama?: string })?.name || (user as unknown as { name?: string; nama?: string })?.nama : null) ||
     siswaOptions.find((o) => o.value === selectedSiswaId)?.label ||
     'Siswa';
 
@@ -322,7 +345,7 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
     initialSiswaNis ||
     result?.nis ||
     (singleSiswaQuery.data as { nis?: string })?.nis ||
-    (isSelfSiswa ? (user as any)?.nis || (user as any)?.nisn : null) ||
+    (isSelfSiswa ? (user as unknown as { nis?: string; nisn?: string })?.nis || (isSelfSiswa ? (user as unknown as { nis?: string; nisn?: string })?.nisn : null) : null) ||
     '-';
 
   // Konten Utama
@@ -570,19 +593,51 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
               <AlertTriangle className="w-3.5 h-3.5 text-rose-500" />
               <span>Anomali ({anomaliCount})</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setViewMode('SEMESTER')}
+              className={cn(
+                'flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5',
+                viewMode === 'SEMESTER'
+                  ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-emerald-600'
+              )}
+            >
+              <Activity className="w-3.5 h-3.5 text-emerald-500" />
+              <span>Akumulasi 1 Semester</span>
+            </button>
           </div>
 
           <div className="flex items-center justify-between sm:justify-end gap-2">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            <div className="flex items-center gap-1">
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-1">
                 Bulan:
               </span>
+              <button
+                type="button"
+                onClick={() => shiftMonth(-1)}
+                title="Bulan Sebelumnya"
+                aria-label="Bulan Sebelumnya"
+                className="w-8 h-8 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
               <input
                 type="month"
                 value={bulan}
                 onChange={(e) => setBulan(e.target.value)}
                 className="h-8 px-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200"
               />
+              <button
+                type="button"
+                onClick={() => shiftMonth(1)}
+                title="Bulan Berikutnya"
+                aria-label="Bulan Berikutnya"
+                className="w-8 h-8 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
             </div>
 
             <Button
@@ -611,12 +666,138 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
               isLoading={monthLoading}
               isModal={isModal}
             />
-          ) : (
+          ) : viewMode === 'ANOMALY' ? (
             <MonthlyAnomalyFeed
               details={monthDetails}
               selectedDate={tanggal}
               onDateSelect={(newDate) => setTanggal(newDate)}
             />
+          ) : (
+            <div className="space-y-4">
+              {semesterLoading ? (
+                <div className="p-8 text-center text-xs text-slate-400 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
+                  Menghitung akumulasi kehadiran 1 semester...
+                </div>
+              ) : !semesterData ? (
+                <div className="p-8 text-center text-xs text-slate-400 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
+                  Data akumulasi semester belum tersedia.
+                </div>
+              ) : (
+                <>
+                  {/* KPI Summary 1 Semester */}
+                  <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
+                    <div className="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/50">
+                      <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">Kehadiran {semesterData.semester_nama}</span>
+                      <div className="text-2xl font-black text-emerald-700 dark:text-emerald-300 mt-0.5">
+                        {semesterData.summary.persentase_kehadiran}%
+                      </div>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+                      <span className="text-[11px] font-semibold text-slate-500">Hadir</span>
+                      <div className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">{semesterData.summary.hadir}</div>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+                      <span className="text-[11px] font-semibold text-purple-600">Terlambat</span>
+                      <div className="text-2xl font-black text-purple-600 mt-0.5">{semesterData.summary.terlambat}</div>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+                      <span className="text-[11px] font-semibold text-sky-600">Sakit</span>
+                      <div className="text-2xl font-black text-sky-600 mt-0.5">{semesterData.summary.sakit}</div>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+                      <span className="text-[11px] font-semibold text-blue-600">Izin</span>
+                      <div className="text-2xl font-black text-blue-600 mt-0.5">{semesterData.summary.izin}</div>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-rose-200/80 dark:border-rose-900/50">
+                      <span className="text-[11px] font-semibold text-rose-600">Alpa</span>
+                      <div className="text-2xl font-black text-rose-600 mt-0.5">{semesterData.summary.alpa}</div>
+                    </div>
+                  </div>
+
+                  {/* Rekap Per Bulan */}
+                  <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                        Rincian Per Bulan ({semesterData.semester_nama})
+                      </h4>
+                      <span className="text-[11px] text-slate-400">Klik bulan untuk membuka Matriks 30 Hari</span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
+                      {semesterData.monthly_breakdown?.map((m) => (
+                        <button
+                          key={m.bulan}
+                          type="button"
+                          onClick={() => {
+                            setBulan(m.bulan);
+                            setViewMode('MATRIX');
+                          }}
+                          className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 border border-slate-200/70 dark:border-slate-700/60 text-left transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-slate-800 dark:text-white">{m.bulan}</span>
+                            <span className="text-xs font-black text-emerald-600">{m.persentase}%</span>
+                          </div>
+                          <div className="text-[10px] text-slate-500 mt-1 flex flex-wrap gap-1.5">
+                            <span>H:{m.hadir}</span>
+                            <span>T:{m.terlambat}</span>
+                            <span>S:{m.sakit}</span>
+                            <span>I:{m.izin}</span>
+                            <span className={m.alpa > 0 ? 'text-rose-600 font-bold' : ''}>A:{m.alpa}</span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Akumulasi Per Mata Pelajaran */}
+                  <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+                    <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                      <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                        Akumulasi KBM Per Mata Pelajaran (1 Semester)
+                      </h4>
+                      <span className="text-[11px] font-semibold text-slate-500">
+                        Pembiasaan: {semesterData.pembiasaan.persentase}% ({semesterData.pembiasaan.hadir + semesterData.pembiasaan.terlambat}/{semesterData.pembiasaan.total} sesi)
+                      </span>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs">
+                        <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 uppercase text-[10px]">
+                          <tr>
+                            <th className="px-4 py-2.5 text-left">Mata Pelajaran</th>
+                            <th className="px-2.5 py-2.5 text-center">Hadir</th>
+                            <th className="px-2.5 py-2.5 text-center">Telat</th>
+                            <th className="px-2.5 py-2.5 text-center">Sakit</th>
+                            <th className="px-2.5 py-2.5 text-center">Izin</th>
+                            <th className="px-2.5 py-2.5 text-center">Alpa</th>
+                            <th className="px-3 py-2.5 text-center">% Hadir</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                          {semesterData.subjects?.map((sub) => (
+                            <tr key={sub.mapel_id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                              <td className="px-4 py-2.5 font-semibold text-slate-800 dark:text-slate-100">{sub.nama_mapel}</td>
+                              <td className="px-2.5 py-2.5 text-center">{sub.hadir}</td>
+                              <td className="px-2.5 py-2.5 text-center text-purple-600">{sub.terlambat}</td>
+                              <td className="px-2.5 py-2.5 text-center text-sky-600">{sub.sakit}</td>
+                              <td className="px-2.5 py-2.5 text-center text-blue-600">{sub.izin}</td>
+                              <td className={cn('px-2.5 py-2.5 text-center', sub.alpa > 0 && 'text-rose-600 font-bold')}>{sub.alpa}</td>
+                              <td className="px-3 py-2.5 text-center font-black text-emerald-600">{sub.persentase}%</td>
+                            </tr>
+                          ))}
+                          {semesterData.subjects.length === 0 && (
+                            <tr>
+                              <td colSpan={7} className="px-4 py-6 text-center text-slate-400">
+                                Belum ada catatan sesi KBM pada semester ini.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -687,8 +868,8 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
             onClose={() => setIsPrintModalOpen(false)}
             siswaNama={displayStudentName}
             siswaNis={displayStudentNis}
-            kelasNama={propKelasNama || (singleSiswaQuery.data as any)?.Kelas?.nama_kelas || (singleSiswaQuery.data as any)?.kelas?.nama_kelas}
-            jurusanNama={propJurusanNama || (singleSiswaQuery.data as any)?.Jurusan?.nama_jurusan || (singleSiswaQuery.data as any)?.jurusan?.nama_jurusan}
+            kelasNama={propKelasNama || (singleSiswaQuery.data as unknown as { Kelas?: { nama_kelas?: string }; kelas?: { nama_kelas?: string } })?.Kelas?.nama_kelas || (singleSiswaQuery.data as unknown as { Kelas?: { nama_kelas?: string }; kelas?: { nama_kelas?: string } })?.kelas?.nama_kelas}
+            jurusanNama={propJurusanNama || (singleSiswaQuery.data as unknown as { Jurusan?: { nama_jurusan?: string }; jurusan?: { nama_jurusan?: string } })?.Jurusan?.nama_jurusan || (singleSiswaQuery.data as unknown as { Jurusan?: { nama_jurusan?: string }; jurusan?: { nama_jurusan?: string } })?.jurusan?.nama_jurusan}
             bulan={bulan}
             matrixData={monthData?.mapel_matrix}
             channelSummary={channelSummary}

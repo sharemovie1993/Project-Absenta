@@ -255,6 +255,63 @@ export async function getRekapBulananSiswa(
   });
 }
 
+export interface RekapSemesterSiswaData {
+  semester_nama: string;
+  months: string[];
+  summary: {
+    hadir: number;
+    terlambat: number;
+    sakit: number;
+    izin: number;
+    alpa: number;
+    total_hari_efektif: number;
+    persentase_kehadiran: number;
+  };
+  pembiasaan: {
+    hadir: number;
+    terlambat: number;
+    sakit: number;
+    izin: number;
+    alpa: number;
+    total: number;
+    persentase: number;
+  };
+  monthly_breakdown: Array<{
+    bulan: string;
+    hadir: number;
+    terlambat: number;
+    sakit: number;
+    izin: number;
+    alpa: number;
+    persentase: number;
+  }>;
+  subjects: Array<{
+    mapel_id: string;
+    nama_mapel: string;
+    hadir: number;
+    terlambat: number;
+    sakit: number;
+    izin: number;
+    alpa: number;
+    total: number;
+    persentase: number;
+  }>;
+}
+
+export async function getRekapSemesterSiswa(
+  siswa_id: string,
+  params?: { tahun_pelajaran_id?: string; semester_id?: string }
+): Promise<{ success: boolean; message: string; data: RekapSemesterSiswaData }> {
+  return requestWithFallback<{ success: boolean; message: string; data: RekapSemesterSiswaData }>(
+    'get',
+    `/attendance/rekap/siswa/${siswa_id}/semester`,
+    {
+      params,
+      headers: { 'X-Skip-403-Redirect': 'true' },
+    }
+  );
+}
+
 export async function getRekapBulananSiswaMe(
   params?: { bulan?: string; tahun_pelajaran_id?: string }
 ): Promise<{ success: boolean; message: string; data: { 

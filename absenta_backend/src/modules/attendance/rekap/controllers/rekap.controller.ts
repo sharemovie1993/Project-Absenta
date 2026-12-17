@@ -262,6 +262,177 @@ export async function getRekapBulananSiswa(request: AuthenticatedRequest, reply:
   }
 }
 
+// GET /api/attendance/rekap/siswa/:id/semester?tahun_pelajaran_id=...&semester_id=...
+export async function getRekapSemesterSiswa(request: AuthenticatedRequest, reply: any) {
+  try {
+    const { id: siswaId } = request.params as { id: string };
+    const { tahun_pelajaran_id, semester_id } = request.query as {
+      tahun_pelajaran_id?: string;
+      semester_id?: string;
+    };
+    const tenantId = (request as any).tenantId ?? request.tenant?.id;
+    const userId = request.user?.id;
+
+    if (!tenantId || !userId) {
+      return reply.status(401).send({ success: false, message: 'Unauthorized: Tenant or User not found' });
+    }
+
+    let semester = semester_id
+      ? await prisma.semester.findFirst({
+          where: { id: semester_id, tenant_id: tenantId },
+          include: { TahunPelajaran: true },
+        })
+      : null;
+
+    if (!semester) {
+      semester = await prisma.semester.findFirst({
+        where: {
+          tenant_id: tenantId,
+          is_active: true,
+          ...(tahun_pelajaran_id ? { tahun_pelajaran_id } : {}),
+        },
+        include: { TahunPelajaran: true },
+        orderBy: { created_at: 'desc' },
+      });
+    }
+
+    const tpId = tahun_pelajaran_id || semester?.tahun_pelajaran_id;
+    const now = new Date();
+    const semName = String(semester?.nama_semester || '').toLowerCase();
+    const isGenap = semName.includes('genap') || semName.includes('2');
+    const tpStr = String(semester?.TahunPelajaran?.tahun || '');
+    const tpMatch = tpStr.match(/(\d{4})\s*\/\s*(\d{4})/);
+    const ganjilYear = tpMatch
+      ? Number(tpMatch[1])
+      : now.getMonth() >= 6
+        ? now.getFullYear()
+        : now.getFullYear() - 1;
+    const genapYear = tpMatch
+      ? Number(tpMatch[2])
+      : ganjilYear + 1;
+
+    const startDate = isGenap ? new Date(genapYear, 0, 1) : new Date(ganjilYear, 6, 1);
+    const rawEndDate = isGenap ? new Date(genapYear, 5, 30) : new Date(ganjilYear, 11, 31);
+    const endDate = rawEndDate > now ? now : rawEndDate;
+
+    const months: string[] = [];
+    const cursor = new Date(startDate.getFullYear(), startDate.getMonth(), 1);
+    const limitEnd = new Date(endDate.getFullYear(), endDate.getMonth(), 1);
+    while (cursor <= limitEnd && months.length < 7) {
+      months.push(`${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}`);
+      cursor.setMonth(cursor.getMonth() + 1);
+    }
+    if (months.length === 0) {
+      months.push(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
+    }
+
+    const monthlyResults = await Promise.all(
+      months.map((m) =>
+        rekapService.getRekapBulananSiswa(siswaId, m, tenantId, tpId).catch(() => null)
+      )
+    );
+
+    const summary = { hadir: 0, terlambat: 0, sakit: 0, izin: 0, alpa: 0, total_hari_efektif: 0 };
+    const pembiasaan = { hadir: 0, terlambat: 0, sakit: 0, izin: 0, alpa: 0, total: 0 };
+    const subjectMap = new Map<string, { mapel_id: string; nama_mapel: string; hadir: number; terlambat: number; sakit: number; izin: number; alpa: number; total: number }>();
+    const monthlyBreakdown: Array<{
+      bulan: string;
+      hadir: number;
+      terlambat: number;
+      sakit: number;
+      izin: number;
+      alpa: number;
+      persentase: number;
+    }> = [];
+
+    monthlyResults.forEach((res: any, idx: number) => {
+      const mKey = months[idx];
+      if (!res) {
+        monthlyBreakdown.push({ bulan: mKey, hadir: 0, terlambat: 0, sakit: 0, izin: 0, alpa: 0, persentase: 0 });
+        return;
+      }
+
+      const st = res.statistik || {};
+      const h = Number(st.hadir || 0);
+      const t = Number(st.terlambat || 0);
+      const s = Number(st.sakit || 0);
+      const i = Number(st.izin || 0);
+      const a = Number(st.alpa || 0);
+      const eff = Number(st.total_hari_efektif || h + t + s + i + a);
+
+      summary.hadir += h;
+      summary.terlambat += t;
+      summary.sakit += s;
+      summary.izin += i;
+      summary.alpa += a;
+      summary.total_hari_efektif += eff;
+
+      const mTotal = h + t + s + i + a;
+      const mPct = mTotal > 0 ? Math.round(((h + t) / mTotal) * 100) : 0;
+      monthlyBreakdown.push({ bulan: mKey, hadir: h, terlambat: t, sakit: s, izin: i, alpa: a, persentase: mPct });
+
+      const ch = st.channel_summary;
+      if (ch?.pembiasaan) {
+        pembiasaan.hadir += Number(ch.pembiasaan.hadir || 0);
+        pembiasaan.terlambat += Number(ch.pembiasaan.terlambat || 0);
+        pembiasaan.sakit += Number(ch.pembiasaan.sakit || 0);
+        pembiasaan.izin += Number(ch.pembiasaan.izin || 0);
+        pembiasaan.alpa += Number(ch.pembiasaan.alpa || 0);
+        pembiasaan.total += Number(ch.pembiasaan.total || 0);
+      }
+
+      if (Array.isArray(res.detail)) {
+        for (const day of res.detail) {
+          if (!Array.isArray(day.sesi_kbm)) continue;
+          for (const sesi of day.sesi_kbm) {
+            const mId = String(sesi.mapel_id || sesi.nama_mapel || 'MAPEL');
+            const mName = String(sesi.nama_mapel || 'Mata Pelajaran');
+            if (!subjectMap.has(mId)) {
+              subjectMap.set(mId, { mapel_id: mId, nama_mapel: mName, hadir: 0, terlambat: 0, sakit: 0, izin: 0, alpa: 0, total: 0 });
+            }
+            const bucket = subjectMap.get(mId)!;
+            const statusUpper = String(sesi.status || '').toUpperCase();
+            if (statusUpper === 'HADIR') { bucket.hadir++; bucket.total++; }
+            else if (statusUpper === 'TERLAMBAT') { bucket.terlambat++; bucket.total++; }
+            else if (statusUpper === 'SAKIT') { bucket.sakit++; bucket.total++; }
+            else if (statusUpper === 'IZIN') { bucket.izin++; bucket.total++; }
+            else if (statusUpper === 'ALPA') { bucket.alpa++; bucket.total++; }
+          }
+        }
+      }
+    });
+
+    const denom = summary.hadir + summary.terlambat + summary.sakit + summary.izin + summary.alpa;
+    const persentaseKehadiran = denom > 0 ? Math.round(((summary.hadir + summary.terlambat) / denom) * 100) : 100;
+
+    return reply.status(200).send({
+      success: true,
+      message: 'Akumulasi kehadiran 1 semester siswa berhasil diambil',
+      data: {
+        semester_nama: semester?.nama_semester || 'Semester Aktif',
+        months,
+        summary: { ...summary, persentase_kehadiran: persentaseKehadiran },
+        pembiasaan: {
+          ...pembiasaan,
+          persentase: pembiasaan.total > 0 ? Math.round(((pembiasaan.hadir + pembiasaan.terlambat) / pembiasaan.total) * 100) : 100,
+        },
+        monthly_breakdown: monthlyBreakdown,
+        subjects: Array.from(subjectMap.values())
+          .map((sub) => ({
+            ...sub,
+            persentase: sub.total > 0 ? Math.round(((sub.hadir + sub.terlambat) / sub.total) * 100) : 100,
+          }))
+          .sort((a, b) => a.nama_mapel.localeCompare(b.nama_mapel)),
+      },
+    });
+  } catch (error: any) {
+    return reply.status(500).send({
+      success: false,
+      message: error.message || 'Internal server error',
+    });
+  }
+}
+
 // GET /api/attendance/rekap/siswa/me/bulanan?bulan=YYYY-MM
 export async function getRekapBulananSiswaMe(request: AuthenticatedRequest, reply: any) {
   try {
