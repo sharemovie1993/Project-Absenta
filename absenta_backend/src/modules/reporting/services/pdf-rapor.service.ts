@@ -1209,10 +1209,13 @@ export class PdfRaporService {
       mapelColumns.forEach((m: any, mIdx: number) => {
         const val = s.grades?.[m.id];
         const numVal = Number(val);
+        const rounded = val !== undefined && val !== null && Number.isFinite(numVal) && numVal > 0 ? Math.round(numVal) : null;
+        const kkmVal = Number(m.kkm ?? 70);
+        const isBelowKkm = rounded !== null && rounded < kkmVal;
         const color = mapelColors[mIdx % mapelColors.length];
         mapelTd += `
-          <td style="border: 1px solid #64748b; text-align: center; vertical-align: middle; font-size: 8px; padding: 1px; background-color: ${color.tint};">
-            ${val !== undefined && val !== null && Number.isFinite(numVal) && numVal > 0 ? Math.round(numVal) : '-'}
+          <td style="border: 1px solid #64748b; text-align: center; vertical-align: middle; font-size: 8px; padding: 1px; background-color: ${isBelowKkm ? '#fee2e2' : color.tint}; ${isBelowKkm ? 'color: #b91c1c; font-weight: bold;' : ''}">
+            ${rounded !== null ? rounded : '-'}
           </td>
         `;
       });

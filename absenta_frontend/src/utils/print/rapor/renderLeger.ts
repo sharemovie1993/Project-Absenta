@@ -209,11 +209,19 @@ export const generateLegerPdf = async (options: {
   const bodyRows = students.map((s, idx) => {
     const mapelScores = mapelList.map((m, mIdx) => {
       const score = Number(s.grades?.[m.id]);
-      const val = Number.isFinite(score) && score > 0 ? Math.round(score) : '-';
+      const rounded = Number.isFinite(score) && score > 0 ? Math.round(score) : null;
+      const val = rounded !== null ? rounded : '-';
+      const kkmVal = Number(m.kkm ?? 70);
+      const isBelowKkm = rounded !== null && rounded < kkmVal;
       const colColor = mapelPalette[mIdx % mapelPalette.length];
       return {
         content: val,
-        styles: { fillColor: getSoftTint(colColor), halign: 'center' },
+        styles: {
+          fillColor: isBelowKkm ? ([254, 226, 226] as [number, number, number]) : getSoftTint(colColor),
+          textColor: isBelowKkm ? ([185, 28, 28] as [number, number, number]) : ([17, 24, 39] as [number, number, number]),
+          fontStyle: isBelowKkm ? 'bold' : 'normal',
+          halign: 'center',
+        },
       };
     });
 

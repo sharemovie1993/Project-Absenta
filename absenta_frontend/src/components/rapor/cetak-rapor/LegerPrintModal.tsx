@@ -715,16 +715,21 @@ export const LegerPrintModal: React.FC<LegerPrintModalProps> = React.memo(({
                                 {mapelList.map((m, mIdx) => {
                                   const palette = MAPEL_PALETTE[mIdx % MAPEL_PALETTE.length];
                                   const rawScore = Number(s.grades?.[m.id]);
-                                  const displayScore =
-                                    Number.isFinite(rawScore) && rawScore > 0 ? Math.round(rawScore) : '-';
+                                  const roundedScore =
+                                    Number.isFinite(rawScore) && rawScore > 0 ? Math.round(rawScore) : null;
+                                  const displayScore = roundedScore !== null ? roundedScore : '-';
+                                  const kkmVal = Number((m as { kkm?: number }).kkm ?? 70);
+                                  const isBelowKkm = roundedScore !== null && roundedScore < kkmVal;
                                   return (
                                     <td
                                       key={m.id || mIdx}
-                                      style={{ backgroundColor: palette.tint }}
+                                      style={{ backgroundColor: isBelowKkm ? '#fee2e2' : palette.tint }}
                                       className={cn(
-                                        'border border-slate-600 text-center font-medium overflow-hidden whitespace-nowrap tabular-nums px-0.5',
+                                        'border border-slate-600 text-center overflow-hidden whitespace-nowrap tabular-nums px-0.5',
+                                        isBelowKkm ? 'font-extrabold text-rose-700' : 'font-medium',
                                         cellPy
                                       )}
+                                      title={isBelowKkm ? `Belum Tuntas (KKM: ${kkmVal})` : `KKM: ${kkmVal}`}
                                     >
                                       {displayScore}
                                     </td>
