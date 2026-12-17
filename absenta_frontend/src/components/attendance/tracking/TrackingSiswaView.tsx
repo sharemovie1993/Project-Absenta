@@ -700,119 +700,237 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
                   Data akumulasi semester belum tersedia.
                 </div>
               ) : (
-                <>
-                  {/* KPI Summary 1 Semester */}
-                  <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
-                    <div className="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/50">
-                      <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">Kehadiran {semesterData.semester_nama}</span>
-                      <div className="text-2xl font-black text-emerald-700 dark:text-emerald-300 mt-0.5">
-                        {semesterData.summary.persentase_kehadiran}%
-                      </div>
-                    </div>
-                    <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-                      <span className="text-[11px] font-semibold text-slate-500">Hadir</span>
-                      <div className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">{semesterData.summary.hadir}</div>
-                    </div>
-                    <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-                      <span className="text-[11px] font-semibold text-purple-600">Terlambat</span>
-                      <div className="text-2xl font-black text-purple-600 mt-0.5">{semesterData.summary.terlambat}</div>
-                    </div>
-                    <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-                      <span className="text-[11px] font-semibold text-sky-600">Sakit</span>
-                      <div className="text-2xl font-black text-sky-600 mt-0.5">{semesterData.summary.sakit}</div>
-                    </div>
-                    <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-                      <span className="text-[11px] font-semibold text-blue-600">Izin</span>
-                      <div className="text-2xl font-black text-blue-600 mt-0.5">{semesterData.summary.izin}</div>
-                    </div>
-                    <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-rose-200/80 dark:border-rose-900/50">
-                      <span className="text-[11px] font-semibold text-rose-600">Alpa</span>
-                      <div className="text-2xl font-black text-rose-600 mt-0.5">{semesterData.summary.alpa}</div>
-                    </div>
-                  </div>
-
-                  {/* Rekap Per Bulan */}
-                  <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                        Rincian Per Bulan ({semesterData.semester_nama})
-                      </h4>
-                      <span className="text-[11px] text-slate-400">Klik bulan untuk membuka Matriks 30 Hari</span>
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
-                      {semesterData.monthly_breakdown?.map((m) => (
-                        <button
-                          key={m.bulan}
-                          type="button"
-                          onClick={() => {
-                            setBulan(m.bulan);
-                            setViewMode('MATRIX');
-                          }}
-                          className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 border border-slate-200/70 dark:border-slate-700/60 text-left transition-colors cursor-pointer"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-slate-800 dark:text-white">{m.bulan}</span>
-                            <span className="text-xs font-black text-emerald-600">{m.persentase}%</span>
-                          </div>
-                          <div className="text-[10px] text-slate-500 mt-1 flex flex-wrap gap-1.5">
-                            <span>H:{m.hadir}</span>
-                            <span>T:{m.terlambat}</span>
-                            <span>S:{m.sakit}</span>
-                            <span>I:{m.izin}</span>
-                            <span className={m.alpa > 0 ? 'text-rose-600 font-bold' : ''}>A:{m.alpa}</span>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Akumulasi Per Mata Pelajaran */}
-                  <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 overflow-hidden">
-                    <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                      <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                        Akumulasi KBM Per Mata Pelajaran (1 Semester)
-                      </h4>
-                      <span className="text-[11px] font-semibold text-slate-500">
-                        Pembiasaan: {semesterData.pembiasaan.persentase}% ({semesterData.pembiasaan.hadir + semesterData.pembiasaan.terlambat}/{semesterData.pembiasaan.total} sesi)
+                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-2xs">
+                  {/* Legend & Info Bar (Selaras dengan Matriks 30 Hari) */}
+                  <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/80 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-3 text-slate-600 dark:text-slate-300">
+                      <span className="inline-flex items-center gap-1 font-semibold">
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 font-bold text-[10px]">H/T</span>
+                        Hadir/Telat
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-semibold">
+                        <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 font-bold text-[10px]">A</span>
+                        Alpa
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-slate-400">
+                        <span className="font-mono font-bold">·</span>
+                        Belum ada sesi
                       </span>
                     </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-xs">
-                        <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 uppercase text-[10px]">
-                          <tr>
-                            <th className="px-4 py-2.5 text-left">Mata Pelajaran</th>
-                            <th className="px-2.5 py-2.5 text-center">Hadir</th>
-                            <th className="px-2.5 py-2.5 text-center">Telat</th>
-                            <th className="px-2.5 py-2.5 text-center">Sakit</th>
-                            <th className="px-2.5 py-2.5 text-center">Izin</th>
-                            <th className="px-2.5 py-2.5 text-center">Alpa</th>
-                            <th className="px-3 py-2.5 text-center">% Hadir</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                          {semesterData.subjects?.map((sub) => (
-                            <tr key={sub.mapel_id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                              <td className="px-4 py-2.5 font-semibold text-slate-800 dark:text-slate-100">{sub.nama_mapel}</td>
-                              <td className="px-2.5 py-2.5 text-center">{sub.hadir}</td>
-                              <td className="px-2.5 py-2.5 text-center text-purple-600">{sub.terlambat}</td>
-                              <td className="px-2.5 py-2.5 text-center text-sky-600">{sub.sakit}</td>
-                              <td className="px-2.5 py-2.5 text-center text-blue-600">{sub.izin}</td>
-                              <td className={cn('px-2.5 py-2.5 text-center', sub.alpa > 0 && 'text-rose-600 font-bold')}>{sub.alpa}</td>
-                              <td className="px-3 py-2.5 text-center font-black text-emerald-600">{sub.persentase}%</td>
-                            </tr>
-                          ))}
-                          {semesterData.subjects.length === 0 && (
-                            <tr>
-                              <td colSpan={7} className="px-4 py-6 text-center text-slate-400">
-                                Belum ada catatan sesi KBM pada semester ini.
-                              </td>
-                            </tr>
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
+                    <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                      Matriks 1 Semester ({semesterData.semester_nama}) · Total KBM: {semesterData.summary.hadir + semesterData.summary.terlambat}/{semesterData.summary.total_hari_efektif} ({semesterData.summary.persentase_kehadiran}%)
+                    </span>
                   </div>
-                </>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/90 text-slate-700 dark:text-slate-200">
+                          <th className="sticky left-0 z-20 bg-slate-50 dark:bg-slate-900 px-3 py-2.5 font-black uppercase tracking-wider text-[10px] text-slate-500 dark:text-slate-400 min-w-[220px] max-w-[260px] border-r border-slate-200 dark:border-slate-800 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">
+                            Channel / Sesi Pembelajaran
+                          </th>
+                          {semesterData.months?.map((mKey) => {
+                            const [yy, mm] = mKey.split('-');
+                            const monthLabel = new Date(Number(yy), Number(mm) - 1, 1).toLocaleDateString('id-ID', { month: 'short' }).toUpperCase();
+                            return (
+                              <th
+                                key={mKey}
+                                onClick={() => {
+                                  setBulan(mKey);
+                                  setViewMode('MATRIX');
+                                }}
+                                title={`Klik untuk membuka Matriks 30 Hari bulan ${mKey}`}
+                                className="px-2 py-2 text-center min-w-[88px] cursor-pointer hover:bg-indigo-50/70 dark:hover:bg-indigo-950/30 transition-colors border-r border-slate-100 dark:border-slate-800/60 select-none"
+                              >
+                                <div className="text-[11px] font-black text-slate-800 dark:text-slate-100">{monthLabel}</div>
+                                <div className="text-[9px] font-semibold text-slate-400">{yy}</div>
+                              </th>
+                            );
+                          })}
+                          <th className="sm:sticky sm:right-0 z-20 bg-slate-50 dark:bg-slate-900 px-3 py-2.5 text-center font-black uppercase tracking-wider text-[10px] text-slate-600 dark:text-slate-300 min-w-[130px] border-l border-slate-200 dark:border-slate-800 shadow-[-2px_0_5px_-2px_rgba(0,0,0,0.05)]">
+                            Total Rekap (1 Sem)
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                        {(() => {
+                          const monthCount = semesterData.months?.length || 0;
+                          const renderCell = (b?: {
+                            hadir: number;
+                            terlambat: number;
+                            sakit: number;
+                            izin: number;
+                            alpa: number;
+                            total: number;
+                            persentase: number;
+                          }) => {
+                            if (!b || b.total === 0) {
+                              return <span className="text-slate-300 dark:text-slate-600 font-mono">·</span>;
+                            }
+                            const hadirEff = b.hadir + b.terlambat;
+                            const pctColor =
+                              b.persentase >= 85
+                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300'
+                                : b.persentase >= 70
+                                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
+                                  : 'bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300';
+                            return (
+                              <div
+                                className="inline-flex flex-col items-center gap-0.5"
+                                title={`H:${b.hadir} T:${b.terlambat} S:${b.sakit} I:${b.izin} A:${b.alpa}`}
+                              >
+                                <span className={cn('px-1.5 py-0.5 rounded font-bold text-[10px] leading-none', pctColor)}>
+                                  {hadirEff}/{b.total} ({b.persentase}%)
+                                </span>
+                                {(b.sakit > 0 || b.izin > 0 || b.alpa > 0) && (
+                                  <span className="text-[9px] font-semibold text-slate-500">
+                                    {b.sakit > 0 ? `S:${b.sakit} ` : ''}
+                                    {b.izin > 0 ? `I:${b.izin} ` : ''}
+                                    {b.alpa > 0 ? <span className="text-rose-600 font-bold">A:{b.alpa}</span> : null}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          };
+
+                          const renderTotal = (b?: {
+                            hadir: number;
+                            terlambat: number;
+                            sakit: number;
+                            izin: number;
+                            alpa: number;
+                            total: number;
+                            persentase: number;
+                          }) => {
+                            if (!b || b.total === 0) {
+                              return <span className="text-slate-400 font-semibold">0/0 (100%)</span>;
+                            }
+                            const hadirEff = b.hadir + b.terlambat;
+                            return (
+                              <span
+                                className={cn(
+                                  'font-black',
+                                  b.persentase < 85 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-100'
+                                )}
+                              >
+                                {hadirEff}/{b.total} ({b.persentase}%)
+                              </span>
+                            );
+                          };
+
+                          return (
+                            <>
+                              {/* KATEGORI 1: GERBANG */}
+                              {isGerbangEnabled && semesterData.gerbang && (
+                                <>
+                                  <tr className="bg-indigo-50/40 dark:bg-indigo-950/20 font-bold text-[10px] text-indigo-700 dark:text-indigo-300">
+                                    <td
+                                      colSpan={monthCount + 2}
+                                      className="px-3 py-1 uppercase tracking-widest border-l-4 border-indigo-500"
+                                    >
+                                      Pintu Gerbang Sekolah
+                                    </td>
+                                  </tr>
+                                  <tr className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                                    <td className="sticky left-0 z-10 bg-white dark:bg-slate-900 px-3 py-2 font-semibold text-slate-800 dark:text-slate-200 border-r border-slate-200 dark:border-slate-800 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">
+                                      <div className="flex items-center gap-1.5 truncate">
+                                        <DoorOpen className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                                        <span className="truncate">Tap Masuk Gerbang</span>
+                                      </div>
+                                    </td>
+                                    {semesterData.months?.map((mKey) => (
+                                      <td
+                                        key={`g-${mKey}`}
+                                        className="px-2 py-1.5 text-center border-r border-slate-100 dark:border-slate-800/60"
+                                      >
+                                        {renderCell(semesterData.gerbang?.by_month?.[mKey])}
+                                      </td>
+                                    ))}
+                                    <td className="sm:sticky sm:right-0 z-10 bg-white dark:bg-slate-900 px-3 py-1.5 text-center border-l border-slate-200 dark:border-slate-800 shadow-[-2px_0_5px_-2px_rgba(0,0,0,0.05)] text-[10.5px]">
+                                      {renderTotal(semesterData.gerbang)}
+                                    </td>
+                                  </tr>
+                                </>
+                              )}
+
+                              {/* KATEGORI 2: PEMBIASAAN */}
+                              <tr className="bg-emerald-50/30 dark:bg-emerald-950/20 font-bold text-[10px] text-emerald-700 dark:text-emerald-300">
+                                <td
+                                  colSpan={monthCount + 2}
+                                  className="px-3 py-1 uppercase tracking-widest border-l-4 border-emerald-500"
+                                >
+                                  Pembiasaan &amp; Kegiatan (Ketarunaan / Dhuha / Upacara / Apel)
+                                </td>
+                              </tr>
+                              <tr className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                                <td className="sticky left-0 z-10 bg-white dark:bg-slate-900 px-3 py-2 font-semibold text-slate-800 dark:text-slate-200 border-r border-slate-200 dark:border-slate-800 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">
+                                  <div className="flex items-center gap-1.5 truncate">
+                                    <BookOpen className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                    <span className="truncate">Sesi Kegiatan / Pembiasaan</span>
+                                  </div>
+                                </td>
+                                {semesterData.months?.map((mKey) => (
+                                  <td
+                                    key={`p-${mKey}`}
+                                    className="px-2 py-1.5 text-center border-r border-slate-100 dark:border-slate-800/60"
+                                  >
+                                    {renderCell(semesterData.pembiasaan?.by_month?.[mKey])}
+                                  </td>
+                                ))}
+                                <td className="sm:sticky sm:right-0 z-10 bg-white dark:bg-slate-900 px-3 py-1.5 text-center border-l border-slate-200 dark:border-slate-800 shadow-[-2px_0_5px_-2px_rgba(0,0,0,0.05)] text-[10.5px]">
+                                  {renderTotal(semesterData.pembiasaan)}
+                                </td>
+                              </tr>
+
+                              {/* KATEGORI 3: KBM PER MATA PELAJARAN */}
+                              <tr className="bg-amber-50/30 dark:bg-amber-950/20 font-bold text-[10px] text-amber-700 dark:text-amber-300">
+                                <td
+                                  colSpan={monthCount + 2}
+                                  className="px-3 py-1 uppercase tracking-widest border-l-4 border-amber-500"
+                                >
+                                  Sesi Belajar KBM per Mata Pelajaran
+                                </td>
+                              </tr>
+                              {semesterData.subjects?.map((sub) => (
+                                <tr
+                                  key={sub.mapel_id}
+                                  className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
+                                >
+                                  <td className="sticky left-0 z-10 bg-white dark:bg-slate-900 px-3 py-2 font-semibold text-slate-800 dark:text-slate-200 border-r border-slate-200 dark:border-slate-800 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)] max-w-[260px]">
+                                    <div className="flex items-center gap-1.5 truncate">
+                                      <GraduationCap className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                                      <span className="truncate" title={sub.nama_mapel}>
+                                        {sub.nama_mapel}
+                                      </span>
+                                    </div>
+                                  </td>
+                                  {semesterData.months?.map((mKey) => (
+                                    <td
+                                      key={`${sub.mapel_id}-${mKey}`}
+                                      className="px-2 py-1.5 text-center border-r border-slate-100 dark:border-slate-800/60"
+                                    >
+                                      {renderCell(sub.by_month?.[mKey])}
+                                    </td>
+                                  ))}
+                                  <td className="sm:sticky sm:right-0 z-10 bg-white dark:bg-slate-900 px-3 py-1.5 text-center border-l border-slate-200 dark:border-slate-800 shadow-[-2px_0_5px_-2px_rgba(0,0,0,0.05)] text-[10.5px]">
+                                    {renderTotal(sub)}
+                                  </td>
+                                </tr>
+                              ))}
+                              {(!semesterData.subjects || semesterData.subjects.length === 0) && (
+                                <tr>
+                                  <td colSpan={monthCount + 2} className="px-4 py-6 text-center text-slate-400">
+                                    Belum ada catatan sesi KBM pada semester ini.
+                                  </td>
+                                </tr>
+                              )}
+                            </>
+                          );
+                        })()}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
               )}
             </div>
           )}

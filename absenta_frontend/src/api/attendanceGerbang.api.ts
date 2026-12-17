@@ -255,6 +255,16 @@ export async function getRekapBulananSiswa(
   });
 }
 
+export interface SemesterChannelBucket {
+  hadir: number;
+  terlambat: number;
+  sakit: number;
+  izin: number;
+  alpa: number;
+  total: number;
+  persentase: number;
+}
+
 export interface RekapSemesterSiswaData {
   semester_nama: string;
   months: string[];
@@ -267,14 +277,11 @@ export interface RekapSemesterSiswaData {
     total_hari_efektif: number;
     persentase_kehadiran: number;
   };
-  pembiasaan: {
-    hadir: number;
-    terlambat: number;
-    sakit: number;
-    izin: number;
-    alpa: number;
-    total: number;
-    persentase: number;
+  gerbang?: SemesterChannelBucket & {
+    by_month: Record<string, SemesterChannelBucket>;
+  };
+  pembiasaan: SemesterChannelBucket & {
+    by_month?: Record<string, SemesterChannelBucket>;
   };
   monthly_breakdown: Array<{
     bulan: string;
@@ -295,6 +302,7 @@ export interface RekapSemesterSiswaData {
     alpa: number;
     total: number;
     persentase: number;
+    by_month?: Record<string, SemesterChannelBucket>;
   }>;
 }
 

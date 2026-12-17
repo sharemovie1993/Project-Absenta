@@ -332,9 +332,64 @@ export async function getRekapSemesterSiswa(request: AuthenticatedRequest, reply
       )
     );
 
-    const summary = { hadir: 0, terlambat: 0, sakit: 0, izin: 0, alpa: 0, total_hari_efektif: 0 };
-    const pembiasaan = { hadir: 0, terlambat: 0, sakit: 0, izin: 0, alpa: 0, total: 0 };
-    const subjectMap = new Map<string, { mapel_id: string; nama_mapel: string; hadir: number; terlambat: number; sakit: number; izin: number; alpa: number; total: number }>();
+    type Bucket = {
+      hadir: number;
+      terlambat: number;
+      sakit: number;
+      izin: number;
+      alpa: number;
+      total: number;
+      persentase: number;
+    };
+    const emptyBucket = (): Bucket => ({
+      hadir: 0,
+      terlambat: 0,
+      sakit: 0,
+      izin: 0,
+      alpa: 0,
+      total: 0,
+      persentase: 100,
+    });
+    const applyStatus = (b: Bucket, statusRaw?: string | null) => {
+      const s = String(statusRaw || '').toUpperCase();
+      if (!s) return;
+      if (s === 'HADIR' || s === 'TEPAT_WAKTU') {
+        b.hadir++;
+        b.total++;
+      } else if (s === 'TERLAMBAT') {
+        b.terlambat++;
+        b.total++;
+      } else if (s === 'SAKIT') {
+        b.sakit++;
+        b.total++;
+      } else if (s === 'IZIN') {
+        b.izin++;
+        b.total++;
+      } else if (s === 'ALPA') {
+        b.alpa++;
+        b.total++;
+      }
+    };
+    const finalizePct = (b: Bucket): Bucket => ({
+      ...b,
+      persentase: b.total > 0 ? Math.round(((b.hadir + b.terlambat) / b.total) * 100) : 100,
+    });
+
+    const summary = emptyBucket();
+    const gerbangByMonth: Record<string, Bucket> = {};
+    const gerbangTotal = emptyBucket();
+    const pembiasaanByMonth: Record<string, Bucket> = {};
+    const pembiasaanTotal = emptyBucket();
+
+    const subjectMap = new Map<
+      string,
+      {
+        mapel_id: string;
+        nama_mapel: string;
+        by_month: Record<string, Bucket>;
+        total_bucket: Bucket;
+      }
+    >();
     const monthlyBreakdown: Array<{
       bulan: string;
       hadir: number;
@@ -347,63 +402,78 @@ export async function getRekapSemesterSiswa(request: AuthenticatedRequest, reply
 
     monthlyResults.forEach((res: any, idx: number) => {
       const mKey = months[idx];
-      if (!res) {
-        monthlyBreakdown.push({ bulan: mKey, hadir: 0, terlambat: 0, sakit: 0, izin: 0, alpa: 0, persentase: 0 });
-        return;
-      }
+      const mGerbang = emptyBucket();
+      const mPembiasaan = emptyBucket();
+      const mOverall = emptyBucket();
 
-      const st = res.statistik || {};
-      const h = Number(st.hadir || 0);
-      const t = Number(st.terlambat || 0);
-      const s = Number(st.sakit || 0);
-      const i = Number(st.izin || 0);
-      const a = Number(st.alpa || 0);
-      const eff = Number(st.total_hari_efektif || h + t + s + i + a);
+      if (res) {
+        const matrix = res.mapel_matrix;
+        const mapelList: Array<{ id: string; nama_mapel: string }> = Array.isArray(matrix?.mapel_list)
+          ? matrix.mapel_list
+          : [];
+        const records: any[] = Array.isArray(matrix?.records) ? matrix.records : [];
 
-      summary.hadir += h;
-      summary.terlambat += t;
-      summary.sakit += s;
-      summary.izin += i;
-      summary.alpa += a;
-      summary.total_hari_efektif += eff;
+        for (const mp of mapelList) {
+          if (!mp?.id) continue;
+          if (!subjectMap.has(mp.id)) {
+            subjectMap.set(mp.id, {
+              mapel_id: mp.id,
+              nama_mapel: mp.nama_mapel || 'Mata Pelajaran',
+              by_month: {},
+              total_bucket: emptyBucket(),
+            });
+          }
+        }
 
-      const mTotal = h + t + s + i + a;
-      const mPct = mTotal > 0 ? Math.round(((h + t) / mTotal) * 100) : 0;
-      monthlyBreakdown.push({ bulan: mKey, hadir: h, terlambat: t, sakit: s, izin: i, alpa: a, persentase: mPct });
-
-      const ch = st.channel_summary;
-      if (ch?.pembiasaan) {
-        pembiasaan.hadir += Number(ch.pembiasaan.hadir || 0);
-        pembiasaan.terlambat += Number(ch.pembiasaan.terlambat || 0);
-        pembiasaan.sakit += Number(ch.pembiasaan.sakit || 0);
-        pembiasaan.izin += Number(ch.pembiasaan.izin || 0);
-        pembiasaan.alpa += Number(ch.pembiasaan.alpa || 0);
-        pembiasaan.total += Number(ch.pembiasaan.total || 0);
-      }
-
-      if (Array.isArray(res.detail)) {
-        for (const day of res.detail) {
-          if (!Array.isArray(day.sesi_kbm)) continue;
-          for (const sesi of day.sesi_kbm) {
-            const mId = String(sesi.mapel_id || sesi.nama_mapel || 'MAPEL');
-            const mName = String(sesi.nama_mapel || 'Mata Pelajaran');
-            if (!subjectMap.has(mId)) {
-              subjectMap.set(mId, { mapel_id: mId, nama_mapel: mName, hadir: 0, terlambat: 0, sakit: 0, izin: 0, alpa: 0, total: 0 });
+        for (const rec of records) {
+          if (rec?.gerbang?.datang_status) {
+            const stGerbang = rec.gerbang.is_terlambat ? 'TERLAMBAT' : rec.gerbang.datang_status;
+            applyStatus(mGerbang, stGerbang);
+            applyStatus(gerbangTotal, stGerbang);
+          }
+          if (rec?.pembiasaan?.status) {
+            applyStatus(mPembiasaan, rec.pembiasaan.status);
+            applyStatus(pembiasaanTotal, rec.pembiasaan.status);
+          }
+          const sessions = rec?.mapel_sessions;
+          if (sessions && typeof sessions === 'object') {
+            for (const [mId, sess] of Object.entries(sessions) as Array<[string, any]>) {
+              if (!sess || !sess.status) continue;
+              if (!subjectMap.has(mId)) {
+                const fallbackName = matrix?.summary_per_mapel?.[mId]?.nama_mapel || 'Mata Pelajaran';
+                subjectMap.set(mId, {
+                  mapel_id: mId,
+                  nama_mapel: fallbackName,
+                  by_month: {},
+                  total_bucket: emptyBucket(),
+                });
+              }
+              const subEntry = subjectMap.get(mId)!;
+              if (!subEntry.by_month[mKey]) subEntry.by_month[mKey] = emptyBucket();
+              applyStatus(subEntry.by_month[mKey], sess.status);
+              applyStatus(subEntry.total_bucket, sess.status);
+              applyStatus(mOverall, sess.status);
+              applyStatus(summary, sess.status);
             }
-            const bucket = subjectMap.get(mId)!;
-            const statusUpper = String(sesi.status || '').toUpperCase();
-            if (statusUpper === 'HADIR') { bucket.hadir++; bucket.total++; }
-            else if (statusUpper === 'TERLAMBAT') { bucket.terlambat++; bucket.total++; }
-            else if (statusUpper === 'SAKIT') { bucket.sakit++; bucket.total++; }
-            else if (statusUpper === 'IZIN') { bucket.izin++; bucket.total++; }
-            else if (statusUpper === 'ALPA') { bucket.alpa++; bucket.total++; }
           }
         }
       }
+
+      gerbangByMonth[mKey] = finalizePct(mGerbang);
+      pembiasaanByMonth[mKey] = finalizePct(mPembiasaan);
+      const finalizedOverall = finalizePct(mOverall);
+      monthlyBreakdown.push({
+        bulan: mKey,
+        hadir: finalizedOverall.hadir,
+        terlambat: finalizedOverall.terlambat,
+        sakit: finalizedOverall.sakit,
+        izin: finalizedOverall.izin,
+        alpa: finalizedOverall.alpa,
+        persentase: finalizedOverall.total > 0 ? finalizedOverall.persentase : 0,
+      });
     });
 
-    const denom = summary.hadir + summary.terlambat + summary.sakit + summary.izin + summary.alpa;
-    const persentaseKehadiran = denom > 0 ? Math.round(((summary.hadir + summary.terlambat) / denom) * 100) : 100;
+    const finalizedSummary = finalizePct(summary);
 
     return reply.status(200).send({
       success: true,
@@ -411,17 +481,44 @@ export async function getRekapSemesterSiswa(request: AuthenticatedRequest, reply
       data: {
         semester_nama: semester?.nama_semester || 'Semester Aktif',
         months,
-        summary: { ...summary, persentase_kehadiran: persentaseKehadiran },
+        summary: {
+          hadir: finalizedSummary.hadir,
+          terlambat: finalizedSummary.terlambat,
+          sakit: finalizedSummary.sakit,
+          izin: finalizedSummary.izin,
+          alpa: finalizedSummary.alpa,
+          total_hari_efektif: finalizedSummary.total,
+          persentase_kehadiran: finalizedSummary.persentase,
+        },
+        gerbang: {
+          ...finalizePct(gerbangTotal),
+          by_month: gerbangByMonth,
+        },
         pembiasaan: {
-          ...pembiasaan,
-          persentase: pembiasaan.total > 0 ? Math.round(((pembiasaan.hadir + pembiasaan.terlambat) / pembiasaan.total) * 100) : 100,
+          ...finalizePct(pembiasaanTotal),
+          by_month: pembiasaanByMonth,
         },
         monthly_breakdown: monthlyBreakdown,
         subjects: Array.from(subjectMap.values())
-          .map((sub) => ({
-            ...sub,
-            persentase: sub.total > 0 ? Math.round(((sub.hadir + sub.terlambat) / sub.total) * 100) : 100,
-          }))
+          .map((sub) => {
+            const finalizedByMonth: Record<string, Bucket> = {};
+            for (const mKey of months) {
+              finalizedByMonth[mKey] = finalizePct(sub.by_month[mKey] || emptyBucket());
+            }
+            const tot = finalizePct(sub.total_bucket);
+            return {
+              mapel_id: sub.mapel_id,
+              nama_mapel: sub.nama_mapel,
+              hadir: tot.hadir,
+              terlambat: tot.terlambat,
+              sakit: tot.sakit,
+              izin: tot.izin,
+              alpa: tot.alpa,
+              total: tot.total,
+              persentase: tot.persentase,
+              by_month: finalizedByMonth,
+            };
+          })
           .sort((a, b) => a.nama_mapel.localeCompare(b.nama_mapel)),
       },
     });
