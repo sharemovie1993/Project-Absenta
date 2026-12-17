@@ -1208,10 +1208,11 @@ export class PdfRaporService {
       let mapelTd = '';
       mapelColumns.forEach((m: any, mIdx: number) => {
         const val = s.grades?.[m.id];
+        const numVal = Number(val);
         const color = mapelColors[mIdx % mapelColors.length];
         mapelTd += `
           <td style="border: 1px solid #64748b; text-align: center; vertical-align: middle; font-size: 8px; padding: 1px; background-color: ${color.tint};">
-            ${val !== undefined && val !== null && val > 0 ? val : '-'}
+            ${val !== undefined && val !== null && Number.isFinite(numVal) && numVal > 0 ? Math.round(numVal) : '-'}
           </td>
         `;
       });
@@ -1237,7 +1238,7 @@ export class PdfRaporService {
           <td style="border: 1px solid #64748b; text-align: center; vertical-align: middle; font-size: 8px;">${sakit}</td>
           <td style="border: 1px solid #64748b; text-align: center; vertical-align: middle; font-size: 8px;">${izin}</td>
           <td style="border: 1px solid #64748b; text-align: center; vertical-align: middle; font-size: 8px;">${alpa}</td>
-          <td style="border: 1px solid #64748b; text-align: center; vertical-align: middle; font-size: 8px; font-weight: bold; background: #fef9c3;">${s.total || 0}</td>
+          <td style="border: 1px solid #64748b; text-align: center; vertical-align: middle; font-size: 8px; font-weight: bold; background: #fef9c3;">${s.total ? Math.round(Number(s.total)) : 0}</td>
           <td style="border: 1px solid #64748b; text-align: center; vertical-align: middle; font-size: 8px; font-weight: bold; background: #fed7aa;">${s.rata_rata ? Math.round(s.rata_rata) : 0}</td>
           <td style="border: 1px solid #64748b; text-align: center; vertical-align: middle; font-size: 8px; font-weight: bold; background: ${rankBg};">${rankVal}</td>
         </tr>

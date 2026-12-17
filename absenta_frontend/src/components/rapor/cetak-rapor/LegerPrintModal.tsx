@@ -716,7 +716,7 @@ export const LegerPrintModal: React.FC<LegerPrintModalProps> = React.memo(({
                                   const palette = MAPEL_PALETTE[mIdx % MAPEL_PALETTE.length];
                                   const rawScore = Number(s.grades?.[m.id]);
                                   const displayScore =
-                                    Number.isFinite(rawScore) && rawScore > 0 ? Number(rawScore.toFixed(2)) : '-';
+                                    Number.isFinite(rawScore) && rawScore > 0 ? Math.round(rawScore) : '-';
                                   return (
                                     <td
                                       key={m.id || mIdx}
@@ -748,7 +748,7 @@ export const LegerPrintModal: React.FC<LegerPrintModalProps> = React.memo(({
                                 </td>
                                 <td className={cn('border border-slate-600 bg-amber-50 text-center font-bold overflow-hidden whitespace-nowrap tabular-nums px-0.5', cellPy)}>
                                   {s.total !== undefined && s.total !== null && Number.isFinite(Number(s.total))
-                                    ? Number(Number(s.total).toFixed(2))
+                                    ? Math.round(Number(s.total))
                                     : '-'}
                                 </td>
                                 <td className={cn('border border-slate-600 bg-amber-100/80 text-center font-bold overflow-hidden whitespace-nowrap tabular-nums px-0.5', cellPy)}>

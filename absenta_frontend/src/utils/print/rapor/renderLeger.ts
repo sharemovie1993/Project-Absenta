@@ -209,7 +209,7 @@ export const generateLegerPdf = async (options: {
   const bodyRows = students.map((s, idx) => {
     const mapelScores = mapelList.map((m, mIdx) => {
       const score = Number(s.grades?.[m.id]);
-      const val = Number.isFinite(score) && score > 0 ? Number(score.toFixed(2)) : '-';
+      const val = Number.isFinite(score) && score > 0 ? Math.round(score) : '-';
       const colColor = mapelPalette[mIdx % mapelPalette.length];
       return {
         content: val,
@@ -239,7 +239,7 @@ export const generateLegerPdf = async (options: {
       {
         content:
           s.total !== undefined && s.total !== null && Number.isFinite(Number(s.total))
-            ? Number(Number(s.total).toFixed(2))
+            ? Math.round(Number(s.total))
             : 0,
         styles: { fillColor: [254, 249, 195], fontStyle: 'bold', halign: 'center' },
       },
