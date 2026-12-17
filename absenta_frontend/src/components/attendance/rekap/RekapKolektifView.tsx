@@ -46,6 +46,11 @@ const TrackingSiswaView = lazy(() =>
     default: m.TrackingSiswaView,
   }))
 );
+const TrackingSiswaBatchPrintModal = lazy(() =>
+  import('../tracking/TrackingSiswaBatchPrintModal').then((m) => ({
+    default: m.TrackingSiswaBatchPrintModal,
+  }))
+);
 import type { RekapBulananKelasRow, ViewMode } from './types';
 import { cn } from '@/lib/utils';
 
@@ -166,6 +171,7 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(25);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+  const [isBatchTrackingPrintOpen, setIsBatchTrackingPrintOpen] = useState(false);
 
   // PDF Preview State
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
@@ -674,10 +680,23 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
                   <strong>Fitur Pelacakan:</strong> Klik nama siswa atau tombol <strong>Lacak</strong> untuk menganalisis jejak kehadiran 4 channel (Gerbang, Pembiasaan, KBM, PKL) secara individual.
                 </span>
               </div>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-indigo-600 text-white text-[10.5px] font-bold shrink-0">
-                <Calendar className="w-3 h-3" />
-                <span>Akumulasi 1 Semester · {namaSemester}</span>
-              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setIsBatchTrackingPrintOpen(true)}
+                  className="h-7 px-2.5 rounded-lg text-[11px] font-bold border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100/70 dark:hover:bg-indigo-900/50 cursor-pointer gap-1.5"
+                  title="Cetak Lembar Tracking Presensi seluruh siswa di kelas ini sekaligus"
+                >
+                  <Printer className="w-3 h-3" />
+                  <span>Cetak Tracking Sekaligus ({filteredRows.length})</span>
+                </Button>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-indigo-600 text-white text-[10.5px] font-bold shrink-0">
+                  <Calendar className="w-3 h-3" />
+                  <span>Akumulasi 1 Semester · {namaSemester}</span>
+                </span>
+              </div>
             </div>
 
             {/* TABEL SUMMARY DESKTOP (11 Kolom Proporsional) */}
@@ -1043,6 +1062,23 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
           rows={filteredRows.length > 0 ? filteredRows : rows}
           dayNumbers={dayNumbers}
         />
+      )}
+
+      {/* Modal Cetak Tracking Presensi Per Siswa Sekaligus (Batch Seperti Rapor) */}
+      {isBatchTrackingPrintOpen && (
+        <Suspense fallback={null}>
+          <TrackingSiswaBatchPrintModal
+            isOpen={isBatchTrackingPrintOpen}
+            onClose={() => setIsBatchTrackingPrintOpen(false)}
+            kelasId={kelasId}
+            kelasNama={selectedKelasLabel}
+            tahunPelajaran={selectedTahunLabel}
+            bulan={bulan}
+            waliKelasNama={rekapData?.waliKelasName}
+            waliKelasNip={rekapData?.waliKelasNip}
+            students={filteredRows.length > 0 ? filteredRows : rows}
+          />
+        </Suspense>
       )}
     </div>
   );
