@@ -475,11 +475,33 @@ export async function getRekapSemesterSiswa(request: AuthenticatedRequest, reply
 
     const finalizedSummary = finalizePct(summary);
 
+    // Wali Kelas resmi rombel siswa (SSOT resolveWaliKelasInfo), bukan user yang login
+    let waliKelas: { nama_guru: string; nip: string | null } | null = null;
+    let kelasNamaResolved = '';
+    try {
+      const akademik = await prisma.siswaAkademik.findFirst({
+        where: {
+          siswa_id: siswaId,
+          ...(tpId ? { tahun_pelajaran_id: tpId } : {}),
+        },
+        orderBy: { created_at: 'desc' },
+        include: { kelas: true },
+      });
+      if (akademik?.kelas_id) {
+        waliKelas = await rekapService.resolveWaliKelasInfo(akademik.kelas_id, tenantId);
+        kelasNamaResolved = (akademik as any)?.kelas?.nama_kelas || '';
+      }
+    } catch (_) {
+      waliKelas = null;
+    }
+
     return reply.status(200).send({
       success: true,
       message: 'Akumulasi kehadiran 1 semester siswa berhasil diambil',
       data: {
         semester_nama: semester?.nama_semester || 'Semester Aktif',
+        wali_kelas: waliKelas,
+        kelas_nama: kelasNamaResolved,
         months,
         summary: {
           hadir: finalizedSummary.hadir,

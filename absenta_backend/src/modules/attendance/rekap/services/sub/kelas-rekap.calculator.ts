@@ -173,7 +173,7 @@ export class KelasRekapCalculator {
     }
   }
 
-  private async resolveWaliKelasInfo(
+  async resolveWaliKelasInfo(
     kelasId: string,
     tenantId: string
   ): Promise<{ nama_guru: string; nip: string | null } | null> {

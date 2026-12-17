@@ -27,6 +27,10 @@ export class KelasRekapService {
     return rekapImplService.getRekapBulananSekolah(tenantId, bulan, jurusanId);
   }
 
+  async resolveWaliKelasInfo(kelasId: string, tenantId: string) {
+    return rekapImplService.resolveWaliKelasInfo(kelasId, tenantId);
+  }
+
   async getRekapBulananMapel(kelasId: string, mapelId: string, bulan: string, tenantId: string, tahunPelajaranId?: string, unitPengajaranId?: string) {
     return rekapImplService.getRekapBulananMapel(kelasId, mapelId, bulan, tenantId, tahunPelajaranId, unitPengajaranId);
   }

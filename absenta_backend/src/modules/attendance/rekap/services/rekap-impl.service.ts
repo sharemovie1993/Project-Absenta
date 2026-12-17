@@ -188,6 +188,7 @@ export class RekapImplService {
 
   async getRekapBulananKelas(...args: any[]) { return (this.kelasCalc as any).getRekapBulananKelas(...args); }
   async getRekapSemesterKelas(...args: any[]) { return (this.kelasCalc as any).getRekapSemesterKelas(...args); }
+  async resolveWaliKelasInfo(kelasId: string, tenantId: string) { return (this.kelasCalc as any).resolveWaliKelasInfo(kelasId, tenantId); }
   async getRekapBulananMapel(...args: any[]) { return (this.kelasCalc as any).getRekapBulananMapel(...args); }
   async getRekapSemesterMapel(...args: any[]) { return (this.kelasCalc as any).getRekapSemesterMapel(...args); }
   async getRekapBulananSekolah(...args: any[]) { return (this.kelasCalc as any).getRekapBulananSekolah(...args); }

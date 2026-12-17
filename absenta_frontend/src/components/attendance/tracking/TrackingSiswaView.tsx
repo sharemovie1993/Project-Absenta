@@ -289,7 +289,7 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
       });
       return (res?.data || null) as RekapSemesterSiswaData | null;
     },
-    enabled: !!selectedSiswaId && viewMode === 'SEMESTER' && !isLocked,
+    enabled: !!selectedSiswaId && (viewMode === 'SEMESTER' || isPrintModalOpen) && !isLocked,
     staleTime: 5 * 60 * 1000,
   });
   const semesterData = semesterRekapQuery.data;
@@ -1022,7 +1022,8 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
             semesterData={semesterData || undefined}
             matrixData={monthData?.mapel_matrix}
             channelSummary={channelSummary}
-            waliKelasNama={user?.nama || user?.name || 'Wali Kelas'}
+            waliKelasNama={semesterData?.wali_kelas?.nama_guru || 'Wali Kelas'}
+            waliKelasNip={semesterData?.wali_kelas?.nip || ''}
             batchStudentCount={shouldHideSelector ? 0 : siswaOptions.length}
             onPrintAll={() => {
               setIsPrintModalOpen(false);
@@ -1044,7 +1045,8 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
             semesterId={semesterId}
             viewMode={viewMode === 'SEMESTER' ? 'SEMESTER' : 'MATRIX'}
             bulan={bulan}
-            waliKelasNama={user?.nama || user?.name || 'Wali Kelas'}
+            waliKelasNama={semesterData?.wali_kelas?.nama_guru || 'Wali Kelas'}
+            waliKelasNip={semesterData?.wali_kelas?.nip || ''}
             students={siswaOptions?.map((o) => ({ siswa_id: o.value, nama_siswa: o.label }))}
           />
         </Suspense>

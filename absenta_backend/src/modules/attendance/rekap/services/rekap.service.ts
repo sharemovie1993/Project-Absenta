@@ -55,6 +55,10 @@ export class RekapService {
     return kelasRekapService.getRekapBulananKelas(kelasId, bulan, tenantId, tahunPelajaranId, _scope, jenisKegiatan);
   }
 
+  async resolveWaliKelasInfo(kelasId: string, tenantId: string) {
+    return kelasRekapService.resolveWaliKelasInfo(kelasId, tenantId);
+  }
+
   async getRekapSemesterKelas(kelasId: string, tenantId: string, semesterId?: string, tahunPelajaranId?: string, _scope?: DataScope, jenisKegiatan?: string) {
     return kelasRekapService.getRekapSemesterKelas(kelasId, tenantId, semesterId, tahunPelajaranId, _scope, jenisKegiatan);
   }
