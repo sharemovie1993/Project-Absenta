@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { storageService } from '@/infra/storage/storage.service';
 import { getRedisConnection } from '@/infra/redis/redisClient';
 import axios from 'axios';
+import { CbtScoringEngine, type CbtJenisSoalType } from '../helpers/cbt-scoring.engine';
 
 export interface QueryBankSoalDto {
   page?: number;
@@ -1328,24 +1329,12 @@ export class CbtBankSoalService {
   }
 
   /**
-   * Helper: Ekstrak seluruh URL gambar (stimulus & opsi A-E) dari daftar butir soal
+   * Helper: Ekstrak seluruh URL gambar (stimulus & seluruh struktur opsi multi-tipe) dari daftar butir soal
    */
   private static extractMediaUrlsFromSoalList(
     soalItems: Array<{ gambar_stimulus_url?: string | null; opsi_jawaban_json?: any }>
   ): string[] {
-    const urls = new Set<string>();
-    for (const s of soalItems || []) {
-      if (s?.gambar_stimulus_url && typeof s.gambar_stimulus_url === 'string') {
-        urls.add(s.gambar_stimulus_url.trim());
-      }
-      const opsiList = Array.isArray(s?.opsi_jawaban_json) ? s.opsi_jawaban_json : [];
-      for (const opt of opsiList) {
-        if (opt?.gambar_url && typeof opt.gambar_url === 'string') {
-          urls.add(opt.gambar_url.trim());
-        }
-      }
-    }
-    return Array.from(urls).filter(Boolean);
+    return CbtScoringEngine.extractMediaUrlsFromQuestions(soalItems);
   }
 
   /**
@@ -1424,9 +1413,13 @@ export class CbtBankSoalService {
       });
 
       const redis = getRedisConnection();
-      if (redis && activeJadwals.length > 0) {
-        for (const j of activeJadwals) {
-          await redis.del(`cbt:${tenantId}:bundle:${j.id}`).catch(() => null);
+      if (redis) {
+        await redis.del(`cbt:${tenantId}:scoring_keys:${bankSoalId}`).catch(() => null);
+        await redis.del(`cbt:${tenantId}:scoring_rules_v2:${bankSoalId}`).catch(() => null);
+        if (activeJadwals.length > 0) {
+          for (const j of activeJadwals) {
+            await redis.del(`cbt:${tenantId}:bundle:${j.id}`).catch(() => null);
+          }
         }
       }
     } catch (err) {
@@ -1527,6 +1520,13 @@ export class CbtBankSoalService {
       nomorUrut = (last?.nomor_urut || 0) + 1;
     }
 
+    const normalizedInput = CbtScoringEngine.normalizeAndValidateQuestionInput({
+      jenis_soal: data.jenis_soal,
+      opsi_jawaban_json: data.opsi_jawaban_json,
+      kunci_jawaban: data.kunci_jawaban,
+      bobot: data.bobot,
+    });
+
     const created = await prisma.$transaction(async (tx) => {
       const soal = await tx.cbtSoal.create({
         data: {
@@ -1534,12 +1534,12 @@ export class CbtBankSoalService {
           bank_soal_id: bankSoalId,
           unit_pengajaran_id: resolvedUnitId,
           nomor_urut: nomorUrut,
-          jenis_soal: 'PG',
+          jenis_soal: normalizedInput.jenis_soal,
           konten_pertanyaan: data.konten_pertanyaan,
           gambar_stimulus_url: data.gambar_stimulus_url || null,
-          bobot: data.bobot ?? 1.0,
-          opsi_jawaban_json: data.opsi_jawaban_json,
-          kunci_jawaban: data.kunci_jawaban,
+          bobot: normalizedInput.bobot,
+          opsi_jawaban_json: normalizedInput.opsi_jawaban_json as any,
+          kunci_jawaban: normalizedInput.kunci_jawaban,
           pembahasan: data.pembahasan || null,
         },
         include: {
@@ -1604,6 +1604,21 @@ export class CbtBankSoalService {
 
     const oldUrls = this.extractMediaUrlsFromSoalList([existing]);
 
+    const hasScoringFieldsChange =
+      data.jenis_soal !== undefined ||
+      data.opsi_jawaban_json !== undefined ||
+      data.kunci_jawaban !== undefined ||
+      data.bobot !== undefined;
+
+    const normalizedUpdate = hasScoringFieldsChange
+      ? CbtScoringEngine.normalizeAndValidateQuestionInput({
+          jenis_soal: data.jenis_soal ?? existing.jenis_soal,
+          opsi_jawaban_json: data.opsi_jawaban_json ?? existing.opsi_jawaban_json,
+          kunci_jawaban: data.kunci_jawaban ?? existing.kunci_jawaban,
+          bobot: data.bobot ?? Number(existing.bobot),
+        })
+      : null;
+
     const updated = await prisma.cbtSoal.update({
       where: { id: questionId },
       data: {
@@ -1611,9 +1626,14 @@ export class CbtBankSoalService {
         ...(data.nomor_urut !== undefined ? { nomor_urut: data.nomor_urut } : {}),
         ...(data.konten_pertanyaan ? { konten_pertanyaan: data.konten_pertanyaan } : {}),
         ...(data.gambar_stimulus_url !== undefined ? { gambar_stimulus_url: data.gambar_stimulus_url } : {}),
-        ...(data.bobot !== undefined ? { bobot: data.bobot } : {}),
-        ...(data.opsi_jawaban_json ? { opsi_jawaban_json: data.opsi_jawaban_json } : {}),
-        ...(data.kunci_jawaban ? { kunci_jawaban: data.kunci_jawaban } : {}),
+        ...(normalizedUpdate
+          ? {
+              jenis_soal: normalizedUpdate.jenis_soal,
+              bobot: normalizedUpdate.bobot,
+              opsi_jawaban_json: normalizedUpdate.opsi_jawaban_json as any,
+              kunci_jawaban: normalizedUpdate.kunci_jawaban,
+            }
+          : {}),
         ...(data.pembahasan !== undefined ? { pembahasan: data.pembahasan } : {}),
       },
       include: {
@@ -1762,18 +1782,24 @@ export class CbtBankSoalService {
         const itemUnitId = item.unit_pengajaran_id !== undefined
           ? (item.unit_pengajaran_id || null)
           : defaultUnitId;
+        const normalizedItem = CbtScoringEngine.normalizeAndValidateQuestionInput({
+          jenis_soal: item.jenis_soal,
+          opsi_jawaban_json: item.opsi_jawaban_json,
+          kunci_jawaban: item.kunci_jawaban,
+          bobot: item.bobot,
+        });
         const created = await tx.cbtSoal.create({
           data: {
             tenant_id: tenantId,
             bank_soal_id: bankSoalId,
             unit_pengajaran_id: itemUnitId,
             nomor_urut: currentOrder,
-            jenis_soal: 'PG',
+            jenis_soal: normalizedItem.jenis_soal,
             konten_pertanyaan: item.konten_pertanyaan,
             gambar_stimulus_url: item.gambar_stimulus_url || null,
-            bobot: item.bobot ?? 1.0,
-            opsi_jawaban_json: item.opsi_jawaban_json,
-            kunci_jawaban: item.kunci_jawaban,
+            bobot: normalizedItem.bobot,
+            opsi_jawaban_json: normalizedItem.opsi_jawaban_json as any,
+            kunci_jawaban: normalizedItem.kunci_jawaban,
             pembahasan: item.pembahasan || null,
           },
         });
@@ -1887,11 +1913,11 @@ export class CbtBankSoalService {
     const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
     const parsedQuestions: Array<{
       nomor_urut: number;
-      jenis_soal: 'PG';
+      jenis_soal: CbtJenisSoalType;
       konten_pertanyaan: string;
       gambar_stimulus_url: string | null;
       bobot: number;
-      opsi_jawaban_json: Array<{ kode: string; teks: string }>;
+      opsi_jawaban_json: unknown;
       kunci_jawaban: string;
       pembahasan: string | null;
     }> = [];
@@ -2001,9 +2027,39 @@ export class CbtBankSoalService {
       // Gabungkan deskripsi jika ada
       const questionContent = desc ? `${finalTitle}\n\n${String(desc).trim()}` : finalTitle;
 
+      // Deteksi otomatis jenis soal dari tipe field Google Form:
+      // 0 = Short Answer -> ISIAN_SINGKAT, 1 = Paragraph -> URAIAN, 4 = Checkboxes -> PG_KOMPLEKS, lainnya -> PG
+      if (fieldType === 1 && cleanedOptions.length === 0) {
+        parsedQuestions.push({
+          nomor_urut: questionIndex++,
+          jenis_soal: 'URAIAN',
+          konten_pertanyaan: questionContent,
+          gambar_stimulus_url: stimulusImage,
+          bobot: 2.0,
+          opsi_jawaban_json: { placeholder: 'Tuliskan jawaban uraian Anda...', max_chars: 4000 },
+          kunci_jawaban: '(Koreksi Manual Guru)',
+          pembahasan: null,
+        });
+        continue;
+      }
+
+      if (fieldType === 0 && cleanedOptions.length === 0) {
+        parsedQuestions.push({
+          nomor_urut: questionIndex++,
+          jenis_soal: 'ISIAN_SINGKAT',
+          konten_pertanyaan: questionContent,
+          gambar_stimulus_url: stimulusImage,
+          bobot: 1.0,
+          opsi_jawaban_json: { placeholder: 'Ketik jawaban singkat...', case_sensitive: false },
+          kunci_jawaban: 'Jawaban',
+          pembahasan: null,
+        });
+        continue;
+      }
+
       // Format opsi ke JSON A, B, C, D, ...
       const opsiJson = cleanedOptions.length >= 2
-        ? cleanedOptions.map((optText: string, idx: number) => ({
+        ? cleanedOptions.slice(0, 8).map((optText: string, idx: number) => ({
             kode: OPTION_LETTERS[idx] || String.fromCharCode(65 + idx),
             teks: optText,
           }))
@@ -2012,14 +2068,16 @@ export class CbtBankSoalService {
             { kode: 'B', teks: 'Salah' },
           ];
 
+      const detectedJenis: CbtJenisSoalType = fieldType === 4 ? 'PG_KOMPLEKS' : 'PG';
+
       parsedQuestions.push({
         nomor_urut: questionIndex++,
-        jenis_soal: 'PG',
+        jenis_soal: detectedJenis,
         konten_pertanyaan: questionContent,
         gambar_stimulus_url: stimulusImage,
         bobot: 1.0,
         opsi_jawaban_json: opsiJson,
-        kunci_jawaban: 'A', // Default kunci jawaban A (guru dapat menyesuaikan di modal pratinjau)
+        kunci_jawaban: 'A',
         pembahasan: null,
       });
     }

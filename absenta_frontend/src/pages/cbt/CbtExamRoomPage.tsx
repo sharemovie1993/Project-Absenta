@@ -45,7 +45,12 @@ import { cbtApi, cbtQueryKeys } from '@/api/cbt.api';
 import { cbtOfflineStorage, LocalAnswerRecord } from '@/utils/cbtOfflineStorage';
 import type { CbtSoal, CbtStudentAnswerItem } from '@/types/cbt.types';
 import { CbtContentRenderer } from '@/components/cbt/common/CbtContentRenderer';
-import { CbtOptionsRenderer } from '@/components/cbt/common/CbtOptionsRenderer';
+import { CbtAnswerAreaRenderer } from '@/components/cbt/common/CbtAnswerAreaRenderer';
+import {
+  extractPreloadImagesFromPayload,
+  formatStudentNavAnswerBadge,
+  getCbtJenisSoalMeta,
+} from '@/components/cbt/common/cbtQuestionTypeHelper';
 import { UniversalStudentIdentity } from '@/components/common/UniversalStudentIdentity';
 import { ErrorBoundary as InfraErrorBoundary } from '@/components/common/ErrorBoundary';
 import { useAuthStore } from '@/store/authStore';
@@ -84,12 +89,38 @@ const clearSessionStorage = () => {
   } catch {}
 };
 
+interface ExtendedExamSiswaNode {
+  id?: string;
+  nama_lengkap?: string;
+  nama_siswa?: string;
+  Kelas?: { nama_kelas?: string };
+  kelas?: { nama_kelas?: string } | string;
+}
+
+interface ExtendedExamUser {
+  id?: string;
+  siswa_id?: string;
+  full_name?: string;
+  nama_lengkap?: string;
+  name?: string;
+  nama?: string;
+  nama_kelas?: string;
+  siswa_profile?: ExtendedExamSiswaNode;
+  siswa?: ExtendedExamSiswaNode;
+}
+
+const getNativeMultiWindowFlag = (): boolean => {
+  const win = window as unknown as { __ABSENTA_MULTI_WINDOW__?: boolean };
+  return Boolean(win.__ABSENTA_MULTI_WINDOW__);
+};
+
 export default function CbtExamRoomPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const user = useAuthStore((s) => s.user);
-  const studentId = user?.siswa_id || (user as any)?.siswa?.id || user?.id;
+  const extUser = user as unknown as ExtendedExamUser | null;
+  const studentId = user?.siswa_id || extUser?.siswa?.id || user?.id;
 
   // States
   const [step, setStep] = useState<'TOKEN_GATE' | 'CONFIRMATION' | 'EXAM_ROOM' | 'COMPLETED'>('TOKEN_GATE');
@@ -121,7 +152,7 @@ export default function CbtExamRoomPage() {
   const [isSplitScreenBlocked, setIsSplitScreenBlocked] = useState(false);
   const isSplitScreenBlockedRef = useRef(false);
   const lastSplitViolationAtRef = useRef(0);
-  const nativeMultiWindowRef = useRef(Boolean((window as any).__ABSENTA_MULTI_WINDOW__));
+  const nativeMultiWindowRef = useRef(getNativeMultiWindowFlag());
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [finalResult, setFinalResult] = useState<any>(null);
   const [examStartTime, setExamStartTime] = useState<number | null>(() => {
@@ -620,10 +651,8 @@ export default function CbtExamRoomPage() {
     if (nextSoal.gambar_stimulus_url) {
       urlsToPreload.push(nextSoal.gambar_stimulus_url);
     }
-    (nextSoal.opsi_jawaban_json || []).forEach((opt) => {
-      if (opt?.gambar_url) {
-        urlsToPreload.push(opt.gambar_url);
-      }
+    extractPreloadImagesFromPayload(nextSoal.opsi_jawaban_json).forEach((url) => {
+      urlsToPreload.push(url);
     });
 
     urlsToPreload.forEach((url) => {
@@ -700,16 +729,15 @@ export default function CbtExamRoomPage() {
       const currentSisaWaktu = sisaWaktuDetikRef.current;
       const currentTiming = questionTimingRef.current;
 
-      const answersArray: CbtStudentAnswerItem[] = Object.entries(currentAnswers).map(
-        ([soalId, val]) => ({
+      const answersArray: CbtStudentAnswerItem[] =
+        Object.entries(currentAnswers)?.map(([soalId, val]) => ({
           soal_id: soalId,
           jawaban_siswa: val.jawaban,
           is_ragu: val.isRagu,
           timestamp: Date.now(),
           durasi_detik: currentTiming[soalId]?.durasiDetik ?? 0,
           revisit_count: currentTiming[soalId]?.revisitCount ?? 1,
-        })
-      );
+        })) || [];
 
       if (answersArray.length > 0 && jadwalId && navigator.onLine) {
         try {
@@ -743,16 +771,15 @@ export default function CbtExamRoomPage() {
       const currentSisaWaktu = sisaWaktuDetikRef.current;
       const currentTiming = questionTimingRef.current;
 
-      const answersArray: CbtStudentAnswerItem[] = Object.entries(currentAnswers).map(
-        ([soalId, val]) => ({
+      const answersArray: CbtStudentAnswerItem[] =
+        Object.entries(currentAnswers)?.map(([soalId, val]) => ({
           soal_id: soalId,
           jawaban_siswa: val.jawaban,
           is_ragu: val.isRagu,
           timestamp: Date.now(),
           durasi_detik: currentTiming[soalId]?.durasiDetik ?? 0,
           revisit_count: currentTiming[soalId]?.revisitCount ?? 1,
-        })
-      );
+        })) || [];
 
       if (navigator.onLine) {
         try {
@@ -797,7 +824,7 @@ export default function CbtExamRoomPage() {
 
     const evaluateSplitOrFloatingWindow = () => {
       // 1. Sinyal langsung dari Native Android (MainActivity.onMultiWindowModeChanged)
-      if (nativeMultiWindowRef.current || Boolean((window as any).__ABSENTA_MULTI_WINDOW__)) {
+      if (nativeMultiWindowRef.current || getNativeMultiWindowFlag()) {
         isSplitScreenBlockedRef.current = true;
         setIsSplitScreenBlocked(true);
         void recordSplitViolationWithCooldown('Terdeteksi mode Split-Screen / Floating Window Android');
@@ -1032,14 +1059,15 @@ export default function CbtExamRoomPage() {
       flushCurrentQuestionTime();
       const currentTiming = questionTimingRef.current;
 
-      const answersArray: CbtStudentAnswerItem[] = (soalList || []).map((s) => ({
-        soal_id: s.id,
-        jawaban_siswa: answersMap[s.id]?.jawaban || '',
-        is_ragu: answersMap[s.id]?.isRagu || false,
-        timestamp: Date.now(),
-        durasi_detik: currentTiming[s.id]?.durasiDetik ?? 0,
-        revisit_count: currentTiming[s.id]?.revisitCount ?? 1,
-      }));
+      const answersArray: CbtStudentAnswerItem[] =
+        soalList?.map((s) => ({
+          soal_id: s.id,
+          jawaban_siswa: answersMap[s.id]?.jawaban || '',
+          is_ragu: answersMap[s.id]?.isRagu || false,
+          timestamp: Date.now(),
+          durasi_detik: currentTiming[s.id]?.durasiDetik ?? 0,
+          revisit_count: currentTiming[s.id]?.revisitCount ?? 1,
+        })) || [];
 
       const submitPayload = { jawaban_final: answersArray };
       const retryDelaysMs = [1500, 3000];
@@ -1118,15 +1146,16 @@ export default function CbtExamRoomPage() {
   };
 
   const currentSoal = soalList[currentIdx];
+  const currentJenisMeta = getCbtJenisSoalMeta(currentSoal?.jenis_soal);
   const currentAnswer = currentSoal ? answersMap[currentSoal.id]?.jawaban : '';
   const currentIsRagu = currentSoal ? answersMap[currentSoal.id]?.isRagu : false;
 
   const handleSelectAnswerRef = useRef(handleSelectAnswer);
   handleSelectAnswerRef.current = handleSelectAnswer;
 
-  // Shortcut Keyboard: Tekan A-E untuk memilih jawaban, ArrowLeft/ArrowRight untuk pindah soal
+  // Shortcut Keyboard: Tekan A-E untuk memilih jawaban PG, ArrowLeft/ArrowRight untuk pindah soal
   useEffect(() => {
-    if (step !== 'EXAM' || !currentSoal) return;
+    if (step !== 'EXAM_ROOM' || !currentSoal) return;
 
     const onExamAnswerKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1152,7 +1181,7 @@ export default function CbtExamRoomPage() {
           ? codeLetter
           : '';
 
-      if (targetLetter) {
+      if (targetLetter && getCbtJenisSoalMeta(currentSoal.jenis_soal).supportsKeyboardAE) {
         const options = Array.isArray(currentSoal.opsi_jawaban_json)
           ? currentSoal.opsi_jawaban_json
           : [];
@@ -1182,7 +1211,9 @@ export default function CbtExamRoomPage() {
     return () => window.removeEventListener('keydown', onExamAnswerKeyDown);
   }, [step, currentSoal, currentIdx, soalList.length]);
 
-  const totalTerjawab = Object.values(answersMap).filter((v) => Boolean(v.jawaban)).length;
+  const totalTerjawab = Object.values(answersMap).filter((v) =>
+    Boolean(String(v.jawaban || '').trim())
+  ).length;
   const totalRagu = Object.values(answersMap).filter((v) => v.isRagu).length;
 
   // Sanitasi subtitle sesi agar tidak mengulang nama mata pelajaran
@@ -1251,7 +1282,7 @@ export default function CbtExamRoomPage() {
             {/* 1-Click Direct Entry Cards (Seluruh Sesi Remedial / Bebas Token Aktif) */}
             {hasDirectExams && !showManualToken && (
               <div className="space-y-3">
-                {activeDirectExams.map((directExam) => (
+                {activeDirectExams?.map((directExam) => (
                   <div
                     key={directExam.id}
                     className="text-left p-4 rounded-2xl border border-indigo-200 dark:border-indigo-800/60 bg-gradient-to-br from-indigo-50/80 to-purple-50/50 dark:from-indigo-950/40 dark:to-purple-950/30 space-y-3"
@@ -1482,7 +1513,7 @@ export default function CbtExamRoomPage() {
               </div>
               <UniversalStudentIdentity
                 id={studentId}
-                data={user?.siswa_profile || (user as any)?.siswa || user}
+                data={user?.siswa_profile || extUser?.siswa || user}
                 variant="card"
                 className="bg-slate-50/70 dark:bg-slate-800/40 border-slate-200/80 dark:border-slate-700/60 shadow-none rounded-xl p-3 sm:p-3.5"
               />
@@ -1513,7 +1544,7 @@ export default function CbtExamRoomPage() {
                     Soal
                   </span>
                   <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 truncate block">
-                    {examOverview?.total_soal} Butir (PG)
+                    {examOverview?.total_soal} Butir Soal
                   </span>
                 </div>
               </div>
@@ -1570,11 +1601,11 @@ export default function CbtExamRoomPage() {
     if (step === 'COMPLETED') {
       const studentFullName =
         user?.full_name ||
-        (user as any)?.nama_lengkap ||
-        (user as any)?.name ||
-        (user as any)?.siswa_profile?.nama_lengkap ||
-        (user as any)?.siswa?.nama_lengkap ||
-        (user as any)?.nama ||
+        extUser?.nama_lengkap ||
+        extUser?.name ||
+        extUser?.siswa_profile?.nama_lengkap ||
+        extUser?.siswa?.nama_lengkap ||
+        extUser?.nama ||
         'Siswa';
       const rawFirstName = studentFullName.trim().split(' ')[0] || 'Siswa';
       const studentFirstName =
@@ -1584,7 +1615,10 @@ export default function CbtExamRoomPage() {
 
       const mapelName = examOverview?.mapel || examOverview?.judul_bank || 'Ujian CBT';
       const totalSoalCount = finalResult?.total_soal || soalList.length || examOverview?.total_soal || 0;
-      const terjawabCount = finalResult?.jumlah_terjawab ?? Object.keys(answersMap).filter((k) => Boolean(answersMap[k]?.jawaban)).length;
+      const terjawabCount =
+        finalResult?.jumlah_terjawab ??
+        Object.keys(answersMap).filter((k) => Boolean(String(answersMap[k]?.jawaban || '').trim()))
+          .length;
       const percentAnswered = totalSoalCount > 0 ? Math.round((terjawabCount / totalSoalCount) * 100) : 100;
       const durationMins = completedDurationMinutes || (examOverview?.durasi_menit ? Math.round(examOverview.durasi_menit * 0.5) : 35);
       const receiptNo = finalResult?.receipt_number || `ABST-REC-${(studentId || 'SIS').slice(-4).toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
@@ -1679,6 +1713,11 @@ export default function CbtExamRoomPage() {
                     <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                       Seluruh lembar jawaban Anda telah diterima lengkap dan tersimpan aman di server sekolah. Nilai ujian CBT merupakan nilai mentah yang akan diolah oleh Guru Pengampu bersama komponen penilaian lain (tugas harian, sikap, dan portofolio) pada <strong>Buku Nilai &amp; e-Rapor resmi sekolah</strong>.
                     </p>
+                    {Number(finalResult?.pending_essay_count || 0) > 0 && (
+                      <p className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 pt-1">
+                        📝 Terdapat {finalResult.pending_essay_count} jawaban Uraian / Esai yang telah direkam dan menunggu pemeriksaan langsung oleh Guru Pengampu.
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1844,13 +1883,14 @@ export default function CbtExamRoomPage() {
                 CBT
               </Badge>
               {(() => {
-                const siswaProfile = user?.siswa_profile || (user as any)?.siswa || {};
+                const siswaProfile = extUser?.siswa_profile || extUser?.siswa;
                 const namaSiswa = siswaProfile?.nama_siswa || user?.nama || user?.name || 'Peserta';
+                const kelasObj = typeof siswaProfile?.kelas === 'object' ? siswaProfile?.kelas : undefined;
                 const kelasSiswa =
                   siswaProfile?.Kelas?.nama_kelas ||
-                  siswaProfile?.kelas?.nama_kelas ||
+                  kelasObj?.nama_kelas ||
                   (typeof siswaProfile?.kelas === 'string' ? siswaProfile.kelas : '') ||
-                  (user as any)?.nama_kelas ||
+                  extUser?.nama_kelas ||
                   '';
                 const fallbackEvent = (examOverview?.nama_sesi || '').includes(' - ')
                   ? (examOverview?.nama_sesi || '').split(' - ')[0].trim()
@@ -1928,13 +1968,14 @@ export default function CbtExamRoomPage() {
 
           {/* Judul Ujian 2-Baris Terstruktur & Foto Siswa Khusus Mode HP (Tanpa Truncate) */}
           {(() => {
-            const siswaProfile = user?.siswa_profile || (user as any)?.siswa || {};
+            const siswaProfile = extUser?.siswa_profile || extUser?.siswa;
             const namaSiswa = siswaProfile?.nama_siswa || user?.nama || user?.name || 'Peserta';
+            const kelasObj = typeof siswaProfile?.kelas === 'object' ? siswaProfile?.kelas : undefined;
             const kelasSiswa =
               siswaProfile?.Kelas?.nama_kelas ||
-              siswaProfile?.kelas?.nama_kelas ||
+              kelasObj?.nama_kelas ||
               (typeof siswaProfile?.kelas === 'string' ? siswaProfile.kelas : '') ||
-              (user as any)?.nama_kelas ||
+              extUser?.nama_kelas ||
               '';
             const fallbackEvent = (examOverview?.nama_sesi || '').includes(' - ')
               ? (examOverview?.nama_sesi || '').split(' - ')[0].trim()
@@ -1956,7 +1997,7 @@ export default function CbtExamRoomPage() {
               <div className="sm:hidden w-full pt-1.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center gap-2">
                 <UniversalStudentIdentity
                   id={studentId}
-                  data={user?.siswa_profile || (user as any)?.siswa || user}
+                  data={user?.siswa_profile || extUser?.siswa || user}
                   variant="photo_only"
                   className="shrink-0"
                 />
@@ -2057,11 +2098,19 @@ export default function CbtExamRoomPage() {
           <main className="flex-1 overflow-y-auto p-3.5 sm:p-6 lg:p-8 space-y-5 pb-24 md:pb-8">
             {currentSoal ? (
               <div className="max-w-3xl mx-auto space-y-5">
-                {/* Soal Header dengan Badge Nomor Segar */}
-                <div className="flex items-center justify-between gap-2 pb-1">
-                  <div className="inline-flex items-center gap-2">
+                {/* Soal Header dengan Badge Nomor & Tipe Soal */}
+                <div className="flex items-center justify-between gap-2 pb-1 flex-wrap">
+                  <div className="inline-flex items-center gap-2 flex-wrap">
                     <span className="px-3 py-1 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-indigo-700 text-white font-black text-xs sm:text-sm tracking-wide shadow-xs flex items-center gap-1.5">
                       <span>NOMOR {currentIdx + 1}</span>
+                    </span>
+                    <span
+                      className={cn(
+                        'px-2.5 py-0.5 rounded-lg text-[11px] font-bold border',
+                        currentJenisMeta.badgeClass
+                      )}
+                    >
+                      {currentJenisMeta.shortBadge}
                     </span>
                     {currentIsRagu && (
                       <span className="px-2 py-0.5 rounded-lg bg-amber-500 text-white text-[11px] font-black uppercase tracking-wider flex items-center gap-1 shadow-xs animate-in fade-in">
@@ -2085,21 +2134,29 @@ export default function CbtExamRoomPage() {
                   />
                 </div>
 
-                {/* Pilihan Jawaban A-E dengan Blok Warna Menarik */}
+                {/* Area Jawaban Multi-Tipe (PG, PG Kompleks, Benar/Salah, Menjodohkan, Isian Singkat, Uraian) */}
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="block text-xs font-bold text-indigo-700 dark:text-indigo-400 uppercase tracking-wider">
-                      PILIHAN JAWABAN:
+                      {currentJenisMeta.examInstruction}
                     </span>
                     <span className="hidden md:inline-block text-[11px] font-medium text-slate-400 dark:text-slate-500">
-                      ⌨️ Tekan <strong>A–E</strong> untuk menjawab • <strong>← / →</strong> pindah soal
+                      {currentJenisMeta.supportsKeyboardAE ? (
+                        <>
+                          ⌨️ Tekan <strong>A–E</strong> untuk menjawab • <strong>← / →</strong> pindah soal
+                        </>
+                      ) : (
+                        <>
+                          ⌨️ Tekan <strong>← / →</strong> untuk pindah soal
+                        </>
+                      )}
                     </span>
                   </div>
 
-                  <CbtOptionsRenderer
-                    options={currentSoal.opsi_jawaban_json}
+                  <CbtAnswerAreaRenderer
+                    soal={currentSoal}
                     selectedAnswer={currentAnswer}
-                    onSelectAnswer={(kode) => handleSelectAnswer(currentSoal.id, kode)}
+                    onChangeAnswer={(val) => handleSelectAnswer(currentSoal.id, val)}
                     modeContext="exam"
                     readOnly={false}
                   />
@@ -2208,7 +2265,7 @@ export default function CbtExamRoomPage() {
               {/* Kartu Identitas Peserta Aktif (Foto + Nama + Kelas - Anti-Joki, 0 Beban Server) */}
               <UniversalStudentIdentity
                 id={studentId}
-                data={user?.siswa_profile || (user as any)?.siswa || user}
+                data={user?.siswa_profile || extUser?.siswa || user}
                 variant="card"
                 className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-2xs rounded-xl p-2.5"
               />
@@ -2237,9 +2294,10 @@ export default function CbtExamRoomPage() {
 
               {/* Grid Butir Soal */}
               <div className="grid grid-cols-5 gap-2 max-h-72 md:max-h-[55vh] overflow-y-auto pr-1">
-                {(soalList || []).map((soal, idx) => {
+                {soalList?.map((soal, idx) => {
                   const ans = answersMap[soal.id];
-                  const hasAnswer = Boolean(ans?.jawaban);
+                  const navBadge = formatStudentNavAnswerBadge(soal, ans?.jawaban);
+                  const hasAnswer = Boolean(navBadge);
                   const isRagu = Boolean(ans?.isRagu);
                   const isCurrent = idx === currentIdx;
 
@@ -2261,15 +2319,7 @@ export default function CbtExamRoomPage() {
                       <span>{idx + 1}</span>
                       {hasAnswer && !isRagu && (
                         <span className="absolute bottom-1 right-1.5 text-[8px] font-mono text-indigo-200">
-                          {(() => {
-                            if (Array.isArray(soal.opsi_jawaban_json) && ans?.jawaban) {
-                              const optIdx = soal.opsi_jawaban_json.findIndex((o: any) => o.kode === ans.jawaban);
-                              if (optIdx !== -1) {
-                                return String.fromCharCode(65 + optIdx);
-                              }
-                            }
-                            return ans.jawaban;
-                          })()}
+                          {navBadge}
                         </span>
                       )}
                     </button>
@@ -2398,9 +2448,10 @@ export default function CbtExamRoomPage() {
 
             {/* Grid Butir Soal */}
             <div className="grid grid-cols-5 gap-2 max-h-[50vh] overflow-y-auto p-1">
-              {(soalList || []).map((soal, idx) => {
+              {soalList?.map((soal, idx) => {
                 const ans = answersMap[soal.id];
-                const hasAnswer = Boolean(ans?.jawaban);
+                const navBadge = formatStudentNavAnswerBadge(soal, ans?.jawaban);
+                const hasAnswer = Boolean(navBadge);
                 const isRagu = Boolean(ans?.isRagu);
                 const isCurrent = idx === currentIdx;
 
@@ -2425,15 +2476,7 @@ export default function CbtExamRoomPage() {
                     <span>{idx + 1}</span>
                     {hasAnswer && !isRagu && (
                       <span className="absolute bottom-1 right-1.5 text-[8px] font-mono text-indigo-200">
-                        {(() => {
-                          if (Array.isArray(soal.opsi_jawaban_json) && ans?.jawaban) {
-                            const optIdx = soal.opsi_jawaban_json.findIndex((o: any) => o.kode === ans.jawaban);
-                            if (optIdx !== -1) {
-                              return String.fromCharCode(65 + optIdx);
-                            }
-                          }
-                          return ans.jawaban;
-                        })()}
+                        {navBadge}
                       </span>
                     )}
                   </button>

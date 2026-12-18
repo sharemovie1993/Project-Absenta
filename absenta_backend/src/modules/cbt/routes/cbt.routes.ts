@@ -173,6 +173,14 @@ export async function cbtRoutes(fastify: any) {
     preHandler: [requireCapability('cbt.sesi.monitor', cbtGuruExempt), determineDataScope()],
   }, CbtJadwalController.grantDispensasiTerlambat);
 
+  fastify.get('/jadwal/:id/peserta/:siswaId/essay', {
+    preHandler: [requireCapability(['cbt.sesi.monitor', 'cbt.jadwal.manage', 'cbt.bank.manage'], cbtGuruExempt), determineDataScope()],
+  }, CbtJadwalController.getEssayGradingDetail);
+
+  fastify.post('/jadwal/:id/peserta/:siswaId/grade-essay', {
+    preHandler: [requireCapability(['cbt.jadwal.manage', 'cbt.bank.manage', 'cbt.sesi.monitor'], cbtGuruExempt), determineDataScope()],
+  }, CbtJadwalController.gradeEssayAnswers);
+
   fastify.post('/jadwal/:id/transfer-rapor', {
     preHandler: [requireCapability('cbt.jadwal.manage', cbtGuruExempt), determineDataScope()],
   }, CbtJadwalController.transferToRapor);

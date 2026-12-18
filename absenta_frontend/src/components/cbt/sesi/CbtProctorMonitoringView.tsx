@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+﻿import React, { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Badge,
@@ -39,12 +39,16 @@ import { CbtBeritaAcaraPrintModal } from '../jadwal/CbtBeritaAcaraPrintModal';
 import { CbtDaftarHadirPrintModal } from '../jadwal/CbtDaftarHadirPrintModal';
 import { CbtDenahModal } from '../jadwal/CbtDenahModal';
 import { CbtBuktiPelanggaranModal } from './CbtBuktiPelanggaranModal';
+import { CbtEssayGradingModal } from './CbtEssayGradingModal';
 import { DigitalSignaturePadModal } from '@/components/ui/DigitalSignaturePadModal';
 import useConfirm from '@/hooks/useConfirm';
 import toast from 'react-hot-toast';
 import { cn } from '@/lib/utils';
 import { useGerbangEnabled } from '@/hooks/useGerbangEnabled';
 import { formatLocalTimeFromISO, getServerNowMs, isSameLocalDay } from '@/utils/attendance/time';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type LooseRec = Record<string, any>;
 
 export interface ParsedSessionInfo {
   roomCode: string;
@@ -128,9 +132,10 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
   const [copiedToken, setCopiedToken] = useState(false);
   const [selectedForensicPeserta, setSelectedForensicPeserta] = useState<CbtPesertaUjian | null>(null);
   const [isForensicModalOpen, setIsForensicModalOpen] = useState(false);
+  const [essayGradingSiswaId, setEssayGradingSiswaId] = useState<string | null>(null);
 
   const { user } = useAuthStore();
-  const currentGuruId = guruId || (user as any)?.guru_profile?.id || (user as any)?.guru_id;
+  const currentGuruId = guruId || (user as unknown as LooseRec)?.guru_profile?.id || (user as unknown as LooseRec)?.guru_id;
   const currentUserId = user?.id;
   const roleName = String(user?.role?.name || '').toUpperCase();
 
@@ -147,8 +152,8 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
 
   // Jika user ber-role GURU murni tanpa capability panitia CBT, isPanitiaView dari parent tidak boleh menjadikannya panitia
   const hasCbtManageCap =
-    Array.isArray((user as any)?.capabilities) &&
-    (user as any).capabilities.includes('cbt.jadwal.manage');
+    Array.isArray((user as unknown as LooseRec)?.capabilities) &&
+    (user as unknown as LooseRec).capabilities.includes('cbt.jadwal.manage');
   const isPanitia = isPrivilegedPanitia || (isPanitiaView && (roleName !== 'GURU' || hasCbtManageCap));
 
   // Sync bila initialJadwalId berubah dari luar
@@ -177,7 +182,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
   const filteredSchedulesForViewer = useMemo(() => {
     if (isPanitia) return availableSchedules;
     return availableSchedules.filter((j) => {
-      const sec = (j.setting_keamanan as any) || {};
+      const sec = (j.setting_keamanan as unknown as LooseRec) || {};
       const p1 = sec.pengawas_1_id || sec.pengawas_1_guru_id;
       const p2 = sec.pengawas_2_id || sec.pengawas_2_guru_id;
       const pr = sec.proktor_id || sec.pengawas_id || sec.pengawas_guru_id;
@@ -258,7 +263,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
 
   const isRemedialOrSusulanSession = useMemo(() => {
     if (!activeJadwal) return false;
-    const sec = (activeJadwal.setting_keamanan as any) || {};
+    const sec = (activeJadwal.setting_keamanan as unknown as LooseRec) || {};
     const upperName = String(activeJadwal.nama_sesi || '').toUpperCase();
     return Boolean(
       sec.is_remedial ||
@@ -273,7 +278,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
   // atau sesi Remedial/Susulan yang tidak secara eksplisit menonaktifkan mode bebas token.
   const isTokenlessSession = useMemo(() => {
     if (!activeJadwal) return false;
-    const sec = (activeJadwal.setting_keamanan as any) || {};
+    const sec = (activeJadwal.setting_keamanan as unknown as LooseRec) || {};
     if (activeJadwal.token_ujian === 'TOKENLESS') return true;
     if (sec.tokenless === true || sec.bypass_token === true) return true;
     if (isRemedialOrSusulanSession && sec.tokenless !== false && sec.bypass_token !== false) return true;
@@ -299,7 +304,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
   });
 
   const kelasMap = useMemo(() => {
-    return new Map((kelasList || []).map((k: any) => [k.id, k.nama_kelas || k.nama]));
+    return new Map((kelasList || [])?.map((k: any) => [k.id, k.nama_kelas || k.nama]));
   }, [kelasList]);
 
   const activeRombel =
@@ -583,7 +588,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
     // Pengawas ruang wajib menandatangani Berita Acara sebelum sesi ujian ruangan ini resmi diselesaikan
     const hasSignature = Boolean(
       activeJadwal?.setting_keamanan?.tanda_tangan_pengawas_1 ||
-      (activeJadwal?.setting_keamanan as any)?.tanda_tangan_digital
+      (activeJadwal?.setting_keamanan as unknown as LooseRec)?.tanda_tangan_digital
     );
 
     if (!isPanitia && !isRemedialOrSusulanSession && !hasSignature) {
@@ -639,7 +644,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
     if (!isPanitia && inProgressWithTime.length > 0) {
       const sampleNames = inProgressWithTime
         .slice(0, 3)
-        .map((p) => p.Siswa?.nama_lengkap || (p.Siswa as any)?.nama_siswa || 'Siswa')
+        ?.map((p) => p.Siswa?.nama_lengkap || (p.Siswa as unknown as LooseRec)?.nama_siswa || 'Siswa')
         .join(', ');
       const extra = inProgressWithTime.length > 3 ? ` (+${inProgressWithTime.length - 3} lainnya)` : '';
       toast.error(
@@ -650,10 +655,10 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
     }
 
     // 3. STRICT GUARD MASA TOLERANSI KETERLAMBATAN (Khusus Pengawas Ruang non-Panitia)
-    const toleransiMenit = Number((activeJadwal as any)?.toleransi_terlambat_menit ?? 0);
-    if (!isPanitia && (activeJadwal as any)?.waktu_diaktifkan && toleransiMenit > 0 && standbyCount > 0) {
+    const toleransiMenit = Number((activeJadwal as unknown as LooseRec)?.toleransi_terlambat_menit ?? 0);
+    if (!isPanitia && (activeJadwal as unknown as LooseRec)?.waktu_diaktifkan && toleransiMenit > 0 && standbyCount > 0) {
       const toleranceEndMs =
-        new Date((activeJadwal as any).waktu_diaktifkan).getTime() + toleransiMenit * 60 * 1000;
+        new Date((activeJadwal as unknown as LooseRec).waktu_diaktifkan).getTime() + toleransiMenit * 60 * 1000;
       if (Date.now() < toleranceEndMs) {
         const sisaMenit = Math.max(1, Math.ceil((toleranceEndMs - Date.now()) / 60000));
         toast.error(
@@ -778,7 +783,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
                 Auto-Finalisasi Peserta Terputus / STANDBY ({standbyWithAnswersCount} Siswa)
               </div>
               <p className="text-[11px] text-indigo-700 dark:text-indigo-300/90 leading-relaxed">
-                Terdapat <strong>{standbyWithAnswersCount} siswa</strong> berstatus STANDBY/terputus yang <strong>sudah memiliki jawaban tersimpan</strong> ({standbyWithAnswersList.slice(0, 3).map((p) => p.Siswa?.nama_lengkap || (p.Siswa as any)?.nama_siswa || 'Siswa').join(', ')}{standbyWithAnswersCount > 3 ? ` +${standbyWithAnswersCount - 3} lainnya` : ''}). Nilai mereka akan <strong>otomatis dihitung dan difinalisasi (FINISHED)</strong> saat sesi ditutup.
+                Terdapat <strong>{standbyWithAnswersCount} siswa</strong> berstatus STANDBY/terputus yang <strong>sudah memiliki jawaban tersimpan</strong> ({standbyWithAnswersList.slice(0, 3)?.map((p) => p.Siswa?.nama_lengkap || (p.Siswa as unknown as LooseRec)?.nama_siswa || 'Siswa').join(', ')}{standbyWithAnswersCount > 3 ? ` +${standbyWithAnswersCount - 3} lainnya` : ''}). Nilai mereka akan <strong>otomatis dihitung dan difinalisasi (FINISHED)</strong> saat sesi ditutup.
               </p>
             </div>
           )}
@@ -917,6 +922,28 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
 
   const { isGerbangEnabled } = useGerbangEnabled();
 
+  const renderEssayButton = (row: CbtPesertaUjian) => {
+    const gs = row.grading_summary;
+    if (!gs?.has_essay || row.status !== 'FINISHED') return null;
+    const pending = Number(gs.pending_essay_count || 0);
+    return (
+      <button
+        type="button"
+        onClick={() => setEssayGradingSiswaId(row.siswa_id)}
+        className={cn(
+          'text-[10px] h-6 px-1.5 rounded-md border font-bold transition-all cursor-pointer inline-flex items-center gap-1 shrink-0',
+          pending > 0
+            ? 'border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100 animate-pulse'
+            : 'border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
+        )}
+        title="Koreksi jawaban Uraian / Esai siswa"
+      >
+        <PenTool size={10} />
+        <span>{pending > 0 ? `Koreksi Esai (${pending})` : 'Esai Dinilai'}</span>
+      </button>
+    );
+  };
+
   const renderKehadiranBadge = (row: CbtPesertaUjian) => {
     if (!isGerbangEnabled) return null;
     const k = row.kehadiran_hari_ini;
@@ -995,16 +1022,16 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
     const listToSend = targetList.length > 0 ? targetList : activeJadwal ? [activeJadwal] : [];
     if (listToSend.length === 0) return '';
 
-    const lines = listToSend.map((j: any, idx: number) => {
+    const lines = listToSend?.map((j: any, idx: number) => {
       const info = parseSessionLabel(j);
       const tStart = formatLocalTimeFromISO(j.tanggal_mulai);
       const tEnd = formatLocalTimeFromISO(j.tanggal_selesai);
-      const sec = (j.setting_keamanan as any) || {};
+      const sec = (j.setting_keamanan as unknown as LooseRec) || {};
       const proctor =
         sec.pengawas_1_nama ||
         sec.pengawas_nama ||
         (Array.isArray(j.pengawas_list) && j.pengawas_list.length > 0
-          ? j.pengawas_list.map((p: any) => p.nama).join(', ')
+          ? j.pengawas_list?.map((p: any) => p.nama).join(', ')
           : '-');
       const tokenStr = sec.tokenless ? 'BEBAS TOKEN' : (j.token_ujian || '-');
       return `${idx + 1}. *${info.mapel}* (${info.roomCode}${info.rombel ? ` • ${info.rombel}` : ''})\n   Jam: ${tStart}–${tEnd} | Pengawas: ${proctor}\n   Token: *${tokenStr}* [${j.status}]`;
@@ -1033,7 +1060,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
     if (myPengawasData && myPengawasData.some((p: any) => p.id === activeJadwal.id)) {
       return true;
     }
-    const sec = activeJadwal.setting_keamanan as any;
+    const sec = activeJadwal.setting_keamanan as unknown as LooseRec;
     if (!sec) return false;
 
     // Cek kecocokan ID pengawas ruang atau proktor
@@ -1060,8 +1087,8 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
     isPanitia ||
     Boolean(currentGuruId && activeJadwal?.BankSoal?.guru_id === currentGuruId) ||
     isBankContributor ||
-    Boolean(currentGuruId && (activeJadwal?.setting_keamanan as any)?.created_by_guru_id === currentGuruId) ||
-    Boolean(currentGuruId && (activeJadwal?.setting_keamanan as any)?.guru_mapel_id === currentGuruId);
+    Boolean(currentGuruId && (activeJadwal?.setting_keamanan as unknown as LooseRec)?.created_by_guru_id === currentGuruId) ||
+    Boolean(currentGuruId && (activeJadwal?.setting_keamanan as unknown as LooseRec)?.guru_mapel_id === currentGuruId);
 
   // Khusus Sesi Remedial / Susulan: Guru mapel pembuat/pemilik sesi otomatis memegang
   // hak kontrol penuh layaknya Pengawas Ruang & Panitia (aktifkan, tunda/jeda, selesaikan,
@@ -1239,7 +1266,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
           );
         }
         if (row.status === 'DISQUALIFIED') {
-          const isAbsentBlocked = Boolean((row.metadata_perangkat as any)?.blocked_absent);
+          const isAbsentBlocked = Boolean((row.metadata_perangkat as unknown as LooseRec)?.blocked_absent);
           return (
             <Badge variant="danger" className="text-[10px] font-bold">
               {isAbsentBlocked ? 'TDK HADIR (BLOKIR)' : 'DISKUALIFIKASI'}
@@ -1378,8 +1405,8 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
         if (row.status !== 'FINISHED') {
           return <span className="text-slate-400 text-xs italic">-</span>;
         }
-        const isRemedial = (activeJadwal?.setting_keamanan as any)?.is_remedial;
-        const remedialAudit = (row.metadata_perangkat as any)?.remedial_audit;
+        const isRemedial = (activeJadwal?.setting_keamanan as unknown as LooseRec)?.is_remedial;
+        const remedialAudit = (row.metadata_perangkat as unknown as LooseRec)?.remedial_audit;
         const rawScore = remedialAudit?.raw_remedial_score;
 
         return (
@@ -1394,7 +1421,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
             )}
             {Array.isArray(row.unit_scores) && row.unit_scores.length > 0 && (
               <div className="flex flex-wrap justify-center gap-1 max-w-[200px]">
-                {row.unit_scores.map((u) => (
+                {row.unit_scores?.map((u) => (
                   <span
                     key={u.unit_pengajaran_id}
                     className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800/70 whitespace-nowrap"
@@ -1446,8 +1473,8 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
 
         if (row.status === 'STANDBY') {
           const isDispensasi =
-            Array.isArray((activeJadwal?.setting_keamanan as any)?.dispensasi_terlambat_siswa_ids) &&
-            (activeJadwal.setting_keamanan as any).dispensasi_terlambat_siswa_ids.includes(row.siswa_id);
+            Array.isArray((activeJadwal?.setting_keamanan as unknown as LooseRec)?.dispensasi_terlambat_siswa_ids) &&
+            (activeJadwal.setting_keamanan as unknown as LooseRec).dispensasi_terlambat_siswa_ids.includes(row.siswa_id);
 
           return (
             <div className="inline-flex items-center gap-1 justify-end">
@@ -1484,6 +1511,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
           return (
             <div className="inline-flex items-center gap-1.5 justify-end">
               {forensicButton}
+              {renderEssayButton(row)}
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                 <Check size={11} className="text-emerald-600" />
                 <span>Tuntas</span>
@@ -1779,7 +1807,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
           <span className="text-[10px] font-black text-slate-400 shrink-0 uppercase tracking-wider mr-1">
             Ruang:
           </span>
-          {sortedSchedules.map((j) => {
+          {sortedSchedules?.map((j) => {
             const isSelected = j.id === (activeJadwal?.id || selectedJadwalId);
             const sInfo = parseSessionLabel(j);
             return (
@@ -1914,7 +1942,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
               aria-label="Filter Kelas"
             >
               <option value="ALL">Semua Kelas</option>
-              {availableClasses.map((kls) => (
+              {availableClasses?.map((kls) => (
                 <option key={kls} value={kls}>
                   {kls}
                 </option>
@@ -2188,7 +2216,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
             Tidak ada peserta yang cocok dengan filter
           </div>
         ) : (
-          filteredItems.map((p, idx) => {
+          filteredItems?.map((p, idx) => {
             const jwbCount = Array.isArray(p.jawaban_json)
               ? p.jawaban_json.filter((j: any) => Boolean(j.jawaban_siswa)).length
               : 0;
@@ -2255,10 +2283,10 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
                     {p.status === 'FINISHED' && p.nilai_akhir != null && (
                       <span className="font-black text-indigo-600 dark:text-indigo-400">
                         • {Number(p.nilai_akhir).toFixed(1)}
-                        {(p.metadata_perangkat as any)?.remedial_audit?.raw_remedial_score !== undefined &&
-                          Number((p.metadata_perangkat as any).remedial_audit.raw_remedial_score) !== Number(p.nilai_akhir) && (
+                        {(p.metadata_perangkat as unknown as LooseRec)?.remedial_audit?.raw_remedial_score !== undefined &&
+                          Number((p.metadata_perangkat as unknown as LooseRec).remedial_audit.raw_remedial_score) !== Number(p.nilai_akhir) && (
                             <span className="text-[10px] text-slate-400 font-normal ml-1">
-                              (Murni: {Number((p.metadata_perangkat as any).remedial_audit.raw_remedial_score).toFixed(1)})
+                              (Murni: {Number((p.metadata_perangkat as unknown as LooseRec).remedial_audit.raw_remedial_score).toFixed(1)})
                             </span>
                           )}
                       </span>
@@ -2272,7 +2300,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
                   {renderKehadiranBadge(p)}
                   {p.status === 'FINISHED' && Array.isArray(p.unit_scores) && p.unit_scores.length > 0 && (
                     <div className="flex flex-wrap gap-1 pt-1">
-                      {p.unit_scores.map((u) => (
+                      {p.unit_scores?.map((u) => (
                         <span
                           key={u.unit_pengajaran_id}
                           className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800/70"
@@ -2290,8 +2318,8 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
                       <>
                         {(() => {
                           const isDispensasi =
-                            Array.isArray((activeJadwal?.setting_keamanan as any)?.dispensasi_terlambat_siswa_ids) &&
-                            (activeJadwal.setting_keamanan as any).dispensasi_terlambat_siswa_ids.includes(p.siswa_id);
+                            Array.isArray((activeJadwal?.setting_keamanan as unknown as LooseRec)?.dispensasi_terlambat_siswa_ids) &&
+                            (activeJadwal.setting_keamanan as unknown as LooseRec).dispensasi_terlambat_siswa_ids.includes(p.siswa_id);
                           return isDispensasi ? (
                             <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200">
                               Izin Telat ✓
@@ -2332,6 +2360,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
                           <FileText size={10} />
                           <span>Bukti</span>
                         </button>
+                        {renderEssayButton(p)}
                         <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                           <Check size={10} className="text-emerald-600" />
                           <span>Tuntas</span>
@@ -2511,6 +2540,19 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
           penName={activeJadwal.setting_keamanan?.pengawas_1_nama || 'Pengawas Ruang'}
           initialSignature={pengawasSignature}
           onSave={(sig) => updatePengawasSignatureMutation.mutate(sig)}
+        />
+      )}
+
+      {essayGradingSiswaId && selectedJadwalId && (
+        <CbtEssayGradingModal
+          isOpen={Boolean(essayGradingSiswaId)}
+          onClose={() => setEssayGradingSiswaId(null)}
+          jadwalId={selectedJadwalId}
+          siswaId={essayGradingSiswaId}
+          pendingSiblings={pesertaList
+            ?.filter((p) => Number(p.grading_summary?.pending_essay_count || 0) > 0)
+            ?.map((p) => ({ siswaId: p.siswa_id, nama: p.Siswa?.nama_lengkap || 'Siswa' }))}
+          onSelectStudent={(next) => setEssayGradingSiswaId(next)}
         />
       )}
 

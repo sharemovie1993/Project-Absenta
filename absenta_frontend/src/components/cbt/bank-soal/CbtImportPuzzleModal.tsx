@@ -20,9 +20,8 @@ import { cbtApi, cbtQueryKeys } from '@/api/cbt.api';
 import toast from 'react-hot-toast';
 import { cn } from '@/lib/utils';
 import {
-  PUZZLE_OPTION_CODES,
-  type OptionCode,
   type PuzzleQuestionDraft,
+  type PuzzleSupportedJenis,
   createEmptyPuzzleOptions,
   normalizePuzzleOptions,
   isPuzzleCardReady,
@@ -30,6 +29,11 @@ import {
   parsePuzzleBlockText,
   scanDocumentToPuzzle,
 } from './cbtExternalPuzzleHelper';
+import {
+  getCbtJenisSoalMeta,
+  parseCbtMultiCodes,
+  serializeCbtMultiCodes,
+} from '../common/cbtQuestionTypeHelper';
 
 export interface CbtImportPuzzleModalProps {
   isOpen: boolean;
@@ -88,26 +92,45 @@ export const CbtImportPuzzleModal: React.FC<CbtImportPuzzleModalProps> = ({
     try {
       setIsScanning(true);
       const res = await cbtApi.parseGoogleForm(googleFormUrl.trim());
-      const mapped: PuzzleQuestionDraft[] = (res.items || []).map((item, idx) => ({
-        tempId: `gform-${Date.now()}-${idx}`,
-        selected: true,
-        nomor_urut: startingNomor + idx,
-        konten_pertanyaan: item.konten_pertanyaan || '',
-        gambar_stimulus_url: item.gambar_stimulus_url || null,
-        bobot: Number(item.bobot) || 1.0,
-        opsi_jawaban_json: normalizePuzzleOptions(item.opsi_jawaban_json),
-        kunci_jawaban: (item.kunci_jawaban || 'A') as OptionCode,
-        pembahasan: item.pembahasan || '',
-        raw_source_block: `${item.konten_pertanyaan}\n${(item.opsi_jawaban_json || [])
-          .map((o) => `${o.kode}. ${o.teks}`)
-          .join('\n')}`,
-      }));
+      const mapped: PuzzleQuestionDraft[] =
+        res.items?.map((item, idx) => {
+          const rawJenis = String(item.jenis_soal || 'PG').toUpperCase();
+          const jenis: PuzzleSupportedJenis =
+            rawJenis === 'PG_KOMPLEKS' ||
+            rawJenis === 'ISIAN_SINGKAT' ||
+            rawJenis === 'URAIAN'
+              ? rawJenis
+              : 'PG';
+          const normalizedOpts = normalizePuzzleOptions(item.opsi_jawaban_json);
+          const optLines = Array.isArray(item.opsi_jawaban_json)
+            ? item.opsi_jawaban_json?.map((o) => `${o.kode}. ${o.teks}`).join('\n') || ''
+            : '';
+
+          return {
+            tempId: `gform-${Date.now()}-${idx}`,
+            selected: true,
+            nomor_urut: startingNomor + idx,
+            jenis_soal: jenis,
+            konten_pertanyaan: item.konten_pertanyaan || '',
+            gambar_stimulus_url: item.gambar_stimulus_url || null,
+            bobot: Number(item.bobot) || 1.0,
+            opsi_jawaban_json: normalizedOpts,
+            kunci_jawaban:
+              item.kunci_jawaban ||
+              (jenis === 'PG' ? 'A' : jenis === 'PG_KOMPLEKS' ? 'A,B' : ''),
+            pembahasan: item.pembahasan || '',
+            raw_source_block: optLines
+              ? `${item.konten_pertanyaan}\n${optLines}`
+              : item.konten_pertanyaan || '',
+          };
+        }) || [];
 
       setPuzzleCards(mapped);
       setSourceLabel(`Google Form: ${res.title || 'Preview Form'}`);
       toast.success(`Berhasil mengekstrak ${mapped.length} soal ke Puzzle Workbench.`);
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || err?.message || 'Gagal memindai Google Form');
+    } catch (err: unknown) {
+      const apiErr = err as { response?: { data?: { message?: string } }; message?: string };
+      toast.error(apiErr?.response?.data?.message || apiErr?.message || 'Gagal memindai Google Form');
     } finally {
       setIsScanning(false);
     }
@@ -131,7 +154,7 @@ export const CbtImportPuzzleModal: React.FC<CbtImportPuzzleModalProps> = ({
 
   // ── 2. Operasi Puzzle Workbench ──
   const updateCard = (tempId: string, updater: (prev: PuzzleQuestionDraft) => PuzzleQuestionDraft) => {
-    setPuzzleCards((prev) => prev.map((c) => (c.tempId === tempId ? updater(c) : c)));
+    setPuzzleCards((prev) => prev?.map((c) => (c.tempId === tempId ? updater(c) : c)) || []);
   };
 
   const handleApplyBulkKeys = () => {
@@ -141,37 +164,40 @@ export const CbtImportPuzzleModal: React.FC<CbtImportPuzzleModalProps> = ({
       return;
     }
     let applied = 0;
-    setPuzzleCards((prev) =>
-      prev.map((card, idx) => {
-        const key = keyMap.get(idx + 1) || keyMap.get(card.nomor_urut);
-        if (key) {
-          applied++;
-          return { ...card, kunci_jawaban: key };
-        }
-        return card;
-      })
+    setPuzzleCards(
+      (prev) =>
+        prev?.map((card, idx) => {
+          const key = keyMap.get(idx + 1) || keyMap.get(card.nomor_urut);
+          if (key && (card.jenis_soal === 'PG' || card.jenis_soal === 'PG_KOMPLEKS')) {
+            applied++;
+            return { ...card, kunci_jawaban: key };
+          }
+          return card;
+        }) || []
     );
     toast.success(`Berhasil menerapkan ${applied} kunci jawaban ke kartu puzzle.`);
   };
 
   const handleReparseCardRaw = (tempId: string) => {
-    setPuzzleCards((prev) =>
-      prev.map((card) => {
-        if (card.tempId !== tempId) return card;
-        const parsed = parsePuzzleBlockText(card.raw_source_block);
-        if (!parsed?.isFullQuestion) {
-          toast.error('Blok teks belum memenuhi pola Pertanyaan + minimal 2 opsi.');
-          return card;
-        }
-        toast.success('Blok soal berhasil di-parse ulang.');
-        return {
-          ...card,
-          konten_pertanyaan: parsed.question,
-          opsi_jawaban_json: parsed.options,
-          kunci_jawaban: parsed.kunciJawaban || card.kunci_jawaban,
-          pembahasan: parsed.pembahasan || card.pembahasan,
-        };
-      })
+    setPuzzleCards(
+      (prev) =>
+        prev?.map((card) => {
+          if (card.tempId !== tempId) return card;
+          const parsed = parsePuzzleBlockText(card.raw_source_block);
+          if (!parsed?.isFullQuestion) {
+            toast.error('Blok teks belum memenuhi pola Pertanyaan + minimal 2 opsi.');
+            return card;
+          }
+          toast.success('Blok soal berhasil di-parse ulang.');
+          return {
+            ...card,
+            jenis_soal: 'PG',
+            konten_pertanyaan: parsed.question,
+            opsi_jawaban_json: parsed.options,
+            kunci_jawaban: parsed.kunciJawaban || card.kunci_jawaban || 'A',
+            pembahasan: parsed.pembahasan || card.pembahasan,
+          };
+        }) || []
     );
   };
 
@@ -185,10 +211,11 @@ export const CbtImportPuzzleModal: React.FC<CbtImportPuzzleModalProps> = ({
       const updatedTarget: PuzzleQuestionDraft = parsed?.isFullQuestion
         ? {
             ...target,
+            jenis_soal: 'PG',
             raw_source_block: mergedRaw,
             konten_pertanyaan: parsed.question,
             opsi_jawaban_json: parsed.options,
-            kunci_jawaban: parsed.kunciJawaban || target.kunci_jawaban,
+            kunci_jawaban: parsed.kunciJawaban || target.kunci_jawaban || 'A',
             pembahasan: parsed.pembahasan || target.pembahasan,
           }
         : {
@@ -196,10 +223,12 @@ export const CbtImportPuzzleModal: React.FC<CbtImportPuzzleModalProps> = ({
             raw_source_block: mergedRaw,
             konten_pertanyaan: `${target.konten_pertanyaan}\n${current.konten_pertanyaan}`.trim(),
           };
-      return prev
-        .map((c, i) => (i === idx - 1 ? updatedTarget : c))
-        .filter((_, i) => i !== idx)
-        .map((c, i) => ({ ...c, nomor_urut: startingNomor + i }));
+      return (
+        prev
+          ?.map((c, i) => (i === idx - 1 ? updatedTarget : c))
+          .filter((_, i) => i !== idx)
+          ?.map((c, i) => ({ ...c, nomor_urut: startingNomor + i })) || []
+      );
     });
     toast.success('Blok digabungkan ke soal di atasnya.');
   };
@@ -211,6 +240,7 @@ export const CbtImportPuzzleModal: React.FC<CbtImportPuzzleModalProps> = ({
         tempId: `manual-${Date.now()}`,
         selected: true,
         nomor_urut: startingNomor + prev.length,
+        jenis_soal: 'PG',
         konten_pertanyaan: '',
         gambar_stimulus_url: null,
         bobot: 1.0,
@@ -232,18 +262,33 @@ export const CbtImportPuzzleModal: React.FC<CbtImportPuzzleModalProps> = ({
 
     try {
       setIsInserting(true);
-      const itemsPayload = readyCards.map((c, idx) => ({
-        nomor_urut: startingNomor + idx,
-        jenis_soal: 'PG' as const,
-        konten_pertanyaan: c.konten_pertanyaan.trim(),
-        gambar_stimulus_url: c.gambar_stimulus_url || null,
-        bobot: Number(c.bobot) || 1.0,
-        opsi_jawaban_json: c.opsi_jawaban_json
-          .filter((o) => o.teks.trim().length > 0)
-          .map((o) => ({ kode: o.kode, teks: o.teks.trim(), gambar_url: o.gambar_url || null })),
-        kunci_jawaban: c.kunci_jawaban,
-        pembahasan: c.pembahasan.trim() || null,
-      }));
+      const itemsPayload =
+        readyCards?.map((c, idx) => {
+          const jenis = c.jenis_soal || 'PG';
+          const isChoice = jenis === 'PG' || jenis === 'PG_KOMPLEKS';
+          const payloadOpsi = isChoice
+            ? c.opsi_jawaban_json
+                .filter((o) => o.teks.trim().length > 0)
+                ?.map((o) => ({
+                  kode: o.kode,
+                  teks: o.teks.trim(),
+                  gambar_url: o.gambar_url || null,
+                })) || []
+            : jenis === 'ISIAN_SINGKAT'
+              ? { placeholder: null, case_sensitive: false }
+              : { max_chars: 4000 };
+
+          return {
+            nomor_urut: startingNomor + idx,
+            jenis_soal: jenis,
+            konten_pertanyaan: c.konten_pertanyaan.trim(),
+            gambar_stimulus_url: c.gambar_stimulus_url || null,
+            bobot: Number(c.bobot) || 1.0,
+            opsi_jawaban_json: payloadOpsi,
+            kunci_jawaban: c.kunci_jawaban.trim() || (jenis === 'URAIAN' ? '-' : ''),
+            pembahasan: c.pembahasan.trim() || null,
+          };
+        }) || [];
 
       const res = await cbtApi.bulkImportSoal(bankSoalId, itemsPayload);
       await Promise.all([
@@ -254,8 +299,9 @@ export const CbtImportPuzzleModal: React.FC<CbtImportPuzzleModalProps> = ({
       handleReset();
       onSuccessImport();
       onClose();
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || err?.message || 'Gagal mengimpor soal ke editor');
+    } catch (err: unknown) {
+      const apiErr = err as { response?: { data?: { message?: string } }; message?: string };
+      toast.error(apiErr?.response?.data?.message || apiErr?.message || 'Gagal mengimpor soal ke editor');
     } finally {
       setIsInserting(false);
     }
@@ -410,9 +456,11 @@ export const CbtImportPuzzleModal: React.FC<CbtImportPuzzleModalProps> = ({
               </div>
 
               {/* Daftar Kartu Puzzle Soal */}
-              {puzzleCards.map((card, idx) => {
+              {puzzleCards?.map((card, idx) => {
                 const ready = isPuzzleCardReady(card);
                 const showRaw = Boolean(expandedRawIds[card.tempId]);
+                const jenisMeta = getCbtJenisSoalMeta(card.jenis_soal);
+                const multiKeys = parseCbtMultiCodes(card.kunci_jawaban);
 
                 return (
                   <div
@@ -427,7 +475,7 @@ export const CbtImportPuzzleModal: React.FC<CbtImportPuzzleModalProps> = ({
                   >
                     {/* Header Kartu Puzzle */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <input
                           type="checkbox"
                           checked={card.selected}
@@ -440,13 +488,39 @@ export const CbtImportPuzzleModal: React.FC<CbtImportPuzzleModalProps> = ({
                         <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-xs font-black">
                           Soal #{card.nomor_urut}
                         </span>
+                        <select
+                          value={card.jenis_soal}
+                          onChange={(e) => {
+                            const nextJenis = e.target.value as PuzzleSupportedJenis;
+                            updateCard(card.tempId, (p) => ({
+                              ...p,
+                              jenis_soal: nextJenis,
+                              kunci_jawaban:
+                                nextJenis === 'PG'
+                                  ? 'A'
+                                  : nextJenis === 'PG_KOMPLEKS'
+                                    ? 'A,B'
+                                    : '',
+                            }));
+                          }}
+                          className={cn(
+                            'px-2 py-0.5 rounded-md text-[11px] font-bold border cursor-pointer focus:outline-hidden',
+                            jenisMeta.badgeClass
+                          )}
+                          aria-label="Jenis Soal Puzzle"
+                        >
+                          <option value="PG">PG (1 Jawaban)</option>
+                          <option value="PG_KOMPLEKS">PG Kompleks</option>
+                          <option value="ISIAN_SINGKAT">Isian Singkat</option>
+                          <option value="URAIAN">Uraian / Esai</option>
+                        </select>
                         {ready ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-md">
                             <CheckCircle2 size={12} /> Siap Import
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 px-2 py-0.5 rounded-md">
-                            <AlertTriangle size={12} /> Perlu Lengkapi (Min. 2 Opsi &amp; Kunci Terisi)
+                            <AlertTriangle size={12} /> Perlu Lengkapi Kunci / Opsi
                           </span>
                         )}
                       </div>
@@ -479,10 +553,11 @@ export const CbtImportPuzzleModal: React.FC<CbtImportPuzzleModalProps> = ({
                         <button
                           type="button"
                           onClick={() =>
-                            setPuzzleCards((prev) =>
-                              prev
-                                .filter((c) => c.tempId !== card.tempId)
-                                .map((c, i) => ({ ...c, nomor_urut: startingNomor + i }))
+                            setPuzzleCards(
+                              (prev) =>
+                                prev
+                                  .filter((c) => c.tempId !== card.tempId)
+                                  ?.map((c, i) => ({ ...c, nomor_urut: startingNomor + i })) || []
                             )
                           }
                           className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
@@ -544,57 +619,99 @@ export const CbtImportPuzzleModal: React.FC<CbtImportPuzzleModalProps> = ({
                       )}
                     </div>
 
-                    {/* Opsi Jawaban A-E + Pilih Kunci */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {card.opsi_jawaban_json.map((opt, optIdx) => {
-                        const isKey = card.kunci_jawaban === opt.kode;
-                        return (
-                          <div
-                            key={opt.kode}
-                            className={cn(
-                              'flex items-center gap-2 px-2 py-1.5 rounded-xl border transition-all',
-                              isKey
-                                ? 'border-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/30'
-                                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
-                            )}
-                          >
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateCard(card.tempId, (p) => ({
-                                  ...p,
-                                  kunci_jawaban: opt.kode as OptionCode,
-                                }))
-                              }
-                              title={`Jadikan ${opt.kode} sebagai Kunci Jawaban`}
+                    {/* Area Kunci / Opsi sesuai Tipe Soal */}
+                    {card.jenis_soal === 'PG' || card.jenis_soal === 'PG_KOMPLEKS' ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {card.opsi_jawaban_json?.map((opt, optIdx) => {
+                          const isKey =
+                            card.jenis_soal === 'PG_KOMPLEKS'
+                              ? multiKeys.includes(opt.kode)
+                              : card.kunci_jawaban === opt.kode;
+                          return (
+                            <div
+                              key={opt.kode}
                               className={cn(
-                                'w-6 h-6 rounded-lg text-[11px] font-black shrink-0 cursor-pointer transition-all',
+                                'flex items-center gap-2 px-2 py-1.5 rounded-xl border transition-all',
                                 isKey
-                                  ? 'bg-emerald-600 text-white shadow-2xs'
-                                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-indigo-100'
+                                  ? 'border-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/30'
+                                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
                               )}
                             >
-                              {opt.kode}
-                            </button>
-                            <input
-                              type="text"
-                              value={opt.teks}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                updateCard(card.tempId, (p) => ({
-                                  ...p,
-                                  opsi_jawaban_json: p.opsi_jawaban_json.map((o, i) =>
-                                    i === optIdx ? { ...o, teks: val } : o
-                                  ),
-                                }));
-                              }}
-                              placeholder={`Opsi ${opt.kode}${optIdx >= 4 ? ' (opsional)' : ''}`}
-                              className="flex-1 text-xs bg-transparent focus:outline-hidden min-w-0"
-                            />
-                          </div>
-                        );
-                      })}
-                    </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateCard(card.tempId, (p) => {
+                                    if (p.jenis_soal === 'PG_KOMPLEKS') {
+                                      const cur = parseCbtMultiCodes(p.kunci_jawaban);
+                                      const next = cur.includes(opt.kode)
+                                        ? cur.filter((c) => c !== opt.kode)
+                                        : [...cur, opt.kode];
+                                      return { ...p, kunci_jawaban: serializeCbtMultiCodes(next) };
+                                    }
+                                    return { ...p, kunci_jawaban: opt.kode };
+                                  })
+                                }
+                                title={`Jadikan ${opt.kode} sebagai Kunci Jawaban`}
+                                className={cn(
+                                  'w-6 h-6 rounded-lg text-[11px] font-black shrink-0 cursor-pointer transition-all',
+                                  isKey
+                                    ? 'bg-emerald-600 text-white shadow-2xs'
+                                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-indigo-100'
+                                )}
+                              >
+                                {opt.kode}
+                              </button>
+                              <input
+                                type="text"
+                                value={opt.teks}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  updateCard(card.tempId, (p) => ({
+                                    ...p,
+                                    opsi_jawaban_json:
+                                      p.opsi_jawaban_json?.map((o, i) =>
+                                        i === optIdx ? { ...o, teks: val } : o
+                                      ) || [],
+                                  }));
+                                }}
+                                placeholder={`Opsi ${opt.kode}${optIdx >= 4 ? ' (opsional)' : ''}`}
+                                className="flex-1 text-xs bg-transparent focus:outline-hidden min-w-0"
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : card.jenis_soal === 'ISIAN_SINGKAT' ? (
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-bold text-amber-700 dark:text-amber-300 block">
+                          Kunci Jawaban Isian Singkat (pisahkan alternatif dengan tanda |):
+                        </label>
+                        <input
+                          type="text"
+                          value={card.kunci_jawaban}
+                          onChange={(e) =>
+                            updateCard(card.tempId, (p) => ({ ...p, kunci_jawaban: e.target.value }))
+                          }
+                          placeholder="Contoh: Soekarno | Ir. Soekarno | Bung Karno"
+                          className="w-full px-3 py-1.5 text-xs rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50/40 dark:bg-amber-950/20 focus:outline-hidden"
+                        />
+                      </div>
+                    ) : (
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-bold text-rose-700 dark:text-rose-300 block">
+                          Rubrik / Pedoman Penskoran Guru (opsional):
+                        </label>
+                        <input
+                          type="text"
+                          value={card.kunci_jawaban}
+                          onChange={(e) =>
+                            updateCard(card.tempId, (p) => ({ ...p, kunci_jawaban: e.target.value }))
+                          }
+                          placeholder="Contoh: Jelaskan minimal 3 faktor utama beserta contohnya..."
+                          className="w-full px-3 py-1.5 text-xs rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50/30 dark:bg-rose-950/20 focus:outline-hidden"
+                        />
+                      </div>
+                    )}
 
                     {/* Footer Kartu: Bobot & Pembahasan */}
                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1">

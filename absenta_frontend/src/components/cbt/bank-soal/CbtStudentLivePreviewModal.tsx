@@ -15,7 +15,12 @@ import {
 } from 'lucide-react';
 import type { CbtSoal } from '@/types/cbt.types';
 import { CbtContentRenderer } from '../common/CbtContentRenderer';
-import { CbtOptionsRenderer } from '../common/CbtOptionsRenderer';
+import { CbtAnswerAreaRenderer } from '../common/CbtAnswerAreaRenderer';
+import {
+  formatStudentNavAnswerBadge,
+  formatTeacherKeySummary,
+  getCbtJenisSoalMeta,
+} from '../common/cbtQuestionTypeHelper';
 import { cn } from '@/lib/utils';
 
 export interface CbtStudentLivePreviewModalProps {
@@ -102,7 +107,7 @@ export const CbtStudentLivePreviewModal: React.FC<CbtStudentLivePreviewModalProp
           ? codeLetter
           : '';
 
-      if (targetLetter) {
+      if (targetLetter && getCbtJenisSoalMeta(activeSoal.jenis_soal).supportsKeyboardAE) {
         const options = Array.isArray(activeSoal.opsi_jawaban_json)
           ? activeSoal.opsi_jawaban_json
           : [];
@@ -133,8 +138,9 @@ export const CbtStudentLivePreviewModal: React.FC<CbtStudentLivePreviewModalProp
   if (!isOpen || soalList.length === 0) return null;
 
   const currentSoal = soalList[currentIdx] || soalList[0];
+  const currentJenisMeta = getCbtJenisSoalMeta(currentSoal.jenis_soal);
   const currentAnswer = selectedAnswers[currentSoal.id] || null;
-  const answeredCount = Object.keys(selectedAnswers).length;
+  const answeredCount = Object.values(selectedAnswers).filter((v) => String(v || '').trim().length > 0).length;
 
   return (
     <div
@@ -181,7 +187,9 @@ export const CbtStudentLivePreviewModal: React.FC<CbtStudentLivePreviewModalProp
               )}
             >
               {showKeyHint ? <Eye size={13} /> : <EyeOff size={13} />}
-              <span>{showKeyHint ? `Kunci: ${currentSoal.kunci_jawaban}` : 'Intip Kunci'}</span>
+              <span>
+                {showKeyHint ? `Kunci: ${formatTeacherKeySummary(currentSoal)}` : 'Intip Kunci'}
+              </span>
             </button>
 
             <button
@@ -226,10 +234,20 @@ export const CbtStudentLivePreviewModal: React.FC<CbtStudentLivePreviewModalProp
           <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* Area Soal Utama */}
             <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-xs space-y-5">
-              <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-                <span className="px-3 py-1 rounded-xl bg-indigo-600 text-white text-xs font-black tracking-wide">
-                  SOAL NO. {currentIdx + 1} / {soalList.length}
-                </span>
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="px-3 py-1 rounded-xl bg-indigo-600 text-white text-xs font-black tracking-wide">
+                    SOAL NO. {currentIdx + 1} / {soalList.length}
+                  </span>
+                  <span
+                    className={cn(
+                      'px-2.5 py-0.5 rounded-lg text-[11px] font-bold border',
+                      currentJenisMeta.badgeClass
+                    )}
+                  >
+                    {currentJenisMeta.shortBadge}
+                  </span>
+                </div>
                 <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
                   Bobot: {Number(currentSoal.bobot) || 1} Poin
                 </span>
@@ -245,22 +263,39 @@ export const CbtStudentLivePreviewModal: React.FC<CbtStudentLivePreviewModalProp
                 />
               </div>
 
-              {/* Pilihan Jawaban A-E (Komponen Resmi CbtOptionsRenderer modeContext="exam") */}
+              {/* Area Jawaban Multi-Tipe (modeContext="exam") */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="block text-xs font-bold text-indigo-700 dark:text-indigo-400 uppercase tracking-wider">
-                    PILIHAN JAWABAN:
+                    {currentJenisMeta.examInstruction}
                   </span>
                   <span className="hidden md:inline-block text-[11px] font-medium text-slate-400 dark:text-slate-500">
-                    ⌨️ Tekan <strong>A–E</strong> untuk menjawab • <strong>← / →</strong> pindah soal
+                    {currentJenisMeta.supportsKeyboardAE ? (
+                      <>
+                        ⌨️ Tekan <strong>A–E</strong> untuk menjawab • <strong>← / →</strong> pindah soal
+                      </>
+                    ) : (
+                      <>
+                        ⌨️ Tekan <strong>← / →</strong> untuk pindah soal
+                      </>
+                    )}
                   </span>
                 </div>
-                <CbtOptionsRenderer
-                  options={currentSoal.opsi_jawaban_json}
+                <CbtAnswerAreaRenderer
+                  soal={currentSoal}
                   selectedAnswer={currentAnswer}
-                  onSelectAnswer={(kode) =>
-                    setSelectedAnswers((prev) => ({ ...prev, [currentSoal.id]: kode }))
+                  onChangeAnswer={(val) =>
+                    setSelectedAnswers((prev) => {
+                      const next = { ...prev };
+                      if (String(val || '').trim()) {
+                        next[currentSoal.id] = val;
+                      } else {
+                        delete next[currentSoal.id];
+                      }
+                      return next;
+                    })
                   }
+                  showKeyInExam={showKeyHint}
                   modeContext="exam"
                   readOnly={false}
                 />
@@ -304,9 +339,10 @@ export const CbtStudentLivePreviewModal: React.FC<CbtStudentLivePreviewModalProp
               </div>
 
               <div className="grid grid-cols-5 sm:grid-cols-6 lg:grid-cols-5 gap-2">
-                {soalList.map((s, idx) => {
+                {soalList?.map((s, idx) => {
                   const isCurrent = idx === currentIdx;
                   const ans = selectedAnswers[s.id];
+                  const navBadge = formatStudentNavAnswerBadge(s, ans);
                   return (
                     <button
                       key={s.id}
@@ -316,13 +352,13 @@ export const CbtStudentLivePreviewModal: React.FC<CbtStudentLivePreviewModalProp
                         'h-10 rounded-xl text-xs font-extrabold transition-all cursor-pointer border flex flex-col items-center justify-center leading-none',
                         isCurrent
                           ? 'bg-indigo-600 text-white border-indigo-600 ring-2 ring-indigo-300 shadow-xs'
-                          : ans
+                          : navBadge
                           ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
                           : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
                       )}
                     >
                       <span>{idx + 1}</span>
-                      {ans && <span className="text-[9px] font-black mt-0.5">{ans}</span>}
+                      {navBadge && <span className="text-[9px] font-black mt-0.5">{navBadge}</span>}
                     </button>
                   );
                 })}

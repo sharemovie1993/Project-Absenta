@@ -23,7 +23,8 @@ import { cbtApi, cbtQueryKeys } from '@/api/cbt.api';
 import { listTenantUnits } from '@/api/kurikulum/guru-mapel.api';
 import type { CbtBankSoal, CbtSoal, CbtUnitPengajaranSummary } from '@/types/cbt.types';
 import { CbtContentRenderer } from '../common/CbtContentRenderer';
-import { CbtOptionsRenderer } from '../common/CbtOptionsRenderer';
+import { CbtAnswerAreaRenderer } from '../common/CbtAnswerAreaRenderer';
+import { getCbtJenisSoalMeta } from '../common/cbtQuestionTypeHelper';
 import { CbtInlineSoalCard } from './CbtSoalEditorModal';
 import { CbtImportPuzzleModal } from './CbtImportPuzzleModal';
 import { CbtStudentLivePreviewModal } from './CbtStudentLivePreviewModal';
@@ -168,8 +169,8 @@ export const CbtBankSoalDetailModal: React.FC<CbtBankSoalDetailModalProps> = ({
         refetchType: 'all',
       });
     },
-    onError: (err: any) => {
-      toast.error(err.response?.data?.message || 'Gagal menghapus butir soal');
+    onError: (err: { response?: { data?: { message?: string } }; message?: string }) => {
+      toast.error(err?.response?.data?.message || 'Gagal menghapus butir soal');
     },
   });
 
@@ -217,7 +218,7 @@ export const CbtBankSoalDetailModal: React.FC<CbtBankSoalDetailModalProps> = ({
         refetchType: 'all',
       });
     },
-    onError: (err: any) => {
+    onError: (err: { response?: { data?: { message?: string } }; message?: string }) => {
       toast.error(err?.response?.data?.message || 'Gagal mengosongkan soal');
     },
   });
@@ -405,7 +406,7 @@ export const CbtBankSoalDetailModal: React.FC<CbtBankSoalDetailModalProps> = ({
               >
                 Semua Unit ({soalList.length})
               </button>
-              {relevantUnits.map((unit) => {
+              {relevantUnits?.map((unit) => {
                 const count = soalList.filter((s) => s.unit_pengajaran_id === unit.id).length;
                 return (
                   <button
@@ -459,7 +460,9 @@ export const CbtBankSoalDetailModal: React.FC<CbtBankSoalDetailModalProps> = ({
                     Gagal Mengambil Butir Soal
                   </h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm">
-                    {(soalError as any)?.response?.data?.message || (soalError as any)?.message || 'Terjadi gangguan jaringan saat memuat daftar pertanyaan.'}
+                    {(soalError as { response?: { data?: { message?: string } }; message?: string } | null)?.response?.data?.message ||
+                      (soalError instanceof Error ? soalError.message : '') ||
+                      'Terjadi gangguan jaringan saat memuat daftar pertanyaan.'}
                   </p>
                 </div>
                 <Button
@@ -486,8 +489,9 @@ export const CbtBankSoalDetailModal: React.FC<CbtBankSoalDetailModalProps> = ({
                 )}
 
                 {/* Daftar Soal Live Berurutan ke Bawah */}
-                {filteredSoalList.map((soal, index) => {
+                {filteredSoalList?.map((soal, index) => {
                   const isEditingThisCard = !readOnly && activeCardId === soal.id;
+                  const jenisMeta = getCbtJenisSoalMeta(soal.jenis_soal);
                   const taggedUnit =
                     soal.UnitPengajaran ||
                     (soal.unit_pengajaran_id ? unitMap.get(soal.unit_pengajaran_id) : null);
@@ -534,6 +538,14 @@ export const CbtBankSoalDetailModal: React.FC<CbtBankSoalDetailModalProps> = ({
                           </span>
                           <span className="text-xs font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">
                             Soal #{displayNomor}
+                          </span>
+                          <span
+                            className={cn(
+                              'px-2 py-0.5 rounded-md text-[10px] font-bold border whitespace-nowrap',
+                              jenisMeta.badgeClass
+                            )}
+                          >
+                            {jenisMeta.shortBadge}
                           </span>
                           {taggedUnit && taggedUnit.nama_unit && (
                             <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 border border-sky-200 dark:border-sky-800 whitespace-nowrap">
@@ -587,10 +599,9 @@ export const CbtBankSoalDetailModal: React.FC<CbtBankSoalDetailModalProps> = ({
                         imageAlt={`Stimulus Soal No ${soal.nomor_urut}`}
                       />
 
-                      {/* Daftar Opsi Jawaban A-E (Auto-Adaptive: Grid 1 Baris, 2 Kolom, atau 1 Kolom Penuh) */}
-                      <CbtOptionsRenderer
-                        options={soal.opsi_jawaban_json}
-                        kunciJawaban={soal.kunci_jawaban}
+                      {/* Area Jawaban Multi-Tipe (PG, PG Kompleks, Benar/Salah, Menjodohkan, Isian Singkat, Uraian) */}
+                      <CbtAnswerAreaRenderer
+                        soal={soal}
                         modeContext="preview"
                         readOnly={true}
                         className="pt-1"

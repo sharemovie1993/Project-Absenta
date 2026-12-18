@@ -20,9 +20,26 @@ import { useQueryClient } from '@tanstack/react-query';
 import { cbtQueryKeys } from '@/api/cbt.api';
 import toast from 'react-hot-toast';
 import { z } from 'zod';
-import type { CbtSoal, CbtUnitPengajaranSummary, OpsiJawaban } from '@/types/cbt.types';
+import type {
+  CbtJenisSoal,
+  CbtMenjodohkanNode,
+  CbtSoal,
+  CbtUnitPengajaranSummary,
+  OpsiJawaban,
+} from '@/types/cbt.types';
 import { cn, resolveProfilePhotoUrl } from '@/lib/utils';
 import { getOptionBadgeColor } from '../common/CbtOptionsRenderer';
+import {
+  CBT_JENIS_SOAL_LIST,
+  normalizeBenarSalahPayload,
+  normalizeChoiceOptions,
+  normalizeMenjodohkanPayload,
+  normalizeTextConfigPayload,
+  parseCbtKeyValueMap,
+  parseCbtMultiCodes,
+  serializeCbtKeyValueMap,
+  serializeCbtMultiCodes,
+} from '../common/cbtQuestionTypeHelper';
 import {
   parseFullQuestionText,
   parseOptionDroppedText,
@@ -45,8 +62,14 @@ const soalSchema = z.object({
   nomor_urut: z.number().int().min(1, 'Nomor urut minimal 1'),
   konten_pertanyaan: z.string(),
   bobot: z.number().min(0.1, 'Bobot minimal 0.1'),
-  kunci_jawaban: z.enum(['A', 'B', 'C', 'D', 'E']),
 });
+
+const BS_LABEL_PRESETS: Array<{ benar: string; salah: string }> = [
+  { benar: 'Benar', salah: 'Salah' },
+  { benar: 'Sesuai', salah: 'Tidak Sesuai' },
+  { benar: 'Setuju', salah: 'Tidak Setuju' },
+  { benar: 'Fakta', salah: 'Opini' },
+];
 
 const DEFAULT_OPTIONS: OpsiJawaban[] = [
   { kode: 'A', teks: '', gambar_url: null },
@@ -69,6 +92,7 @@ export const CbtInlineSoalCard: React.FC<CbtInlineSoalCardProps> = ({
 }) => {
   const queryClient = useQueryClient();
   const [nomorUrut, setNomorUrut] = useState<number>(soal?.nomor_urut || initialNomorUrut);
+  const [jenisSoal, setJenisSoal] = useState<CbtJenisSoal>(soal?.jenis_soal || 'PG');
   const [unitPengajaranId, setUnitPengajaranId] = useState<string>(soal?.unit_pengajaran_id || '');
   const [kontenPertanyaan, setKontenPertanyaan] = useState(soal?.konten_pertanyaan || '');
   const [gambarStimulusUrl, setGambarStimulusUrl] = useState<string | null>(
@@ -76,13 +100,100 @@ export const CbtInlineSoalCard: React.FC<CbtInlineSoalCardProps> = ({
   );
   const [bobot, setBobot] = useState<number>(Number(soal?.bobot) || 1.0);
   const [kunciJawaban, setKunciJawaban] = useState<'A' | 'B' | 'C' | 'D' | 'E'>(
-    soal?.kunci_jawaban || 'A'
+    (['A', 'B', 'C', 'D', 'E'].includes(String(soal?.kunci_jawaban || ''))
+      ? (soal?.kunci_jawaban as 'A' | 'B' | 'C' | 'D' | 'E')
+      : 'A')
+  );
+  const [multiKunciCodes, setMultiKunciCodes] = useState<string[]>(() =>
+    soal?.jenis_soal === 'PG_KOMPLEKS' ? parseCbtMultiCodes(soal?.kunci_jawaban) : ['A']
   );
   const [pembahasan, setPembahasan] = useState(soal?.pembahasan || '');
-  const [opsiJawaban, setOpsiJawaban] = useState<OpsiJawaban[]>(
-    Array.isArray(soal?.opsi_jawaban_json) && soal!.opsi_jawaban_json.length > 0
-      ? soal!.opsi_jawaban_json
-      : DEFAULT_OPTIONS.map((o) => ({ ...o }))
+  const [opsiJawaban, setOpsiJawaban] = useState<OpsiJawaban[]>(() => {
+    const existingOpts = normalizeChoiceOptions(soal?.opsi_jawaban_json);
+    return existingOpts.length > 0
+      ? existingOpts?.map((o) => ({ ...o })) || []
+      : DEFAULT_OPTIONS?.map((o) => ({ ...o })) || [];
+  });
+
+  // State khusus BENAR_SALAH
+  const [bsLabelBenar, setBsLabelBenar] = useState<string>(() =>
+    soal?.jenis_soal === 'BENAR_SALAH'
+      ? normalizeBenarSalahPayload(soal.opsi_jawaban_json).label_benar
+      : 'Benar'
+  );
+  const [bsLabelSalah, setBsLabelSalah] = useState<string>(() =>
+    soal?.jenis_soal === 'BENAR_SALAH'
+      ? normalizeBenarSalahPayload(soal.opsi_jawaban_json).label_salah
+      : 'Salah'
+  );
+  const [bsRows, setBsRows] = useState<Array<{ kode: string; teks: string; kunci: 'B' | 'S' }>>(() => {
+    if (soal?.jenis_soal === 'BENAR_SALAH') {
+      const p = normalizeBenarSalahPayload(soal.opsi_jawaban_json);
+      const km = parseCbtKeyValueMap(soal.kunci_jawaban);
+      return (
+        p.pernyataan?.map((item, idx) => ({
+          kode: `P${idx + 1}`,
+          teks: item.teks || '',
+          kunci: km[item.kode] === 'S' ? 'S' : 'B',
+        })) || []
+      );
+    }
+    return [
+      { kode: 'P1', teks: '', kunci: 'B' },
+      { kode: 'P2', teks: '', kunci: 'S' },
+    ];
+  });
+
+  // State khusus MENJODOHKAN
+  const [matchPremis, setMatchPremis] = useState<
+    Array<{ kode: string; teks: string; targetKode: string }>
+  >(() => {
+    if (soal?.jenis_soal === 'MENJODOHKAN') {
+      const mp = normalizeMenjodohkanPayload(soal.opsi_jawaban_json);
+      const km = parseCbtKeyValueMap(soal.kunci_jawaban);
+      return (
+        mp.premis?.map((l, idx) => ({
+          kode: l.kode || `L${idx + 1}`,
+          teks: l.teks || '',
+          targetKode: km[l.kode] || mp.pasangan[idx]?.kode || 'R1',
+        })) || []
+      );
+    }
+    return [
+      { kode: 'L1', teks: '', targetKode: 'R1' },
+      { kode: 'L2', teks: '', targetKode: 'R2' },
+    ];
+  });
+  const [matchPasangan, setMatchPasangan] = useState<CbtMenjodohkanNode[]>(() => {
+    if (soal?.jenis_soal === 'MENJODOHKAN') {
+      const mp = normalizeMenjodohkanPayload(soal.opsi_jawaban_json);
+      if (mp.pasangan.length >= 2) return mp.pasangan;
+    }
+    return [
+      { kode: 'R1', teks: '', gambar_url: null },
+      { kode: 'R2', teks: '', gambar_url: null },
+      { kode: 'R3', teks: '', gambar_url: null },
+    ];
+  });
+
+  // State khusus ISIAN_SINGKAT & URAIAN
+  const [shortKeyText, setShortKeyText] = useState<string>(() =>
+    soal?.jenis_soal === 'ISIAN_SINGKAT' ? soal.kunci_jawaban || '' : ''
+  );
+  const [shortCaseSensitive, setShortCaseSensitive] = useState<boolean>(() =>
+    soal?.jenis_soal === 'ISIAN_SINGKAT'
+      ? Boolean(normalizeTextConfigPayload(soal.opsi_jawaban_json).case_sensitive)
+      : false
+  );
+  const [essayRubrik, setEssayRubrik] = useState<string>(() =>
+    soal?.jenis_soal === 'URAIAN' && soal.kunci_jawaban !== '(Koreksi Manual Guru)'
+      ? soal.kunci_jawaban || ''
+      : ''
+  );
+  const [textPlaceholder, setTextPlaceholder] = useState<string>(() =>
+    soal?.jenis_soal === 'ISIAN_SINGKAT' || soal?.jenis_soal === 'URAIAN'
+      ? normalizeTextConfigPayload(soal.opsi_jawaban_json).placeholder || ''
+      : ''
   );
 
   const [uploadingStimulus, setUploadingStimulus] = useState(false);
@@ -127,19 +238,83 @@ export const CbtInlineSoalCard: React.FC<CbtInlineSoalCardProps> = ({
   }, [adjustQuestionHeight]);
 
   useEffect(() => {
+    const nextJenis: CbtJenisSoal = soal?.jenis_soal || 'PG';
     setNomorUrut(soal?.nomor_urut || initialNomorUrut);
+    setJenisSoal(nextJenis);
     setUnitPengajaranId(soal?.unit_pengajaran_id || '');
     setKontenPertanyaan(soal?.konten_pertanyaan || '');
     setGambarStimulusUrl(soal?.gambar_stimulus_url || null);
     setBobot(Number(soal?.bobot) || 1.0);
-    setKunciJawaban(soal?.kunci_jawaban || 'A');
+    setKunciJawaban(
+      ['A', 'B', 'C', 'D', 'E'].includes(String(soal?.kunci_jawaban || ''))
+        ? (soal?.kunci_jawaban as 'A' | 'B' | 'C' | 'D' | 'E')
+        : 'A'
+    );
+    setMultiKunciCodes(
+      nextJenis === 'PG_KOMPLEKS'
+        ? parseCbtMultiCodes(soal?.kunci_jawaban).length > 0
+          ? parseCbtMultiCodes(soal?.kunci_jawaban)
+          : ['A']
+        : ['A']
+    );
     setPembahasan(soal?.pembahasan || '');
     setShowPembahasanBox(Boolean(soal?.pembahasan));
+    const existingOpts = normalizeChoiceOptions(soal?.opsi_jawaban_json);
     setOpsiJawaban(
-      Array.isArray(soal?.opsi_jawaban_json) && soal!.opsi_jawaban_json.length > 0
-        ? soal!.opsi_jawaban_json.map((o) => ({ ...o }))
-        : DEFAULT_OPTIONS.map((o) => ({ ...o }))
+      existingOpts.length > 0
+        ? existingOpts?.map((o) => ({ ...o })) || []
+        : DEFAULT_OPTIONS?.map((o) => ({ ...o })) || []
     );
+
+    if (nextJenis === 'BENAR_SALAH' && soal) {
+      const p = normalizeBenarSalahPayload(soal.opsi_jawaban_json);
+      const km = parseCbtKeyValueMap(soal.kunci_jawaban);
+      setBsLabelBenar(p.label_benar);
+      setBsLabelSalah(p.label_salah);
+      setBsRows(
+        p.pernyataan?.map((item, idx) => ({
+          kode: `P${idx + 1}`,
+          teks: item.teks || '',
+          kunci: km[item.kode] === 'S' ? 'S' : 'B',
+        })) || []
+      );
+    }
+
+    if (nextJenis === 'MENJODOHKAN' && soal) {
+      const mp = normalizeMenjodohkanPayload(soal.opsi_jawaban_json);
+      const km = parseCbtKeyValueMap(soal.kunci_jawaban);
+      setMatchPasangan(
+        mp.pasangan.length >= 2
+          ? mp.pasangan
+          : [
+              { kode: 'R1', teks: '', gambar_url: null },
+              { kode: 'R2', teks: '', gambar_url: null },
+            ]
+      );
+      setMatchPremis(
+        mp.premis?.map((l, idx) => ({
+          kode: l.kode || `L${idx + 1}`,
+          teks: l.teks || '',
+          targetKode: km[l.kode] || mp.pasangan[idx]?.kode || 'R1',
+        })) || []
+      );
+    }
+
+    if (nextJenis === 'ISIAN_SINGKAT' && soal) {
+      setShortKeyText(soal.kunci_jawaban || '');
+      const cfg = normalizeTextConfigPayload(soal.opsi_jawaban_json);
+      setShortCaseSensitive(Boolean(cfg.case_sensitive));
+      setTextPlaceholder(cfg.placeholder || '');
+    }
+
+    if (nextJenis === 'URAIAN' && soal) {
+      setEssayRubrik(
+        soal.kunci_jawaban && soal.kunci_jawaban !== '(Koreksi Manual Guru)'
+          ? soal.kunci_jawaban
+          : ''
+      );
+      setTextPlaceholder(normalizeTextConfigPayload(soal.opsi_jawaban_json).placeholder || '');
+    }
   }, [soal, initialNomorUrut]);
 
   useEffect(() => {
@@ -434,7 +609,7 @@ export const CbtInlineSoalCard: React.FC<CbtInlineSoalCardProps> = ({
       const url = res.data?.data?.url || res.data?.url;
       if (url) {
         setOpsiJawaban((prev) =>
-          prev.map((opt, i) => (i === index ? { ...opt, gambar_url: url } : opt))
+          prev?.map((opt, i) => (i === index ? { ...opt, gambar_url: url } : opt)) || []
         );
         const savedInfo =
           originalSize > 300 * 1024 && processedFile.size < originalSize
@@ -480,7 +655,7 @@ export const CbtInlineSoalCard: React.FC<CbtInlineSoalCardProps> = ({
     try {
       setUploadingOpsiIndex(startIndex);
       const uploadedUrls = await Promise.all(
-        validFiles.map(async (file) => {
+        validFiles?.map(async (file) => {
           const processedFile = await compressImageForCbt(file, 800, 0.82);
           const formData = new FormData();
           formData.append('file', processedFile);
@@ -488,17 +663,17 @@ export const CbtInlineSoalCard: React.FC<CbtInlineSoalCardProps> = ({
             headers: { 'Content-Type': 'multipart/form-data' },
           });
           return (res.data?.data?.url || res.data?.url || null) as string | null;
-        })
+        }) || []
       );
 
       setOpsiJawaban((prev) =>
-        prev.map((opt, idx) => {
+        prev?.map((opt, idx) => {
           const offset = idx - startIndex;
           if (offset >= 0 && offset < uploadedUrls.length && uploadedUrls[offset]) {
             return { ...opt, gambar_url: uploadedUrls[offset] };
           }
           return opt;
-        })
+        }) || []
       );
 
       const successCount = uploadedUrls.filter(Boolean).length;
@@ -512,7 +687,7 @@ export const CbtInlineSoalCard: React.FC<CbtInlineSoalCardProps> = ({
 
   const handleOpsiTeksChange = (index: number, text: string) => {
     setOpsiJawaban((prev) =>
-      prev.map((opt, i) => (i === index ? { ...opt, teks: text } : opt))
+      prev?.map((opt, i) => (i === index ? { ...opt, teks: text } : opt)) || []
     );
   };
 
@@ -548,27 +723,30 @@ export const CbtInlineSoalCard: React.FC<CbtInlineSoalCardProps> = ({
     if (!rawText) return;
 
     // Pecah per baris, buang baris kosong (misal spasi antar paragraf dari MS Word)
-    let lines = rawText
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter((line) => line.length > 0);
+    let lines =
+      rawText
+        .split(/\r?\n/)
+        ?.map((line) => line.trim())
+        .filter((line) => line.length > 0) || [];
 
     // Jika hanya 1 baris tapi memiliki pola "A. ... B. ... C. ..." dalam 1 baris
     if (lines.length === 1 && /\b[A-Ea-e][.)]\s+.+\s+[B-Eb-e][.)]\s+/.test(lines[0])) {
-      lines = lines[0]
-        .split(/(?=\b[A-Ea-e][.)]\s+)/)
-        .map((s) => s.trim())
-        .filter(Boolean);
+      lines =
+        lines[0]
+          .split(/(?=\b[A-Ea-e][.)]\s+)/)
+          ?.map((s) => s.trim())
+          .filter(Boolean) || [];
     }
 
     if (lines.length <= 1) return;
 
     // Bersihkan prefix huruf/bullet di awal baris jika ada (contoh: "A. ", "a) ", "(A) ", "• ", "- ")
-    const cleanedLines = lines.map((line) =>
-      line
-        .replace(/^(?:[A-Ea-e][.)\]:-]\s+|\([A-Ea-e1-5]\)\s+|[1-5][.)\]:-]\s+|[•●▪◦*-]\s+)/, '')
-        .trim()
-    );
+    const cleanedLines =
+      lines?.map((line) =>
+        line
+          .replace(/^(?:[A-Ea-e][.)\]:-]\s+|\([A-Ea-e1-5]\)\s+|[1-5][.)\]:-]\s+|[•●▪◦*-]\s+)/, '')
+          .trim()
+      ) || [];
 
     e.preventDefault();
 
@@ -792,7 +970,7 @@ export const CbtInlineSoalCard: React.FC<CbtInlineSoalCardProps> = ({
 
   const handleRemoveOpsiGambar = (index: number) => {
     setOpsiJawaban((prev) =>
-      prev.map((opt, i) => (i === index ? { ...opt, gambar_url: null } : opt))
+      prev?.map((opt, i) => (i === index ? { ...opt, gambar_url: null } : opt)) || []
     );
   };
 
@@ -813,14 +991,29 @@ export const CbtInlineSoalCard: React.FC<CbtInlineSoalCardProps> = ({
     }
     const targetCode = opsiJawaban[index].kode;
     const remaining = opsiJawaban.filter((_, i) => i !== index);
-    const reindexed = remaining.map((opt, i) => ({
-      ...opt,
-      kode: (['A', 'B', 'C', 'D', 'E'][i]) as 'A' | 'B' | 'C' | 'D' | 'E',
-    }));
+    const reindexed =
+      remaining?.map((opt, i) => ({
+        ...opt,
+        kode: (['A', 'B', 'C', 'D', 'E'][i]) as 'A' | 'B' | 'C' | 'D' | 'E',
+      })) || [];
     setOpsiJawaban(reindexed);
     if (kunciJawaban === targetCode) {
       setKunciJawaban('A');
     }
+    setMultiKunciCodes((prev) => {
+      const validSet = new Set(reindexed?.map((r) => r.kode) || []);
+      const filtered = prev.filter((c) => c !== targetCode && validSet.has(c as 'A' | 'B' | 'C' | 'D' | 'E'));
+      return filtered.length > 0 ? filtered : ['A'];
+    });
+  };
+
+  const toggleMultiKunci = (kode: string) => {
+    setMultiKunciCodes((prev) => {
+      if (prev.includes(kode)) {
+        return prev.length > 1 ? prev.filter((c) => c !== kode) : prev;
+      }
+      return [...prev, kode].sort();
+    });
   };
 
   const handleSave = async (mode: 'stay' | 'add-next' | 'duplicate') => {
@@ -834,24 +1027,120 @@ export const CbtInlineSoalCard: React.FC<CbtInlineSoalCardProps> = ({
       nomor_urut: Number(nomorUrut),
       konten_pertanyaan: trimmedQuestion,
       bobot: Number(bobot),
-      kunci_jawaban: kunciJawaban,
     });
 
     if (!validation.success) {
       toast.error(
-        (validation.error.issues || []).map((err) => err.message).join(', ') || 'Data soal belum lengkap'
+        (validation.error.issues || [])?.map((err) => err.message).join(', ') || 'Data soal belum lengkap'
       );
       return;
     }
 
-    const emptyOptions = (opsiJawaban || []).filter(
-      (opt) => !(opt?.teks || '').trim() && !opt?.gambar_url
-    );
-    if (emptyOptions.length > 0) {
-      toast.error(
-        `Opsi ${emptyOptions.map((o) => o.kode).join(', ')} belum diisi teks atau gambar`
+    let resolvedOpsiJson: unknown = opsiJawaban;
+    let resolvedKunci = String(kunciJawaban);
+
+    if (jenisSoal === 'PG' || jenisSoal === 'PG_KOMPLEKS') {
+      const emptyOptions = (opsiJawaban || []).filter(
+        (opt) => !(opt?.teks || '').trim() && !opt?.gambar_url
       );
-      return;
+      if (emptyOptions.length > 0) {
+        toast.error(
+          `Opsi ${emptyOptions?.map((o) => o.kode).join(', ')} belum diisi teks atau gambar`
+        );
+        return;
+      }
+      resolvedOpsiJson = opsiJawaban;
+      if (jenisSoal === 'PG_KOMPLEKS') {
+        const validSet = new Set(opsiJawaban?.map((o) => o.kode) || []);
+        const validSelected = multiKunciCodes.filter((c) => validSet.has(c as 'A' | 'B' | 'C' | 'D' | 'E'));
+        if (validSelected.length === 0) {
+          toast.error('Pilih minimal 1 kunci jawaban benar pada Pilihan Ganda Kompleks');
+          return;
+        }
+        resolvedKunci = serializeCbtMultiCodes(validSelected);
+      } else {
+        resolvedKunci = kunciJawaban;
+      }
+    } else if (jenisSoal === 'BENAR_SALAH') {
+      const filledRows = bsRows.filter((r) => Boolean(r.teks.trim()));
+      if (filledRows.length === 0) {
+        toast.error('Isi minimal 1 baris pernyataan untuk soal Benar/Salah');
+        return;
+      }
+      const pernyataan =
+        filledRows?.map((r, idx) => ({
+          kode: `P${idx + 1}`,
+          teks: r.teks.trim(),
+          gambar_url: null,
+        })) || [];
+      const keyMap: Record<string, string> = {};
+      filledRows.forEach((r, idx) => {
+        keyMap[`P${idx + 1}`] = r.kunci;
+      });
+      resolvedOpsiJson = {
+        label_benar: bsLabelBenar.trim() || 'Benar',
+        label_salah: bsLabelSalah.trim() || 'Salah',
+        pernyataan,
+      };
+      resolvedKunci = serializeCbtKeyValueMap(
+        keyMap,
+        pernyataan?.map((p) => p.kode) || []
+      );
+    } else if (jenisSoal === 'MENJODOHKAN') {
+      const filledRight = matchPasangan.filter((r) => Boolean(r.teks.trim()));
+      const filledLeft = matchPremis.filter((l) => Boolean(l.teks.trim()));
+      if (filledLeft.length < 2 || filledRight.length < 2) {
+        toast.error('Soal Menjodohkan membutuhkan minimal 2 Premis Kiri dan 2 Pilihan Pasangan Kanan');
+        return;
+      }
+      const rightRemap = new Map<string, string>();
+      const normalizedPasangan =
+        filledRight?.map((r, idx) => {
+          const newCode = `R${idx + 1}`;
+          rightRemap.set(r.kode, newCode);
+          return { kode: newCode, teks: r.teks.trim(), gambar_url: null };
+        }) || [];
+
+      const keyMap: Record<string, string> = {};
+      const normalizedPremis: Array<{ kode: string; teks: string; gambar_url: null }> = [];
+      for (let i = 0; i < filledLeft.length; i += 1) {
+        const newLeftCode = `L${i + 1}`;
+        const mappedTarget = rightRemap.get(filledLeft[i].targetKode);
+        if (!mappedTarget) {
+          toast.error(`Premis #${i + 1} belum dipasangkan ke pilihan kanan yang valid`);
+          return;
+        }
+        normalizedPremis.push({ kode: newLeftCode, teks: filledLeft[i].teks.trim(), gambar_url: null });
+        keyMap[newLeftCode] = mappedTarget;
+      }
+      resolvedOpsiJson = {
+        premis: normalizedPremis,
+        pasangan: normalizedPasangan,
+      };
+      resolvedKunci = serializeCbtKeyValueMap(
+        keyMap,
+        normalizedPremis?.map((p) => p.kode) || []
+      );
+    } else if (jenisSoal === 'ISIAN_SINGKAT') {
+      const variants = shortKeyText
+        .split('|')
+        ?.map((v) => v.trim())
+        .filter(Boolean) || [];
+      if (variants.length === 0) {
+        toast.error('Isi minimal 1 kunci jawaban singkat yang diterima');
+        return;
+      }
+      resolvedOpsiJson = {
+        placeholder: textPlaceholder.trim() || null,
+        case_sensitive: shortCaseSensitive,
+      };
+      resolvedKunci = variants.join(' | ');
+    } else if (jenisSoal === 'URAIAN') {
+      resolvedOpsiJson = {
+        placeholder: textPlaceholder.trim() || null,
+        max_chars: 4000,
+      };
+      resolvedKunci = essayRubrik.trim() || '(Koreksi Manual Guru)';
     }
 
     try {
@@ -860,12 +1149,12 @@ export const CbtInlineSoalCard: React.FC<CbtInlineSoalCardProps> = ({
       const payload = {
         nomor_urut: mode === 'duplicate' ? Number(nomorUrut) + 1 : Number(nomorUrut),
         unit_pengajaran_id: unitPengajaranId || null,
-        jenis_soal: 'PG' as const,
+        jenis_soal: jenisSoal,
         konten_pertanyaan: trimmedQuestion || 'Perhatikan gambar berikut:',
         gambar_stimulus_url: gambarStimulusUrl,
         bobot: Number(bobot),
-        opsi_jawaban_json: opsiJawaban,
-        kunci_jawaban: kunciJawaban,
+        opsi_jawaban_json: resolvedOpsiJson,
+        kunci_jawaban: resolvedKunci,
         pembahasan: pembahasan.trim() || null,
       };
 
@@ -905,14 +1194,29 @@ export const CbtInlineSoalCard: React.FC<CbtInlineSoalCardProps> = ({
       ]);
 
       if (mode === 'add-next' && !soal) {
-        // Reset form untuk soal berikutnya langsung di tempat
         setNomorUrut((prev) => prev + 1);
         setKontenPertanyaan('');
         setGambarStimulusUrl(null);
         setPembahasan('');
         setShowPembahasanBox(false);
         setKunciJawaban('A');
-        setOpsiJawaban(DEFAULT_OPTIONS.map((o) => ({ ...o })));
+        setMultiKunciCodes(['A']);
+        setOpsiJawaban(DEFAULT_OPTIONS?.map((o) => ({ ...o })) || []);
+        setBsRows([
+          { kode: 'P1', teks: '', kunci: 'B' },
+          { kode: 'P2', teks: '', kunci: 'S' },
+        ]);
+        setMatchPremis([
+          { kode: 'L1', teks: '', targetKode: 'R1' },
+          { kode: 'L2', teks: '', targetKode: 'R2' },
+        ]);
+        setMatchPasangan([
+          { kode: 'R1', teks: '', gambar_url: null },
+          { kode: 'R2', teks: '', gambar_url: null },
+          { kode: 'R3', teks: '', gambar_url: null },
+        ]);
+        setShortKeyText('');
+        setEssayRubrik('');
         setTimeout(() => {
           cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
           questionInputRef.current?.focus();
@@ -920,8 +1224,11 @@ export const CbtInlineSoalCard: React.FC<CbtInlineSoalCardProps> = ({
       }
 
       onSaved(mode === 'add-next' ? 'add-next' : 'stay');
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Gagal menyimpan butir soal');
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'Gagal menyimpan butir soal';
+      toast.error(msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -957,21 +1264,52 @@ export const CbtInlineSoalCard: React.FC<CbtInlineSoalCardProps> = ({
         </div>
       )}
 
-      {/* ── 1. HEADER BAR: Nomor Soal & Kunci Aktif ── */}
-      <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
+      {/* ── 1. HEADER BAR: Nomor Soal, Pemilih Jenis Soal AKM, & Kunci Aktif ── */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-black text-xs font-mono shrink-0 shadow-2xs">
             {nomorUrut}
           </span>
           <span className="text-xs font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap">
             {soal ? `Edit Soal #${nomorUrut}` : `Soal Baru #${nomorUrut}`}
           </span>
+
+          <select
+            value={jenisSoal}
+            onChange={(e) => {
+              const nextType = e.target.value as CbtJenisSoal;
+              setJenisSoal(nextType);
+              if (nextType === 'URAIAN' && !soal && bobot === 1) {
+                setBobot(5);
+              }
+            }}
+            aria-label="Jenis Soal CBT"
+            className="px-2.5 py-1 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-200 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+          >
+            {CBT_JENIS_SOAL_LIST?.map((jt) => (
+              <option key={jt.value} value={jt.value}>
+                {jt.label}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold whitespace-nowrap shrink-0">
             <CheckCircle2 size={12} />
-            <span>Kunci: {kunciJawaban}</span>
+            <span>
+              {jenisSoal === 'PG'
+                ? `Kunci: ${kunciJawaban}`
+                : jenisSoal === 'PG_KOMPLEKS'
+                  ? `Kunci: ${multiKunciCodes.join(', ')}`
+                  : jenisSoal === 'BENAR_SALAH'
+                    ? `${bsRows.length} Pernyataan`
+                    : jenisSoal === 'MENJODOHKAN'
+                      ? `${matchPremis.length} Pasang`
+                      : jenisSoal === 'ISIAN_SINGKAT'
+                        ? 'Auto-Koreksi'
+                        : 'Koreksi Guru'}
+            </span>
           </span>
           {onCancel && (
             <button
@@ -1076,155 +1414,551 @@ export const CbtInlineSoalCard: React.FC<CbtInlineSoalCardProps> = ({
         ) : null}
       </div>
 
-      {/* ── 3. OPSI PILIHAN GANDA A–E (KLIK HURUF UNTUK KUNCI JAWABAN) ── */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="font-bold text-slate-800 dark:text-slate-200">
-            Pilihan Jawaban
-          </span>
-          <span className="text-[11px] text-slate-500 dark:text-slate-400">
-            Klik huruf untuk kunci • Mendukung Drag &amp; Drop teks
-          </span>
-        </div>
+      {/* ── 3A. OPSI PILIHAN GANDA & PG KOMPLEKS A–E ── */}
+      {(jenisSoal === 'PG' || jenisSoal === 'PG_KOMPLEKS') && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-slate-800 dark:text-slate-200">
+              {jenisSoal === 'PG_KOMPLEKS'
+                ? 'Pilihan Jawaban Kompleks (Centang semua huruf kunci yang benar)'
+                : 'Pilihan Jawaban'}
+            </span>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              {jenisSoal === 'PG_KOMPLEKS'
+                ? 'Klik beberapa huruf untuk multi-kunci • Skor proporsional AKM'
+                : 'Klik huruf untuk kunci • Mendukung Drag & Drop teks'}
+            </span>
+          </div>
 
-        {opsiJawaban.map((opt, index) => {
-          const isKey = kunciJawaban === opt.kode;
-          const isDragOverThisOption = dragTarget === index;
-          return (
-            <div
-              key={opt.kode}
-              onDragOver={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                if (dragTarget !== index) setDragTarget(index);
-              }}
-              onDragLeave={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                if (dragTarget === index) setDragTarget(null);
-              }}
-              onDrop={(e) => handleOptionDrop(index, e)}
-              className={cn(
-                'rounded-xl px-2.5 py-1.5 transition-all flex flex-col gap-1.5',
-                isDragOverThisOption
-                  ? 'ring-2 ring-indigo-500 bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-400'
-                  : isKey
-                  ? 'bg-emerald-50/60 dark:bg-emerald-950/25 border border-emerald-300/80 dark:border-emerald-800/80'
-                  : 'hover:bg-slate-50 dark:hover:bg-slate-800/40 border border-transparent'
-              )}
-            >
-              <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setKunciJawaban(opt.kode)}
-                  className={cn(
-                    'w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center font-black text-xs shrink-0 cursor-pointer transition-all border shadow-2xs',
-                    getOptionBadgeColor(opt.kode, isKey)
-                  )}
-                  title={`Jadikan Opsi ${opt.kode} sebagai Kunci Jawaban`}
-                  aria-label={`Jadikan Opsi ${opt.kode} sebagai Kunci Jawaban`}
-                >
-                  {isKey ? <Check size={13} className="stroke-[2.5]" /> : opt.kode}
-                </button>
-
-                <div className="flex-1 min-w-0">
-                  <input
-                    type="text"
-                    value={opt.teks}
-                    onChange={(e) => handleOpsiTeksChange(index, e.target.value)}
-                    onPaste={(e) => handleOpsiPaste(index, e)}
-                    placeholder={`Pilihan ${opt.kode} (Ketik / Drag & Drop teks di sini)...`}
+          {opsiJawaban?.map((opt, index) => {
+            const isKey =
+              jenisSoal === 'PG_KOMPLEKS'
+                ? multiKunciCodes.includes(opt.kode)
+                : kunciJawaban === opt.kode;
+            const isDragOverThisOption = dragTarget === index;
+            return (
+              <div
+                key={opt.kode}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (dragTarget !== index) setDragTarget(index);
+                }}
+                onDragLeave={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (dragTarget === index) setDragTarget(null);
+                }}
+                onDrop={(e) => handleOptionDrop(index, e)}
+                className={cn(
+                  'rounded-xl px-2.5 py-1.5 transition-all flex flex-col gap-1.5',
+                  isDragOverThisOption
+                    ? 'ring-2 ring-indigo-500 bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-400'
+                    : isKey
+                      ? 'bg-emerald-50/60 dark:bg-emerald-950/25 border border-emerald-300/80 dark:border-emerald-800/80'
+                      : 'hover:bg-slate-50 dark:hover:bg-slate-800/40 border border-transparent'
+                )}
+              >
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      jenisSoal === 'PG_KOMPLEKS'
+                        ? toggleMultiKunci(opt.kode)
+                        : setKunciJawaban(opt.kode)
+                    }
                     className={cn(
-                      'w-full py-1 px-1.5 text-xs sm:text-sm font-medium bg-transparent border-b border-b-slate-200 dark:border-b-slate-700 focus:border-b-indigo-600 focus:outline-none transition-colors',
-                      isKey && 'font-bold text-emerald-950 dark:text-emerald-200'
+                      'w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center font-black text-xs shrink-0 cursor-pointer transition-all border shadow-2xs',
+                      jenisSoal === 'PG_KOMPLEKS' ? 'rounded-lg' : 'rounded-full',
+                      getOptionBadgeColor(opt.kode, isKey)
                     )}
-                    aria-label={`Teks Pilihan Jawaban ${opt.kode}`}
-                  />
+                    title={`Jadikan Opsi ${opt.kode} sebagai Kunci Jawaban`}
+                    aria-label={`Jadikan Opsi ${opt.kode} sebagai Kunci Jawaban`}
+                  >
+                    {isKey ? <Check size={13} className="stroke-[2.5]" /> : opt.kode}
+                  </button>
+
+                  <div className="flex-1 min-w-0">
+                    <input
+                      type="text"
+                      value={opt.teks}
+                      onChange={(e) => handleOpsiTeksChange(index, e.target.value)}
+                      onPaste={(e) => handleOpsiPaste(index, e)}
+                      placeholder={`Pilihan ${opt.kode} (Ketik / Drag & Drop teks di sini)...`}
+                      className={cn(
+                        'w-full py-1 px-1.5 text-xs sm:text-sm font-medium bg-transparent border-b border-b-slate-200 dark:border-b-slate-700 focus:border-b-indigo-600 focus:outline-none transition-colors',
+                        isKey && 'font-bold text-emerald-950 dark:text-emerald-200'
+                      )}
+                      aria-label={`Teks Pilihan Jawaban ${opt.kode}`}
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <label
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 cursor-pointer transition-colors"
+                      title={`Sisipkan 1 atau beberapa gambar sekaligus mulai dari Opsi ${opt.kode}`}
+                      aria-label={`Sisipkan gambar untuk Opsi ${opt.kode}`}
+                    >
+                      <ImageIcon size={14} />
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        onChange={(e) => {
+                          const selectedFiles = Array.from(e.target.files || []);
+                          if (selectedFiles.length > 0) {
+                            handleUploadMultiOpsi(index, selectedFiles);
+                          }
+                          e.target.value = '';
+                        }}
+                        disabled={uploadingOpsiIndex !== null}
+                        className="hidden"
+                        aria-label={`Unggah Gambar Opsi ${opt.kode}`}
+                      />
+                    </label>
+
+                    {opsiJawaban.length > 2 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveOption(index)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 transition-colors cursor-pointer"
+                        title="Hapus opsi"
+                        aria-label={`Hapus Opsi ${opt.kode}`}
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
-                  <label
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 cursor-pointer transition-colors"
-                    title={`Sisipkan 1 atau beberapa gambar sekaligus mulai dari Opsi ${opt.kode}`}
-                    aria-label={`Sisipkan gambar untuk Opsi ${opt.kode}`}
-                  >
-                    <ImageIcon size={14} />
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      onChange={(e) => {
-                        const selectedFiles = Array.from(e.target.files || []);
-                        if (selectedFiles.length > 0) {
-                          handleUploadMultiOpsi(index, selectedFiles);
-                        }
-                        e.target.value = '';
-                      }}
-                      disabled={uploadingOpsiIndex !== null}
-                      className="hidden"
-                      aria-label={`Unggah Gambar Opsi ${opt.kode}`}
+                {uploadingOpsiIndex === index ? (
+                  <div className="ml-8 flex items-center gap-1.5 text-[11px] font-bold text-indigo-600">
+                    <UploadCloud size={13} className="animate-bounce" />
+                    <span>Mengunggah gambar opsi {opt.kode}...</span>
+                  </div>
+                ) : opt.gambar_url ? (
+                  <div className="ml-8 flex items-center gap-2">
+                    <img
+                      src={resolveProfilePhotoUrl(opt.gambar_url)}
+                      alt={`Opsi ${opt.kode}`}
+                      className="h-12 w-auto object-contain rounded border border-slate-200 bg-white"
                     />
-                  </label>
-
-                  {opsiJawaban.length > 2 && (
                     <button
                       type="button"
-                      onClick={() => handleRemoveOption(index)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 transition-colors cursor-pointer"
-                      title="Hapus opsi"
-                      aria-label={`Hapus Opsi ${opt.kode}`}
+                      onClick={() => handleRemoveOpsiGambar(index)}
+                      className="p-1 text-slate-400 hover:text-rose-500 rounded text-[10px] flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 size={11} /> Hapus
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+
+          {opsiJawaban.length < 5 && (
+            <div className="flex items-center gap-2 pt-1 pl-2">
+              <Circle size={15} className="text-slate-300 dark:text-slate-600" />
+              <button
+                type="button"
+                onClick={handleAddOption}
+                className="text-xs font-bold text-slate-500 hover:text-indigo-600 transition-colors flex items-center gap-1 cursor-pointer py-0.5"
+              >
+                <Plus size={13} />
+                <span>Tambahkan opsi</span>
+              </button>
+            </div>
+          )}
+          <div className="pt-0.5 px-1 flex items-center justify-between text-[10.5px] text-slate-500 dark:text-slate-400">
+            <span className="flex items-center gap-1">
+              <Sparkles size={11} className="text-indigo-500 shrink-0" />
+              <span>
+                Mendukung <strong>Drag &amp; Drop</strong> dan <strong>Paste</strong> teks soal lengkap dari Word, PDF, Browser, atau ChatGPT.
+              </span>
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* ── 3B. TABEL PERNYATAAN BENAR / SALAH (AKM) ── */}
+      {jenisSoal === 'BENAR_SALAH' && (
+        <div className="space-y-3 p-3 rounded-xl border border-teal-200/80 dark:border-teal-900/50 bg-teal-50/30 dark:bg-teal-950/15">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+              Tabel Pernyataan &amp; Kunci (Skor Proporsional per Baris)
+            </span>
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="text-[10.5px] text-slate-500">Preset Kolom:</span>
+              {BS_LABEL_PRESETS?.map((pr) => (
+                <button
+                  key={`${pr.benar}-${pr.salah}`}
+                  type="button"
+                  onClick={() => {
+                    setBsLabelBenar(pr.benar);
+                    setBsLabelSalah(pr.salah);
+                  }}
+                  className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10.5px] font-semibold hover:border-teal-500 cursor-pointer"
+                >
+                  {pr.benar} / {pr.salah}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[10.5px] font-bold text-emerald-700 dark:text-emerald-300 mb-1">
+                Judul Kolom 1 (Kode B)
+              </label>
+              <input
+                type="text"
+                value={bsLabelBenar}
+                onChange={(e) => setBsLabelBenar(e.target.value)}
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
+              />
+            </div>
+            <div>
+              <label className="block text-[10.5px] font-bold text-rose-700 dark:text-rose-300 mb-1">
+                Judul Kolom 2 (Kode S)
+              </label>
+              <input
+                type="text"
+                value={bsLabelSalah}
+                onChange={(e) => setBsLabelSalah(e.target.value)}
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            {bsRows?.map((row, rIdx) => (
+              <div
+                key={`bs-${rIdx}`}
+                className="flex items-center gap-2 p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+              >
+                <span className="w-6 h-6 rounded-md bg-slate-100 dark:bg-slate-800 text-xs font-black flex items-center justify-center shrink-0">
+                  {rIdx + 1}
+                </span>
+                <input
+                  type="text"
+                  value={row.teks}
+                  onChange={(e) =>
+                    setBsRows((prev) =>
+                      prev?.map((it, i) => (i === rIdx ? { ...it, teks: e.target.value } : it)) || []
+                    )
+                  }
+                  onPaste={(e) => {
+                    const txt = e.clipboardData?.getData('text/plain') || '';
+                    const lines =
+                      txt
+                        .split(/\r?\n/)
+                        ?.map((l) => l.trim())
+                        .filter(Boolean) || [];
+                    if (lines.length > 1) {
+                      e.preventDefault();
+                      setBsRows((prev) => {
+                        const next = [...prev];
+                        for (let i = 0; i < lines.length && rIdx + i < 12; i += 1) {
+                          const slot = rIdx + i;
+                          const cleaned = lines[i].replace(/^\d+[.)\]:-]\s+/, '').trim();
+                          if (next[slot]) {
+                            next[slot] = { ...next[slot], teks: cleaned };
+                          } else {
+                            next.push({ kode: `P${slot + 1}`, teks: cleaned, kunci: 'B' });
+                          }
+                        }
+                        return next;
+                      });
+                      toast.success(`${lines.length} baris pernyataan terisi otomatis`);
+                    }
+                  }}
+                  placeholder={`Tulis pernyataan ke-${rIdx + 1} (bisa paste daftar multi-baris)...`}
+                  className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-medium"
+                />
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setBsRows((prev) =>
+                        prev?.map((it, i) => (i === rIdx ? { ...it, kunci: 'B' } : it)) || []
+                      )
+                    }
+                    className={cn(
+                      'px-2.5 py-1 rounded-lg text-[11px] font-black border cursor-pointer transition-all',
+                      row.kunci === 'B'
+                        ? 'bg-emerald-600 border-emerald-600 text-white'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-500'
+                    )}
+                  >
+                    {bsLabelBenar || 'B'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setBsRows((prev) =>
+                        prev?.map((it, i) => (i === rIdx ? { ...it, kunci: 'S' } : it)) || []
+                      )
+                    }
+                    className={cn(
+                      'px-2.5 py-1 rounded-lg text-[11px] font-black border cursor-pointer transition-all',
+                      row.kunci === 'S'
+                        ? 'bg-rose-600 border-rose-600 text-white'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-500'
+                    )}
+                  >
+                    {bsLabelSalah || 'S'}
+                  </button>
+                  {bsRows.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setBsRows((prev) => prev.filter((_, i) => i !== rIdx))}
+                      className="p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
+                      title="Hapus pernyataan"
                     >
                       <X size={14} />
                     </button>
                   )}
                 </div>
               </div>
+            ))}
+          </div>
 
-              {uploadingOpsiIndex === index ? (
-                <div className="ml-8 flex items-center gap-1.5 text-[11px] font-bold text-indigo-600">
-                  <UploadCloud size={13} className="animate-bounce" />
-                  <span>Mengunggah gambar opsi {opt.kode}...</span>
-                </div>
-              ) : opt.gambar_url ? (
-                <div className="ml-8 flex items-center gap-2">
-                  <img
-                    src={resolveProfilePhotoUrl(opt.gambar_url)}
-                    alt={`Opsi ${opt.kode}`}
-                    className="h-12 w-auto object-contain rounded border border-slate-200 bg-white"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveOpsiGambar(index)}
-                    className="p-1 text-slate-400 hover:text-rose-500 rounded text-[10px] flex items-center gap-1 cursor-pointer"
-                  >
-                    <Trash2 size={11} /> Hapus
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          );
-        })}
-
-        {opsiJawaban.length < 5 && (
-          <div className="flex items-center gap-2 pt-1 pl-2">
-            <Circle size={15} className="text-slate-300 dark:text-slate-600" />
+          {bsRows.length < 12 && (
             <button
               type="button"
-              onClick={handleAddOption}
-              className="text-xs font-bold text-slate-500 hover:text-indigo-600 transition-colors flex items-center gap-1 cursor-pointer py-0.5"
+              onClick={() =>
+                setBsRows((prev) => [
+                  ...prev,
+                  { kode: `P${prev.length + 1}`, teks: '', kunci: 'B' },
+                ])
+              }
+              className="inline-flex items-center gap-1 text-xs font-bold text-teal-700 dark:text-teal-300 hover:underline cursor-pointer"
             >
-              <Plus size={13} />
-              <span>Tambahkan opsi</span>
+              <Plus size={13} /> Tambah Baris Pernyataan
             </button>
-          </div>
-        )}
-        <div className="pt-0.5 px-1 flex items-center justify-between text-[10.5px] text-slate-500 dark:text-slate-400">
-          <span className="flex items-center gap-1">
-            <Sparkles size={11} className="text-indigo-500 shrink-0" />
-            <span>Mendukung <strong>Drag &amp; Drop</strong> dan <strong>Paste</strong> teks soal lengkap dari Word, PDF, Browser, atau ChatGPT.</span>
-          </span>
+          )}
         </div>
-      </div>
+      )}
+
+      {/* ── 3C. MENJODOHKAN (PREMIS KIRI ↔ PASANGAN KANAN) ── */}
+      {jenisSoal === 'MENJODOHKAN' && (
+        <div className="space-y-3 p-3 rounded-xl border border-sky-200/80 dark:border-sky-900/50 bg-sky-50/30 dark:bg-sky-950/15">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+            {/* Premis Kiri + Pemilih Kunci */}
+            <div className="lg:col-span-7 space-y-2">
+              <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                1. Premis / Pernyataan Kiri &amp; Kunci Pasangan
+              </div>
+              {matchPremis?.map((l, lIdx) => (
+                <div
+                  key={`left-${lIdx}`}
+                  className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="w-6 h-6 rounded-md bg-indigo-600 text-white text-xs font-black flex items-center justify-center shrink-0">
+                      {lIdx + 1}
+                    </span>
+                    <input
+                      type="text"
+                      value={l.teks}
+                      onChange={(e) =>
+                        setMatchPremis((prev) =>
+                          prev?.map((it, i) => (i === lIdx ? { ...it, teks: e.target.value } : it)) || []
+                        )
+                      }
+                      placeholder={`Teks premis kiri #${lIdx + 1}...`}
+                      className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-medium"
+                    />
+                    {matchPremis.length > 2 && (
+                      <button
+                        type="button"
+                        onClick={() => setMatchPremis((prev) => prev.filter((_, i) => i !== lIdx))}
+                        className="p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
+                        title="Hapus premis"
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 pl-8">
+                    <span className="text-[10.5px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
+                      Kunci Pasangan →
+                    </span>
+                    <select
+                      value={l.targetKode}
+                      onChange={(e) =>
+                        setMatchPremis((prev) =>
+                          prev?.map((it, i) =>
+                            i === lIdx ? { ...it, targetKode: e.target.value } : it
+                          ) || []
+                        )
+                      }
+                      className="flex-1 min-w-0 px-2.5 py-1 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/30 text-xs font-bold text-emerald-900 dark:text-emerald-200"
+                    >
+                      {matchPasangan?.map((r, rIdx) => (
+                        <option key={r.kode} value={r.kode}>
+                          {String.fromCharCode(65 + rIdx)}. {r.teks || `(Pilihan ${String.fromCharCode(65 + rIdx)} belum diisi)`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              ))}
+              {matchPremis.length < 10 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMatchPremis((prev) => [
+                      ...prev,
+                      {
+                        kode: `L${prev.length + 1}`,
+                        teks: '',
+                        targetKode: matchPasangan[0]?.kode || 'R1',
+                      },
+                    ])
+                  }
+                  className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:underline cursor-pointer"
+                >
+                  <Plus size={13} /> Tambah Premis Kiri
+                </button>
+              )}
+            </div>
+
+            {/* Pilihan Pasangan & Pengecoh Kanan */}
+            <div className="lg:col-span-5 space-y-2">
+              <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                2. Pilihan Pasangan Kanan (Termasuk Pengecoh)
+              </div>
+              {matchPasangan?.map((r, rIdx) => (
+                <div
+                  key={`right-${rIdx}`}
+                  className="flex items-center gap-2 p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+                >
+                  <span className="w-6 h-6 rounded-md bg-slate-100 dark:bg-slate-800 text-xs font-black flex items-center justify-center shrink-0">
+                    {String.fromCharCode(65 + rIdx)}
+                  </span>
+                  <input
+                    type="text"
+                    value={r.teks}
+                    onChange={(e) =>
+                      setMatchPasangan((prev) =>
+                        prev?.map((it, i) => (i === rIdx ? { ...it, teks: e.target.value } : it)) || []
+                      )
+                    }
+                    placeholder={`Pilihan pasangan ${String.fromCharCode(65 + rIdx)}...`}
+                    className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-medium"
+                  />
+                  {matchPasangan.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const removedCode = r.kode;
+                        const remaining = matchPasangan.filter((_, i) => i !== rIdx);
+                        setMatchPasangan(remaining);
+                        if (remaining.length > 0) {
+                          setMatchPremis((prev) =>
+                            prev?.map((p) =>
+                              p.targetKode === removedCode
+                                ? { ...p, targetKode: remaining[0].kode }
+                                : p
+                            ) || []
+                          );
+                        }
+                      }}
+                      className="p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
+                      title="Hapus pilihan pasangan"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+              ))}
+              {matchPasangan.length < 12 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMatchPasangan((prev) => [
+                      ...prev,
+                      { kode: `R${Date.now() % 10000}`, teks: '', gambar_url: null },
+                    ])
+                  }
+                  className="inline-flex items-center gap-1 text-xs font-bold text-sky-700 dark:text-sky-300 hover:underline cursor-pointer"
+                >
+                  <Plus size={13} /> Tambah Pasangan / Pengecoh
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── 3D. ISIAN SINGKAT (AUTO-KOREKSI MULTI-VARIASI) ── */}
+      {jenisSoal === 'ISIAN_SINGKAT' && (
+        <div className="space-y-2.5 p-3 rounded-xl border border-amber-200/80 dark:border-amber-900/50 bg-amber-50/30 dark:bg-amber-950/15">
+          <div>
+            <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1">
+              Kunci Jawaban Singkat (Pisahkan variasi yang diterima dengan tanda <code>|</code>)
+            </label>
+            <input
+              type="text"
+              value={shortKeyText}
+              onChange={(e) => setShortKeyText(e.target.value)}
+              placeholder="Contoh: Soekarno | Ir. Soekarno | Bung Karno   (atau angka: 12.5)"
+              className="w-full px-3 py-2 rounded-xl border border-amber-300 dark:border-amber-800 bg-white dark:bg-slate-900 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+            />
+            <p className="text-[11px] text-slate-500 mt-1">
+              Sistem otomatis mencocokkan jawaban siswa (termasuk toleransi koma/titik desimal pada angka seperti <code>12,5</code> dan <code>12.5</code>).
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={shortCaseSensitive}
+                onChange={(e) => setShortCaseSensitive(e.target.checked)}
+                className="w-3.5 h-3.5 rounded text-amber-600"
+              />
+              <span>Peka huruf besar/kecil (Case-Sensitive)</span>
+            </label>
+
+            <input
+              type="text"
+              value={textPlaceholder}
+              onChange={(e) => setTextPlaceholder(e.target.value)}
+              placeholder="Placeholder kotak siswa (opsional)..."
+              className="w-full sm:w-64 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* ── 3E. URAIAN / ESAI PANJANG (KOREKSI MANUAL GURU) ── */}
+      {jenisSoal === 'URAIAN' && (
+        <div className="space-y-2.5 p-3 rounded-xl border border-rose-200/80 dark:border-rose-900/50 bg-rose-50/30 dark:bg-rose-950/15">
+          <div>
+            <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1">
+              Pedoman Penskoran / Rubrik Kunci Esai (Hanya Tampil untuk Guru Saat Mengoreksi)
+            </label>
+            <textarea
+              rows={3}
+              value={essayRubrik}
+              onChange={(e) => setEssayRubrik(e.target.value)}
+              placeholder="Tuliskan poin-poin jawaban ideal atau rubrik pemberian skor 0 s.d. Bobot Maksimal..."
+              className="w-full px-3 py-2 rounded-xl border border-rose-200 dark:border-rose-800 bg-white dark:bg-slate-900 text-xs leading-relaxed text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+            />
+          </div>
+          <div>
+            <input
+              type="text"
+              value={textPlaceholder}
+              onChange={(e) => setTextPlaceholder(e.target.value)}
+              placeholder="Petunjuk di dalam kotak jawaban siswa (opsional, misal: Jelaskan minimal 3 alasan...)"
+              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+            />
+          </div>
+        </div>
+      )}
 
       {/* ── 4. PEMBAHASAN (OPSIONAL) ── */}
       {showPembahasanBox && (
@@ -1302,7 +2036,7 @@ export const CbtInlineSoalCard: React.FC<CbtInlineSoalCardProps> = ({
               title="Tagging unit materi untuk analisis nilai per unit"
             >
               <option value="">Umum / Semua Unit</option>
-              {availableUnits.map((u) => (
+              {availableUnits?.map((u) => (
                 <option key={u.id} value={u.id}>
                   Unit: {u.nama_unit}{u.Guru?.nama_guru ? ` (${u.Guru.nama_guru})` : ''}
                 </option>

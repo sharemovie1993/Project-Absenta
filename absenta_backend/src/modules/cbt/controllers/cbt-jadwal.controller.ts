@@ -7,6 +7,7 @@ import {
   transferNilaiRaporSchema,
   bulkPlottingJadwalSchema,
   bulkCreateJadwalSchema,
+  gradeEssayAnswersSchema,
 } from '../schemas/cbt.schema';
 import { z } from 'zod';
 
@@ -368,6 +369,39 @@ export class CbtJadwalController {
       return sendResponse(reply, 200, true, result.message, result);
     } catch (error: any) {
       return sendError(reply, 400, error.message || 'Gagal menjalankan aksi monitoring massal');
+    }
+  }
+
+  static async getEssayGradingDetail(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const { id, siswaId } = req.params;
+      const result = await CbtJadwalService.getEssayGradingDetail(tenant_id, id, siswaId);
+      return sendResponse(reply, 200, true, 'Detail lembar esai peserta berhasil dimuat', result);
+    } catch (error: any) {
+      return sendError(reply, 400, error.message || 'Gagal memuat lembar esai peserta');
+    }
+  }
+
+  static async gradeEssayAnswers(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const { id, siswaId } = req.params;
+      const parsed = gradeEssayAnswersSchema.parse(req.body);
+      const result = await CbtJadwalService.gradeEssayAnswers(
+        tenant_id,
+        id,
+        siswaId,
+        parsed.grades,
+        req.user
+      );
+      return sendResponse(reply, 200, true, 'Penilaian esai berhasil disimpan & nilai akhir diperbarui', result);
+    } catch (error: any) {
+      if (error instanceof z.ZodError) {
+        const issues = (error as any).issues || error.errors || [];
+        return sendError(reply, 400, issues.map((e: any) => e.message).join(', '));
+      }
+      return sendError(reply, 400, error.message || 'Gagal menyimpan penilaian esai');
     }
   }
 }

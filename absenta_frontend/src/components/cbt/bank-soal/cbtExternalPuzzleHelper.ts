@@ -1,18 +1,25 @@
-import type { OpsiJawaban } from '@/types/cbt.types';
+import type { CbtJenisSoal, CbtSoalOpsiPayload, OpsiJawaban } from '@/types/cbt.types';
+import { parseCbtMultiCodes } from '../common/cbtQuestionTypeHelper';
 import { parseFullQuestionText } from './cbtTextDragDropHelper';
 
 export type OptionCode = 'A' | 'B' | 'C' | 'D' | 'E';
 export const PUZZLE_OPTION_CODES: OptionCode[] = ['A', 'B', 'C', 'D', 'E'];
 
+export type PuzzleSupportedJenis = Extract<
+  CbtJenisSoal,
+  'PG' | 'PG_KOMPLEKS' | 'ISIAN_SINGKAT' | 'URAIAN'
+>;
+
 export interface PuzzleQuestionDraft {
   tempId: string;
   selected: boolean;
   nomor_urut: number;
+  jenis_soal: PuzzleSupportedJenis;
   konten_pertanyaan: string;
   gambar_stimulus_url: string | null;
   bobot: number;
   opsi_jawaban_json: OpsiJawaban[];
-  kunci_jawaban: OptionCode;
+  kunci_jawaban: string;
   pembahasan: string;
   raw_source_block: string;
 }
@@ -30,24 +37,48 @@ export interface PuzzleScanResult {
 }
 
 export function createEmptyPuzzleOptions(): OpsiJawaban[] {
-  return PUZZLE_OPTION_CODES.map((kode) => ({ kode, teks: '', gambar_url: null }));
+  return PUZZLE_OPTION_CODES?.map((kode) => ({ kode, teks: '', gambar_url: null })) || [];
 }
 
-export function normalizePuzzleOptions(opts?: Array<{ kode: string; teks: string; gambar_url?: string | null }>): OpsiJawaban[] {
+export function normalizePuzzleOptions(opts?: CbtSoalOpsiPayload | null): OpsiJawaban[] {
   const map = new Map<string, OpsiJawaban>();
-  (opts || []).forEach((o, idx) => {
-    const code = (o.kode || PUZZLE_OPTION_CODES[idx] || 'A').toUpperCase() as OptionCode;
-    if (PUZZLE_OPTION_CODES.includes(code)) {
-      map.set(code, { kode: code, teks: (o.teks || '').trim(), gambar_url: o.gambar_url || null });
-    }
-  });
-  return PUZZLE_OPTION_CODES.map((kode) => map.get(kode) || { kode, teks: '', gambar_url: null });
+  if (Array.isArray(opts)) {
+    opts.forEach((o, idx) => {
+      const code = (o.kode || PUZZLE_OPTION_CODES[idx] || 'A').toUpperCase() as OptionCode;
+      if (PUZZLE_OPTION_CODES.includes(code)) {
+        map.set(code, { kode: code, teks: (o.teks || '').trim(), gambar_url: o.gambar_url || null });
+      }
+    });
+  }
+  return (
+    PUZZLE_OPTION_CODES?.map(
+      (kode) => map.get(kode) || { kode, teks: '', gambar_url: null }
+    ) || []
+  );
 }
 
 export function isPuzzleCardReady(card: PuzzleQuestionDraft): boolean {
   if (!card.konten_pertanyaan.trim()) return false;
+  const jenis = card.jenis_soal || 'PG';
+
+  if (jenis === 'URAIAN') {
+    return true;
+  }
+  if (jenis === 'ISIAN_SINGKAT') {
+    return card.kunci_jawaban.trim().length > 0;
+  }
+
   const filledOpts = card.opsi_jawaban_json.filter((o) => o.teks.trim().length > 0);
   if (filledOpts.length < 2) return false;
+
+  if (jenis === 'PG_KOMPLEKS') {
+    const keys = parseCbtMultiCodes(card.kunci_jawaban);
+    if (keys.length === 0) return false;
+    return keys.every((k) =>
+      card.opsi_jawaban_json.some((o) => o.kode === k && o.teks.trim().length > 0)
+    );
+  }
+
   const keyOpt = card.opsi_jawaban_json.find((o) => o.kode === card.kunci_jawaban);
   return Boolean(keyOpt && keyOpt.teks.trim().length > 0);
 }
@@ -61,8 +92,8 @@ function expandInlineOptions(line: string): string[] {
     return line
       .replace(/\s+([A-Ea-e][.)]\s+)/g, '\n$1')
       .split('\n')
-      .map((s) => s.trim())
-      .filter(Boolean);
+      ?.map((s) => s.trim())
+      .filter(Boolean) || [line];
   }
   return [line];
 }
@@ -90,11 +121,12 @@ export function parseBulkAnswerKeys(rawKeyText: string): Map<number, OptionCode>
   if (result.size > 0) return result;
 
   // Fallback berurutan tanpa nomor: "A, C, B, D, E" atau "A B C D E"
-  const tokens = rawKeyText
-    .trim()
-    .split(/[\s,;|\n]+/)
-    .map((t) => t.replace(/[().]/g, '').toUpperCase())
-    .filter((t): t is OptionCode => PUZZLE_OPTION_CODES.includes(t as OptionCode));
+  const tokens =
+    rawKeyText
+      .trim()
+      .split(/[\s,;|\n]+/)
+      ?.map((t) => t.replace(/[().]/g, '').toUpperCase())
+      .filter((t): t is OptionCode => PUZZLE_OPTION_CODES.includes(t as OptionCode)) || [];
 
   tokens.forEach((code, idx) => {
     result.set(idx + 1, code);
@@ -112,16 +144,18 @@ const GOOGLE_FORM_NOISE_REGEX =
   /^(?:konten ini tidak dibuat atau didukung oleh google\.?|this content is neither created nor endorsed by google\.?|google\s+formulir|google\s+forms|\*\s*menunjukkan pertanyaan yang wajib diisi|\*\s*indicates required question|halaman\s+\d+\s+dari\s+\d+|page\s+\d+\s+of\s+\d+|https?:\/\/docs\.google\.com\/forms\/.*|\*)$/i;
 
 function cleanGoogleFormQuestionText(text: string): string {
-  return text
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(
-      (l) =>
-        l.length > 0 &&
-        !GOOGLE_FORM_POINTS_LINE_REGEX.test(l) &&
-        !GOOGLE_FORM_STANDALONE_NUM_REGEX.test(l) &&
-        !GOOGLE_FORM_NOISE_REGEX.test(l)
-    )
+  return (
+    text
+      .split('\n')
+      ?.map((l) => l.trim())
+      .filter(
+        (l) =>
+          l.length > 0 &&
+          !GOOGLE_FORM_POINTS_LINE_REGEX.test(l) &&
+          !GOOGLE_FORM_STANDALONE_NUM_REGEX.test(l) &&
+          !GOOGLE_FORM_NOISE_REGEX.test(l)
+      ) || []
+  )
     .join('\n')
     .replace(QUESTION_START_REGEX, '')
     .replace(/\s*\*+\s*$/gm, '')
@@ -140,7 +174,7 @@ export function parsePuzzleBlockText(blockText: string): {
   kunciJawaban?: OptionCode;
   pembahasan?: string;
 } | null {
-  const lines = (blockText || '').split(/\r?\n/).map((l) => l.trim());
+  const lines = (blockText || '').split(/\r?\n/)?.map((l) => l.trim()) || [];
   const ovalIdx = lines.findIndex((l) => GOOGLE_FORM_OVAL_MARKER_REGEX.test(l));
 
   if (ovalIdx > 0) {
@@ -182,7 +216,7 @@ export function parsePuzzleBlockText(blockText: string): {
         isFullQuestion: true,
         question: cleanGoogleFormQuestionText(qLines.join('\n')),
         options: normalizePuzzleOptions(
-          cleanedOpts.map((teks, i) => ({ kode: PUZZLE_OPTION_CODES[i], teks }))
+          cleanedOpts?.map((teks, i) => ({ kode: PUZZLE_OPTION_CODES[i], teks })) || []
         ),
         kunciJawaban: detectedKey,
         pembahasan,
@@ -205,10 +239,11 @@ export function parsePuzzleBlockText(blockText: string): {
  * Segmentasi dokumen hasil Print-to-PDF Google Form menggunakan jangkar "Tandai satu oval saja."
  */
 function segmentGoogleFormPdfToBlocks(bodyText: string): string[] {
-  const lines = bodyText
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => !GOOGLE_FORM_NOISE_REGEX.test(l));
+  const lines =
+    bodyText
+      .split('\n')
+      ?.map((l) => l.trim())
+      .filter((l) => !GOOGLE_FORM_NOISE_REGEX.test(l)) || [];
 
   const ovalIndices: number[] = [];
   lines.forEach((l, idx) => {
@@ -367,48 +402,51 @@ export function scanDocumentToPuzzle(rawText: string, startingNomor = 1): Puzzle
       blocks.length <= 1 && bodyText.includes('\n\n')
         ? bodyText
             .split(/\n{2,}/)
-            .map((b) => b.trim())
-            .filter(Boolean)
+            ?.map((b) => b.trim())
+            .filter(Boolean) || []
         : blocks;
   }
 
-  const rawBlocks: RawScanBlock[] = finalBlocks.map((text, idx) => ({
-    id: `raw-blk-${Date.now()}-${idx}`,
-    index: idx + 1,
-    text,
-  }));
+  const rawBlocks: RawScanBlock[] =
+    finalBlocks?.map((text, idx) => ({
+      id: `raw-blk-${Date.now()}-${idx}`,
+      index: idx + 1,
+      text,
+    })) || [];
 
   let detectedKeysCount = 0;
-  const cards: PuzzleQuestionDraft[] = finalBlocks.map((blockText, idx) => {
-    const parsed = parsePuzzleBlockText(blockText);
-    const numMatch = blockText.match(/^(?:soal\s*(?:no\.?)?\s*|no\.?\s*)?(\d{1,3})[.):]/i);
-    const detectedNumber = numMatch ? parseInt(numMatch[1], 10) : idx + 1;
-    const trailingKey = trailingKeys.get(detectedNumber) || trailingKeys.get(idx + 1);
+  const cards: PuzzleQuestionDraft[] =
+    finalBlocks?.map((blockText, idx) => {
+      const parsed = parsePuzzleBlockText(blockText);
+      const numMatch = blockText.match(/^(?:soal\s*(?:no\.?)?\s*|no\.?\s*)?(\d{1,3})[.):]/i);
+      const detectedNumber = numMatch ? parseInt(numMatch[1], 10) : idx + 1;
+      const trailingKey = trailingKeys.get(detectedNumber) || trailingKeys.get(idx + 1);
 
-    const kunci: OptionCode = parsed?.kunciJawaban || trailingKey || 'A';
-    if (parsed?.kunciJawaban || trailingKey) {
-      detectedKeysCount++;
-    }
+      const kunci: OptionCode = parsed?.kunciJawaban || trailingKey || 'A';
+      if (parsed?.kunciJawaban || trailingKey) {
+        detectedKeysCount++;
+      }
 
-    const questionClean = parsed?.isFullQuestion
-      ? parsed.question
-      : cleanGoogleFormQuestionText(blockText);
+      const questionClean = parsed?.isFullQuestion
+        ? parsed.question
+        : cleanGoogleFormQuestionText(blockText);
 
-    return {
-      tempId: `puzzle-${Date.now()}-${idx}`,
-      selected: true,
-      nomor_urut: startingNomor + idx,
-      konten_pertanyaan: questionClean,
-      gambar_stimulus_url: null,
-      bobot: 1.0,
-      opsi_jawaban_json: parsed?.isFullQuestion
-        ? parsed.options
-        : createEmptyPuzzleOptions(),
-      kunci_jawaban: kunci,
-      pembahasan: parsed?.pembahasan || '',
-      raw_source_block: blockText,
-    };
-  });
+      return {
+        tempId: `puzzle-${Date.now()}-${idx}`,
+        selected: true,
+        nomor_urut: startingNomor + idx,
+        jenis_soal: 'PG',
+        konten_pertanyaan: questionClean,
+        gambar_stimulus_url: null,
+        bobot: 1.0,
+        opsi_jawaban_json: parsed?.isFullQuestion
+          ? parsed.options
+          : createEmptyPuzzleOptions(),
+        kunci_jawaban: kunci,
+        pembahasan: parsed?.pembahasan || '',
+        raw_source_block: blockText,
+      };
+    }) || [];
 
   return { cards, rawBlocks, detectedKeysCount };
 }

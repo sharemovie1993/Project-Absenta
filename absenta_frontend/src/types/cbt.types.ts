@@ -1,12 +1,56 @@
 export type CbtBankStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 export type CbtJadwalStatus = 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'COMPLETED' | 'ARCHIVED';
 export type CbtPesertaStatus = 'STANDBY' | 'IN_PROGRESS' | 'FINISHED' | 'DISQUALIFIED';
+export type CbtJenisSoal =
+  | 'PG'
+  | 'PG_KOMPLEKS'
+  | 'BENAR_SALAH'
+  | 'MENJODOHKAN'
+  | 'ISIAN_SINGKAT'
+  | 'URAIAN';
+
+export type CbtOptionCode = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H';
 
 export interface OpsiJawaban {
   kode: 'A' | 'B' | 'C' | 'D' | 'E';
   teks: string;
   gambar_url?: string | null;
 }
+
+export interface CbtBenarSalahPernyataan {
+  kode: string;
+  teks: string;
+  gambar_url?: string | null;
+}
+
+export interface CbtBenarSalahPayload {
+  label_benar: string;
+  label_salah: string;
+  pernyataan: CbtBenarSalahPernyataan[];
+}
+
+export interface CbtMenjodohkanNode {
+  kode: string;
+  teks: string;
+  gambar_url?: string | null;
+}
+
+export interface CbtMenjodohkanPayload {
+  premis: CbtMenjodohkanNode[];
+  pasangan: CbtMenjodohkanNode[];
+}
+
+export interface CbtTextConfigPayload {
+  placeholder?: string | null;
+  case_sensitive?: boolean;
+  max_chars?: number;
+}
+
+export type CbtSoalOpsiPayload =
+  | OpsiJawaban[]
+  | CbtBenarSalahPayload
+  | CbtMenjodohkanPayload
+  | CbtTextConfigPayload;
 
 export interface CbtUnitPengajaranSummary {
   id: string;
@@ -58,12 +102,12 @@ export interface CbtSoal {
   bank_soal_id: string;
   unit_pengajaran_id?: string | null;
   nomor_urut: number;
-  jenis_soal: 'PG';
+  jenis_soal: CbtJenisSoal;
   konten_pertanyaan: string;
   gambar_stimulus_url?: string | null;
   bobot: number;
-  opsi_jawaban_json: OpsiJawaban[];
-  kunci_jawaban: 'A' | 'B' | 'C' | 'D' | 'E';
+  opsi_jawaban_json: CbtSoalOpsiPayload;
+  kunci_jawaban: string;
   pembahasan?: string | null;
   created_at?: string;
   updated_at?: string;
@@ -203,6 +247,50 @@ export interface CbtPesertaUnitScore {
   skor: number;
 }
 
+export interface CbtGradingSummary {
+  has_essay: boolean;
+  essay_total: number;
+  essay_graded: number;
+  pending_essay_count: number;
+  jumlah_parsial?: number;
+  bobot_diperoleh?: number;
+  bobot_total?: number;
+}
+
+export interface CbtEssayGradingItem {
+  soal_id: string;
+  nomor_urut: number;
+  konten_pertanyaan: string;
+  gambar_stimulus_url?: string | null;
+  bobot_maksimal: number;
+  pedoman_penskoran: string;
+  pembahasan?: string | null;
+  jawaban_siswa: string;
+  skor_manual: number | null;
+  catatan_guru?: string | null;
+}
+
+export interface CbtEssayGradingDetail {
+  jadwal_id: string;
+  nama_sesi: string;
+  mapel_nama: string;
+  siswa: {
+    id: string;
+    nama_lengkap: string;
+    nis: string;
+    nama_kelas: string;
+  };
+  status_peserta: CbtPesertaStatus;
+  nilai_akhir: number;
+  nilai_murni: number;
+  bobot_diperoleh: number;
+  bobot_total: number;
+  essay_total: number;
+  essay_graded: number;
+  pending_essay_count: number;
+  essay_items: CbtEssayGradingItem[];
+}
+
 export interface CbtPesertaUjian {
   id: string;
   tenant_id?: string;
@@ -230,7 +318,16 @@ export interface CbtPesertaUjian {
     timestamp: number;
     durasi_detik?: number;
     revisit_count?: number;
+    jenis_soal?: CbtJenisSoal;
+    is_benar?: boolean;
+    is_parsial?: boolean;
+    skor_diperoleh?: number;
+    bobot_soal?: number;
+    perlu_koreksi_manual?: boolean;
+    skor_manual?: number | null;
+    catatan_guru?: string | null;
   }>;
+  grading_summary?: CbtGradingSummary;
   jumlah_benar: number;
   jumlah_salah: number;
   nilai_akhir: number;
@@ -263,8 +360,15 @@ export interface CbtStudentAnswerItem {
   durasi_detik?: number;
   revisit_count?: number;
   nomor?: number;
+  jenis_soal?: CbtJenisSoal;
   kunci_jawaban?: string;
   is_benar?: boolean;
+  is_parsial?: boolean;
+  skor_diperoleh?: number;
+  bobot_soal?: number;
+  perlu_koreksi_manual?: boolean;
+  skor_manual?: number | null;
+  catatan_guru?: string | null;
 }
 
 export type CbtStudentExamStatus = 'BELUM_MULAI' | 'STANDBY' | 'IN_PROGRESS' | 'FINISHED' | 'DISQUALIFIED';

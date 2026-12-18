@@ -11,6 +11,9 @@ import type {
   CbtTransferNilaiResponse,
   CbtEventItem,
   CbtTpEventsSummary,
+  CbtJenisSoal,
+  CbtSoalOpsiPayload,
+  CbtEssayGradingDetail,
 } from '../types/cbt.types';
 
 // ─── Query Key Factory ──────────────────────────────────────────────────────
@@ -187,12 +190,12 @@ export const cbtApi = {
       total_parsed: number;
       items: Array<{
         nomor_urut: number;
-        jenis_soal: 'PG';
+        jenis_soal: CbtJenisSoal;
         konten_pertanyaan: string;
         gambar_stimulus_url: string | null;
         bobot: number;
-        opsi_jawaban_json: Array<{ kode: string; teks: string }>;
-        kunci_jawaban: 'A' | 'B' | 'C' | 'D' | 'E';
+        opsi_jawaban_json: CbtSoalOpsiPayload;
+        kunci_jawaban: string;
         pembahasan: string | null;
       }>;
     };
@@ -348,6 +351,30 @@ export const cbtApi = {
   grantDispensasiTerlambat: async (jadwalId: string, siswaId: string) => {
     const res = await api.post(`/cbt/jadwal/${jadwalId}/peserta/${siswaId}/dispensasi`);
     return res.data?.data;
+  },
+
+  getEssayGradingDetail: async (jadwalId: string, siswaId: string) => {
+    const res = await api.get(`/cbt/jadwal/${jadwalId}/peserta/${siswaId}/essay`);
+    return res.data?.data as CbtEssayGradingDetail;
+  },
+
+  gradeEssayAnswers: async (
+    jadwalId: string,
+    siswaId: string,
+    grades: Array<{ soal_id: string; skor_manual: number; catatan_guru?: string | null }>
+  ) => {
+    const res = await api.post(`/cbt/jadwal/${jadwalId}/peserta/${siswaId}/grade-essay`, { grades });
+    return res.data?.data as {
+      siswa_id: string;
+      nilai_akhir: number;
+      nilai_murni: number;
+      bobot_diperoleh: number;
+      bobot_total: number;
+      jumlah_benar: number;
+      jumlah_parsial: number;
+      jumlah_salah: number;
+      pending_essay_count: number;
+    };
   },
 
   transferToRapor: async (jadwalId: string, payload: CbtTransferNilaiPayload) => {

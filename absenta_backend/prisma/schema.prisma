@@ -6827,6 +6827,11 @@ enum CbtBankStatus {
 
 enum CbtJenisSoal {
   PG
+  PG_KOMPLEKS
+  BENAR_SALAH
+  MENJODOHKAN
+  ISIAN_SINGKAT
+  URAIAN
 }
 
 enum CbtJadwalStatus {

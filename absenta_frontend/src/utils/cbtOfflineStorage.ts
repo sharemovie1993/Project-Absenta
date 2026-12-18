@@ -1,4 +1,4 @@
-/**
+﻿/**
  * IndexedDB Offline-First Storage Engine for CBT Exam Room
  * Menjamin 3.000 siswa dapat menjawab soal secara instan (<1ms) dan jawaban tersimpan lokal
  * meski koneksi internet/WiFi sekolah mengalami drop sementara.
@@ -102,7 +102,7 @@ export const cbtOfflineStorage = {
       try {
         const key = `cbt_ans_${jadwalId}_${siswaId}_${soalId}`;
         localStorage.setItem(key, JSON.stringify({ jawaban, isRagu, timestamp: Date.now() }));
-      } catch {}
+      } catch { /* abaikan: penyimpanan opsional */ }
     }
   },
 
@@ -145,7 +145,7 @@ export const cbtOfflineStorage = {
           cursor.continue();
         }
       };
-    } catch {}
+    } catch { /* abaikan: penyimpanan opsional */ }
   },
 
   /**
@@ -166,7 +166,7 @@ export const cbtOfflineStorage = {
           cursor.continue();
         }
       };
-    } catch {}
+    } catch { /* abaikan: penyimpanan opsional */ }
   },
 
   /**
@@ -262,11 +262,29 @@ export const cbtOfflineStorage = {
           soalList = seededShuffle(soalList, `${siswaId}:${bundle.jadwal_id}:questions`);
         }
         if (shuffleOpts?.shuffleOptions !== false) {
-          soalList = soalList.map((s) =>
-            Array.isArray(s.opsi_jawaban_json) && s.opsi_jawaban_json.length > 1
-              ? { ...s, opsi_jawaban_json: seededShuffle(s.opsi_jawaban_json, `${siswaId}:${s.id}:options`) }
-              : s
-          );
+          soalList = soalList.map((s) => {
+            const jenis = String(s.jenis_soal || 'PG').toUpperCase();
+            if ((jenis === 'PG' || jenis === 'PG_KOMPLEKS') && Array.isArray(s.opsi_jawaban_json) && s.opsi_jawaban_json.length > 1) {
+              return { ...s, opsi_jawaban_json: seededShuffle(s.opsi_jawaban_json, `${siswaId}:${s.id}:options`) };
+            }
+            if (
+              jenis === 'MENJODOHKAN' &&
+              s.opsi_jawaban_json &&
+              typeof s.opsi_jawaban_json === 'object' &&
+              !Array.isArray(s.opsi_jawaban_json) &&
+              Array.isArray(s.opsi_jawaban_json.pasangan) &&
+              s.opsi_jawaban_json.pasangan.length > 1
+            ) {
+              return {
+                ...s,
+                opsi_jawaban_json: {
+                  ...s.opsi_jawaban_json,
+                  pasangan: seededShuffle(s.opsi_jawaban_json.pasangan, `${siswaId}:${s.id}:matching_right`),
+                },
+              };
+            }
+            return s;
+          });
         }
       }
       return soalList;

@@ -4,6 +4,11 @@ import { getRedisConnection } from '@/infra/redis/redisClient';
 import { Prisma } from '@prisma/client';
 import { getTenantTimezone, getTimezoneLabel } from '@/utils/timezone.utils';
 import { CbtJadwalService } from './cbt-jadwal.service';
+import {
+  CbtScoringEngine,
+  normalizeJenisSoal,
+  type CbtScoringRuleItem,
+} from '../helpers/cbt-scoring.engine';
 
 export class CbtTestEngineService {
   /**
@@ -1731,18 +1736,13 @@ export class CbtTestEngineService {
     }
 
     if (shouldShuffleOptions) {
-      studentQuestions = studentQuestions.map((s: any) => {
-        if (Array.isArray(s.opsi_jawaban_json) && s.opsi_jawaban_json.length > 1) {
-          return {
-            ...s,
-            opsi_jawaban_json: CbtTestEngineService.seededShuffle(
-              s.opsi_jawaban_json,
-              `${siswaId}:${s.id}:options`
-            ),
-          };
-        }
-        return s;
-      });
+      studentQuestions = studentQuestions.map((s: any) =>
+        CbtScoringEngine.shuffleQuestionOptionsForStudent(
+          s,
+          siswaId,
+          CbtTestEngineService.seededShuffle
+        )
+      );
     }
 
     return {
@@ -1979,102 +1979,23 @@ export class CbtTestEngineService {
   }
 
   /**
-   * Submit Final Ujian & Perhitungan Nilai Otomatis
+   * SSOT Keputusan Nilai Akhir Berdasarkan Kebijakan Reguler / Susulan / Remedial
+   * Dipakai bersama oleh submitFinal (otomatis) dan gradeEssayAnswers (koreksi manual esai guru).
    */
-  static async submitFinal(
+  static async decideFinalScoreByPolicy(
     tenantId: string,
-    jadwalId: string,
+    peserta: {
+      jadwal_ujian_id: string;
+      JadwalUjian: { bank_soal_id: string; setting_keamanan?: unknown };
+    },
     siswaId: string,
-    payload: { jawaban_final: any[]; log_pelanggaran?: any[] }
-  ) {
-    const peserta = await prisma.cbtPesertaUjian.findFirst({
-      where: { tenant_id: tenantId, jadwal_ujian_id: jadwalId, siswa_id: siswaId },
-      include: {
-        JadwalUjian: {
-          include: {
-            BankSoal: true,
-          },
-        },
-      },
-    });
-
-    if (!peserta) {
-      throw new Error('Data peserta ujian tidak ditemukan.');
-    }
-
-    if (peserta.status === 'FINISHED') {
-      return {
-        success: true,
-        status: 'FINISHED',
-        message: 'Ujian sudah diserahkan sebelumnya.',
-        nilai_akhir: Number(peserta.nilai_akhir),
-        jumlah_benar: peserta.jumlah_benar,
-        jumlah_salah: peserta.jumlah_salah,
-        total_soal: 0,
-        jumlah_terjawab: 0,
-      };
-    }
-
-    // Ambil kunci jawaban dari seluruh butir soal di Bank Soal (dengan Redis caching)
-    const redis = getRedisConnection();
-    let keyMap: Map<string, string> | null = null;
-    let totalSoal = 0;
-    const cacheKeyScore = `cbt:${tenantId}:scoring_keys:${peserta.JadwalUjian.bank_soal_id}`;
-
-    if (redis) {
-      const cachedKeys = await redis.get(cacheKeyScore).catch(() => null);
-      if (cachedKeys) {
-        try {
-          const parsed = JSON.parse(cachedKeys);
-          keyMap = new Map(Object.entries(parsed.keys || {}));
-          totalSoal = Number(parsed.total) || keyMap.size;
-        } catch {}
-      }
-    }
-
-    if (!keyMap) {
-      const soalList = await prisma.cbtSoal.findMany({
-        where: { tenant_id: tenantId, bank_soal_id: peserta.JadwalUjian.bank_soal_id },
-        select: { id: true, kunci_jawaban: true, bobot: true },
-      });
-      keyMap = new Map();
-      const objKeys: Record<string, string> = {};
-      soalList.forEach((s) => {
-        keyMap!.set(s.id, s.kunci_jawaban);
-        objKeys[s.id] = s.kunci_jawaban;
-      });
-      totalSoal = soalList.length;
-      if (redis) {
-        await redis
-          .set(cacheKeyScore, JSON.stringify({ keys: objKeys, total: totalSoal }), 'EX', 86400)
-          .catch(() => null);
-      }
-    }
-
-    let jumlahBenar = 0;
-    let jumlahSalah = 0;
-
-    const enrichedJawabanFinal = payload.jawaban_final.map((jwb) => {
-      const correctKey = keyMap ? keyMap.get(jwb.soal_id) : undefined;
-      const studentAns = String(jwb.jawaban_siswa || '').trim().toUpperCase();
-      const isFilled = Boolean(studentAns);
-      const isCorrect = isFilled && Boolean(correctKey && studentAns === correctKey.toUpperCase());
-      if (isCorrect) {
-        jumlahBenar++;
-      } else {
-        jumlahSalah++;
-      }
-      return {
-        ...jwb,
-        kunci_jawaban: correctKey || undefined,
-        is_benar: isCorrect,
-      };
-    });
-
-    const effectiveTotalSoal = totalSoal || 1;
-    const rawScore = Math.round((jumlahBenar / effectiveTotalSoal) * 100 * 100) / 100;
-
-    // ── LOGIKA ENGINE KEPUTUSAN NILAI AKHIR (SUSULAN VS REMEDIAL VS REGULER) ──
+    rawScore: number
+  ): Promise<{
+    nilaiAkhir: number;
+    isSusulan: boolean;
+    isRemedial: boolean;
+    remedialAudit: Record<string, any> | null;
+  }> {
     const sec = (peserta.JadwalUjian.setting_keamanan as any) || {};
     const isRemedialSchedule = Boolean(sec.is_remedial);
     const parentJadwalIdSet = new Set<string>();
@@ -2093,7 +2014,6 @@ export class CbtTestEngineService {
     if (isRemedialSchedule) {
       let originalPeserta: { nilai_akhir: any; status: string } | null = null;
 
-      // 1. Cek pada sesi induk eksplisit (Remedial per sesi maupun Remedial Akbar multi-parent)
       if (parentJadwalIds.length > 0) {
         originalPeserta = await prisma.cbtPesertaUjian.findFirst({
           where: {
@@ -2107,8 +2027,6 @@ export class CbtTestEngineService {
         });
       }
 
-      // 2. Fallback untuk Remedial Akbar (Multi-Rombel) yang hanya menyimpan `parent_bank_soal_id` / `bank_soal_id`:
-      // Cari riwayat ujian reguler (non-remedial) milik siswa pada Bank Soal induk yang sama.
       if (!originalPeserta) {
         const refBankSoalId = sec.parent_bank_soal_id || peserta.JadwalUjian.bank_soal_id;
         if (refBankSoalId) {
@@ -2152,10 +2070,6 @@ export class CbtTestEngineService {
       }
     }
 
-    // Klasifikasi Pedagogis & Regulasi Kurikulum Merdeka / Kemendikdasmen:
-    // Jika sesi ini berlabel remedial/susulan, namun siswa BELUM PERNAH menyelesaikan sesi induk (misal: sakit / izin),
-    // maka siswa adalah PESERTA SUSULAN, BUKAN PESERTA REMEDIAL.
-    // Peserta ujian susulan berhak memperoleh NILAI MURNI PENUH 100% tanpa pembatasan batas KKTP!
     const isSusulan = isRemedialSchedule && !hasFinishedParent;
     const isRemedial = isRemedialSchedule && hasFinishedParent;
 
@@ -2163,7 +2077,6 @@ export class CbtTestEngineService {
     let remedialAudit: Record<string, any> | null = null;
 
     if (isSusulan) {
-      // Siswa Susulan: Berhak atas nilai murni penuh 100%
       nilaiAkhir = rawScore;
       remedialAudit = {
         tipe_peserta: 'SUSULAN',
@@ -2178,17 +2091,10 @@ export class CbtTestEngineService {
       const kktp = Number(sec.kktp_threshold) || 75;
 
       if (policy === 'max_kktp') {
-        // Kebijakan Tuntas KKTP: Siswa yang menuntaskan sesi remedial memperoleh nilai akhir = batas KKTP (besar/kecil skor tes)
         nilaiAkhir = kktp;
       } else if (policy === 'highest') {
-        // Nilai Tertinggi: Mengambil skor terbaik antara sesi awal vs remedial
-        if (initialScore !== null) {
-          nilaiAkhir = Math.max(initialScore, rawScore);
-        } else {
-          nilaiAkhir = rawScore;
-        }
+        nilaiAkhir = initialScore !== null ? Math.max(initialScore, rawScore) : rawScore;
       } else if (policy === 'murni') {
-        // Nilai Murni: Nilai remedial dicatat apa adanya
         nilaiAkhir = rawScore;
       }
 
@@ -2203,6 +2109,147 @@ export class CbtTestEngineService {
         final_decided_score: nilaiAkhir,
       };
     }
+
+    return { nilaiAkhir, isSusulan, isRemedial, remedialAudit };
+  }
+
+  /**
+   * Submit Final Ujian & Perhitungan Nilai Otomatis Multi-Tipe Berstandar ANBK/AKM
+   */
+  static async submitFinal(
+    tenantId: string,
+    jadwalId: string,
+    siswaId: string,
+    payload: { jawaban_final: any[]; log_pelanggaran?: any[] }
+  ) {
+    const peserta = await prisma.cbtPesertaUjian.findFirst({
+      where: { tenant_id: tenantId, jadwal_ujian_id: jadwalId, siswa_id: siswaId },
+      include: {
+        JadwalUjian: {
+          include: {
+            BankSoal: true,
+          },
+        },
+      },
+    });
+
+    if (!peserta) {
+      throw new Error('Data peserta ujian tidak ditemukan.');
+    }
+
+    if (peserta.status === 'FINISHED') {
+      return {
+        success: true,
+        status: 'FINISHED',
+        message: 'Ujian sudah diserahkan sebelumnya.',
+        nilai_akhir: Number(peserta.nilai_akhir),
+        jumlah_benar: peserta.jumlah_benar,
+        jumlah_salah: peserta.jumlah_salah,
+        total_soal: 0,
+        jumlah_terjawab: 0,
+      };
+    }
+
+    // Ambil aturan penilaian seluruh butir soal di Bank Soal (dengan Redis caching & backward-compat fallback)
+    const redis = getRedisConnection();
+    let rulesMap: Map<string, CbtScoringRuleItem> | null = null;
+    let totalSoal = 0;
+    const cacheKeyScore = `cbt:${tenantId}:scoring_keys:${peserta.JadwalUjian.bank_soal_id}`;
+
+    if (redis) {
+      const cachedKeys = await redis.get(cacheKeyScore).catch(() => null);
+      if (cachedKeys) {
+        try {
+          const parsed = JSON.parse(cachedKeys);
+          if (Array.isArray(parsed.rules)) {
+            rulesMap = new Map(
+              parsed.rules.map((r: any) => [
+                String(r.id),
+                {
+                  id: String(r.id),
+                  nomor_urut: r.nomor_urut,
+                  jenis_soal: normalizeJenisSoal(r.jenis_soal),
+                  kunci_jawaban: String(r.kunci_jawaban ?? ''),
+                  bobot: Number(r.bobot) || 1,
+                  opsi_jawaban_json: r.opsi_jawaban_json,
+                },
+              ])
+            );
+            totalSoal = Number(parsed.total) || rulesMap.size;
+          } else if (parsed.keys && typeof parsed.keys === 'object') {
+            rulesMap = new Map(
+              Object.entries(parsed.keys).map(([id, k]) => [
+                id,
+                {
+                  id,
+                  jenis_soal: 'PG' as const,
+                  kunci_jawaban: String(k ?? ''),
+                  bobot: 1,
+                },
+              ])
+            );
+            totalSoal = Number(parsed.total) || rulesMap.size;
+          }
+        } catch {}
+      }
+    }
+
+    if (!rulesMap) {
+      const soalList = await prisma.cbtSoal.findMany({
+        where: { tenant_id: tenantId, bank_soal_id: peserta.JadwalUjian.bank_soal_id },
+        select: {
+          id: true,
+          nomor_urut: true,
+          jenis_soal: true,
+          kunci_jawaban: true,
+          bobot: true,
+          opsi_jawaban_json: true,
+        },
+        orderBy: { nomor_urut: 'asc' },
+      });
+      rulesMap = new Map();
+      const rulesArr: CbtScoringRuleItem[] = [];
+      const objKeys: Record<string, string> = {};
+      soalList.forEach((s) => {
+        const ruleItem: CbtScoringRuleItem = {
+          id: s.id,
+          nomor_urut: s.nomor_urut,
+          jenis_soal: normalizeJenisSoal(s.jenis_soal),
+          kunci_jawaban: s.kunci_jawaban,
+          bobot: Number(s.bobot) || 1,
+          opsi_jawaban_json: s.opsi_jawaban_json,
+        };
+        rulesMap!.set(s.id, ruleItem);
+        rulesArr.push(ruleItem);
+        objKeys[s.id] = s.kunci_jawaban;
+      });
+      totalSoal = soalList.length;
+      if (redis) {
+        await redis
+          .set(
+            cacheKeyScore,
+            JSON.stringify({ rules: rulesArr, keys: objKeys, total: totalSoal }),
+            'EX',
+            86400
+          )
+          .catch(() => null);
+      }
+    }
+
+    const evaluation = CbtScoringEngine.evaluateSubmission(
+      rulesMap,
+      payload.jawaban_final,
+      totalSoal || 1
+    );
+
+    const jumlahBenar = evaluation.jumlah_benar;
+    const jumlahSalah = evaluation.jumlah_salah;
+    const enrichedJawabanFinal = evaluation.enrichedAnswers;
+    const rawScore = evaluation.raw_score;
+
+    const sec = (peserta.JadwalUjian.setting_keamanan as any) || {};
+    const { nilaiAkhir, isSusulan, isRemedial, remedialAudit } =
+      await CbtTestEngineService.decideFinalScoreByPolicy(tenantId, peserta, siswaId, rawScore);
 
     // Pertahankan status DISQUALIFIED jika siswa didiskualifikasi oleh engine anti-curang
     const submitNow = new Date();
@@ -2227,8 +2274,19 @@ export class CbtTestEngineService {
       };
     }
 
+    const gradingSummary = {
+      has_essay: evaluation.has_essay,
+      essay_total: evaluation.essay_total,
+      essay_graded: evaluation.essay_graded,
+      pending_essay_count: evaluation.pending_essay_count,
+      jumlah_parsial: evaluation.jumlah_parsial,
+      bobot_diperoleh: evaluation.bobot_diperoleh,
+      bobot_total: evaluation.bobot_total,
+    };
+
     const updatedMeta = {
       ...existingMeta,
+      grading_summary: gradingSummary,
       ...(remedialAudit ? { remedial_audit: remedialAudit } : {}),
       ...(timingAudit ? { timing_audit: timingAudit } : {}),
     };
@@ -2256,23 +2314,27 @@ export class CbtTestEngineService {
     }
 
     // Asynchronous Background Transfer ke e-Rapor (Non-blocking)
-    // Menjamin response penyerahan ujian siswa instan (<20ms) tanpa antre koneksi database
-    setImmediate(() => {
-      CbtJadwalService.autoTransferSingleStudentIfEnabled(
-        tenantId,
-        jadwalId,
-        siswaId,
-        nilaiAkhir
-      ).catch((err: any) => {
-        console.warn('[CBT Asynchronous Rapor Transfer Warn]', err?.message);
+    // Hanya ditransfer otomatis jika tidak ada soal Uraian/Esai yang masih menunggu koreksi guru!
+    if (evaluation.pending_essay_count === 0) {
+      setImmediate(() => {
+        CbtJadwalService.autoTransferSingleStudentIfEnabled(
+          tenantId,
+          jadwalId,
+          siswaId,
+          nilaiAkhir
+        ).catch((err: any) => {
+          console.warn('[CBT Asynchronous Rapor Transfer Warn]', err?.message);
+        });
       });
-    });
+    }
 
     const kktpThreshold = Number(sec.kktp_threshold) || 75;
     const showInstant = ((peserta.JadwalUjian.setting_keamanan as any)?.show_result_instant ?? false) || isRemedial || isSusulan;
     const receiptNumber = `ABST-REC-${(siswaId || 'SIS').slice(-4).toUpperCase()}-${submitNow.getTime().toString(36).toUpperCase()}`;
     const submittedAt = submitNow.toISOString();
-    const isLulusKktp = (isRemedial || isSusulan) ? nilaiAkhir >= kktpThreshold : undefined;
+    const isLulusKktp = (isRemedial || isSusulan) && evaluation.pending_essay_count === 0
+      ? nilaiAkhir >= kktpThreshold
+      : undefined;
 
     return {
       success: true,
@@ -2281,7 +2343,9 @@ export class CbtTestEngineService {
       receipt_number: receiptNumber,
       submitted_at: submittedAt,
       total_soal: totalSoal,
-      jumlah_terjawab: payload.jawaban_final.filter((j) => Boolean(j.jawaban_siswa)).length,
+      jumlah_terjawab: payload.jawaban_final.filter((j) => Boolean(String(j.jawaban_siswa || '').trim())).length,
+      has_essay: evaluation.has_essay,
+      pending_essay_count: evaluation.pending_essay_count,
       is_remedial: isRemedial,
       is_susulan: isSusulan,
       tipe_peserta: isSusulan ? 'SUSULAN' : isRemedial ? 'REMEDIAL' : 'REGULER',
@@ -2293,6 +2357,7 @@ export class CbtTestEngineService {
             nilai_murni: rawScore,
             remedial_audit: remedialAudit,
             jumlah_benar: jumlahBenar,
+            jumlah_parsial: evaluation.jumlah_parsial,
             jumlah_salah: jumlahSalah,
           }
         : {}),

@@ -4,8 +4,17 @@ import { z } from 'zod';
 // CBT SCHEMAS (ZOD VALIDATION)
 // ==========================================
 
+export const CBT_JENIS_SOAL_ZOD = z.enum([
+  'PG',
+  'PG_KOMPLEKS',
+  'BENAR_SALAH',
+  'MENJODOHKAN',
+  'ISIAN_SINGKAT',
+  'URAIAN',
+]);
+
 export const opsiPilihanSchema = z.object({
-  kode: z.enum(['A', 'B', 'C', 'D', 'E']),
+  kode: z.enum(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']),
   teks: z.string().default(''),
   gambar_url: z.string().nullable().optional(),
 });
@@ -148,17 +157,29 @@ export const updateBankContributorsSchema = z.object({
 
 export const createSoalPgSchema = z.object({
   nomor_urut: z.number().int().min(1).default(1),
-  jenis_soal: z.literal('PG').default('PG'),
+  jenis_soal: CBT_JENIS_SOAL_ZOD.default('PG'),
   konten_pertanyaan: z.string().min(1, 'Konten pertanyaan wajib diisi'),
   gambar_stimulus_url: z.string().nullable().optional(),
   bobot: z.number().min(0.1).max(100).default(1.0),
-  opsi_jawaban_json: z.array(opsiPilihanSchema).min(2, 'Minimal 2 opsi pilihan jawaban (A & B)'),
-  kunci_jawaban: z.enum(['A', 'B', 'C', 'D', 'E']),
+  opsi_jawaban_json: z.any().optional().default([]),
+  kunci_jawaban: z.string().optional().default('A'),
   pembahasan: z.string().nullable().optional(),
   unit_pengajaran_id: z.string().uuid('ID Unit Pengajaran tidak valid').nullable().optional(),
 });
 
 export const updateSoalPgSchema = createSoalPgSchema.partial();
+
+export const gradeEssayAnswersSchema = z.object({
+  grades: z
+    .array(
+      z.object({
+        soal_id: z.string().uuid('ID Soal tidak valid'),
+        skor_manual: z.number().min(0, 'Skor minimal 0'),
+        catatan_guru: z.string().max(1000).nullable().optional(),
+      })
+    )
+    .min(1, 'Minimal 1 penilaian butir soal'),
+});
 
 export const bulkImportSoalSchema = z.object({
   items: z.array(createSoalPgSchema).min(1, 'Daftar soal impor tidak boleh kosong'),

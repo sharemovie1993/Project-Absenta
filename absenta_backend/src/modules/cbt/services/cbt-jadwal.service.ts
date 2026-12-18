@@ -5,6 +5,11 @@ import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { getTenantTimezone } from '@/utils/timezone.utils';
 import { CbtSettingsService } from './cbt-settings.service';
 import { authorizationService } from '@/modules/auth/services/authorization.service';
+import {
+  CbtScoringEngine,
+  normalizeJenisSoal,
+  type CbtScoringRuleItem,
+} from '../helpers/cbt-scoring.engine';
 import crypto from 'crypto';
 
 export class CbtJadwalService {
@@ -524,7 +529,16 @@ export class CbtJadwalService {
               select: { guru_id: true, unit_pengajaran_id: true },
             },
             Soal: {
-              select: { id: true, nomor_urut: true, kunci_jawaban: true, bobot: true },
+              select: {
+                id: true,
+                nomor_urut: true,
+                jenis_soal: true,
+                konten_pertanyaan: true,
+                gambar_stimulus_url: true,
+                opsi_jawaban_json: true,
+                kunci_jawaban: true,
+                bobot: true,
+              },
               orderBy: { nomor_urut: 'asc' },
             },
           },
@@ -2020,8 +2034,10 @@ export class CbtJadwalService {
           select: {
             id: true,
             nomor_urut: true,
+            jenis_soal: true,
             bobot: true,
             kunci_jawaban: true,
+            opsi_jawaban_json: true,
             unit_pengajaran_id: true,
             UnitPengajaran: {
               select: {
@@ -2036,29 +2052,37 @@ export class CbtJadwalService {
         })
       : [];
 
+    const bankHasEssay = bankSoalQuestions.some((q) => normalizeJenisSoal(q.jenis_soal) === 'URAIAN');
+    const bankEssayTotal = bankSoalQuestions.filter((q) => normalizeJenisSoal(q.jenis_soal) === 'URAIAN').length;
+
     const unitTaggedQuestions = bankSoalQuestions.filter((q) => q.unit_pengajaran_id !== null);
     const hasUnitTaggedQuestions = unitTaggedQuestions.length > 0;
     const soalMetaById = new Map(
       unitTaggedQuestions.map((q) => [
         q.id,
         {
+          id: q.id,
           unitId: q.unit_pengajaran_id!,
           unitName: q.UnitPengajaran?.nama_unit || 'Unit',
           guruName: q.UnitPengajaran?.Guru?.nama_guru || null,
+          jenis_soal: normalizeJenisSoal(q.jenis_soal),
           bobot: Number(q.bobot) || 1,
-          kunci: String(q.kunci_jawaban || '').trim().toUpperCase(),
+          kunci_jawaban: String(q.kunci_jawaban || ''),
+          opsi_jawaban_json: q.opsi_jawaban_json,
         },
       ])
     );
 
-    const allSoalMetaById = new Map(
+    const allSoalMetaById = new Map<string, CbtScoringRuleItem>(
       bankSoalQuestions.map((q) => [
         q.id,
         {
           id: q.id,
           nomor_urut: q.nomor_urut,
-          kunci: String(q.kunci_jawaban || '').trim().toUpperCase(),
+          jenis_soal: normalizeJenisSoal(q.jenis_soal),
+          kunci_jawaban: String(q.kunci_jawaban || ''),
           bobot: Number(q.bobot) || 1,
+          opsi_jawaban_json: q.opsi_jawaban_json,
         },
       ])
     );
@@ -2104,21 +2128,52 @@ export class CbtJadwalService {
           lastSyncTimestamp = rSession.last_sync;
         }
 
-        // Enrich jawaban_json dengan metadata kunci jawaban & status kebenaran (untuk matriks forensik proctor)
+        // Enrich jawaban_json dengan metadata kunci jawaban & status kebenaran (SSOT CbtScoringEngine)
+        let essayGradedCount = 0;
+        let pendingEssayCount = 0;
         if (Array.isArray(effectiveJawabanJson)) {
           effectiveJawabanJson = (effectiveJawabanJson as any[]).map((ans, idx) => {
-            const meta = ans?.soal_id
-              ? allSoalMetaById.get(ans.soal_id)
-              : (bankSoalQuestions[idx] ? { kunci: String(bankSoalQuestions[idx].kunci_jawaban || '').trim().toUpperCase(), nomor_urut: bankSoalQuestions[idx].nomor_urut } : null);
-            const correctKey = (meta?.kunci || ans?.kunci_jawaban || '').trim().toUpperCase();
-            const studentAns = String(ans?.jawaban_siswa || '').trim().toUpperCase();
-            const isFilled = Boolean(studentAns);
-            const isBenar = isFilled && Boolean(correctKey) ? studentAns === correctKey : (ans?.is_benar ?? false);
+            const fallbackQ = bankSoalQuestions[idx];
+            const meta: CbtScoringRuleItem | null = ans?.soal_id
+              ? allSoalMetaById.get(ans.soal_id) || null
+              : fallbackQ
+                ? {
+                    id: fallbackQ.id,
+                    nomor_urut: fallbackQ.nomor_urut,
+                    jenis_soal: normalizeJenisSoal(fallbackQ.jenis_soal),
+                    kunci_jawaban: String(fallbackQ.kunci_jawaban || ''),
+                    bobot: Number(fallbackQ.bobot) || 1,
+                    opsi_jawaban_json: fallbackQ.opsi_jawaban_json,
+                  }
+                : null;
+
+            if (!meta) {
+              return {
+                ...ans,
+                nomor: ans?.nomor || idx + 1,
+                is_benar: Boolean(ans?.is_benar),
+              };
+            }
+
+            const manualVal =
+              ans?.skor_manual !== undefined && ans?.skor_manual !== null ? Number(ans.skor_manual) : null;
+            const ev = CbtScoringEngine.evaluateSingleQuestion(meta, ans?.jawaban_siswa, manualVal);
+            if (ev.jenis_soal === 'URAIAN') {
+              if (ev.skor_manual !== null) essayGradedCount += 1;
+              else if (ev.is_filled) pendingEssayCount += 1;
+            }
+
             return {
               ...ans,
-              nomor: ans?.nomor || meta?.nomor_urut || idx + 1,
-              kunci_jawaban: correctKey || ans?.kunci_jawaban || undefined,
-              is_benar: isFilled ? isBenar : false,
+              nomor: ans?.nomor || meta.nomor_urut || idx + 1,
+              jenis_soal: ev.jenis_soal,
+              kunci_jawaban: ev.jenis_soal === 'URAIAN' ? undefined : ev.kunci_jawaban || ans?.kunci_jawaban || undefined,
+              is_benar: ev.is_benar,
+              is_parsial: ev.is_parsial,
+              rasio_skor: ev.rasio_skor,
+              bobot_soal: ev.bobot_maksimal,
+              skor_diperoleh: ev.skor_diperoleh,
+              perlu_koreksi_manual: ev.perlu_koreksi_manual,
             };
           });
         }
@@ -2136,11 +2191,11 @@ export class CbtJadwalService {
         }> | undefined = undefined;
 
         if (hasUnitTaggedQuestions) {
-          const answerMap = new Map<string, string>();
+          const answerObjMap = new Map<string, any>();
           if (Array.isArray(effectiveJawabanJson)) {
             for (const ans of effectiveJawabanJson as any[]) {
               if (ans?.soal_id) {
-                answerMap.set(ans.soal_id, String(ans.jawaban_siswa || '').trim().toUpperCase());
+                answerObjMap.set(ans.soal_id, ans);
               }
             }
           }
@@ -2161,10 +2216,15 @@ export class CbtJadwalService {
             };
             bucket.total_soal += 1;
             bucket.bobot_total += meta.bobot;
-            const studentAns = answerMap.get(soalId) || '';
-            if (studentAns && studentAns === meta.kunci) {
-              bucket.benar += 1;
-              bucket.bobot_diperoleh += meta.bobot;
+            const ansItem = answerObjMap.get(soalId);
+            if (ansItem) {
+              const manualVal =
+                ansItem.skor_manual !== undefined && ansItem.skor_manual !== null
+                  ? Number(ansItem.skor_manual)
+                  : null;
+              const ev = CbtScoringEngine.evaluateSingleQuestion(meta, ansItem.jawaban_siswa, manualVal);
+              if (ev.is_benar) bucket.benar += 1;
+              bucket.bobot_diperoleh += ev.skor_diperoleh;
             }
             agg.set(meta.unitId, bucket);
           }
@@ -2181,6 +2241,13 @@ export class CbtJadwalService {
           }));
         }
 
+        const gradingSummary = {
+          has_essay: bankHasEssay,
+          essay_total: bankEssayTotal,
+          essay_graded: essayGradedCount,
+          pending_essay_count: pendingEssayCount,
+        };
+
         return {
           ...item,
           sisa_waktu_detik: dynamicSisaWaktu,
@@ -2189,6 +2256,7 @@ export class CbtJadwalService {
           last_sync_timestamp: lastSyncTimestamp,
           soal_prefetched: prefetchedSet.has(item.siswa_id),
           jawaban_json: effectiveJawabanJson,
+          grading_summary: gradingSummary,
           ...(unitScores ? { unit_scores: unitScores } : {}),
           Siswa: item.Siswa
             ? {
@@ -4412,6 +4480,250 @@ export class CbtJadwalService {
       sent_count: sentCount,
       skipped_no_phone: skippedNoPhone,
       failed_recipients: failedRecipients,
+    };
+  }
+
+  /**
+   * Detail Jawaban Uraian/Esai Peserta untuk Panel Koreksi Guru
+   */
+  static async getEssayGradingDetail(tenantId: string, jadwalId: string, siswaId: string) {
+    const peserta = await prisma.cbtPesertaUjian.findFirst({
+      where: { tenant_id: tenantId, jadwal_ujian_id: jadwalId, siswa_id: siswaId },
+      include: {
+        Siswa: {
+          select: {
+            id: true,
+            nama_siswa: true,
+            nis: true,
+            Kelas: { select: { id: true, nama_kelas: true } },
+          },
+        },
+        JadwalUjian: {
+          include: {
+            BankSoal: {
+              include: {
+                Mapel: { select: { id: true, nama_mapel: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!peserta) {
+      throw new Error('Data pengerjaan siswa tidak ditemukan.');
+    }
+
+    const soalList = await prisma.cbtSoal.findMany({
+      where: { tenant_id: tenantId, bank_soal_id: peserta.JadwalUjian.bank_soal_id },
+      orderBy: { nomor_urut: 'asc' },
+    });
+
+    const rawAnswers = Array.isArray(peserta.jawaban_json) ? (peserta.jawaban_json as any[]) : [];
+    const ansBySoalId = new Map<string, any>();
+    rawAnswers.forEach((a) => {
+      if (a?.soal_id) ansBySoalId.set(String(a.soal_id), a);
+    });
+
+    const rulesMap = new Map<string, CbtScoringRuleItem>();
+    soalList.forEach((s) => {
+      rulesMap.set(s.id, {
+        id: s.id,
+        nomor_urut: s.nomor_urut,
+        jenis_soal: normalizeJenisSoal(s.jenis_soal),
+        kunci_jawaban: s.kunci_jawaban,
+        bobot: Number(s.bobot) || 1,
+        opsi_jawaban_json: s.opsi_jawaban_json,
+      });
+    });
+
+    const evalRes = CbtScoringEngine.evaluateSubmission(rulesMap, rawAnswers, soalList.length);
+
+    const essayItems = soalList
+      .filter((s) => normalizeJenisSoal(s.jenis_soal) === 'URAIAN')
+      .map((s) => {
+        const ans = ansBySoalId.get(s.id);
+        return {
+          soal_id: s.id,
+          nomor_urut: s.nomor_urut,
+          konten_pertanyaan: s.konten_pertanyaan,
+          gambar_stimulus_url: s.gambar_stimulus_url,
+          bobot_maksimal: Number(s.bobot) || 1,
+          pedoman_penskoran: s.kunci_jawaban || '',
+          pembahasan: s.pembahasan || null,
+          jawaban_siswa: String(ans?.jawaban_siswa ?? ''),
+          skor_manual:
+            ans?.skor_manual !== undefined && ans?.skor_manual !== null ? Number(ans.skor_manual) : null,
+          catatan_guru: ans?.catatan_guru || null,
+        };
+      });
+
+    return {
+      jadwal_id: jadwalId,
+      nama_sesi: peserta.JadwalUjian.nama_sesi,
+      mapel_nama: peserta.JadwalUjian.BankSoal?.Mapel?.nama_mapel || peserta.JadwalUjian.BankSoal?.judul || '-',
+      siswa: {
+        id: peserta.Siswa.id,
+        nama_lengkap: peserta.Siswa.nama_siswa,
+        nis: peserta.Siswa.nis,
+        nama_kelas: peserta.Siswa.Kelas?.nama_kelas || '-',
+      },
+      status_peserta: peserta.status,
+      nilai_akhir: Number(peserta.nilai_akhir ?? 0),
+      nilai_murni: evalRes.raw_score,
+      bobot_diperoleh: evalRes.bobot_diperoleh,
+      bobot_total: evalRes.bobot_total,
+      essay_total: evalRes.essay_total,
+      essay_graded: evalRes.essay_graded,
+      pending_essay_count: evalRes.pending_essay_count,
+      essay_items: essayItems,
+    };
+  }
+
+  /**
+   * Simpan Penilaian Manual Soal Uraian/Esai oleh Guru & Kalkulasi Ulang Nilai Akhir (SSOT)
+   */
+  static async gradeEssayAnswers(
+    tenantId: string,
+    jadwalId: string,
+    siswaId: string,
+    grades: Array<{ soal_id: string; skor_manual: number; catatan_guru?: string | null }>,
+    user?: any
+  ) {
+    const peserta = await prisma.cbtPesertaUjian.findFirst({
+      where: { tenant_id: tenantId, jadwal_ujian_id: jadwalId, siswa_id: siswaId },
+      include: {
+        JadwalUjian: {
+          include: {
+            BankSoal: true,
+          },
+        },
+      },
+    });
+
+    if (!peserta) {
+      throw new Error('Data peserta ujian tidak ditemukan.');
+    }
+
+    const soalList = await prisma.cbtSoal.findMany({
+      where: { tenant_id: tenantId, bank_soal_id: peserta.JadwalUjian.bank_soal_id },
+      orderBy: { nomor_urut: 'asc' },
+    });
+
+    const rulesMap = new Map<string, CbtScoringRuleItem>();
+    soalList.forEach((s) => {
+      rulesMap.set(s.id, {
+        id: s.id,
+        nomor_urut: s.nomor_urut,
+        jenis_soal: normalizeJenisSoal(s.jenis_soal),
+        kunci_jawaban: s.kunci_jawaban,
+        bobot: Number(s.bobot) || 1,
+        opsi_jawaban_json: s.opsi_jawaban_json,
+      });
+    });
+
+    const gradeBySoalId = new Map(grades.map((g) => [g.soal_id, g]));
+    const existingAnswers: any[] = Array.isArray(peserta.jawaban_json) ? [...(peserta.jawaban_json as any[])] : [];
+    const seenIds = new Set<string>();
+
+    const mergedAnswers = existingAnswers.map((ans) => {
+      const sid = String(ans?.soal_id || '');
+      if (sid) seenIds.add(sid);
+      const g = gradeBySoalId.get(sid);
+      if (!g) return ans;
+      return {
+        ...ans,
+        skor_manual: g.skor_manual,
+        catatan_guru: g.catatan_guru ?? ans?.catatan_guru ?? null,
+      };
+    });
+
+    for (const [sid, g] of gradeBySoalId.entries()) {
+      if (!seenIds.has(sid) && rulesMap.has(sid)) {
+        mergedAnswers.push({
+          soal_id: sid,
+          jawaban_siswa: '',
+          is_ragu: false,
+          timestamp: Date.now(),
+          skor_manual: g.skor_manual,
+          catatan_guru: g.catatan_guru ?? null,
+        });
+      }
+    }
+
+    const evaluation = CbtScoringEngine.evaluateSubmission(
+      rulesMap,
+      mergedAnswers,
+      soalList.length || 1
+    );
+
+    const { CbtTestEngineService } = await import('./cbt-test-engine.service');
+    const { nilaiAkhir, remedialAudit } = await CbtTestEngineService.decideFinalScoreByPolicy(
+      tenantId,
+      peserta,
+      siswaId,
+      evaluation.raw_score
+    );
+
+    const isDisqualified = peserta.status === 'DISQUALIFIED';
+    const existingMeta = (peserta.metadata_perangkat as Record<string, any>) || {};
+    const graderName =
+      user?.guru_profile?.nama_guru || user?.full_name || user?.nama || user?.email || 'Guru Pengampu';
+
+    const updatedMeta = {
+      ...existingMeta,
+      grading_summary: {
+        has_essay: evaluation.has_essay,
+        essay_total: evaluation.essay_total,
+        essay_graded: evaluation.essay_graded,
+        pending_essay_count: evaluation.pending_essay_count,
+        jumlah_parsial: evaluation.jumlah_parsial,
+        bobot_diperoleh: evaluation.bobot_diperoleh,
+        bobot_total: evaluation.bobot_total,
+      },
+      essay_grading_audit: {
+        graded_by: graderName,
+        graded_at: new Date().toISOString(),
+      },
+      ...(remedialAudit ? { remedial_audit: remedialAudit } : {}),
+    };
+
+    const finalStoredScore = isDisqualified ? 0 : nilaiAkhir;
+
+    await prisma.cbtPesertaUjian.update({
+      where: { id: peserta.id },
+      data: {
+        jawaban_json: evaluation.enrichedAnswers,
+        jumlah_benar: evaluation.jumlah_benar,
+        jumlah_salah: evaluation.jumlah_salah,
+        nilai_akhir: new Prisma.Decimal(finalStoredScore),
+        metadata_perangkat: updatedMeta,
+      },
+    });
+
+    if (evaluation.pending_essay_count === 0 && !isDisqualified) {
+      setImmediate(() => {
+        CbtJadwalService.autoTransferSingleStudentIfEnabled(
+          tenantId,
+          jadwalId,
+          siswaId,
+          finalStoredScore
+        ).catch(() => null);
+      });
+    }
+
+    CbtTestEngineService.invalidateClassExamsCache(tenantId);
+
+    return {
+      siswa_id: siswaId,
+      nilai_akhir: finalStoredScore,
+      nilai_murni: evaluation.raw_score,
+      bobot_diperoleh: evaluation.bobot_diperoleh,
+      bobot_total: evaluation.bobot_total,
+      jumlah_benar: evaluation.jumlah_benar,
+      jumlah_parsial: evaluation.jumlah_parsial,
+      jumlah_salah: evaluation.jumlah_salah,
+      pending_essay_count: evaluation.pending_essay_count,
     };
   }
 }
