@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
   Clock,
@@ -47,6 +48,8 @@ export const KotakSaranView: React.FC<UniversalKotakSaranViewProps> = React.memo
     const tenantSlug = tenantMeta?.subdomain;
     const schoolName = tenantMeta?.name;
 
+    const [searchParams] = useSearchParams();
+    const lockedSlug = searchParams.get('kotak') || '';
     const [mode, setMode] = useState<'warga' | 'kelola'>(defaultMode);
     const [wargaTab, setWargaTab] = useState<WargaTab>('kirim');
     const [selectedSlug, setSelectedSlug] = useState<string>('');
@@ -72,11 +75,17 @@ export const KotakSaranView: React.FC<UniversalKotakSaranViewProps> = React.memo
       }
     }, [defaultMode, canManageOrInbox, access, mode]);
 
-    const { data: kotaks = [], isLoading: loadingKotaks } = useQuery({
+    const { data: allKotaks = [], isLoading: loadingKotaks } = useQuery({
       queryKey: ['saran-kotak-tersedia', parentMode ? 'parent' : 'auth'],
       queryFn: () =>
         parentMode ? saranApi.parentGetAvailableKotak() : saranApi.getAvailableKotak(),
     });
+
+    // Isolasi tautan: jika dibuka via ?kotak=slug, hanya kotak tersebut yang ditampilkan
+    const lockedKotakMissing = Boolean(
+      lockedSlug && !loadingKotaks && !allKotaks.some((k) => k.slug === lockedSlug)
+    );
+    const kotaks = lockedSlug ? allKotaks.filter((k) => k.slug === lockedSlug) : allKotaks;
 
     const { data: mySaranList = [], isLoading: loadingMySaran } = useQuery({
       queryKey: ['saran-saya', parentMode ? 'parent' : 'auth'],
@@ -210,7 +219,9 @@ export const KotakSaranView: React.FC<UniversalKotakSaranViewProps> = React.memo
                   </div>
                 ) : kotaks.length === 0 ? (
                   <div className="p-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500">
-                    Belum ada kotak saran aktif yang dibuka untuk peran Anda saat ini.
+                    {lockedKotakMissing
+                      ? 'Kotak saran pada tautan ini tidak tersedia untuk akun Anda (bukan audiens kotak ini, sedang ditutup, atau tautan sudah tidak berlaku).'
+                      : 'Belum ada kotak saran aktif yang dibuka untuk peran Anda saat ini.'}
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">

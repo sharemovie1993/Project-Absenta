@@ -24,6 +24,11 @@ export const KotakQrModal: React.FC<KotakQrModalProps> = ({
   const shareUrl = React.useMemo(() => {
     if (!kotak || typeof window === 'undefined') return '';
     const base = window.location.origin;
+    const isPublicAudience = Array.isArray(kotak.audiens) ? kotak.audiens.includes('PUBLIK') : true;
+    // Kotak khusus warga (tanpa audiens PUBLIK) memakai tautan dalam-aplikasi yang mewajibkan login
+    if (!isPublicAudience) {
+      return `${base}/kotak-saran?kotak=${encodeURIComponent(kotak.slug)}`;
+    }
     return tenantSlug
       ? `${base}/portal/${encodeURIComponent(tenantSlug)}/saran/${encodeURIComponent(kotak.slug)}`
       : `${base}/saran-publik/${encodeURIComponent(kotak.slug)}`;

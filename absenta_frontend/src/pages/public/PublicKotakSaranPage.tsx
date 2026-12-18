@@ -27,6 +27,7 @@ export const PublicKotakSaranPage: React.FC = () => {
   const [kotaks, setKotaks] = useState<SaranKotakPublic[]>([]);
   const [selectedSlug, setSelectedSlug] = useState<string>(boxSlug || '');
   const [loading, setLoading] = useState(true);
+  const [lockedNotFound, setLockedNotFound] = useState(false);
 
   const [trackCode, setTrackCode] = useState('');
   const [tracking, setTracking] = useState(false);
@@ -37,15 +38,20 @@ export const PublicKotakSaranPage: React.FC = () => {
 
   useEffect(() => {
     setLoading(true);
+    setLockedNotFound(false);
     saranApi
       .publicListKotak(tenantSlug)
       .then((list) => {
-        setKotaks(list);
-        if (boxSlug && list.some((k) => k.slug === boxSlug)) {
+        if (boxSlug) {
+          // Isolasi: tautan kotak spesifik HANYA membuka kotak tersebut (tanpa fallback ke kotak umum)
+          const matched = list.filter((k) => k.slug === boxSlug);
+          setKotaks(matched);
           setSelectedSlug(boxSlug);
-        } else if (list.length > 0) {
-          setSelectedSlug(list[0].slug);
+          setLockedNotFound(matched.length === 0);
+          return;
         }
+        setKotaks(list);
+        if (list.length > 0) setSelectedSlug(list[0].slug);
       })
       .catch(() => setKotaks([]))
       .finally(() => setLoading(false));
@@ -148,6 +154,20 @@ export const PublicKotakSaranPage: React.FC = () => {
             {loading ? (
               <div className="py-16 flex items-center justify-center gap-2 text-xs text-slate-500">
                 <Loader2 className="w-5 h-5 animate-spin text-indigo-600" /> Memuat kotak saran...
+              </div>
+            ) : lockedNotFound ? (
+              <div className="p-8 rounded-2xl bg-white border border-amber-200 text-center space-y-3">
+                <p className="text-sm font-bold text-slate-900">Kotak saran ini tidak tersedia untuk umum</p>
+                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                  Kotak saran ini khusus warga sekolah (siswa, guru, tendik, orang tua, atau alumni), sedang
+                  ditutup, atau tautannya sudah tidak berlaku. Silakan masuk dengan akun Absenta Anda.
+                </p>
+                <Link
+                  to={`/kotak-saran?kotak=${encodeURIComponent(boxSlug || '')}`}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+                >
+                  Masuk untuk membuka kotak ini
+                </Link>
               </div>
             ) : kotaks.length === 0 ? (
               <div className="p-8 rounded-2xl bg-white border border-slate-200 text-center text-xs text-slate-500">
