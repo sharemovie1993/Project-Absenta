@@ -8,6 +8,7 @@ import {
 import { downloadPrintSheetsAsPdf } from '@/utils/print/capturePrintSheetsToPdf';
 import type { SaranMasukItem, SaranStatsData } from '@/api/saran.api';
 import { toast } from 'react-hot-toast';
+import { formatSaranJawabanValue } from './saranCbtBuilderHelper';
 
 export interface SaranPkksPrintModalProps {
   isOpen: boolean;
@@ -154,6 +155,41 @@ export const SaranPkksPrintModal: React.FC<SaranPkksPrintModalProps> = ({
                           </table>
                         </div>
                       )}
+
+                      {stats?.distribusi_pilihan_per_field &&
+                        stats.distribusi_pilihan_per_field.length > 0 && (
+                          <div className="mb-3">
+                            <div className="text-[8.5pt] font-bold mb-1">
+                              Rekap Distribusi Jawaban Pilihan Kuesioner
+                            </div>
+                            <table className="w-full border-collapse border border-black text-[8pt]">
+                              <thead>
+                                <tr className="bg-slate-100 font-bold text-center">
+                                  <th className="border border-black px-1.5 py-1 w-8">No</th>
+                                  <th className="border border-black px-2 py-1 text-left">Pertanyaan</th>
+                                  <th className="border border-black px-1.5 py-1 w-20">Responden</th>
+                                  <th className="border border-black px-2 py-1 text-left">Sebaran Pilihan</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {stats.distribusi_pilihan_per_field?.map((cf, cfIdx) => (
+                                  <tr key={`${cf.key}-${cfIdx}`}>
+                                    <td className="border border-black px-1.5 py-1 text-center">{cfIdx + 1}</td>
+                                    <td className="border border-black px-2 py-1">{cf.label}</td>
+                                    <td className="border border-black px-1.5 py-1 text-center">
+                                      {cf.jumlah_responden}
+                                    </td>
+                                    <td className="border border-black px-2 py-1">
+                                      {cf.opsi
+                                        ?.map((o) => `${o.nilai}: ${o.jumlah} (${o.persen}%)`)
+                                        .join(' • ')}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
                     </>
                   )}
 
@@ -200,7 +236,25 @@ export const SaranPkksPrintModal: React.FC<SaranPkksPrintModalProps> = ({
                             </td>
                             <td className="border border-black px-2 py-1">
                               {item.judul && <div className="font-semibold">{item.judul}</div>}
-                              <div>{item.isi.slice(0, 140)}{item.isi.length > 140 ? '...' : ''}</div>
+                              {item.isi && item.isi !== '(lihat jawaban formulir)' && (
+                                <div>
+                                  {item.isi.slice(0, 140)}
+                                  {item.isi.length > 140 ? '...' : ''}
+                                </div>
+                              )}
+                              {item.jawaban && Object.keys(item.jawaban).length > 0 && (
+                                <div className="text-[7.5pt] text-slate-700 mt-0.5">
+                                  {Object.entries(item.jawaban)
+                                    .slice(0, 4)
+                                    ?.map(([k, v]) => {
+                                      const lbl =
+                                        item.Kotak?.form_schema?.find((f) => f.key === k)?.label || k;
+                                      const shortLbl = lbl.length > 28 ? `${lbl.slice(0, 28)}…` : lbl;
+                                      return `${shortLbl}: ${formatSaranJawabanValue(v)}`;
+                                    })
+                                    .join(' | ')}
+                                </div>
+                              )}
                             </td>
                             <td className="border border-black px-1.5 py-1 text-center font-bold">
                               {item.status}

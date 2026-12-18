@@ -5,15 +5,29 @@ export type SaranAudiens = 'PUBLIK' | 'SISWA' | 'GURU' | 'TENDIK' | 'ORTU' | 'AL
 export type SaranStatus = 'BARU' | 'DITELAAH' | 'DIPROSES' | 'SELESAI' | 'DITOLAK';
 export type SaranPrioritas = 'RENDAH' | 'NORMAL' | 'TINGGI';
 export type SaranModeAnonim = 'WAJIB_ANONIM' | 'OPSIONAL' | 'WAJIB_IDENTITAS';
-export type SaranFieldType = 'TEXT' | 'TEXTAREA' | 'SELECT' | 'RATING' | 'NUMBER';
+export type SaranFieldType = 'TEXT' | 'TEXTAREA' | 'SELECT' | 'RADIO' | 'CHECKBOX' | 'RATING' | 'NUMBER';
+
+export interface SaranFormOptionItem {
+  kode: string;
+  teks: string;
+  gambar_url?: string | null;
+}
 
 export interface SaranFormField {
   key: string;
   label: string;
+  description?: string | null;
+  gambar_url?: string | null;
   type: SaranFieldType;
   required?: boolean;
   options?: string[];
+  option_items?: SaranFormOptionItem[];
+  scale_min_label?: string | null;
+  scale_max_label?: string | null;
+  placeholder?: string | null;
 }
+
+export type SaranJawabanValue = string | number | string[];
 
 export interface SaranKategoriItem {
   id: string;
@@ -93,7 +107,7 @@ export interface SaranMasukItem {
   kode_tiket: string;
   judul?: string | null;
   isi: string;
-  jawaban?: Record<string, string | number> | null;
+  jawaban?: Record<string, SaranJawabanValue> | null;
   tipe_pengirim: string;
   is_anonim: boolean;
   nama_pengirim?: string | null;
@@ -120,6 +134,14 @@ export interface SaranStatsRatingField {
   jumlah_responden: number;
 }
 
+export interface SaranStatsChoiceField {
+  key: string;
+  label: string;
+  type: string;
+  jumlah_responden: number;
+  opsi: Array<{ nilai: string; jumlah: number; persen: number }>;
+}
+
 export interface SaranStatsData {
   total: number;
   selesai: number;
@@ -127,6 +149,7 @@ export interface SaranStatsData {
   rata_rata_jam_tindak_lanjut: number | null;
   indeks_rata_rata?: number | null;
   rata_rating_per_field?: SaranStatsRatingField[];
+  distribusi_pilihan_per_field?: SaranStatsChoiceField[];
   per_status: Array<{ status: string; jumlah: number }>;
   per_kategori: Array<{ kategori: string; jumlah: number }>;
   per_kotak: Array<{ kotak: string; jumlah: number }>;
@@ -190,7 +213,7 @@ export interface SaranSubmitPayload {
   kategori_id?: string;
   judul?: string;
   isi?: string;
-  jawaban?: Record<string, string | number>;
+  jawaban?: Record<string, SaranJawabanValue>;
   is_anonim?: boolean;
   nama_pengirim?: string;
   kontak_pengirim?: string;

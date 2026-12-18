@@ -30,9 +30,11 @@ export interface PkksD3PresetSaranConfig {
   form_schema: Array<{
     key: string;
     label: string;
-    type: 'RATING' | 'TEXTAREA' | 'SELECT';
+    type: 'RATING' | 'TEXTAREA' | 'SELECT' | 'RADIO' | 'CHECKBOX' | 'TEXT' | 'NUMBER';
     required: boolean;
     options?: string[];
+    scale_min_label?: string;
+    scale_max_label?: string;
   }>;
 }
 

@@ -18,16 +18,29 @@ export const SARAN_AUDIENS = ['PUBLIK', 'SISWA', 'GURU', 'TENDIK', 'ORTU', 'ALUM
 export const SARAN_STATUS = ['BARU', 'DITELAAH', 'DIPROSES', 'SELESAI', 'DITOLAK'] as const;
 export const SARAN_PRIORITAS = ['RENDAH', 'NORMAL', 'TINGGI'] as const;
 export const SARAN_MODE_ANONIM = ['WAJIB_ANONIM', 'OPSIONAL', 'WAJIB_IDENTITAS'] as const;
-export const SARAN_FIELD_TYPES = ['TEXT', 'TEXTAREA', 'SELECT', 'RATING', 'NUMBER'] as const;
+export const SARAN_FIELD_TYPES = ['TEXT', 'TEXTAREA', 'SELECT', 'RADIO', 'CHECKBOX', 'RATING', 'NUMBER'] as const;
 
 export type SaranAudiens = (typeof SARAN_AUDIENS)[number];
+export type SaranFieldType = (typeof SARAN_FIELD_TYPES)[number];
+
+export interface SaranFormOptionItem {
+  kode: string;
+  teks: string;
+  gambar_url?: string | null;
+}
 
 export interface SaranFormField {
   key: string;
   label: string;
-  type: (typeof SARAN_FIELD_TYPES)[number];
+  description?: string | null;
+  gambar_url?: string | null;
+  type: SaranFieldType;
   required?: boolean;
   options?: string[];
+  option_items?: SaranFormOptionItem[];
+  scale_min_label?: string | null;
+  scale_max_label?: string | null;
+  placeholder?: string | null;
 }
 
 export class SaranError extends Error {
@@ -173,31 +186,132 @@ function sanitizeText(v: unknown, max: number): string {
     .slice(0, max);
 }
 
+const CHOICE_CODES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+const CHOICE_FIELD_TYPES = new Set<SaranFieldType>(['SELECT', 'RADIO', 'CHECKBOX']);
+
+function resolveOptionLabel(opt: SaranFormOptionItem): string {
+  return opt.teks || `Opsi ${opt.kode}`;
+}
+
 export function sanitizeFormSchema(raw: unknown): SaranFormField[] {
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();
   const out: SaranFormField[] = [];
-  raw.forEach((item: any) => {
-    const label = sanitizeText(item?.label, 120);
+  raw.forEach((item: any, qIdx: number) => {
+    const gambarUrl = sanitizeText(item?.gambar_url, 500) || null;
+    const rawLabel = sanitizeText(item?.label, 600);
+    const label = rawLabel || (gambarUrl ? `Pertanyaan #${qIdx + 1}` : '');
     if (!label) return;
-    let key = slugify(String(item?.key || label)).replace(/-/g, '_').slice(0, 40) || 'field';
+
+    let key = slugify(String(item?.key || label)).replace(/-/g, '_').slice(0, 40) || `q_${qIdx + 1}`;
     while (seen.has(key)) key = `${key}_x`;
     seen.add(key);
-    const type = SARAN_FIELD_TYPES.includes(item?.type) ? item.type : 'TEXT';
-    const options =
-      type === 'SELECT' && Array.isArray(item?.options)
-        ? item.options.map((o: unknown) => sanitizeText(o, 80)).filter(Boolean).slice(0, 30)
-        : undefined;
-    out.push({ key, label, type, required: Boolean(item?.required), options });
+
+    const type: SaranFieldType = SARAN_FIELD_TYPES.includes(item?.type) ? item.type : 'TEXT';
+    const description = sanitizeText(item?.description, 300) || null;
+    const placeholder = sanitizeText(item?.placeholder, 160) || null;
+    const scaleMinLabel = type === 'RATING' ? sanitizeText(item?.scale_min_label, 60) || null : null;
+    const scaleMaxLabel = type === 'RATING' ? sanitizeText(item?.scale_max_label, 60) || null : null;
+
+    let optionItems: SaranFormOptionItem[] | undefined = undefined;
+    let options: string[] | undefined = undefined;
+
+    if (CHOICE_FIELD_TYPES.has(type)) {
+      if (Array.isArray(item?.option_items) && item.option_items.length > 0) {
+        const cleanedItems: SaranFormOptionItem[] = [];
+        item.option_items.slice(0, 10).forEach((opt: any) => {
+          const teks = sanitizeText(opt?.teks, 200);
+          const optGambar = sanitizeText(opt?.gambar_url, 500) || null;
+          if (!teks && !optGambar) return;
+          const kode = CHOICE_CODES[cleanedItems.length] || String(cleanedItems.length + 1);
+          cleanedItems.push({ kode, teks, gambar_url: optGambar });
+        });
+        if (cleanedItems.length > 0) {
+          optionItems = cleanedItems;
+          options = cleanedItems.map(resolveOptionLabel);
+        }
+      } else if (Array.isArray(item?.options)) {
+        const cleanedOpts = item.options
+          .map((o: unknown) => sanitizeText(o, 200))
+          .filter(Boolean)
+          .slice(0, 30);
+        if (cleanedOpts.length > 0) {
+          options = cleanedOpts;
+          optionItems = cleanedOpts.slice(0, 10).map((teks: string, idx: number) => ({
+            kode: CHOICE_CODES[idx] || String(idx + 1),
+            teks,
+            gambar_url: null,
+          }));
+        }
+      }
+    }
+
+    out.push({
+      key,
+      label,
+      description,
+      gambar_url: gambarUrl,
+      type,
+      required: Boolean(item?.required),
+      options,
+      option_items: optionItems,
+      scale_min_label: scaleMinLabel,
+      scale_max_label: scaleMaxLabel,
+      placeholder,
+    });
   });
-  return out.slice(0, 20);
+  return out.slice(0, 40);
 }
 
-function validateJawaban(schema: SaranFormField[], jawaban: unknown): Record<string, string | number> {
+function buildAllowedOptionMap(f: SaranFormField): Map<string, string> {
+  const map = new Map<string, string>();
+  if (Array.isArray(f.option_items)) {
+    f.option_items.forEach((opt) => {
+      const canonical = resolveOptionLabel(opt);
+      map.set(canonical, canonical);
+      if (opt.kode) map.set(opt.kode, canonical);
+      if (opt.teks) map.set(`${opt.kode}. ${opt.teks}`, canonical);
+    });
+  }
+  if (Array.isArray(f.options)) {
+    f.options.forEach((o) => {
+      if (o) map.set(o, o);
+    });
+  }
+  return map;
+}
+
+function validateJawaban(schema: SaranFormField[], jawaban: unknown): Record<string, string | number | string[]> {
   const src = (jawaban && typeof jawaban === 'object' ? jawaban : {}) as Record<string, unknown>;
-  const result: Record<string, string | number> = {};
+  const result: Record<string, string | number | string[]> = {};
   for (const f of schema) {
     const raw = src[f.key];
+    if (f.type === 'CHECKBOX') {
+      const arrRaw = Array.isArray(raw)
+        ? raw
+        : typeof raw === 'string' && raw.trim()
+          ? raw.split(',').map((s) => s.trim())
+          : [];
+      const cleaned = arrRaw.map((v) => sanitizeText(v, 200)).filter(Boolean);
+      if (cleaned.length === 0) {
+        if (f.required) throw new SaranError(`Pertanyaan "${f.label}" wajib dipilih minimal satu opsi.`);
+        continue;
+      }
+      const allowedMap = buildAllowedOptionMap(f);
+      if (allowedMap.size > 0) {
+        const normalized: string[] = [];
+        for (const v of cleaned) {
+          const matched = allowedMap.get(v);
+          if (!matched) throw new SaranError(`Pilihan pada "${f.label}" tidak valid.`);
+          if (!normalized.includes(matched)) normalized.push(matched);
+        }
+        result[f.key] = normalized;
+      } else {
+        result[f.key] = Array.from(new Set(cleaned));
+      }
+      continue;
+    }
+
     const empty = raw === undefined || raw === null || String(raw).trim() === '';
     if (empty) {
       if (f.required) throw new SaranError(`Kolom "${f.label}" wajib diisi.`);
@@ -211,10 +325,16 @@ function validateJawaban(schema: SaranFormField[], jawaban: unknown): Record<str
       const n = Number(raw);
       if (Number.isNaN(n)) throw new SaranError(`Kolom "${f.label}" harus berupa angka.`);
       result[f.key] = n;
-    } else if (f.type === 'SELECT') {
-      const v = sanitizeText(raw, 80);
-      if (f.options && !f.options.includes(v)) throw new SaranError(`Pilihan pada "${f.label}" tidak valid.`);
-      result[f.key] = v;
+    } else if (f.type === 'SELECT' || f.type === 'RADIO') {
+      const v = sanitizeText(raw, 200);
+      const allowedMap = buildAllowedOptionMap(f);
+      if (allowedMap.size > 0) {
+        const matched = allowedMap.get(v);
+        if (!matched) throw new SaranError(`Pilihan pada "${f.label}" tidak valid.`);
+        result[f.key] = matched;
+      } else {
+        result[f.key] = v;
+      }
     } else {
       result[f.key] = sanitizeText(raw, f.type === 'TEXTAREA' ? 2000 : 300);
     }
@@ -634,7 +754,7 @@ export async function listSaran(
       skip: (page - 1) * limit,
       take: limit,
       include: {
-        Kotak: { select: { id: true, nama: true, slug: true, warna: true } },
+        Kotak: { select: { id: true, nama: true, slug: true, warna: true, form_schema: true } },
         Kategori: { select: { id: true, nama: true } },
         _count: { select: { Tanggapan: true } },
       },
@@ -741,25 +861,55 @@ export async function getStats(tenantId: string, actor: SaranActor, kotakId?: st
   });
 
   const ratingAcc = new Map<string, { key: string; label: string; sum: number; count: number }>();
+  const choiceAcc = new Map<
+    string,
+    { key: string; label: string; type: string; respondents: number; counts: Map<string, number> }
+  >();
+
   jawabanRows.forEach((row) => {
     if (!row.jawaban || typeof row.jawaban !== 'object' || Array.isArray(row.jawaban)) return;
     const fMap = schemaByKotak.get(row.kotak_id);
     const ans = row.jawaban as Record<string, unknown>;
     Object.entries(ans).forEach(([fieldKey, val]) => {
       const meta = fMap?.get(fieldKey);
-      if (meta?.type !== 'RATING') return;
-      const num = Number(val);
-      if (!Number.isFinite(num) || num < 1 || num > 5) return;
+      if (!meta) return;
       const bucketId = kotakId ? fieldKey : `${row.kotak_id}:${fieldKey}`;
-      const existing = ratingAcc.get(bucketId) || {
-        key: fieldKey,
-        label: meta.label,
-        sum: 0,
-        count: 0,
-      };
-      existing.sum += num;
-      existing.count += 1;
-      ratingAcc.set(bucketId, existing);
+
+      if (meta.type === 'RATING') {
+        const num = Number(val);
+        if (!Number.isFinite(num) || num < 1 || num > 5) return;
+        const existing = ratingAcc.get(bucketId) || {
+          key: fieldKey,
+          label: meta.label,
+          sum: 0,
+          count: 0,
+        };
+        existing.sum += num;
+        existing.count += 1;
+        ratingAcc.set(bucketId, existing);
+        return;
+      }
+
+      if (meta.type === 'RADIO' || meta.type === 'SELECT' || meta.type === 'CHECKBOX') {
+        const values = Array.isArray(val)
+          ? val.map((v) => String(v || '').trim()).filter(Boolean)
+          : String(val ?? '').trim()
+            ? [String(val).trim()]
+            : [];
+        if (values.length === 0) return;
+        const bucket = choiceAcc.get(bucketId) || {
+          key: fieldKey,
+          label: meta.label,
+          type: meta.type,
+          respondents: 0,
+          counts: new Map<string, number>(),
+        };
+        bucket.respondents += 1;
+        values.forEach((v) => {
+          bucket.counts.set(v, (bucket.counts.get(v) || 0) + 1);
+        });
+        choiceAcc.set(bucketId, bucket);
+      }
     });
   });
 
@@ -768,6 +918,19 @@ export async function getStats(tenantId: string, actor: SaranActor, kotakId?: st
     label: r.label,
     rata_rata: Math.round((r.sum / r.count) * 100) / 100,
     jumlah_responden: r.count,
+  }));
+  const distribusiPilihanPerField = Array.from(choiceAcc.values()).map((c) => ({
+    key: c.key,
+    label: c.label,
+    type: c.type,
+    jumlah_responden: c.respondents,
+    opsi: Array.from(c.counts.entries())
+      .map(([nilai, jumlah]) => ({
+        nilai,
+        jumlah,
+        persen: c.respondents > 0 ? Math.round((jumlah / c.respondents) * 1000) / 10 : 0,
+      }))
+      .sort((a, b) => b.jumlah - a.jumlah),
   }));
   const totalRatingSum = Array.from(ratingAcc.values()).reduce((acc, r) => acc + r.sum, 0);
   const totalRatingCount = Array.from(ratingAcc.values()).reduce((acc, r) => acc + r.count, 0);
@@ -783,6 +946,7 @@ export async function getStats(tenantId: string, actor: SaranActor, kotakId?: st
     rata_rata_jam_tindak_lanjut: selesai.length > 0 ? Math.round((totalJam / selesai.length) * 10) / 10 : null,
     indeks_rata_rata: indeksRataRata,
     rata_rating_per_field: rataRatingPerField,
+    distribusi_pilihan_per_field: distribusiPilihanPerField,
     per_status: byStatus.map((s) => ({ status: s.status, jumlah: s._count._all })),
     per_kategori: byKategori
       .map((k) => ({ kategori: k.kategori_id ? kMap.get(k.kategori_id) || 'Tanpa kategori' : 'Tanpa kategori', jumlah: k._count._all }))

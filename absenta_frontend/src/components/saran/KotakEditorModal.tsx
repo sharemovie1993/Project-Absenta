@@ -1,7 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowUp,
   Bell,
   FolderKanban,
   ListChecks,
@@ -18,7 +16,6 @@ import { toast } from 'react-hot-toast';
 import {
   saranApi,
   type SaranAudiens,
-  type SaranFieldType,
   type SaranFormField,
   type SaranKategoriItem,
   type SaranKotakAdmin,
@@ -26,6 +23,8 @@ import {
   type SaranPetugasOption,
   type SaranPkksPresetItem,
 } from '@/api/saran.api';
+import { SaranCbtFormBuilder } from './SaranCbtFormBuilder';
+import { SARAN_CHOICE_TYPES, normalizeFieldOptionItems } from './saranCbtBuilderHelper';
 
 export interface KotakEditorModalProps {
   isOpen: boolean;
@@ -95,10 +94,6 @@ export const KotakEditorModal: React.FC<KotakEditorModalProps> = ({
   const [bolehTayangPortal, setBolehTayangPortal] = useState(false);
 
   const [formSchema, setFormSchema] = useState<SaranFormField[]>([]);
-  const [newFieldLabel, setNewFieldLabel] = useState('');
-  const [newFieldType, setNewFieldType] = useState<SaranFieldType>('TEXT');
-  const [newFieldRequired, setNewFieldRequired] = useState(false);
-  const [newFieldOptions, setNewFieldOptions] = useState('');
 
   const [kategoriList, setKategoriList] = useState<SaranKategoriItem[]>([]);
   const [newKatNama, setNewKatNama] = useState('');
@@ -204,49 +199,6 @@ export const KotakEditorModal: React.FC<KotakEditorModalProps> = ({
     });
   };
 
-  const handleAddField = () => {
-    const label = newFieldLabel.trim();
-    if (!label) {
-      toast.error('Label field wajib diisi.');
-      return;
-    }
-    const keyBase = label
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '_')
-      .replace(/^_+|_+$/g, '')
-      .slice(0, 32) || 'field';
-    let key = keyBase;
-    while (formSchema.some((f) => f.key === key)) key = `${key}_1`;
-    const options =
-      newFieldType === 'SELECT'
-        ? newFieldOptions
-            .split(',')
-            ?.map((s) => s.trim())
-            .filter(Boolean)
-        : undefined;
-    if (newFieldType === 'SELECT' && (!options || options.length === 0)) {
-      toast.error('Isi minimal 1 pilihan (pisahkan dengan koma) untuk tipe Pilihan.');
-      return;
-    }
-    setFormSchema((prev) => [...prev, { key, label, type: newFieldType, required: newFieldRequired, options }]);
-    setNewFieldLabel('');
-    setNewFieldType('TEXT');
-    setNewFieldRequired(false);
-    setNewFieldOptions('');
-  };
-
-  const moveField = (idx: number, dir: -1 | 1) => {
-    const target = idx + dir;
-    if (target < 0 || target >= formSchema.length) return;
-    setFormSchema((prev) => {
-      const next = [...prev];
-      const temp = next[idx];
-      next[idx] = next[target];
-      next[target] = temp;
-      return next;
-    });
-  };
-
   const handleAddKategori = async () => {
     const cleanNama = newKatNama.trim();
     if (!cleanNama) {
@@ -307,6 +259,22 @@ export const KotakEditorModal: React.FC<KotakEditorModalProps> = ({
       setTab('umum');
       return;
     }
+    for (let i = 0; i < formSchema.length; i += 1) {
+      const f = formSchema[i];
+      if (!f.label?.trim() && !f.gambar_url) {
+        toast.error(`Pertanyaan #${i + 1} belum diisi. Lengkapi teks pertanyaan atau hapus butir tersebut.`);
+        setTab('formulir');
+        return;
+      }
+      if (SARAN_CHOICE_TYPES.has(f.type)) {
+        const filledOpts = normalizeFieldOptionItems(f).filter((o) => Boolean(o.teks?.trim() || o.gambar_url));
+        if (filledOpts.length < 2) {
+          toast.error(`Pertanyaan #${i + 1} membutuhkan minimal 2 opsi pilihan terisi.`);
+          setTab('formulir');
+          return;
+        }
+      }
+    }
     setSaving(true);
     try {
       const payload: Record<string, unknown> = {
@@ -363,14 +331,14 @@ export const KotakEditorModal: React.FC<KotakEditorModalProps> = ({
   const tabItems: Array<{ id: EditorTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'umum', label: 'Umum & Periode', icon: Settings2 },
     { id: 'audiens', label: 'Audiens & Privasi', icon: Shield },
-    { id: 'formulir', label: 'Formulir Dinamis', icon: ListChecks },
+    { id: 'formulir', label: `Pertanyaan (${formSchema.length})`, icon: ListChecks },
     { id: 'kategori', label: 'Kategori & Routing', icon: FolderKanban },
     { id: 'petugas', label: 'Petugas & Notif', icon: Users },
   ];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-xs">
-      <div className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+      <div className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 shrink-0">
           <div>
@@ -629,110 +597,18 @@ export const KotakEditorModal: React.FC<KotakEditorModalProps> = ({
               )}
 
               {tab === 'formulir' && (
-                <div className="space-y-4">
-                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3">
-                    <div className="text-xs font-bold text-slate-800 dark:text-white">
-                      Tambah Field Pertanyaan Tambahan
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      <input
-                        type="text"
-                        value={newFieldLabel}
-                        onChange={(e) => setNewFieldLabel(e.target.value)}
-                        placeholder="Label pertanyaan..."
-                        className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                      />
-                      <select
-                        value={newFieldType}
-                        onChange={(e) => setNewFieldType(e.target.value as SaranFieldType)}
-                        className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                      >
-                        <option value="TEXT">Teks Singkat</option>
-                        <option value="TEXTAREA">Paragraf</option>
-                        <option value="SELECT">Pilihan (Dropdown)</option>
-                        <option value="RATING">Rating Bintang (1-5)</option>
-                        <option value="NUMBER">Angka</option>
-                      </select>
-                    </div>
-                    {newFieldType === 'SELECT' && (
-                      <input
-                        type="text"
-                        value={newFieldOptions}
-                        onChange={(e) => setNewFieldOptions(e.target.value)}
-                        placeholder="Opsi pilihan dipisah koma, misal: Sangat Puas, Puas, Cukup, Kurang"
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                      />
-                    )}
-                    <div className="flex items-center justify-between">
-                      <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={newFieldRequired}
-                          onChange={(e) => setNewFieldRequired(e.target.checked)}
-                          className="w-4 h-4 rounded text-indigo-600"
-                        />
-                        Wajib diisi
-                      </label>
-                      <button
-                        type="button"
-                        onClick={handleAddField}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" /> Tambah Field
-                      </button>
-                    </div>
-                  </div>
-
-                  {formSchema.length === 0 ? (
-                    <p className="text-xs text-slate-500 text-center py-4">
-                      Belum ada field tambahan. Formulir standar (Kategori, Judul, Isi Saran) selalu tersedia.
-                    </p>
-                  ) : (
-                    <div className="space-y-2">
-                      {formSchema?.map((f, idx) => (
-                        <div
-                          key={f.key}
-                          className="flex items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-                        >
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold text-slate-800 dark:text-white truncate">
-                              {f.label} {f.required && <span className="text-rose-500">*</span>}
-                            </div>
-                            <div className="text-[11px] text-slate-500 font-mono">
-                              {f.type}
-                              {f.options && f.options.length > 0 ? ` • [${f.options.join(', ')}]` : ''}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => moveField(idx, -1)}
-                              disabled={idx === 0}
-                              className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
-                            >
-                              <ArrowUp className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => moveField(idx, 1)}
-                              disabled={idx === formSchema.length - 1}
-                              className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
-                            >
-                              <ArrowDown className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setFormSchema((prev) => prev.filter((x) => x.key !== f.key))}
-                              className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <SaranCbtFormBuilder
+                  value={formSchema}
+                  onChange={setFormSchema}
+                  kotakPreviewMeta={{
+                    nama,
+                    deskripsi,
+                    warna,
+                    mode_anonim: modeAnonim,
+                    izinkan_lampiran: izinkanLampiran,
+                    kategori: kategoriList,
+                  }}
+                />
               )}
 
               {tab === 'kategori' && (

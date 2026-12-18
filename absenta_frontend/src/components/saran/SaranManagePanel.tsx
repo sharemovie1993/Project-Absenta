@@ -9,6 +9,7 @@ import {
   FileSpreadsheet,
   Globe,
   Inbox,
+  ListChecks,
   Loader2,
   Lock,
   MessageSquarePlus,
@@ -36,6 +37,7 @@ import { resolveProfilePhotoUrl } from '@/lib/utils';
 import { KotakEditorModal } from './KotakEditorModal';
 import { KotakQrModal } from './KotakQrModal';
 import { SaranPkksPrintModal } from './SaranPkksPrintModal';
+import { formatSaranJawabanValue } from './saranCbtBuilderHelper';
 
 export interface SaranManagePanelProps {
   isManager: boolean;
@@ -178,20 +180,33 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
     };
 
     const handleExportExcel = () => {
-      const rows = inboxItems?.map((it, i) => ({
-        No: i + 1,
-        'Kode Tiket': it.kode_tiket,
-        Tanggal: new Date(it.created_at).toLocaleDateString('id-ID'),
-        'Kotak Saran': it.Kotak?.nama || '-',
-        Kategori: it.Kategori?.nama || '-',
-        Pengirim: it.is_anonim ? 'Anonim' : it.nama_pengirim || it.tipe_pengirim,
-        Peran: it.tipe_pengirim,
-        Judul: it.judul || '-',
-        Isi: it.isi,
-        'Unit Tujuan': it.unit_tujuan || '-',
-        Prioritas: it.prioritas,
-        Status: it.status,
-      }));
+      const rows = inboxItems?.map((it, i) => {
+        const schema = it.Kotak?.form_schema || [];
+        const jawabanSummary =
+          it.jawaban && Object.keys(it.jawaban).length > 0
+            ? Object.entries(it.jawaban)
+                ?.map(([k, v]) => {
+                  const label = schema.find((f) => f.key === k)?.label || k;
+                  return `${label}: ${formatSaranJawabanValue(v)}`;
+                })
+                .join(' | ')
+            : '-';
+        return {
+          No: i + 1,
+          'Kode Tiket': it.kode_tiket,
+          Tanggal: new Date(it.created_at).toLocaleDateString('id-ID'),
+          'Kotak Saran': it.Kotak?.nama || '-',
+          Kategori: it.Kategori?.nama || '-',
+          Pengirim: it.is_anonim ? 'Anonim' : it.nama_pengirim || it.tipe_pengirim,
+          Peran: it.tipe_pengirim,
+          Judul: it.judul || '-',
+          Isi: it.isi,
+          'Jawaban Kuesioner': jawabanSummary,
+          'Unit Tujuan': it.unit_tujuan || '-',
+          Prioritas: it.prioritas,
+          Status: it.status,
+        };
+      });
       const ws = XLSX.utils.json_to_sheet(rows || []);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Kotak Saran PKKS');
@@ -367,6 +382,57 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
                     </div>
                   </div>
                 )}
+
+                {statsData.distribusi_pilihan_per_field &&
+                  statsData.distribusi_pilihan_per_field.length > 0 && (
+                    <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+                      <div>
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+                          <ListChecks className="w-3.5 h-3.5 text-indigo-600" /> Distribusi Jawaban Pilihan Ganda &amp; Multi-Pilihan
+                        </h4>
+                        <p className="text-[11px] text-slate-500">
+                          Rekapitulasi persentase jawaban responden pada setiap butir pilihan formulir kuesioner.
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {statsData.distribusi_pilihan_per_field?.map((cf, cIdx) => (
+                          <div
+                            key={`${cf.key}-${cIdx}`}
+                            className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="text-xs font-bold text-slate-800 dark:text-slate-100 leading-snug">
+                                {cf.label}
+                              </div>
+                              <span className="shrink-0 px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold">
+                                {cf.jumlah_responden} resp.
+                              </span>
+                            </div>
+                            <div className="space-y-1.5">
+                              {cf.opsi?.map((o) => (
+                                <div key={o.nilai} className="space-y-0.5">
+                                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                                    <span className="font-medium text-slate-700 dark:text-slate-200 break-words">
+                                      {o.nilai}
+                                    </span>
+                                    <span className="shrink-0 font-mono text-slate-500">
+                                      {o.jumlah} ({o.persen}%)
+                                    </span>
+                                  </div>
+                                  <div className="h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                                    <div
+                                      className="h-full bg-indigo-600 rounded-full"
+                                      style={{ width: `${Math.min(100, o.persen)}%` }}
+                                    />
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                   <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
@@ -595,16 +661,41 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
 
                     {/* Jawaban Form Dinamis */}
                     {detailItem.jawaban && Object.keys(detailItem.jawaban).length > 0 && (
-                      <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 space-y-1.5">
-                        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                          Isian Formulir Tambahan
+                      <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-2">
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                          Jawaban Pertanyaan Kuesioner
                         </div>
-                        {Object.entries(detailItem.jawaban)?.map(([k, v]) => {
+                        {Object.entries(detailItem.jawaban)?.map(([k, v], ansIdx) => {
                           const fieldMeta = detailItem.Kotak?.form_schema?.find((f) => f.key === k);
                           return (
-                            <div key={k} className="grid grid-cols-3 gap-2 text-xs py-1 border-t border-slate-100 dark:border-slate-800 first:border-t-0">
-                              <div className="font-semibold text-slate-500">{fieldMeta?.label || k}</div>
-                              <div className="col-span-2 font-medium text-slate-900 dark:text-white">{String(v)}</div>
+                            <div
+                              key={k}
+                              className="py-1.5 border-t border-slate-100 dark:border-slate-800 first:border-t-0 space-y-1"
+                            >
+                              <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                #{ansIdx + 1}. {fieldMeta?.label || k}
+                              </div>
+                              {Array.isArray(v) ? (
+                                <div className="flex flex-wrap gap-1">
+                                  {v?.map((chip) => (
+                                    <span
+                                      key={chip}
+                                      className="px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-200 text-xs font-bold"
+                                    >
+                                      {chip}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : fieldMeta?.type === 'RATING' ? (
+                                <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 text-xs font-black">
+                                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                                  <span>{String(v)} / 5</span>
+                                </div>
+                              ) : (
+                                <div className="text-xs font-semibold text-slate-900 dark:text-white whitespace-pre-wrap break-words">
+                                  {formatSaranJawabanValue(v)}
+                                </div>
+                              )}
                             </div>
                           );
                         })}

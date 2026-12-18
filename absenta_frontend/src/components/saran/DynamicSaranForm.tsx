@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
+  Check,
   CheckCircle2,
   Copy,
   ImagePlus,
@@ -13,24 +14,45 @@ import {
 import { toast } from 'react-hot-toast';
 import {
   saranApi,
+  type SaranFormField,
+  type SaranJawabanValue,
   type SaranKotakPublic,
   type SaranSubmitReceipt,
 } from '@/api/saran.api';
-import { resolveProfilePhotoUrl } from '@/lib/utils';
+import { cn, resolveProfilePhotoUrl } from '@/lib/utils';
+import {
+  getSaranOptionBadgeStyle,
+  getSaranOptionCardStyle,
+  normalizeFieldOptionItems,
+  resolveSaranOptionValue,
+} from './saranCbtBuilderHelper';
 
 export interface DynamicSaranFormProps {
   kotak: SaranKotakPublic;
   mode: 'auth' | 'parent' | 'public';
   tenantSlug?: string;
+  previewMode?: boolean;
   onSubmitted?: (receipt: SaranSubmitReceipt) => void;
 }
 
+function isAnswerEmpty(field: SaranFormField, val: SaranJawabanValue | undefined): boolean {
+  if (val === undefined || val === null) return true;
+  if (field.type === 'CHECKBOX') {
+    return !Array.isArray(val) || val.length === 0;
+  }
+  if (field.type === 'RATING') {
+    const n = Number(val);
+    return !Number.isFinite(n) || n < 1;
+  }
+  return String(val).trim() === '';
+}
+
 export const DynamicSaranForm: React.FC<DynamicSaranFormProps> = React.memo(
-  ({ kotak, mode, tenantSlug, onSubmitted }) => {
+  ({ kotak, mode, tenantSlug, previewMode = false, onSubmitted }) => {
     const [kategoriId, setKategoriId] = useState<string>('');
     const [judul, setJudul] = useState('');
     const [isi, setIsi] = useState('');
-    const [jawaban, setJawaban] = useState<Record<string, string | number>>({});
+    const [jawaban, setJawaban] = useState<Record<string, SaranJawabanValue>>({});
     const [isAnonim, setIsAnonim] = useState<boolean>(kotak.mode_anonim === 'WAJIB_ANONIM');
     const [namaPengirim, setNamaPengirim] = useState('');
     const [kontakPengirim, setKontakPengirim] = useState('');
@@ -38,6 +60,8 @@ export const DynamicSaranForm: React.FC<DynamicSaranFormProps> = React.memo(
     const [uploading, setUploading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [receipt, setReceipt] = useState<SaranSubmitReceipt | null>(null);
+
+    const hasDynamicQuestions = Array.isArray(kotak.form_schema) && kotak.form_schema.length > 0;
 
     useEffect(() => {
       setKategoriId(kotak.kategori?.[0]?.id || '');
@@ -61,14 +85,18 @@ export const DynamicSaranForm: React.FC<DynamicSaranFormProps> = React.memo(
         toast.error('Ukuran foto maksimal 5 MB.');
         return;
       }
+      if (previewMode) {
+        toast.success('Mode Pratinjau: Simulasi unggah lampiran berhasil.');
+        return;
+      }
       setUploading(true);
       try {
         const res =
           mode === 'parent'
             ? await saranApi.parentUploadLampiran(file)
             : mode === 'public'
-            ? await saranApi.publicUploadLampiran(file, tenantSlug)
-            : await saranApi.uploadLampiran(file);
+              ? await saranApi.publicUploadLampiran(file, tenantSlug)
+              : await saranApi.uploadLampiran(file);
         setLampiranUrl(res.url);
         toast.success('Lampiran foto berhasil diunggah.');
       } catch (err: unknown) {
@@ -81,17 +109,41 @@ export const DynamicSaranForm: React.FC<DynamicSaranFormProps> = React.memo(
       }
     };
 
+    const toggleCheckboxValue = (fieldKey: string, optVal: string) => {
+      setJawaban((prev) => {
+        const curr = Array.isArray(prev[fieldKey]) ? (prev[fieldKey] as string[]) : [];
+        const exists = curr.includes(optVal);
+        const next = exists ? curr.filter((x) => x !== optVal) : [...curr, optVal];
+        return { ...prev, [fieldKey]: next };
+      });
+    };
+
     const handleSubmit = async (e: React.FormEvent) => {
       e.preventDefault();
       const effectiveAnonim =
         kotak.mode_anonim === 'WAJIB_ANONIM'
           ? true
           : kotak.mode_anonim === 'WAJIB_IDENTITAS'
-          ? false
-          : isAnonim;
+            ? false
+            : isAnonim;
 
-      if (!isi.trim() && Object.keys(jawaban).length === 0) {
-        toast.error('Mohon tuliskan isi saran atau lengkapi formulir.');
+      if (hasDynamicQuestions) {
+        for (let i = 0; i < kotak.form_schema.length; i += 1) {
+          const field = kotak.form_schema[i];
+          if (field.required && isAnswerEmpty(field, jawaban[field.key])) {
+            toast.error(`Pertanyaan #${i + 1} wajib dijawab.`);
+            return;
+          }
+        }
+      }
+
+      const answeredCount = Object.entries(jawaban).filter(([, v]) => {
+        if (Array.isArray(v)) return v.length > 0;
+        return v !== undefined && v !== null && String(v).trim() !== '';
+      }).length;
+
+      if (!isi.trim() && answeredCount === 0) {
+        toast.error('Mohon tuliskan isi saran atau jawab pertanyaan formulir.');
         return;
       }
 
@@ -100,13 +152,27 @@ export const DynamicSaranForm: React.FC<DynamicSaranFormProps> = React.memo(
         return;
       }
 
+      if (previewMode) {
+        toast.success('Mode Pratinjau Live: Seluruh jawaban valid & siap dikirim responden!');
+        return;
+      }
+
       setSubmitting(true);
       try {
+        const cleanedJawaban: Record<string, SaranJawabanValue> = {};
+        Object.entries(jawaban).forEach(([k, v]) => {
+          if (Array.isArray(v)) {
+            if (v.length > 0) cleanedJawaban[k] = v;
+          } else if (v !== undefined && v !== null && String(v).trim() !== '') {
+            cleanedJawaban[k] = v;
+          }
+        });
+
         const payload = {
           kategori_id: kategoriId || undefined,
           judul: judul.trim() || undefined,
           isi: isi.trim() || undefined,
-          jawaban: Object.keys(jawaban).length > 0 ? jawaban : undefined,
+          jawaban: Object.keys(cleanedJawaban).length > 0 ? cleanedJawaban : undefined,
           is_anonim: effectiveAnonim,
           nama_pengirim: effectiveAnonim ? undefined : namaPengirim.trim() || undefined,
           kontak_pengirim: effectiveAnonim ? undefined : kontakPengirim.trim() || undefined,
@@ -117,8 +183,8 @@ export const DynamicSaranForm: React.FC<DynamicSaranFormProps> = React.memo(
           mode === 'parent'
             ? await saranApi.parentSubmitSaran(kotak.slug, payload)
             : mode === 'public'
-            ? await saranApi.publicSubmitSaran(kotak.slug, payload, tenantSlug)
-            : await saranApi.submitSaran(kotak.slug, payload);
+              ? await saranApi.publicSubmitSaran(kotak.slug, payload, tenantSlug)
+              : await saranApi.submitSaran(kotak.slug, payload);
 
         setReceipt(res);
         toast.success('Saran Anda berhasil dikirim!');
@@ -198,8 +264,8 @@ export const DynamicSaranForm: React.FC<DynamicSaranFormProps> = React.memo(
       kotak.mode_anonim === 'WAJIB_ANONIM'
         ? true
         : kotak.mode_anonim === 'WAJIB_IDENTITAS'
-        ? false
-        : isAnonim;
+          ? false
+          : isAnonim;
 
     return (
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -216,8 +282,8 @@ export const DynamicSaranForm: React.FC<DynamicSaranFormProps> = React.memo(
                 {kotak.mode_anonim === 'WAJIB_ANONIM'
                   ? 'Mode Anonim Penuh (Otomatis)'
                   : kotak.mode_anonim === 'WAJIB_IDENTITAS'
-                  ? 'Wajib Identitas Pengirim'
-                  : 'Kirim Secara Anonim (Rahasia)'}
+                    ? 'Wajib Identitas Pengirim'
+                    : 'Kirim Secara Anonim (Rahasia)'}
               </div>
               <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
                 {effectiveAnonim
@@ -239,7 +305,7 @@ export const DynamicSaranForm: React.FC<DynamicSaranFormProps> = React.memo(
           )}
         </div>
 
-        {/* Identitas Pengirim (untuk mode publik atau kontak notif saat tidak anonim) */}
+        {/* Identitas Pengirim */}
         {!effectiveAnonim && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {mode === 'public' && (
@@ -302,113 +368,276 @@ export const DynamicSaranForm: React.FC<DynamicSaranFormProps> = React.memo(
             value={judul}
             onChange={(e) => setJudul(e.target.value)}
             maxLength={180}
-            placeholder="Ringkasan topik saran Anda"
+            placeholder="Ringkasan topik saran atau masukan Anda"
             className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
 
-        {/* Isi Saran */}
-        <div>
-          <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-            Isi Saran / Masukan / Aspirasi <span className="text-rose-500">*</span>
-          </label>
-          <textarea
-            value={isi}
-            onChange={(e) => setIsi(e.target.value)}
-            rows={4}
-            maxLength={3500}
-            placeholder="Tuliskan saran, keluhan, atau ide perbaikan secara jelas dan konstruktif..."
-            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-          />
-        </div>
-
-        {/* Field Formulir Dinamis */}
-        {kotak.form_schema && kotak.form_schema.length > 0 && (
-          <div className="space-y-3 pt-1 border-t border-slate-200 dark:border-slate-800">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Pertanyaan Tambahan
+        {/* Butir Pertanyaan Kuesioner / Formulir Dinamis ala CBT */}
+        {hasDynamicQuestions && (
+          <div className="space-y-3 pt-1">
+            <div className="flex items-center justify-between">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                Daftar Pertanyaan ({kotak.form_schema.length} Butir)
+              </div>
+              <div className="text-[10.5px] text-slate-400">
+                Tanda <span className="text-rose-500 font-bold">*</span> wajib dijawab
+              </div>
             </div>
-            {kotak.form_schema?.map((field) => {
-              const val = jawaban[field.key];
-              return (
-                <div key={field.key}>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-                    {field.label}
-                    {field.required && <span className="text-rose-500 ml-0.5">*</span>}
-                  </label>
 
-                  {field.type === 'TEXTAREA' ? (
-                    <textarea
-                      rows={3}
-                      required={Boolean(field.required)}
-                      value={String(val ?? '')}
-                      onChange={(e) => setJawaban((p) => ({ ...p, [field.key]: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                  ) : field.type === 'SELECT' ? (
-                    <select
-                      required={Boolean(field.required)}
-                      value={String(val ?? '')}
-                      onChange={(e) => setJawaban((p) => ({ ...p, [field.key]: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    >
-                      <option value="">-- Pilih --</option>
-                      {field.options?.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
-                  ) : field.type === 'RATING' ? (
-                    <div className="flex items-center gap-1.5">
-                      {[1, 2, 3, 4, 5]?.map((star) => {
-                        const active = Number(val ?? 0) >= star;
-                        return (
-                          <button
-                            key={star}
-                            type="button"
-                            onClick={() => setJawaban((p) => ({ ...p, [field.key]: star }))}
-                            className="p-1.5 rounded-lg hover:bg-amber-50 dark:hover:bg-amber-950/30 cursor-pointer transition-colors"
-                            aria-label={`${star} bintang`}
-                          >
-                            <Star
-                              className={`w-5 h-5 ${
-                                active
-                                  ? 'fill-amber-400 text-amber-400'
-                                  : 'text-slate-300 dark:text-slate-600'
-                              }`}
-                            />
-                          </button>
-                        );
-                      })}
-                      {Number(val ?? 0) > 0 && (
-                        <span className="text-xs font-semibold text-amber-600 ml-1">
-                          {val} / 5
-                        </span>
+            {kotak.form_schema?.map((field, qIdx) => {
+              const val = jawaban[field.key];
+              const optionItems = normalizeFieldOptionItems(field);
+              const hasOptionImages = optionItems.some((o) => Boolean(o.gambar_url));
+              const maxOptLen = Math.max(0, ...(optionItems?.map((o) => (o.teks || '').length) || [0]));
+              const useTwoColGrid =
+                !hasOptionImages && optionItems.length >= 2 && optionItems.length <= 6 && maxOptLen <= 26;
+
+              return (
+                <div
+                  key={field.key}
+                  className="p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 space-y-2.5"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-lg bg-indigo-600 text-white text-[11px] font-black shrink-0 mt-0.5">
+                      #{qIdx + 1}
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white whitespace-pre-wrap leading-relaxed break-words">
+                        {field.label}
+                        {field.required && <span className="text-rose-500 ml-1">*</span>}
+                      </div>
+                      {field.description && (
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                          {field.description}
+                        </p>
                       )}
                     </div>
-                  ) : field.type === 'NUMBER' ? (
-                    <input
-                      type="number"
-                      required={Boolean(field.required)}
-                      value={val ?? ''}
-                      onChange={(e) => setJawaban((p) => ({ ...p, [field.key]: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                  ) : (
-                    <input
-                      type="text"
-                      required={Boolean(field.required)}
-                      value={String(val ?? '')}
-                      onChange={(e) => setJawaban((p) => ({ ...p, [field.key]: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
+                  </div>
+
+                  {field.gambar_url && (
+                    <div className="pl-0 sm:pl-9">
+                      <img
+                        src={resolveProfilePhotoUrl(field.gambar_url)}
+                        alt={`Ilustrasi #${qIdx + 1}`}
+                        className="max-h-52 object-contain rounded-xl border border-slate-200 dark:border-slate-700 bg-white p-1.5"
+                      />
+                    </div>
                   )}
+
+                  <div className="pl-0 sm:pl-9 pt-0.5">
+                    {field.type === 'RADIO' ? (
+                      <div className={cn('grid gap-2', useTwoColGrid ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1')}>
+                        {optionItems?.map((opt) => {
+                          const optVal = resolveSaranOptionValue(opt);
+                          const selected = String(val ?? '') === optVal;
+                          return (
+                            <button
+                              key={opt.kode}
+                              type="button"
+                              onClick={() =>
+                                setJawaban((p) => ({
+                                  ...p,
+                                  [field.key]: selected && !field.required ? '' : optVal,
+                                }))
+                              }
+                              className={cn(
+                                'w-full text-left p-2.5 sm:p-3 rounded-xl flex items-start gap-2.5 transition-all cursor-pointer select-none',
+                                getSaranOptionCardStyle(opt.kode, selected)
+                              )}
+                            >
+                              <span
+                                className={cn(
+                                  'w-6 h-6 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center text-xs shrink-0 border transition-colors mt-0.5',
+                                  getSaranOptionBadgeStyle(opt.kode, selected)
+                                )}
+                              >
+                                {opt.kode}
+                              </span>
+                              <div className="min-w-0 flex-1 space-y-1.5 pt-0.5">
+                                {(opt.teks?.trim() || !opt.gambar_url) && (
+                                  <div className="text-xs sm:text-[13px] font-semibold leading-snug break-words whitespace-normal">
+                                    {opt.teks || optVal}
+                                  </div>
+                                )}
+                                {opt.gambar_url && (
+                                  <img
+                                    src={resolveProfilePhotoUrl(opt.gambar_url)}
+                                    alt={`Opsi ${opt.kode}`}
+                                    className="max-h-32 object-contain rounded-lg border border-slate-200 dark:border-slate-700 bg-white p-1"
+                                  />
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : field.type === 'CHECKBOX' ? (
+                      <div className="space-y-1.5">
+                        <div className="text-[10.5px] font-semibold text-indigo-600 dark:text-indigo-400">
+                          Dapat memilih lebih dari satu pilihan:
+                        </div>
+                        <div className={cn('grid gap-2', useTwoColGrid ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1')}>
+                          {optionItems?.map((opt) => {
+                            const optVal = resolveSaranOptionValue(opt);
+                            const selectedArr = Array.isArray(val) ? val : [];
+                            const selected = selectedArr.includes(optVal);
+                            return (
+                              <button
+                                key={opt.kode}
+                                type="button"
+                                onClick={() => toggleCheckboxValue(field.key, optVal)}
+                                className={cn(
+                                  'w-full text-left p-2.5 sm:p-3 rounded-xl flex items-start gap-2.5 transition-all cursor-pointer select-none',
+                                  getSaranOptionCardStyle(opt.kode, selected)
+                                )}
+                              >
+                                <span
+                                  className={cn(
+                                    'w-6 h-6 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center text-xs shrink-0 border transition-colors mt-0.5',
+                                    getSaranOptionBadgeStyle(opt.kode, selected)
+                                  )}
+                                >
+                                  {selected ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : opt.kode}
+                                </span>
+                                <div className="min-w-0 flex-1 space-y-1.5 pt-0.5">
+                                  {(opt.teks?.trim() || !opt.gambar_url) && (
+                                    <div className="text-xs sm:text-[13px] font-semibold leading-snug break-words whitespace-normal">
+                                      {opt.teks || optVal}
+                                    </div>
+                                  )}
+                                  {opt.gambar_url && (
+                                    <img
+                                      src={resolveProfilePhotoUrl(opt.gambar_url)}
+                                      alt={`Opsi ${opt.kode}`}
+                                      className="max-h-32 object-contain rounded-lg border border-slate-200 dark:border-slate-700 bg-white p-1"
+                                    />
+                                  )}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : field.type === 'SELECT' ? (
+                      <select
+                        value={String(val ?? '')}
+                        onChange={(e) => setJawaban((p) => ({ ...p, [field.key]: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      >
+                        <option value="">-- Pilih Jawaban --</option>
+                        {optionItems?.map((opt) => {
+                          const optVal = resolveSaranOptionValue(opt);
+                          return (
+                            <option key={opt.kode} value={optVal}>
+                              {opt.kode}. {optVal}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    ) : field.type === 'RATING' ? (
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {[1, 2, 3, 4, 5]?.map((star) => {
+                            const currentNum = Number(val ?? 0);
+                            const active = currentNum >= star;
+                            const exact = currentNum === star;
+                            return (
+                              <button
+                                key={star}
+                                type="button"
+                                onClick={() => setJawaban((p) => ({ ...p, [field.key]: star }))}
+                                className={cn(
+                                  'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition-all',
+                                  exact
+                                    ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 ring-2 ring-amber-400/30'
+                                    : active
+                                      ? 'border-amber-300 bg-amber-50/50 dark:bg-amber-950/25 text-amber-700 dark:text-amber-300'
+                                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 hover:border-amber-300'
+                                )}
+                                aria-label={`Skor ${star} dari 5`}
+                              >
+                                <Star
+                                  className={cn(
+                                    'w-4 h-4',
+                                    active
+                                      ? 'fill-amber-400 text-amber-400'
+                                      : 'text-slate-300 dark:text-slate-600'
+                                  )}
+                                />
+                                <span>{star}</span>
+                              </button>
+                            );
+                          })}
+                          {Number(val ?? 0) > 0 && (
+                            <span className="text-xs font-extrabold text-amber-600 dark:text-amber-400 ml-1">
+                              Skor: {String(val)} / 5
+                            </span>
+                          )}
+                        </div>
+                        {(field.scale_min_label || field.scale_max_label) && (
+                          <div className="flex items-center justify-between max-w-xs text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                            <span>1 = {field.scale_min_label || 'Sangat Kurang'}</span>
+                            <span>5 = {field.scale_max_label || 'Sangat Baik'}</span>
+                          </div>
+                        )}
+                      </div>
+                    ) : field.type === 'TEXTAREA' ? (
+                      <textarea
+                        rows={3}
+                        value={String(val ?? '')}
+                        placeholder={field.placeholder || 'Tuliskan jawaban uraian Anda...'}
+                        onChange={(e) => setJawaban((p) => ({ ...p, [field.key]: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    ) : field.type === 'NUMBER' ? (
+                      <input
+                        type="number"
+                        value={val !== undefined && val !== null && !Array.isArray(val) ? val : ''}
+                        placeholder={field.placeholder || 'Masukkan angka...'}
+                        onChange={(e) => setJawaban((p) => ({ ...p, [field.key]: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    ) : (
+                      <input
+                        type="text"
+                        value={String(val ?? '')}
+                        placeholder={field.placeholder || 'Ketik jawaban singkat...'}
+                        onChange={(e) => setJawaban((p) => ({ ...p, [field.key]: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    )}
+                  </div>
                 </div>
               );
             })}
           </div>
         )}
+
+        {/* Isi Saran / Catatan Tambahan */}
+        <div>
+          <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+            {hasDynamicQuestions ? (
+              'Catatan / Masukan Tambahan (Opsional)'
+            ) : (
+              <>
+                Isi Saran / Masukan / Aspirasi <span className="text-rose-500">*</span>
+              </>
+            )}
+          </label>
+          <textarea
+            value={isi}
+            onChange={(e) => setIsi(e.target.value)}
+            rows={hasDynamicQuestions ? 3 : 4}
+            maxLength={3500}
+            placeholder={
+              hasDynamicQuestions
+                ? 'Tambahkan catatan, saran, atau konteks pendukung lainnya bila perlu...'
+                : 'Tuliskan saran, keluhan, atau ide perbaikan secara jelas dan konstruktif...'
+            }
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
 
         {/* Lampiran Foto */}
         {kotak.izinkan_lampiran && (
@@ -464,7 +693,13 @@ export const DynamicSaranForm: React.FC<DynamicSaranFormProps> = React.memo(
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
           >
             {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-            <span>{submitting ? 'Mengirim...' : 'Kirim Saran'}</span>
+            <span>
+              {submitting
+                ? 'Mengirim...'
+                : previewMode
+                  ? 'Uji Kirim (Pratinjau)'
+                  : 'Kirim Saran'}
+            </span>
           </button>
         </div>
       </form>
