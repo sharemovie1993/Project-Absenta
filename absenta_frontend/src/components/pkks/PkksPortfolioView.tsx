@@ -132,6 +132,12 @@ const STATUS_SIKLUS_BADGE_LABEL: Record<PkksSiklusStatus, string> = {
   PENILAIAN_SELESAI: 'PENILAIAN',
 };
 
+const TAHAP_STATUS_SELECT_CLASS: Record<PkksTahapStatus, string> = {
+  BELUM: 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300',
+  PROSES: 'border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300',
+  SELESAI: 'border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300',
+};
+
 const VERIF_BADGE: Record<PkksBuktiVerifikasiStatus, string> = {
   DRAFT: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
   SIAP: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300',
@@ -1193,16 +1199,16 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
           </div>
         )}
 
-        {/* TAB 3: SIKLUS BASELINE - MIDLINE - ENDLINE */}
+        {/* TAB 3: SIKLUS (PERSIAPAN - PELAKSANAAN - REFLEKSI) */}
         {activeTab === 'siklus' && (
           <div className="space-y-4">
-            {/* 1. BASELINE */}
+            {/* TAHAP 2: PERSIAPAN */}
             <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <span className="text-[10px] font-black uppercase text-indigo-600">Tahap 1</span>
+                  <span className="text-[10px] font-black uppercase text-indigo-600">Tahap 2</span>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Persiapan — Diskusi Persiapan &amp; Observasi Praktik Kinerja
+                    Persiapan &amp; Observasi Awal
                   </h3>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1217,7 +1223,10 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                     disabled={!canEdit}
                     value={baselineStatus}
                     onChange={(e) => setBaselineStatus(e.target.value as PkksTahapStatus)}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-bold"
+                    className={cn(
+                      'px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors',
+                      TAHAP_STATUS_SELECT_CLASS[baselineStatus]
+                    )}
                   >
                     <option value="BELUM">BELUM</option>
                     <option value="PROSES">PROSES</option>
@@ -1228,40 +1237,40 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                    Fokus Diskusi Persiapan bersama Pengawas
+                    Fokus Diskusi bersama Pengawas
                   </label>
                   <textarea
                     rows={3}
                     disabled={!canEdit}
                     value={baselineFokus}
                     onChange={(e) => setBaselineFokus(e.target.value)}
-                    placeholder="Catat fokus perilaku yang disepakati sebelum observasi..."
+                    placeholder="Fokus perilaku yang disepakati sebelum observasi..."
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                    Catatan Observasi Awal (Persiapan)
+                    Catatan Observasi Awal
                   </label>
                   <textarea
                     rows={3}
                     disabled={!canEdit}
                     value={baselineObs}
                     onChange={(e) => setBaselineObs(e.target.value)}
-                    placeholder="Ringkasan temuan riil kondisi awal di satuan pendidikan..."
+                    placeholder="Ringkasan temuan kondisi awal di sekolah..."
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                   />
                 </div>
               </div>
             </div>
 
-            {/* 2. MIDLINE */}
+            {/* TAHAP 3: PELAKSANAAN */}
             <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <span className="text-[10px] font-black uppercase text-amber-600">Tahap 2</span>
+                  <span className="text-[10px] font-black uppercase text-amber-600">Tahap 3</span>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Pelaksanaan — Rencana &amp; Pelaksanaan Tindak Lanjut + Survei Refleksi Warga
+                    Pelaksanaan Tindak Lanjut
                   </h3>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1276,7 +1285,10 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                     disabled={!canEdit}
                     value={midlineStatus}
                     onChange={(e) => setMidlineStatus(e.target.value as PkksTahapStatus)}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-bold"
+                    className={cn(
+                      'px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors',
+                      TAHAP_STATUS_SELECT_CLASS[midlineStatus]
+                    )}
                   >
                     <option value="BELUM">BELUM</option>
                     <option value="PROSES">PROSES</option>
@@ -1294,20 +1306,20 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                     disabled={!canEdit}
                     value={midlineRtl}
                     onChange={(e) => setMidlineRtl(e.target.value)}
-                    placeholder="Langkah perbaikan kepemimpinan pembelajaran yang direncanakan..."
+                    placeholder="Langkah perbaikan yang direncanakan..."
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                    Catatan Pelaksanaan Tindak Lanjut
+                    Catatan Pelaksanaan
                   </label>
                   <textarea
                     rows={3}
                     disabled={!canEdit}
                     value={midlineCat}
                     onChange={(e) => setMidlineCat(e.target.value)}
-                    placeholder="Dokumentasi pelaksanaan aksi tindak lanjut di sekolah..."
+                    placeholder="Dokumentasi aksi tindak lanjut di sekolah..."
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                   />
                 </div>
@@ -1316,7 +1328,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
               <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-800/50 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-bold text-amber-900 dark:text-amber-200">
-                    Survei Refleksi Warga Sekolah (Pelaksanaan)
+                    Survei Refleksi Warga (Tengah Semester)
                   </div>
                   {canEdit && (
                     <button
@@ -1330,7 +1342,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                       ) : (
                         <Sparkles className="w-3 h-3" />
                       )}
-                      <span>Buat &amp; Tautkan Survei D3 Pelaksanaan</span>
+                      <span>Buat &amp; Tautkan Survei</span>
                     </button>
                   )}
                 </div>
@@ -1343,7 +1355,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                   <option value="">-- Pilih Kotak Saran / Survei Terhubung --</option>
                   {kotakOptions?.map((ko) => (
                     <option key={ko.id} value={ko.id}>
-                      {ko.nama} (/{ko.slug})
+                      {ko.nama}
                     </option>
                   ))}
                 </select>
@@ -1351,20 +1363,20 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                   <div className="text-[11px] text-slate-700 dark:text-slate-300">
                     Responden: <strong>{radar.refleksi_warga.midline.total_responden}</strong>
                     {radar.refleksi_warga.midline.indeks_rata_rata !== null
-                      ? ` • Indeks Rata-rata: ${radar.refleksi_warga.midline.indeks_rata_rata} / 5.00`
+                      ? ` • Indeks: ${radar.refleksi_warga.midline.indeks_rata_rata} / 5.00`
                       : ''}
                   </div>
                 )}
               </div>
             </div>
 
-            {/* 3. ENDLINE */}
+            {/* TAHAP 4: REFLEKSI */}
             <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <span className="text-[10px] font-black uppercase text-emerald-600">Tahap 3</span>
+                  <span className="text-[10px] font-black uppercase text-emerald-600">Tahap 4</span>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Refleksi — Evaluasi Capaian &amp; Keberlanjutan Tindak Lanjut
+                    Refleksi Capaian &amp; Keberlanjutan
                   </h3>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1379,7 +1391,10 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                     disabled={!canEdit}
                     value={endlineStatus}
                     onChange={(e) => setEndlineStatus(e.target.value as PkksTahapStatus)}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-bold"
+                    className={cn(
+                      'px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors',
+                      TAHAP_STATUS_SELECT_CLASS[endlineStatus]
+                    )}
                   >
                     <option value="BELUM">BELUM</option>
                     <option value="PROSES">PROSES</option>
@@ -1390,7 +1405,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                    Refleksi Capaian Perubahan
+                    Capaian Perubahan
                   </label>
                   <textarea
                     rows={3}
@@ -1410,13 +1425,13 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                     disabled={!canEdit}
                     value={endlineTan}
                     onChange={(e) => setEndlineTan(e.target.value)}
-                    placeholder="Hambatan yang dihadapi dan cara mengatasinya..."
+                    placeholder="Hambatan dan cara mengatasinya..."
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                    Rencana Perbaikan Berkelanjutan
+                    Rencana Berkelanjutan
                   </label>
                   <textarea
                     rows={3}
@@ -1432,7 +1447,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
               <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/50 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
-                    Survei Refleksi Warga Sekolah (Refleksi)
+                    Survei Refleksi Warga (Akhir Semester)
                   </div>
                   {canEdit && (
                     <button
@@ -1446,7 +1461,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                       ) : (
                         <Sparkles className="w-3 h-3" />
                       )}
-                      <span>Buat &amp; Tautkan Survei D3 Refleksi</span>
+                      <span>Buat &amp; Tautkan Survei</span>
                     </button>
                   )}
                 </div>
@@ -1459,7 +1474,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                   <option value="">-- Pilih Kotak Saran / Survei Terhubung --</option>
                   {kotakOptions?.map((ko) => (
                     <option key={ko.id} value={ko.id}>
-                      {ko.nama} (/{ko.slug})
+                      {ko.nama}
                     </option>
                   ))}
                 </select>
@@ -1467,12 +1482,26 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                   <div className="text-[11px] text-slate-700 dark:text-slate-300">
                     Responden: <strong>{radar.refleksi_warga.endline.total_responden}</strong>
                     {radar.refleksi_warga.endline.indeks_rata_rata !== null
-                      ? ` • Indeks Rata-rata: ${radar.refleksi_warga.endline.indeks_rata_rata} / 5.00`
+                      ? ` • Indeks: ${radar.refleksi_warga.endline.indeks_rata_rata} / 5.00`
                       : ''}
                   </div>
                 )}
               </div>
             </div>
+
+            {canEdit && (
+              <div className="flex items-center justify-end pt-1">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSaveSiklus()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer shadow-xs"
+                >
+                  {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                  <span>Simpan Perubahan Siklus</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
 
