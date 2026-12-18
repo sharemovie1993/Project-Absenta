@@ -236,6 +236,9 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
     const [newKompJp, setNewKompJp] = useState(4);
 
     // Form tambah bukti dukung
+    const [buktiFilterKat, setBuktiFilterKat] = useState<PkksBuktiKategoriCode | 'ALL'>('ALL');
+    const [showBuktiForm, setShowBuktiForm] = useState(false);
+    const [buktiInputMode, setBuktiInputMode] = useState<'manual' | 'ppid'>('manual');
     const [newBuktiKat, setNewBuktiKat] = useState<PkksBuktiKategoriCode>('KOSP');
     const [newBuktiJudul, setNewBuktiJudul] = useState('');
     const [newBuktiDesk, setNewBuktiDesk] = useState('');
@@ -1506,314 +1509,542 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
         )}
 
         {/* TAB 4: DOKUMEN AKUNTABILITAS & BUKTI DUKUNG */}
-        {activeTab === 'bukti' && (
-          <div className="space-y-4">
-            {/* Checklist 5 Kategori Akuntabilitas Resmi */}
-            <div className="grid grid-cols-1 md:grid-cols-5 gap-2.5">
-              {PKKS_DOKUMEN_AKUNTABILITAS_META?.map((meta) => {
-                const count = (siklus.BuktiDukung || []).filter(
-                  (b) => b.kategori === meta.kategori && b.status_verifikasi !== 'DRAFT'
-                ).length;
-                return (
-                  <div
-                    key={meta.kategori}
-                    className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-black text-indigo-600">{meta.kategori}</span>
-                      <span
-                        className={cn(
-                          'px-1.5 py-0.5 rounded-full text-[10px] font-bold',
-                          count > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'
-                        )}
-                      >
-                        {count} siap
-                      </span>
-                    </div>
-                    <div className="text-xs font-bold text-slate-900 dark:text-white line-clamp-2">{meta.label}</div>
-                    <div className="text-[10px] text-slate-500">{meta.sumber_absenta}</div>
-                  </div>
-                );
-              })}
-            </div>
+        {activeTab === 'bukti' && (() => {
+          const filteredBukti =
+            buktiFilterKat === 'ALL'
+              ? siklus.BuktiDukung || []
+              : (siklus.BuktiDukung || []).filter((b) => b.kategori === buktiFilterKat);
 
-            {canEdit && (
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                <form
-                  onSubmit={handleAddBukti}
-                  className="lg:col-span-2 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3"
-                >
-                  <div className="text-sm font-bold text-slate-900 dark:text-white">
-                    Tambah / Unggah Bukti Dukung Manual (PDF / Foto)
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <select
-                      value={newBuktiKat}
-                      onChange={(e) => setNewBuktiKat(e.target.value as PkksBuktiKategoriCode)}
-                      className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-                    >
-                      {Object.entries(PKKS_BUKTI_KATEGORI_LABELS)?.map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="text"
-                      value={newBuktiJudul}
-                      onChange={(e) => setNewBuktiJudul(e.target.value)}
-                      placeholder="Judul dokumen bukti dukung..."
-                      className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-                    />
-                  </div>
-                  <input
-                    type="text"
-                    value={newBuktiDesk}
-                    onChange={(e) => setNewBuktiDesk(e.target.value)}
-                    placeholder="Keterangan singkat isi dokumen..."
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-                  />
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
-                    <label className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-dashed border-indigo-300 dark:border-indigo-700 bg-indigo-50/50 dark:bg-indigo-950/20 text-xs font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer">
-                      {uploadingBukti ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                      <span>{newBuktiFileUrl ? 'Berkas Terunggah (Ganti)' : 'Unggah PDF / Gambar'}</span>
-                      <input
-                        type="file"
-                        accept=".pdf,image/jpeg,image/png,image/webp"
-                        className="hidden"
-                        onChange={(e) => void handleUploadBuktiFile(e)}
-                      />
-                    </label>
-                    <input
-                      type="url"
-                      value={newBuktiLink}
-                      onChange={(e) => setNewBuktiLink(e.target.value)}
-                      placeholder="Atau tautan eksternal (Drive / Ruang GTK)..."
-                      className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-                    />
-                  </div>
-                  <div className="flex justify-end">
+          return (
+            <div className="space-y-4">
+              {/* 5 Pilar Akuntabilitas (Interaktif sebagai filter & pemilih kategori aktif) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                {PKKS_DOKUMEN_AKUNTABILITAS_META?.map((meta, idx) => {
+                  const count = (siklus.BuktiDukung || []).filter(
+                    (b) => b.kategori === meta.kategori && b.status_verifikasi !== 'DRAFT'
+                  ).length;
+                  const isSelected = buktiFilterKat === meta.kategori;
+                  return (
                     <button
-                      type="submit"
-                      disabled={addingBukti}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
+                      key={meta.kategori}
+                      type="button"
+                      onClick={() => {
+                        if (isSelected) {
+                          setBuktiFilterKat('ALL');
+                        } else {
+                          setBuktiFilterKat(meta.kategori);
+                          setNewBuktiKat(meta.kategori);
+                        }
+                      }}
+                      className={cn(
+                        'text-left p-3 rounded-xl border transition-all cursor-pointer space-y-1',
+                        isSelected
+                          ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-500 ring-1 ring-indigo-500'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700'
+                      )}
                     >
-                      {addingBukti ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-                      <span>Simpan Bukti Dukung</span>
-                    </button>
-                  </div>
-                </form>
-
-                {/* Picker dari Katalog PPID */}
-                <div className="p-4 rounded-2xl bg-teal-50/60 dark:bg-teal-950/20 border border-teal-200 dark:border-teal-800/50 space-y-3">
-                  <div className="text-xs font-bold text-teal-900 dark:text-teal-200 flex items-center gap-1.5">
-                    <Link2 className="w-4 h-4" /> Ambil dari Katalog DIP PPID
-                  </div>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                    Dokumen RKJM, RKT, RKAS, atau Laporan Sekolah yang sudah dipublikasikan di PPID dapat langsung ditautkan ke PKKS.
-                  </p>
-                  <select
-                    value={ppidPickId}
-                    onChange={(e) => setPpidPickId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-teal-200 dark:border-teal-800 bg-white dark:bg-slate-900 text-xs"
-                  >
-                    <option value="">-- Pilih Dokumen PPID ({radar.ppid_persuratan.dokumen.length}) --</option>
-                    {radar.ppid_persuratan.dokumen?.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        [{d.kategori_bidang}] {d.judul} ({d.tahun})
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    disabled={!ppidPickId || addingBukti}
-                    onClick={() => void handleAttachFromPpid()}
-                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
-                  >
-                    <Link2 className="w-3.5 h-3.5" /> Tautkan ke Kategori Aktif
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Daftar Bukti Dukung */}
-            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Daftar Dokumen &amp; Bukti Dukung ({siklus.BuktiDukung.length})
-                </h3>
-                {canEdit && (
-                  <button
-                    type="button"
-                    disabled={syncingAuto}
-                    onClick={() => void handleSyncAuto()}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold cursor-pointer"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" /> Refresh SSOT
-                  </button>
-                )}
-              </div>
-
-              {siklus.BuktiDukung.length === 0 ? (
-                <p className="text-xs text-slate-400 py-6 text-center">
-                  Belum ada bukti dukung. Klik "Sinkronkan Bukti SSOT" untuk menarik otomatis dari data Absenta.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {siklus.BuktiDukung?.map((b) => (
-                    <div
-                      key={b.id}
-                      className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold">
-                            {PKKS_BUKTI_KATEGORI_LABELS[b.kategori] || b.kategori}
-                          </span>
-                          <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-mono">
-                            {b.sumber_modul}
-                          </span>
-                          <span className={cn('px-2 py-0.5 rounded-full text-[10px] font-bold', VERIF_BADGE[b.status_verifikasi])}>
-                            {b.status_verifikasi}
-                          </span>
-                        </div>
-                        <div className="text-xs font-bold text-slate-900 dark:text-white">{b.judul}</div>
-                        {b.deskripsi && <p className="text-[11px] text-slate-500">{b.deskripsi}</p>}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-black uppercase tracking-wide text-indigo-600 dark:text-indigo-400">
+                          Pilar {idx + 1}
+                        </span>
+                        <span
+                          className={cn(
+                            'px-1.5 py-0.5 rounded-full text-[10px] font-bold',
+                            count > 0
+                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                              : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                          )}
+                        >
+                          {count} siap
+                        </span>
                       </div>
+                      <div className="text-xs font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug">
+                        {meta.label}
+                      </div>
+                      <div className="text-[10px] text-slate-500 line-clamp-1">{meta.sumber_absenta}</div>
+                    </button>
+                  );
+                })}
+              </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
-                        {b.file_url && (
-                          <a
-                            href={resolveProfilePhotoUrl(b.file_url)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold"
-                          >
-                            <ExternalLink className="w-3 h-3" /> Berkas
-                          </a>
-                        )}
-                        {b.tautan_eksternal && (
-                          <a
-                            href={b.tautan_eksternal}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 text-[11px] font-bold"
-                          >
-                            <ExternalLink className="w-3 h-3" /> Tautan
-                          </a>
-                        )}
-                        {canEdit && (
-                          <>
+              {/* Daftar Bukti Dukung + Panel Tambah Terintegrasi */}
+              <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Daftar Bukti Dukung ({filteredBukti.length})
+                    </h3>
+                    {buktiFilterKat !== 'ALL' && (
+                      <button
+                        type="button"
+                        onClick={() => setBuktiFilterKat('ALL')}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold cursor-pointer"
+                      >
+                        <span>{PKKS_BUKTI_KATEGORI_LABELS[buktiFilterKat] || buktiFilterKat}</span>
+                        <span aria-hidden="true">×</span>
+                      </button>
+                    )}
+                  </div>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => setShowBuktiForm((v) => !v)}
+                      className={cn(
+                        'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-colors',
+                        showBuktiForm
+                          ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                          : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                      )}
+                    >
+                      <Plus className={cn('w-3.5 h-3.5 transition-transform', showBuktiForm && 'rotate-45')} />
+                      <span>{showBuktiForm ? 'Tutup Form' : 'Tambah Bukti'}</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Form Tambah Bukti (Collapsible, 2 Mode: Manual / PPID) */}
+                {canEdit && showBuktiForm && (
+                  <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="inline-flex p-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-800">
+                        <button
+                          type="button"
+                          onClick={() => setBuktiInputMode('manual')}
+                          className={cn(
+                            'px-3 py-1 rounded-md text-xs font-bold cursor-pointer transition-colors',
+                            buktiInputMode === 'manual'
+                              ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-2xs'
+                              : 'text-slate-600 dark:text-slate-400'
+                          )}
+                        >
+                          Unggah Manual / Tautan
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBuktiInputMode('ppid')}
+                          className={cn(
+                            'px-3 py-1 rounded-md text-xs font-bold cursor-pointer transition-colors',
+                            buktiInputMode === 'ppid'
+                              ? 'bg-white dark:bg-slate-900 text-teal-700 dark:text-teal-300 shadow-2xs'
+                              : 'text-slate-600 dark:text-slate-400'
+                          )}
+                        >
+                          Ambil dari PPID ({radar.ppid_persuratan.dokumen.length})
+                        </button>
+                      </div>
+                    </div>
+
+                    {buktiInputMode === 'manual' ? (
+                      <form onSubmit={handleAddBukti} className="space-y-3">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                              Kategori Pilar
+                            </label>
                             <select
-                              value={b.status_verifikasi}
-                              onChange={(e) =>
-                                void handleToggleBuktiStatus(b, e.target.value as PkksBuktiVerifikasiStatus)
-                              }
-                              className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px] font-bold"
+                              value={newBuktiKat}
+                              onChange={(e) => setNewBuktiKat(e.target.value as PkksBuktiKategoriCode)}
+                              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
                             >
-                              <option value="DRAFT">DRAFT</option>
-                              <option value="SIAP">SIAP</option>
-                              <option value="TERVERIFIKASI_PENGAWAS">TERVERIFIKASI</option>
-                              <option value="PERLU_REVISI">REVISI</option>
+                              {Object.entries(PKKS_BUKTI_KATEGORI_LABELS)?.map(([k, v]) => (
+                                <option key={k} value={k}>
+                                  {v}
+                                </option>
+                              ))}
                             </select>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                              Judul Dokumen
+                            </label>
+                            <input
+                              type="text"
+                              value={newBuktiJudul}
+                              onChange={(e) => setNewBuktiJudul(e.target.value)}
+                              placeholder="Misal: SK Tim Pengembang Kurikulum TP 2026/2027..."
+                              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                            Keterangan Singkat <span className="font-normal text-slate-400">(opsional)</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={newBuktiDesk}
+                            onChange={(e) => setNewBuktiDesk(e.target.value)}
+                            placeholder="Ringkasan isi atau konteks dokumen..."
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                              Berkas PDF / Gambar
+                            </label>
+                            <label className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-dashed border-indigo-300 dark:border-indigo-700 bg-indigo-50/50 dark:bg-indigo-950/20 text-xs font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer">
+                              {uploadingBukti ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Upload className="w-3.5 h-3.5" />
+                              )}
+                              <span>{newBuktiFileUrl ? 'Berkas Terunggah (Ganti)' : 'Pilih PDF / Foto'}</span>
+                              <input
+                                type="file"
+                                accept=".pdf,image/jpeg,image/png,image/webp"
+                                className="hidden"
+                                onChange={(e) => void handleUploadBuktiFile(e)}
+                              />
+                            </label>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                              Atau Tautan Eksternal
+                            </label>
+                            <input
+                              type="url"
+                              value={newBuktiLink}
+                              onChange={(e) => setNewBuktiLink(e.target.value)}
+                              placeholder="https://drive.google.com/..."
+                              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex justify-end">
+                          <button
+                            type="submit"
+                            disabled={addingBukti}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                          >
+                            {addingBukti ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                            <span>Simpan Bukti</span>
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                              Kategori Pilar Tujuan
+                            </label>
+                            <select
+                              value={newBuktiKat}
+                              onChange={(e) => setNewBuktiKat(e.target.value as PkksBuktiKategoriCode)}
+                              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                            >
+                              {Object.entries(PKKS_BUKTI_KATEGORI_LABELS)?.map(([k, v]) => (
+                                <option key={k} value={k}>
+                                  {v}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                              Pilih Dokumen DIP PPID
+                            </label>
+                            <select
+                              value={ppidPickId}
+                              onChange={(e) => setPpidPickId(e.target.value)}
+                              className="w-full px-3 py-2 rounded-xl border border-teal-200 dark:border-teal-800 bg-white dark:bg-slate-900 text-xs"
+                            >
+                              <option value="">-- Pilih Dokumen PPID ({radar.ppid_persuratan.dokumen.length}) --</option>
+                              {radar.ppid_persuratan.dokumen?.map((d) => (
+                                <option key={d.id} value={d.id}>
+                                  [{d.kategori_bidang}] {d.judul} ({d.tahun})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          {radar.ppid_persuratan.dokumen.length === 0 ? (
                             <button
                               type="button"
-                              onClick={() => void handleDeleteBukti(b)}
-                              className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                              onClick={() => setActiveSourceModal('ppid')}
+                              className="text-xs font-bold text-teal-600 hover:underline cursor-pointer"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              Belum ada dokumen publik di PPID — Buka Layanan PPID →
                             </button>
-                          </>
-                        )}
+                          ) : (
+                            <span className="text-[11px] text-slate-500">
+                              Dokumen akan ditautkan ke: <strong>{PKKS_BUKTI_KATEGORI_LABELS[newBuktiKat]}</strong>
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            disabled={!ppidPickId || addingBukti}
+                            onClick={() => void handleAttachFromPpid()}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                          >
+                            <Link2 className="w-3.5 h-3.5" />
+                            <span>Tautkan Dokumen</span>
+                          </button>
+                        </div>
                       </div>
+                    )}
+                  </div>
+                )}
+
+                {filteredBukti.length === 0 ? (
+                  <div className="py-8 text-center space-y-2.5">
+                    <p className="text-xs text-slate-500">
+                      {siklus.BuktiDukung.length === 0
+                        ? 'Belum ada bukti dukung. Sinkronkan otomatis dari data Absenta atau tambahkan secara manual.'
+                        : 'Belum ada bukti dukung untuk pilar ini.'}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      {siklus.BuktiDukung.length === 0 && canEdit && (
+                        <button
+                          type="button"
+                          disabled={syncingAuto}
+                          onClick={() => void handleSyncAuto()}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                        >
+                          <RefreshCw className={cn('w-3.5 h-3.5', syncingAuto && 'animate-spin')} />
+                          <span>Sinkronkan Bukti SSOT</span>
+                        </button>
+                      )}
+                      {buktiFilterKat !== 'ALL' && (
+                        <button
+                          type="button"
+                          onClick={() => setBuktiFilterKat('ALL')}
+                          className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                        >
+                          Tampilkan Semua
+                        </button>
+                      )}
+                      {canEdit && !showBuktiForm && (
+                        <button
+                          type="button"
+                          onClick={() => setShowBuktiForm(true)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 text-xs font-bold cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Tambah Manual</span>
+                        </button>
+                      )}
                     </div>
-                  ))}
-                </div>
-              )}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {filteredBukti?.map((b) => (
+                      <div
+                        key={b.id}
+                        className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold">
+                              {PKKS_BUKTI_KATEGORI_LABELS[b.kategori] || b.kategori}
+                            </span>
+                            <span className="text-[10px] font-medium text-slate-400">
+                              {b.sumber_modul === 'MANUAL'
+                                ? 'Unggahan Manual'
+                                : b.sumber_modul === 'PPID'
+                                  ? 'Tautan PPID'
+                                  : 'Otomatis SSOT'}
+                            </span>
+                            {!canEdit && (
+                              <span
+                                className={cn(
+                                  'px-2 py-0.5 rounded-full text-[10px] font-bold',
+                                  VERIF_BADGE[b.status_verifikasi]
+                                )}
+                              >
+                                {b.status_verifikasi === 'TERVERIFIKASI_PENGAWAS'
+                                  ? 'TERVERIFIKASI'
+                                  : b.status_verifikasi === 'PERLU_REVISI'
+                                    ? 'PERLU REVISI'
+                                    : b.status_verifikasi}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs font-bold text-slate-900 dark:text-white">{b.judul}</div>
+                          {b.deskripsi && <p className="text-[11px] text-slate-500">{b.deskripsi}</p>}
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          {b.file_url && (
+                            <a
+                              href={resolveProfilePhotoUrl(b.file_url)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold"
+                            >
+                              <ExternalLink className="w-3 h-3" /> Berkas
+                            </a>
+                          )}
+                          {b.tautan_eksternal && (
+                            <a
+                              href={b.tautan_eksternal}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 text-[11px] font-bold"
+                            >
+                              <ExternalLink className="w-3 h-3" /> Tautan
+                            </a>
+                          )}
+                          {canEdit && (
+                            <>
+                              <select
+                                value={b.status_verifikasi}
+                                onChange={(e) =>
+                                  void handleToggleBuktiStatus(b, e.target.value as PkksBuktiVerifikasiStatus)
+                                }
+                                className={cn(
+                                  'px-2 py-1 rounded-lg border border-transparent text-[11px] font-bold cursor-pointer',
+                                  VERIF_BADGE[b.status_verifikasi]
+                                )}
+                              >
+                                <option value="DRAFT">DRAFT</option>
+                                <option value="SIAP">SIAP</option>
+                                <option value="TERVERIFIKASI_PENGAWAS">TERVERIFIKASI</option>
+                                <option value="PERLU_REVISI">REVISI</option>
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteBukti(b)}
+                                aria-label="Hapus bukti dukung"
+                                className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* TAB 5: VISITASI & PENILAIAN */}
         {activeTab === 'penilaian' && (
           <div className="space-y-4">
             <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Identitas Aktor Pengelolaan Kinerja (Sesuai Ruang GTK)
-              </h3>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Identitas Aktor Penilaian</h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5">
                   <div className="text-xs font-bold text-indigo-700 dark:text-indigo-300">Kepala Sekolah</div>
-                  <input
-                    type="text"
-                    disabled={!canEdit}
-                    value={kepsekNama}
-                    onChange={(e) => setKepsekNama(e.target.value)}
-                    placeholder="Nama Kepala Sekolah"
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-                  />
-                  <input
-                    type="text"
-                    disabled={!canEdit}
-                    value={kepsekNip}
-                    onChange={(e) => setKepsekNip(e.target.value)}
-                    placeholder="NIP Kepala Sekolah"
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-                  />
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Nama</label>
+                    <input
+                      type="text"
+                      disabled={!canEdit}
+                      value={kepsekNama}
+                      onChange={(e) => setKepsekNama(e.target.value)}
+                      placeholder="Nama Kepala Sekolah"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">NIP</label>
+                    <input
+                      type="text"
+                      disabled={!canEdit}
+                      value={kepsekNip}
+                      onChange={(e) => setKepsekNip(e.target.value)}
+                      placeholder="NIP Kepala Sekolah"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Jabatan</label>
+                    <input
+                      type="text"
+                      disabled
+                      value="Kepala Sekolah"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200/70 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900 text-xs text-slate-500"
+                    />
+                  </div>
                 </div>
-                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
-                  <div className="text-xs font-bold text-emerald-700 dark:text-emerald-300">Tim Kinerja (Pengawas Sekolah)</div>
-                  <input
-                    type="text"
-                    disabled={!canEdit}
-                    value={pengawasNama}
-                    onChange={(e) => setPengawasNama(e.target.value)}
-                    placeholder="Nama Pengawas Sekolah"
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-                  />
-                  <input
-                    type="text"
-                    disabled={!canEdit}
-                    value={pengawasNip}
-                    onChange={(e) => setPengawasNip(e.target.value)}
-                    placeholder="NIP Pengawas"
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-                  />
-                  <input
-                    type="text"
-                    disabled={!canEdit}
-                    value={pengawasJabatan}
-                    onChange={(e) => setPengawasJabatan(e.target.value)}
-                    placeholder="Jabatan (mis: Pengawas Pembina)"
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-                  />
+
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5">
+                  <div className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                    Tim Kinerja (Pengawas Sekolah)
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Nama</label>
+                    <input
+                      type="text"
+                      disabled={!canEdit}
+                      value={pengawasNama}
+                      onChange={(e) => setPengawasNama(e.target.value)}
+                      placeholder="Nama Pengawas Sekolah"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">NIP</label>
+                    <input
+                      type="text"
+                      disabled={!canEdit}
+                      value={pengawasNip}
+                      onChange={(e) => setPengawasNip(e.target.value)}
+                      placeholder="NIP Pengawas"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Jabatan</label>
+                    <input
+                      type="text"
+                      disabled={!canEdit}
+                      value={pengawasJabatan}
+                      onChange={(e) => setPengawasJabatan(e.target.value)}
+                      placeholder="Misal: Pengawas Pembina"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                    />
+                  </div>
                 </div>
-                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
-                  <div className="text-xs font-bold text-amber-700 dark:text-amber-300">Pejabat Penilai (Kepala Dinas)</div>
-                  <input
-                    type="text"
-                    disabled={!canEdit}
-                    value={penilaiNama}
-                    onChange={(e) => setPenilaiNama(e.target.value)}
-                    placeholder="Nama Kepala Dinas / KCD"
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-                  />
-                  <input
-                    type="text"
-                    disabled={!canEdit}
-                    value={penilaiNip}
-                    onChange={(e) => setPenilaiNip(e.target.value)}
-                    placeholder="NIP Pejabat Penilai"
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-                  />
-                  <input
-                    type="text"
-                    disabled={!canEdit}
-                    value={penilaiJabatan}
-                    onChange={(e) => setPenilaiJabatan(e.target.value)}
-                    placeholder="Jabatan (mis: Kepala KCD Wilayah IV)"
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-                  />
+
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5">
+                  <div className="text-xs font-bold text-amber-700 dark:text-amber-300">
+                    Pejabat Penilai (Kepala Dinas)
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Nama</label>
+                    <input
+                      type="text"
+                      disabled={!canEdit}
+                      value={penilaiNama}
+                      onChange={(e) => setPenilaiNama(e.target.value)}
+                      placeholder="Nama Kepala Dinas / KCD"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">NIP</label>
+                    <input
+                      type="text"
+                      disabled={!canEdit}
+                      value={penilaiNip}
+                      onChange={(e) => setPenilaiNip(e.target.value)}
+                      placeholder="NIP Pejabat Penilai"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Jabatan</label>
+                    <input
+                      type="text"
+                      disabled={!canEdit}
+                      value={penilaiJabatan}
+                      onChange={(e) => setPenilaiJabatan(e.target.value)}
+                      placeholder="Misal: Kepala KCD Wilayah IV"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -1821,83 +2052,108 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
             {/* Predikat Hasil Akhir */}
             <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Rekap Penetapan Rating &amp; Predikat Kinerja (Ruang GTK)
+                Penetapan Rating &amp; Predikat Kinerja
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <select
-                  disabled={!canEdit}
-                  value={ratingPraktik}
-                  onChange={(e) => setRatingPraktik(e.target.value)}
-                  className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-                >
-                  <option value="">-- Rating Praktik Kinerja --</option>
-                  <option value="Di Atas Ekspektasi">Di Atas Ekspektasi</option>
-                  <option value="Sesuai Ekspektasi">Sesuai Ekspektasi</option>
-                  <option value="Di Bawah Ekspektasi">Di Bawah Ekspektasi</option>
-                </select>
-                <select
-                  disabled={!canEdit}
-                  value={ratingPerilaku}
-                  onChange={(e) => setRatingPerilaku(e.target.value)}
-                  className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-                >
-                  <option value="">-- Rating Perilaku Kerja --</option>
-                  <option value="Di Atas Ekspektasi">Di Atas Ekspektasi</option>
-                  <option value="Sesuai Ekspektasi">Sesuai Ekspektasi</option>
-                  <option value="Di Bawah Ekspektasi">Di Bawah Ekspektasi</option>
-                </select>
-                <select
-                  disabled={!canEdit}
-                  value={predikatKinerja}
-                  onChange={(e) => setPredikatKinerja(e.target.value)}
-                  className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-bold"
-                >
-                  <option value="">-- Predikat Kinerja Akhir --</option>
-                  <option value="Sangat Baik">Sangat Baik</option>
-                  <option value="Baik">Baik</option>
-                  <option value="Butuh Perbaikan">Butuh Perbaikan</option>
-                  <option value="Kurang">Kurang</option>
-                  <option value="Sangat Kurang">Sangat Kurang</option>
-                </select>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Rating Praktik Kinerja
+                  </label>
+                  <select
+                    disabled={!canEdit}
+                    value={ratingPraktik}
+                    onChange={(e) => setRatingPraktik(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                  >
+                    <option value="">-- Pilih Rating --</option>
+                    <option value="Di Atas Ekspektasi">Di Atas Ekspektasi</option>
+                    <option value="Sesuai Ekspektasi">Sesuai Ekspektasi</option>
+                    <option value="Di Bawah Ekspektasi">Di Bawah Ekspektasi</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Rating Perilaku Kerja
+                  </label>
+                  <select
+                    disabled={!canEdit}
+                    value={ratingPerilaku}
+                    onChange={(e) => setRatingPerilaku(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                  >
+                    <option value="">-- Pilih Rating --</option>
+                    <option value="Di Atas Ekspektasi">Di Atas Ekspektasi</option>
+                    <option value="Sesuai Ekspektasi">Sesuai Ekspektasi</option>
+                    <option value="Di Bawah Ekspektasi">Di Bawah Ekspektasi</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Predikat Kinerja Akhir
+                  </label>
+                  <select
+                    disabled={!canEdit}
+                    value={predikatKinerja}
+                    onChange={(e) => setPredikatKinerja(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-bold"
+                  >
+                    <option value="">-- Pilih Predikat --</option>
+                    <option value="Sangat Baik">Sangat Baik</option>
+                    <option value="Baik">Baik</option>
+                    <option value="Butuh Perbaikan">Butuh Perbaikan</option>
+                    <option value="Kurang">Kurang</option>
+                    <option value="Sangat Kurang">Sangat Kurang</option>
+                  </select>
+                </div>
               </div>
-              <textarea
-                rows={2}
-                disabled={!canEdit}
-                value={catatanTim}
-                onChange={(e) => setCatatanTim(e.target.value)}
-                placeholder="Catatan umum dari Tim Kinerja / Dinas Pendidikan..."
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-              />
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  Catatan Tim Kinerja / Dinas Pendidikan
+                </label>
+                <textarea
+                  rows={2}
+                  disabled={!canEdit}
+                  value={catatanTim}
+                  onChange={(e) => setCatatanTim(e.target.value)}
+                  placeholder="Catatan umum evaluasi kinerja..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                />
+              </div>
             </div>
 
             {/* Riwayat Catatan Visitasi Pengawas */}
             <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                  Catatan Visitasi Pengawas Sekolah ({siklus.CatatanVisitasi.length})
+                  Catatan Visitasi Pengawas ({siklus.CatatanVisitasi.length})
                 </h3>
                 {canEdit && (
                   <button
                     type="button"
                     onClick={() => setShareOpen(true)}
-                    className="text-xs font-bold text-indigo-600 hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 text-xs font-bold cursor-pointer"
                   >
-                    Kelola Tautan Visitasi
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>Bagikan Tautan Visitasi</span>
                   </button>
                 )}
               </div>
               {siklus.CatatanVisitasi.length === 0 ? (
                 <p className="text-xs text-slate-400">
-                  Belum ada catatan visitasi masuk dari Pengawas Sekolah.
+                  Belum ada catatan visitasi masuk. Bagikan tautan visitasi agar Pengawas dapat mengisi catatan langsung.
                 </p>
               ) : (
                 <div className="space-y-2">
                   {siklus.CatatanVisitasi?.map((v) => (
-                    <div key={v.id} className="p-3 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/70 dark:border-emerald-800/40 text-xs space-y-1">
-                      <div className="flex items-center justify-between text-[11px] text-slate-500">
+                    <div
+                      key={v.id}
+                      className="p-3 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/70 dark:border-emerald-800/40 text-xs space-y-1"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                         <span className="font-bold text-emerald-800 dark:text-emerald-300">
-                          {v.nama_pengawas} {v.jabatan_pengawas ? `(${v.jabatan_pengawas})` : ''} • Tahap {v.tahap}
+                          {v.nama_pengawas} {v.jabatan_pengawas ? `(${v.jabatan_pengawas})` : ''} •{' '}
+                          {STATUS_SIKLUS_BADGE_LABEL[v.tahap as PkksSiklusStatus] || v.tahap}
                         </span>
                         <span>{new Date(v.created_at).toLocaleString('id-ID')}</span>
                       </div>
@@ -1912,6 +2168,20 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                 </div>
               )}
             </div>
+
+            {canEdit && (
+              <div className="flex items-center justify-end pt-1">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSaveSiklus()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer shadow-xs"
+                >
+                  {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                  <span>Simpan Perubahan Penilaian</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
 
