@@ -78,14 +78,15 @@ export interface SidangAspectRow {
   no: string;
   label: string;
   value: number;
+  weight: number;
 }
 
 export function buildSidangAspectRows(penilaian: SertifikatPklPrintData['penilaian']): SidangAspectRow[] {
-  const items: Array<{ label: string; raw: number | null | undefined }> = [
-    { label: 'Penguasaan Materi', raw: penilaian.sidang_materi },
-    { label: 'Presentasi & Komunikasi', raw: penilaian.sidang_komunikasi },
-    { label: 'Laporan / Portofolio PKL', raw: penilaian.sidang_portofolio },
-    { label: 'Sikap & Etika', raw: penilaian.sidang_sikap },
+  const items: Array<{ label: string; raw: number | null | undefined; weight: number }> = [
+    { label: 'Penguasaan Materi', raw: penilaian.sidang_materi, weight: 40 },
+    { label: 'Presentasi & Komunikasi', raw: penilaian.sidang_komunikasi, weight: 25 },
+    { label: 'Laporan / Portofolio PKL', raw: penilaian.sidang_portofolio, weight: 20 },
+    { label: 'Sikap & Etika', raw: penilaian.sidang_sikap, weight: 15 },
   ];
   return items
     .filter((it) => it.raw !== null && it.raw !== undefined && !Number.isNaN(Number(it.raw)) && Number(it.raw) > 0)
@@ -93,6 +94,7 @@ export function buildSidangAspectRows(penilaian: SertifikatPklPrintData['penilai
       no: String(idx + 1),
       label: it.label,
       value: Number(it.raw),
+      weight: it.weight,
     }));
 }
 
@@ -121,29 +123,49 @@ export interface ClassicExtendedAspectRow {
   huruf: string;
 }
 
+export interface ClassicExtendedSummaryRow {
+  label: string;
+  angka: string;
+  huruf: string;
+}
+
+export interface ClassicExtendedLegendRow {
+  no: string;
+  range: string;
+  huruf: string;
+  predikat: string;
+}
+
 export interface ClassicExtendedModel {
   student: ReturnType<typeof normalizeStudentIdentity>;
   schoolTitleName: string;
   waktuPelaksanaan: string;
-  softWeight: number;
-  hardWeight: number;
-  schoolWeight: number;
+  dudiWeight: number;
+  laporanWeight: number;
+  sidangWeight: number;
   hasSectionC: boolean;
+  sectionCTitle: string;
   softRows: ClassicExtendedAspectRow[];
   hardRows: ClassicExtendedAspectRow[];
   sectionCRows: ClassicExtendedAspectRow[];
-  jumlahNilai: number;
+  summaryRows: ClassicExtendedSummaryRow[];
+  legendRows: ClassicExtendedLegendRow[];
   avgScore: number;
   avgScoreFormatted: string;
   predikatHuruf: string;
   predikatTitle: string;
 }
 
-const UPPER_ACRONYMS = new Set(['SMK', 'SMKN', 'SMKS', 'PLD', 'KCD', 'PKL', 'NIS', 'NISN', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']);
+const UPPER_ACRONYMS = new Set([
+  'SMK', 'SMKN', 'SMKS', 'SMA', 'SMAN', 'MA', 'MAN', 'PKL', 'KCD', 'UPTD', 'BLUD',
+  'NIS', 'NISN', 'TKJ', 'TJKT', 'RPL', 'PPLG', 'AKL', 'MPLB', 'TSM', 'TBSM',
+  'TKR', 'TKRO', 'TAV', 'TEI', 'DKV',
+  'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII',
+]);
 
 function toFormalSchoolTitle(rawName?: string | null): string {
   const clean = String(rawName || '').trim();
-  if (!clean) return 'Sekolah Menengah Kejuruan Negeri 1 Plered';
+  if (!clean) return 'Sekolah';
   return clean
     .split(/\s+/)
     .map((word) => {
@@ -153,6 +175,26 @@ function toFormalSchoolTitle(rawName?: string | null): string {
       return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
     })
     .join(' ');
+}
+
+function toValidScore(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return !Number.isNaN(n) && n > 0 ? n : null;
+}
+
+function getClassicExtendedHuruf(score: number | null | undefined): string {
+  if (score === null || score === undefined || Number.isNaN(score) || score <= 0) return '-';
+  if (score >= 90) return 'A';
+  if (score >= 80) return 'B';
+  if (score >= 70) return 'C';
+  return 'D';
+}
+
+function formatScoreId(val: number, forceDecimals = false): string {
+  const rounded = Math.round(val * 100) / 100;
+  if (!forceDecimals && Number.isInteger(rounded)) return String(rounded);
+  return rounded.toFixed(2).replace('.', ',');
 }
 
 function formatPredikatTitle(score: number, customLabel?: string | null): string {
@@ -171,8 +213,16 @@ function formatPredikatTitle(score: number, customLabel?: string | null): string
   return 'Kurang';
 }
 
+const CLASSIC_EXTENDED_LEGEND_ROWS: ClassicExtendedLegendRow[] = [
+  { no: '1.', range: '90,00 - 100', huruf: 'A', predikat: 'Sangat Baik' },
+  { no: '2.', range: '80,00 - 89,99', huruf: 'B', predikat: 'Baik' },
+  { no: '3.', range: '70,00 - 79,99', huruf: 'C', predikat: 'Cukup' },
+  { no: '4.', range: '< 70,00', huruf: 'D', predikat: 'Kurang' },
+];
+
 /**
  * Pure SSOT model builder untuk varian Sertifikat PKL Klasik Lengkap (CLASSIC_EXTENDED).
+ * Seluruh bobot, aspek penilaian, skor, dan predikat diambil 100% dinamis dari DB/HubinSetting.
  */
 export function buildClassicExtendedModel(
   data: SertifikatPklPrintData,
@@ -198,93 +248,145 @@ export function buildClassicExtendedModel(
   const p = data.penilaian || {};
   const isComposite = data.assessment_mode === 'COMPOSITE';
   const isDudiSidang = data.assessment_mode === 'DUDI_SIDANG';
-  const hasSchoolEval =
-    isComposite ||
-    isDudiSidang ||
-    [p.sidang_sikap, p.sidang_portofolio, p.sidang_materi, p.sidang_komunikasi, p.nilai_sidang, p.nilai_laporan].some(
-      (v) => typeof v === 'number' && !Number.isNaN(v) && v > 0
-    );
+  const hasSectionC = isComposite || isDudiSidang;
 
-  const wDudi = data.weight_dudi ?? 70;
-  const wLaporan = data.weight_laporan ?? 15;
-  const wSidang = data.weight_sidang ?? (isDudiSidang ? 30 : 15);
-  const softWeight = Math.round((wDudi * 4) / 7);
-  const hardWeight = wDudi - softWeight;
-  const schoolWeight = isComposite ? wLaporan + wSidang : wSidang;
+  const dudiWeight = hasSectionC ? (data.weight_dudi ?? 70) : 100;
+  const laporanWeight = isComposite ? (data.weight_laporan ?? 15) : 0;
+  const sidangWeight = hasSectionC ? (data.weight_sidang ?? (isDudiSidang ? 30 : 15)) : 0;
 
-  const toNum = (v: number | null | undefined): number | null =>
-    typeof v === 'number' && !Number.isNaN(v) ? v : null;
+  const makeRow = (no: string, label: string, raw: unknown): ClassicExtendedAspectRow => {
+    const val = toValidScore(raw);
+    return { no, label, value: val, huruf: getClassicExtendedHuruf(val) };
+  };
 
   const softRows: ClassicExtendedAspectRow[] = [
-    { no: '1.', label: 'Inisiatif, Kerajinan, Kreativitas', value: toNum(p.soft_kerajinan_inisiatif), huruf: getPredikatHuruf(p.soft_kerajinan_inisiatif) },
-    { no: '2.', label: 'Kedisiplinan', value: toNum(p.soft_kedisiplinan), huruf: getPredikatHuruf(p.soft_kedisiplinan) },
-    { no: '3.', label: 'Kejujuran', value: toNum(p.soft_kejujuran), huruf: getPredikatHuruf(p.soft_kejujuran) },
-    { no: '4.', label: 'Kerja sama', value: toNum(p.soft_kerjasama), huruf: getPredikatHuruf(p.soft_kerjasama) },
-    { no: '5.', label: 'Tanggung jawab', value: toNum(p.soft_tanggung_jawab), huruf: getPredikatHuruf(p.soft_tanggung_jawab) },
+    makeRow('1.', 'Inisiatif, Kerajinan, Kreativitas', p.soft_kerajinan_inisiatif),
+    makeRow('2.', 'Kedisiplinan', p.soft_kedisiplinan),
+    makeRow('3.', 'Kejujuran', p.soft_kejujuran),
+    makeRow('4.', 'Kerja sama', p.soft_kerjasama),
+    makeRow('5.', 'Tanggung jawab', p.soft_tanggung_jawab),
   ];
 
   const hardRows: ClassicExtendedAspectRow[] = [
-    { no: '1.', label: 'Penerapan SOP dan K3LH', value: toNum(p.hard_sop_k3lh), huruf: getPredikatHuruf(p.hard_sop_k3lh) },
-    { no: '2.', label: 'Kompetensi Teknis Keahlian', value: toNum(p.hard_kompetensi_teknis), huruf: getPredikatHuruf(p.hard_kompetensi_teknis) },
-    { no: '3.', label: 'Memahami alur pekerjaan dan bisnisnya', value: toNum(p.hard_alur_bisnis), huruf: getPredikatHuruf(p.hard_alur_bisnis) },
+    makeRow('1.', 'Penerapan SOP dan K3LH', p.hard_sop_k3lh),
+    makeRow('2.', 'Kompetensi Teknis Keahlian', p.hard_kompetensi_teknis),
+    makeRow('3.', 'Memahami alur pekerjaan dan bisnisnya', p.hard_alur_bisnis),
   ];
 
-  const c1 = toNum(p.sidang_sikap ?? p.sidang_komunikasi ?? p.nilai_sidang);
-  const c2 = toNum(p.sidang_portofolio ?? p.nilai_laporan ?? p.nilai_sidang);
-  const c3 = toNum(p.sidang_materi ?? p.nilai_sidang);
+  const sectionCTitle = isComposite
+    ? `EVALUASI SEKOLAH (Bobot Laporan ${laporanWeight}% & Sidang ${sidangWeight}%)`
+    : `UJIAN / SIDANG PRESENTASI PKL (Bobot ${sidangWeight}%)`;
 
-  const sectionCRows: ClassicExtendedAspectRow[] = hasSchoolEval
-    ? [
-        { no: '1.', label: 'Penampilan', value: c1, huruf: getPredikatHuruf(c1) },
-        { no: '2.', label: 'Tata Bahasa, Isi, Kelengkapan Jurnal', value: c2, huruf: getPredikatHuruf(c2) },
-        { no: '3.', label: 'Penguasaan Materi Jurnal', value: c3, huruf: getPredikatHuruf(c3) },
-      ]
-    : [];
-
-  const activeValues = [...softRows, ...hardRows, ...sectionCRows]
-    .map((r) => r.value)
-    .filter((v): v is number => v !== null && !Number.isNaN(v) && v > 0);
-  const jumlahNilai = Math.round(activeValues.reduce((acc, v) => acc + v, 0) * 100) / 100;
+  const sidangAspects = buildSidangAspectRows(p);
+  const sectionCRows: ClassicExtendedAspectRow[] = [];
+  if (hasSectionC) {
+    let idx = 1;
+    if (isComposite) {
+      sectionCRows.push(
+        makeRow(`${idx}.`, `Laporan Praktik Kerja Lapangan (Bobot ${laporanWeight}%)`, p.nilai_laporan)
+      );
+      idx += 1;
+    }
+    if (sidangAspects.length > 0) {
+      sidangAspects.forEach((aspect) => {
+        sectionCRows.push(
+          makeRow(`${idx}.`, `${aspect.label} (${aspect.weight}%)`, aspect.value)
+        );
+        idx += 1;
+      });
+    } else {
+      sectionCRows.push(
+        makeRow(`${idx}.`, 'Ujian / Sidang Presentasi PKL', p.nilai_sidang)
+      );
+    }
+  }
 
   const dudiNums = [...softRows, ...hardRows]
     .map((r) => r.value)
     .filter((v): v is number => v !== null && !Number.isNaN(v) && v > 0);
-  const dudiAvg = dudiNums.length > 0 ? dudiNums.reduce((a, b) => a + b, 0) / dudiNums.length : 0;
+  const dudiSum = dudiNums.reduce((a, b) => a + b, 0);
+  const dudiAvg = dudiNums.length > 0 ? dudiSum / dudiNums.length : null;
 
-  let avgScore: number;
-  if (p.nilai_akhir_pkl !== null && p.nilai_akhir_pkl !== undefined && !Number.isNaN(Number(p.nilai_akhir_pkl))) {
-    avgScore = Number(p.nilai_akhir_pkl);
+  const laporanScore = toValidScore(p.nilai_laporan);
+  let sidangScore = toValidScore(p.nilai_sidang);
+  if (sidangScore === null && sidangAspects.length > 0) {
+    let tScore = 0;
+    let tWeight = 0;
+    sidangAspects.forEach((a) => {
+      tScore += a.value * a.weight;
+      tWeight += a.weight;
+    });
+    if (tWeight > 0) {
+      sidangScore = Math.round((tScore / tWeight) * 10) / 10;
+    }
+  }
+
+  let avgScore = 0;
+  const storedFinal = toValidScore(p.nilai_akhir_pkl);
+  if (storedFinal !== null) {
+    avgScore = storedFinal;
   } else if (isComposite) {
-    let scoreSum = dudiAvg * wDudi;
-    let wSum = wDudi;
-    if (p.nilai_laporan != null) { scoreSum += p.nilai_laporan * wLaporan; wSum += wLaporan; }
-    if (p.nilai_sidang != null) { scoreSum += p.nilai_sidang * wSidang; wSum += wSidang; }
-    avgScore = wSum > 0 ? scoreSum / wSum : dudiAvg;
+    let scoreSum = 0;
+    let wSum = 0;
+    if (dudiAvg !== null) { scoreSum += dudiAvg * dudiWeight; wSum += dudiWeight; }
+    if (laporanScore !== null) { scoreSum += laporanScore * laporanWeight; wSum += laporanWeight; }
+    if (sidangScore !== null) { scoreSum += sidangScore * sidangWeight; wSum += sidangWeight; }
+    avgScore = wSum > 0 ? scoreSum / wSum : 0;
   } else if (isDudiSidang) {
-    let scoreSum = dudiAvg * wDudi;
-    let wSum = wDudi;
-    if (p.nilai_sidang != null) { scoreSum += p.nilai_sidang * wSidang; wSum += wSidang; }
-    avgScore = wSum > 0 ? scoreSum / wSum : dudiAvg;
-  } else {
+    let scoreSum = 0;
+    let wSum = 0;
+    if (dudiAvg !== null) { scoreSum += dudiAvg * dudiWeight; wSum += dudiWeight; }
+    if (sidangScore !== null) { scoreSum += sidangScore * sidangWeight; wSum += sidangWeight; }
+    avgScore = wSum > 0 ? scoreSum / wSum : 0;
+  } else if (dudiAvg !== null) {
     avgScore = dudiAvg;
   }
 
-  const avgScoreFormatted = (Math.round(avgScore * 100) / 100).toFixed(2).replace('.', ',');
-  const predikatHuruf = getPredikatHuruf(avgScore);
-  const predikatTitle = formatPredikatTitle(avgScore, p.predikat_pkl);
+  const avgScoreFormatted = avgScore > 0 ? formatScoreId(avgScore, true) : '';
+  const predikatHuruf = getClassicExtendedHuruf(avgScore);
+  const predikatTitle = avgScore > 0 ? formatPredikatTitle(avgScore, p.predikat_pkl) : '-';
+
+  const summaryRows: ClassicExtendedSummaryRow[] = [];
+  if (!hasSectionC) {
+    summaryRows.push({
+      label: 'Jumlah Nilai',
+      angka: dudiNums.length > 0 ? formatScoreId(dudiSum, false) : '',
+      huruf: '',
+    });
+  } else {
+    summaryRows.push({
+      label: `Rata-Rata Nilai Industri / DUDI (Bobot ${dudiWeight}%)`,
+      angka: dudiAvg !== null ? formatScoreId(dudiAvg, true) : '',
+      huruf: getClassicExtendedHuruf(dudiAvg) !== '-' ? getClassicExtendedHuruf(dudiAvg) : '',
+    });
+    if (sidangAspects.length > 0) {
+      summaryRows.push({
+        label: `Nilai Ujian / Sidang PKL (Bobot ${sidangWeight}%)`,
+        angka: sidangScore !== null ? formatScoreId(sidangScore, true) : '',
+        huruf: getClassicExtendedHuruf(sidangScore) !== '-' ? getClassicExtendedHuruf(sidangScore) : '',
+      });
+    }
+  }
+  summaryRows.push({
+    label: 'Nilai Akhir Rata-Rata',
+    angka: avgScore > 0 ? avgScoreFormatted : '',
+    huruf: predikatHuruf !== '-' ? predikatHuruf : '',
+  });
 
   return {
     student,
     schoolTitleName,
     waktuPelaksanaan,
-    softWeight,
-    hardWeight,
-    schoolWeight,
-    hasSectionC: hasSchoolEval,
+    dudiWeight,
+    laporanWeight,
+    sidangWeight,
+    hasSectionC,
+    sectionCTitle,
     softRows,
     hardRows,
     sectionCRows,
-    jumlahNilai,
+    summaryRows,
+    legendRows: CLASSIC_EXTENDED_LEGEND_ROWS,
     avgScore,
     avgScoreFormatted,
     predikatHuruf,
@@ -374,22 +476,30 @@ export const renderSertifikatFront = (
     logoSekolahAspect?: number | null;
     fotoSiswaBase64?: string | null;
     templateVariant?: 'CLASSIC_FORMAL' | 'CLASSIC_EXTENDED';
+    showDefaultKop?: boolean;
+    customIntroText?: string;
+    customFooterNote?: string;
+    periodeMulai?: string | Date | null;
+    periodeSelesai?: string | Date | null;
+    frontSigners?: PdfBackSignerSlot[];
   }
 ) => {
   const isExtended = options?.templateVariant === 'CLASSIC_EXTENDED';
+  const showDefaultKop = options?.showDefaultKop !== false;
   const pageWidth = 297;
-  const namaSekolah = data.sekolah?.nama || 'SEKOLAH MENENGAH KEJURUAN NEGERI 1 PLERED';
-  const alamatSekolah = data.sekolah?.alamat || 'Jl. Raya Rawasari Kec. Plered Kab. Purwakarta Telp. (0264) 7504001';
-  const websiteSekolah = data.sekolah?.website || 'smknegeri1plered.sch.id';
-  const emailSekolah = data.sekolah?.email || 'smkneple@gmail.com';
-  const kotaSekolah = data.sekolah?.kota || 'Purwakarta';
-  const kodePosSekolah = data.sekolah?.kode_pos || '41162';
+  const namaSekolah = data.sekolah?.nama || '';
+  const alamatSekolah = data.sekolah?.alamat || '';
+  const websiteSekolah = data.sekolah?.website || '';
+  const emailSekolah = data.sekolah?.email || '';
+  const kotaSekolah = data.sekolah?.kota || '';
   const kepalaSekolahNama = data.sekolah?.kepala_sekolah || '';
   const kepalaSekolahNip = data.sekolah?.nip_kepala || '';
   const nomorSertifikat = data.nomor_sertifikat || '-';
 
-  const durasiJp = data.durasi_jp || '792';
-  const tanggalTerbit = data.tanggal_terbit || `${kotaSekolah}, ${formatTanggalIndonesia(new Date())}`;
+  const durasiJp = data.durasi_jp ? String(data.durasi_jp) : '-';
+  const tanggalTerbit =
+    data.tanggal_terbit ||
+    (kotaSekolah ? `${kotaSekolah}, ${formatTanggalIndonesia(new Date())}` : formatTanggalIndonesia(new Date()));
 
   const { siswa, mitra, penilaian } = data;
   const normalizedSiswa = normalizeStudentIdentity(siswa);
@@ -401,138 +511,144 @@ export const renderSertifikatFront = (
     doc.setDrawColor(0, 0, 0);
   }
 
-  const hardScores = [
-    penilaian.hard_kompetensi_teknis ?? 88,
-    penilaian.hard_sop_k3lh ?? 89,
-    penilaian.hard_alur_bisnis ?? 87,
-  ];
-  const softScores = [
-    penilaian.soft_kedisiplinan ?? 83,
-    penilaian.soft_kerajinan_inisiatif ?? 84,
-    penilaian.soft_kerjasama ?? 86,
-    penilaian.soft_kejujuran ?? 88,
-    penilaian.soft_tanggung_jawab ?? 85,
-  ];
-  const allScores = [...hardScores, ...softScores];
-  const totalScore = allScores.reduce((acc, s) => acc + s, 0);
-  const avgScore = totalScore / allScores.length;
-  const finalPredikat = penilaian.predikat_pkl ? penilaian.predikat_pkl.toUpperCase() : getPredikatLabel(avgScore);
+  const dudiScores = [
+    penilaian.hard_kompetensi_teknis,
+    penilaian.hard_sop_k3lh,
+    penilaian.hard_alur_bisnis,
+    penilaian.soft_kedisiplinan,
+    penilaian.soft_kerajinan_inisiatif,
+    penilaian.soft_kerjasama,
+    penilaian.soft_kejujuran,
+    penilaian.soft_tanggung_jawab,
+  ].filter((v): v is number => typeof v === 'number' && !Number.isNaN(v) && v > 0);
+  const totalScore = dudiScores.reduce((acc, s) => acc + s, 0);
+  const dudiAvgScore = dudiScores.length > 0 ? totalScore / dudiScores.length : 0;
+  const effectiveScore = toValidScore(penilaian.nilai_akhir_pkl) ?? dudiAvgScore;
+  const finalPredikat = penilaian.predikat_pkl
+    ? penilaian.predikat_pkl.toUpperCase()
+    : getPredikatLabel(effectiveScore);
 
-  // A. Kop Surat - Strictly synchronized with PrintHeader.tsx
-  const kopStartY = 12;
-  const maxBoxW = 26;
-  const maxBoxH = 26;
+  let lineY = 18;
+  if (!isExtended || showDefaultKop) {
+    // A. Kop Surat - Strictly synchronized with PrintHeader.tsx
+    const kopStartY = 12;
+    const maxBoxW = 26;
+    const maxBoxH = 26;
 
-  // 1. Logo Kiri (Daerah / Pemda) - Render ONLY if provided, no fake fallback
-  if (options?.logoDaerahBase64) {
-    try {
-      const aspect = options.logoDaerahAspect || (22 / 27);
-      let targetW = maxBoxW;
-      let targetH = maxBoxW / aspect;
-      if (targetH > maxBoxH) {
-        targetH = maxBoxH;
-        targetW = maxBoxH * aspect;
-      }
-      const x = 20 + (maxBoxW - targetW) / 2;
-      const y = kopStartY + (maxBoxH - targetH) / 2;
-      doc.addImage(options.logoDaerahBase64, 'PNG', x, y, targetW, targetH);
-    } catch (e) {
-      console.warn('Failed to load logo daerah in PDF:', e);
-    }
-  }
-
-  // 2. Logo Kanan (Sekolah) - Render ONLY if provided, no fake fallback
-  if (options?.logoSekolahBase64) {
-    try {
-      const aspect = options.logoSekolahAspect || 1.0;
-      let targetW = maxBoxW;
-      let targetH = maxBoxW / aspect;
-      if (targetH > maxBoxH) {
-        targetH = maxBoxH;
-        targetW = maxBoxH * aspect;
-      }
-      const x = (pageWidth - 20 - maxBoxW) + (maxBoxW - targetW) / 2;
-      const y = kopStartY + (maxBoxH - targetH) / 2;
-      doc.addImage(options.logoSekolahBase64, 'PNG', x, y, targetW, targetH);
-    } catch (e) {
-      console.warn('Failed to load logo sekolah in PDF:', e);
-    }
-  }
-
-  // 3. Centralized Kop Surat Lines (1:1 with PrintHeader.tsx standard)
-  const rawLines = (data.sekolah?.print_header_lines && data.sekolah.print_header_lines.length > 0)
-    ? data.sekolah.print_header_lines
-    : [
-        data.sekolah?.nama_dinas_atas || 'PEMERINTAH DAERAH PROVINSI JAWA BARAT',
-        data.sekolah?.nama_dinas_bawah || 'DINAS PENDIDIKAN',
-        data.sekolah?.nama_cabang_dinas || 'CABANG DINAS PENDIDIKAN WILAYAH IV',
-        namaSekolah,
-      ];
-
-  const parsedHeaderLines = rawLines.map((line: any, idx: number) => {
-    let textStr = '';
-    let bold = true;
-    let fontSize = 10;
-    if (typeof line === 'object' && line !== null) {
-      textStr = line.text || '';
-      bold = line.bold !== false;
-      fontSize = line.fontSize ? (line.fontSize * 0.9) : (idx === rawLines.length - 1 ? 12 : 10);
-    } else {
+    // 1. Logo Kiri (Daerah / Pemda) - Render ONLY if provided, no fake fallback
+    if (options?.logoDaerahBase64) {
       try {
-        const parsed = JSON.parse(line);
-        if (parsed && typeof parsed === 'object' && 'text' in parsed) {
-          textStr = parsed.text || '';
-          bold = parsed.bold !== false;
-          fontSize = parsed.fontSize ? (parsed.fontSize * 0.9) : (idx === rawLines.length - 1 ? 12 : 10);
-        } else {
+        const aspect = options.logoDaerahAspect || (22 / 27);
+        let targetW = maxBoxW;
+        let targetH = maxBoxW / aspect;
+        if (targetH > maxBoxH) {
+          targetH = maxBoxH;
+          targetW = maxBoxH * aspect;
+        }
+        const x = 20 + (maxBoxW - targetW) / 2;
+        const y = kopStartY + (maxBoxH - targetH) / 2;
+        doc.addImage(options.logoDaerahBase64, 'PNG', x, y, targetW, targetH);
+      } catch (e) {
+        console.warn('Failed to load logo daerah in PDF:', e);
+      }
+    }
+
+    // 2. Logo Kanan (Sekolah) - Render ONLY if provided, no fake fallback
+    if (options?.logoSekolahBase64) {
+      try {
+        const aspect = options.logoSekolahAspect || 1.0;
+        let targetW = maxBoxW;
+        let targetH = maxBoxW / aspect;
+        if (targetH > maxBoxH) {
+          targetH = maxBoxH;
+          targetW = maxBoxH * aspect;
+        }
+        const x = (pageWidth - 20 - maxBoxW) + (maxBoxW - targetW) / 2;
+        const y = kopStartY + (maxBoxH - targetH) / 2;
+        doc.addImage(options.logoSekolahBase64, 'PNG', x, y, targetW, targetH);
+      } catch (e) {
+        console.warn('Failed to load logo sekolah in PDF:', e);
+      }
+    }
+
+    // 3. Centralized Kop Surat Lines (1:1 with PrintHeader.tsx standard)
+    const fallbackLines = [
+      data.sekolah?.nama_dinas_atas,
+      data.sekolah?.nama_dinas_bawah,
+      data.sekolah?.nama_cabang_dinas,
+      namaSekolah,
+    ].filter((l): l is string => Boolean(l && l.trim()));
+
+    const rawLines =
+      data.sekolah?.print_header_lines && data.sekolah.print_header_lines.length > 0
+        ? data.sekolah.print_header_lines
+        : fallbackLines;
+
+    const parsedHeaderLines = rawLines.map((line: any, idx: number) => {
+      let textStr = '';
+      let bold = true;
+      let fontSize = 10;
+      if (typeof line === 'object' && line !== null) {
+        textStr = line.text || '';
+        bold = line.bold !== false;
+        fontSize = line.fontSize ? line.fontSize * 0.9 : idx === rawLines.length - 1 ? 12 : 10;
+      } else {
+        try {
+          const parsed = JSON.parse(line);
+          if (parsed && typeof parsed === 'object' && 'text' in parsed) {
+            textStr = parsed.text || '';
+            bold = parsed.bold !== false;
+            fontSize = parsed.fontSize ? parsed.fontSize * 0.9 : idx === rawLines.length - 1 ? 12 : 10;
+          } else {
+            textStr = String(line);
+          }
+        } catch {
           textStr = String(line);
         }
-      } catch {
-        textStr = String(line);
+        if (idx === rawLines.length - 1) {
+          fontSize = textStr.length > 35 ? 11 : 12;
+        }
       }
-      if (idx === rawLines.length - 1) {
-        fontSize = textStr.length > 35 ? 11 : 12;
-      }
+      return { text: textStr, bold, fontSize };
+    });
+
+    let curKopY = kopStartY + 3.5;
+    parsedHeaderLines.forEach((item: { text: string; bold: boolean; fontSize: number }) => {
+      doc.setFont('Helvetica', item.bold ? 'bold' : 'normal');
+      doc.setFontSize(item.fontSize);
+      doc.text(item.text.toUpperCase(), pageWidth / 2, curKopY, { align: 'center' });
+      curKopY += item.fontSize > 11 ? 5.2 : 4.2;
+    });
+
+    // Alamat & Kontak (matching PrintHeader.tsx layout)
+    doc.setFont('Helvetica', 'normal');
+    doc.setFontSize(8);
+    if (alamatSekolah) {
+      const alamatText = `${alamatSekolah}${data.sekolah?.telepon ? ` | Telp: ${data.sekolah.telepon}` : ''}`;
+      doc.text(alamatText, pageWidth / 2, curKopY, { align: 'center' });
+      curKopY += 3.8;
     }
-    return { text: textStr, bold, fontSize };
-  });
 
-  let curKopY = kopStartY + 3.5;
-  parsedHeaderLines.forEach((item: { text: string; bold: boolean; fontSize: number }) => {
-    doc.setFont('Helvetica', item.bold ? 'bold' : 'normal');
-    doc.setFontSize(item.fontSize);
-    doc.text(item.text.toUpperCase(), pageWidth / 2, curKopY, { align: 'center' });
-    curKopY += (item.fontSize > 11 ? 5.2 : 4.2);
-  });
+    const kontakParts: string[] = [];
+    if (websiteSekolah) kontakParts.push(`Website: ${websiteSekolah}`);
+    if (emailSekolah) kontakParts.push(`Email: ${emailSekolah}`);
+    if (kontakParts.length > 0) {
+      doc.setFontSize(7.5);
+      doc.text(kontakParts.join(' | '), pageWidth / 2, curKopY, { align: 'center' });
+      curKopY += 3.5;
+    }
 
-  // Alamat & Kontak (matching PrintHeader.tsx layout)
-  doc.setFont('Helvetica', 'normal');
-  doc.setFontSize(8);
-  if (alamatSekolah) {
-    const alamatText = `${alamatSekolah}${data.sekolah?.telepon ? ` | Telp: ${data.sekolah.telepon}` : ''}`;
-    doc.text(alamatText, pageWidth / 2, curKopY, { align: 'center' });
-    curKopY += 3.8;
+    // Garis Kop Pembatas (Double Line)
+    lineY = Math.max(kopStartY + maxBoxH + 2, curKopY + 1.5);
+    doc.setLineWidth(0.8);
+    doc.line(20, lineY, pageWidth - 20, lineY);
+    doc.setLineWidth(0.2);
+    doc.line(20, lineY + 0.8, pageWidth - 20, lineY + 0.8);
   }
-
-  const kontakParts: string[] = [];
-  if (websiteSekolah) kontakParts.push(`Website: ${websiteSekolah}`);
-  if (emailSekolah) kontakParts.push(`Email: ${emailSekolah}`);
-  if (kontakParts.length > 0) {
-    doc.setFontSize(7.5);
-    doc.text(kontakParts.join(' | '), pageWidth / 2, curKopY, { align: 'center' });
-    curKopY += 3.5;
-  }
-
-  // Garis Kop Pembatas (Double Line)
-  const lineY = Math.max(kopStartY + maxBoxH + 2, curKopY + 1.5);
-  doc.setLineWidth(0.8);
-  doc.line(20, lineY, pageWidth - 20, lineY);
-  doc.setLineWidth(0.2);
-  doc.line(20, lineY + 0.8, pageWidth - 20, lineY + 0.8);
 
   // B. Judul Sertifikat & Nomor
   if (isExtended) {
-    const ext = buildClassicExtendedModel(data);
+    const ext = buildClassicExtendedModel(data, options?.periodeMulai, options?.periodeSelesai);
     doc.setFont('Helvetica', 'bold');
     doc.setFontSize(14.5);
     const titleY = lineY + 8.5;
@@ -551,7 +667,8 @@ export const renderSertifikatFront = (
 
     let curY = titleY + 18;
     doc.setFontSize(9.5);
-    doc.text(`Kepala ${ext.schoolTitleName} menerangkan bahwa:`, 22, curY);
+    const introText = options?.customIntroText?.trim() || `Kepala ${ext.schoolTitleName} menerangkan bahwa:`;
+    doc.text(introText, 22, curY);
 
     const colLabelX = 36;
     const colColonX = 95;
@@ -614,42 +731,102 @@ export const renderSertifikatFront = (
 
     curY += 5;
     doc.setFont('Helvetica', 'normal');
-    doc.text('Sertifikat ini merupakan bagian yang tidak terpisahkan dari IJAZAH siswa yang bersangkutan.', 22, curY);
+    const footerNote =
+      options?.customFooterNote?.trim() ||
+      'Sertifikat ini merupakan bagian yang tidak terpisahkan dari IJAZAH siswa yang bersangkutan.';
+    doc.text(footerNote, 22, curY);
 
     const bottomY = Math.min(153, curY + 7);
+    const frontSigners = options?.frontSigners && options.frontSigners.length > 0 ? options.frontSigners : null;
+    const useMultiFrontSig = Boolean(frontSigners && frontSigners.length > 1);
+    const photoX = useMultiFrontSig ? 28 : 38;
+
     doc.setDrawColor(90, 122, 168);
     doc.setLineWidth(0.3);
-    doc.rect(38, bottomY, 26, 35);
+    doc.rect(photoX, bottomY, 26, 35);
     doc.setDrawColor(0, 0, 0);
     const fotoToUse = options?.fotoSiswaBase64 || siswa.foto;
     if (fotoToUse) {
       try {
-        doc.addImage(fotoToUse, 'JPEG', 38, bottomY, 26, 35);
+        doc.addImage(fotoToUse, 'JPEG', photoX, bottomY, 26, 35);
       } catch {
         doc.setFontSize(8.5);
-        doc.text('Pas foto', 51, bottomY + 15.5, { align: 'center' });
-        doc.text('3 x 4 cm', 51, bottomY + 20.5, { align: 'center' });
+        doc.text('Pas foto', photoX + 13, bottomY + 15.5, { align: 'center' });
+        doc.text('3 x 4 cm', photoX + 13, bottomY + 20.5, { align: 'center' });
       }
     } else {
       doc.setFontSize(8.5);
-      doc.text('Pas foto', 51, bottomY + 15.5, { align: 'center' });
-      doc.text('3 x 4 cm', 51, bottomY + 20.5, { align: 'center' });
+      doc.text('Pas foto', photoX + 13, bottomY + 15.5, { align: 'center' });
+      doc.text('3 x 4 cm', photoX + 13, bottomY + 20.5, { align: 'center' });
     }
 
-    const sigX = 212;
-    doc.setFontSize(9.5);
-    doc.setFont('Helvetica', 'normal');
-    doc.text(tanggalTerbit, sigX, bottomY + 4, { align: 'left' });
-    doc.text('Kepala Sekolah,', sigX, bottomY + 9, { align: 'left' });
-
-    const kepsekNameY = bottomY + 30;
-    doc.setFont('Helvetica', 'bold');
-    doc.text(kepalaSekolahNama, sigX, kepsekNameY, { align: 'left' });
-    const formattedNip = formatNip(kepalaSekolahNip);
-    if (formattedNip) {
+    if (useMultiFrontSig && frontSigners) {
+      const areaStartX = 66;
+      const areaWidth = 212;
+      const colCount = Math.min(frontSigners.length, 4);
+      const colW = areaWidth / colCount;
+      frontSigners.slice(0, 4).forEach((slot, idx) => {
+        const cx = areaStartX + colW * idx + colW / 2;
+        let hy = bottomY + 2;
+        doc.setFont('Helvetica', 'normal');
+        doc.setFontSize(8.5);
+        if (slot.showTitimangsa) {
+          doc.text(tanggalTerbit, cx, hy, { align: 'center' });
+          hy += 4;
+        }
+        if (slot.headerPrefix) {
+          doc.text(slot.headerPrefix, cx, hy, { align: 'center' });
+          hy += 4;
+        }
+        const roleLines = String(slot.roleTitle || '')
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean);
+        roleLines.forEach((line, lIdx) => {
+          doc.setFont('Helvetica', lIdx > 0 ? 'bold' : 'normal');
+          let fSize = lIdx > 0 ? 8 : 8.5;
+          doc.setFontSize(fSize);
+          while (doc.getTextWidth(line) > colW - 6 && fSize > 5.5) {
+            fSize -= 0.3;
+            doc.setFontSize(fSize);
+          }
+          doc.text(line, cx, hy, { align: 'center' });
+          hy += 3.8;
+        });
+        const nameY = Math.min(191, Math.max(bottomY + 30, hy + 13));
+        if (slot.personName) {
+          doc.setFont('Helvetica', 'bold');
+          let nSize = 8.5;
+          doc.setFontSize(nSize);
+          while (doc.getTextWidth(slot.personName) > colW - 6 && nSize > 6) {
+            nSize -= 0.3;
+            doc.setFontSize(nSize);
+          }
+          doc.text(slot.personName, cx, nameY, { align: 'center' });
+        }
+        const nipLabel = formatNip(slot.nip);
+        if (nipLabel) {
+          doc.setFont('Helvetica', 'normal');
+          doc.setFontSize(7.8);
+          doc.text(nipLabel, cx, nameY + 4.2, { align: 'center' });
+        }
+      });
+    } else {
+      const sigX = 212;
+      doc.setFontSize(9.5);
       doc.setFont('Helvetica', 'normal');
-      doc.setFontSize(9);
-      doc.text(formattedNip, sigX, kepsekNameY + 4.5, { align: 'left' });
+      doc.text(tanggalTerbit, sigX, bottomY + 4, { align: 'left' });
+      doc.text('Kepala Sekolah,', sigX, bottomY + 9, { align: 'left' });
+
+      const kepsekNameY = bottomY + 30;
+      doc.setFont('Helvetica', 'bold');
+      doc.text(kepalaSekolahNama, sigX, kepsekNameY, { align: 'left' });
+      const formattedNip = formatNip(kepalaSekolahNip);
+      if (formattedNip) {
+        doc.setFont('Helvetica', 'normal');
+        doc.setFontSize(9);
+        doc.text(formattedNip, sigX, kepsekNameY + 4.5, { align: 'left' });
+      }
     }
     return;
   }
@@ -774,9 +951,12 @@ export const renderSertifikatFront = (
   doc.setLineWidth(0.3);
   doc.line(sigX - nameWidth / 2, kepsekNameY + 0.8, sigX + nameWidth / 2, kepsekNameY + 0.8);
 
-  doc.setFont('Helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.text(`NIP. ${kepalaSekolahNip}`, sigX, kepsekNameY + 5, { align: 'center' });
+  const kepsekNipFormatted = formatNip(kepalaSekolahNip);
+  if (kepsekNipFormatted) {
+    doc.setFont('Helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.text(kepsekNipFormatted, sigX, kepsekNameY + 5, { align: 'center' });
+  }
 };
 
 export interface PdfBackSignerSlot {
@@ -797,6 +977,8 @@ export const renderSertifikatBack = (
     picJabatan?: string;
     backSigners?: PdfBackSignerSlot[];
     templateVariant?: 'CLASSIC_FORMAL' | 'CLASSIC_EXTENDED';
+    periodeMulai?: string | Date | null;
+    periodeSelesai?: string | Date | null;
   }
 ) => {
   const showDudiName = options?.showDudiName ?? true;
@@ -806,25 +988,35 @@ export const renderSertifikatBack = (
   const normalizedSiswa = normalizeStudentIdentity(siswa);
 
   if (options?.templateVariant === 'CLASSIC_EXTENDED') {
-    const ext = buildClassicExtendedModel(data);
+    const ext = buildClassicExtendedModel(data, options?.periodeMulai, options?.periodeSelesai);
+    const totalRows =
+      2 +
+      1 +
+      ext.softRows.length +
+      1 +
+      ext.hardRows.length +
+      (ext.hasSectionC ? 1 + ext.sectionCRows.length : 0) +
+      ext.summaryRows.length;
+    const isDenseBack = totalRows >= 18;
+
     doc.setDrawColor(90, 122, 168);
     doc.setLineWidth(0.35);
     doc.rect(8, 8, 281, 194);
     doc.setDrawColor(0, 0, 0);
 
     doc.setFont('Times', 'normal');
-    doc.setFontSize(12);
-    doc.text('Daftar Nilai', pageWidth / 2, 16, { align: 'center' });
-    doc.setFontSize(13);
-    doc.text('PRAKTIK KERJA LAPANGAN (PKL)', pageWidth / 2, 22, { align: 'center' });
+    doc.setFontSize(ext.hasSectionC ? 11 : 12);
+    doc.text('Daftar Nilai', pageWidth / 2, 14.5, { align: 'center' });
+    doc.setFontSize(ext.hasSectionC ? 12 : 13);
+    doc.text('PRAKTIK KERJA LAPANGAN (PKL)', pageWidth / 2, 20, { align: 'center' });
 
-    let curY = 28.5;
-    const labelX = 52;
-    const colonX = 116;
-    const valX = 119;
-    const gap = 4.5;
+    let curY = 25.5;
+    const labelX = 50;
+    const colonX = 114;
+    const valX = 117;
+    const gap = ext.hasSectionC ? 3.8 : 4.4;
     doc.setFont('Helvetica', 'normal');
-    doc.setFontSize(8.8);
+    doc.setFontSize(ext.hasSectionC ? 8.2 : 8.8);
 
     doc.text('Nama', labelX, curY);
     doc.text(':', colonX, curY);
@@ -857,7 +1049,7 @@ export const renderSertifikatBack = (
       [
         { content: 'A.', styles: { fontStyle: 'bold', halign: 'center' } },
         {
-          content: ext.hasSectionC ? `SOFT SKILL (Bobot ${ext.softWeight}%)` : 'SOFT SKILL',
+          content: 'SOFT SKILL',
           colSpan: 3,
           styles: { fontStyle: 'bold', halign: 'left' },
         },
@@ -871,7 +1063,7 @@ export const renderSertifikatBack = (
       [
         { content: 'B.', styles: { fontStyle: 'bold', halign: 'center' } },
         {
-          content: ext.hasSectionC ? `HARD SKILL (Bobot ${ext.hardWeight}%)` : 'HARD SKILL',
+          content: 'HARD SKILL',
           colSpan: 3,
           styles: { fontStyle: 'bold', halign: 'left' },
         },
@@ -888,7 +1080,7 @@ export const renderSertifikatBack = (
       extBody.push([
         { content: 'C.', styles: { fontStyle: 'bold', halign: 'center' } },
         {
-          content: `UJIAN/PRESENTASI JURNAL PKL (Bobot ${ext.schoolWeight}%)`,
+          content: ext.sectionCTitle,
           colSpan: 3,
           styles: { fontStyle: 'bold', halign: 'left' },
         },
@@ -903,21 +1095,17 @@ export const renderSertifikatBack = (
       });
     }
 
-    extBody.push([
-      { content: '', styles: { halign: 'center' } },
-      { content: 'Jumlah Nilai', styles: { fontStyle: 'bold', halign: 'center' } },
-      { content: ext.jumlahNilai > 0 ? String(ext.jumlahNilai) : '', styles: { fontStyle: 'bold', halign: 'center' } },
-      { content: '', styles: { halign: 'center' } },
-    ]);
-    extBody.push([
-      { content: '', styles: { halign: 'center' } },
-      { content: 'Nilai Akhir Rata-Rata', styles: { fontStyle: 'bold', halign: 'center' } },
-      { content: ext.avgScore > 0 ? ext.avgScoreFormatted : '', styles: { fontStyle: 'bold', halign: 'center' } },
-      { content: ext.avgScore > 0 ? ext.predikatHuruf : '', styles: { fontStyle: 'bold', halign: 'center' } },
-    ]);
+    ext.summaryRows.forEach((sr) => {
+      extBody.push([
+        { content: '', styles: { halign: 'center' } },
+        { content: sr.label, styles: { fontStyle: 'bold', halign: 'center' } },
+        { content: sr.angka, styles: { fontStyle: 'bold', halign: 'center' } },
+        { content: sr.huruf, styles: { fontStyle: 'bold', halign: 'center' } },
+      ]);
+    });
 
     autoTable(doc, {
-      startY: curY + 3.5,
+      startY: curY + 2.8,
       margin: { left: 46, right: 46, bottom: 8 },
       pageBreak: 'avoid',
       rowPageBreak: 'avoid',
@@ -936,19 +1124,20 @@ export const renderSertifikatBack = (
       theme: 'grid',
       styles: {
         font: 'Times',
-        fontSize: ext.hasSectionC ? 8.0 : 8.8,
+        fontSize: isDenseBack ? 7.4 : ext.hasSectionC ? 7.8 : 8.6,
         textColor: [0, 0, 0],
         lineColor: [0, 0, 0],
         lineWidth: 0.2,
-        cellPadding: ext.hasSectionC ? [0.85, 2] : [1.2, 2],
-        minCellHeight: ext.hasSectionC ? 4.0 : 4.8,
+        cellPadding: isDenseBack ? [0.55, 1.8] : ext.hasSectionC ? [0.75, 2] : [1.15, 2],
+        minCellHeight: isDenseBack ? 3.5 : ext.hasSectionC ? 3.9 : 4.7,
       },
       headStyles: {
         fillColor: [255, 255, 255],
         textColor: [0, 0, 0],
         lineWidth: 0.2,
         lineColor: [0, 0, 0],
-        fontSize: 9,
+        fontSize: isDenseBack ? 8.2 : 8.8,
+        cellPadding: isDenseBack ? [0.6, 1.8] : [0.9, 2],
       },
       columnStyles: {
         0: { cellWidth: 14 },
@@ -959,31 +1148,103 @@ export const renderSertifikatBack = (
     });
 
     const extTableEndY = (doc as any).lastAutoTable?.finalY ?? 150;
-    const extFooterY = extTableEndY + 3.5;
+    const extFooterY = extTableEndY + 2.8;
+    const extKota = data.sekolah?.kota || '';
+    const extTanggalTerbit =
+      data.tanggal_terbit ||
+      (extKota ? `${extKota}, ${formatTanggalIndonesia(new Date())}` : formatTanggalIndonesia(new Date()));
+    const extBackSigners = options?.backSigners && options.backSigners.length > 0 ? options.backSigners : null;
+
+    if (extBackSigners && extBackSigners.length >= 2) {
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.2);
+      doc.rect(46, extFooterY, 205, 5.2);
+      doc.setFont('Helvetica', 'normal');
+      doc.setFontSize(7.2);
+      doc.text(
+        'Keterangan nilai:   90,00 - 100 = A (Sangat Baik)   |   80,00 - 89,99 = B (Baik)   |   70,00 - 79,99 = C (Cukup)   |   < 70,00 = D (Kurang)',
+        pageWidth / 2,
+        extFooterY + 3.6,
+        { align: 'center' }
+      );
+
+      const signStartY = extFooterY + 8.5;
+      const count = Math.min(extBackSigners.length, 4);
+      const marginX = 46;
+      const usableWidth = 205;
+      const colWidth = usableWidth / count;
+      const lineY = Math.min(196, signStartY + 18);
+
+      extBackSigners.slice(0, 4).forEach((slot, idx) => {
+        const cx = marginX + colWidth * idx + colWidth / 2;
+        let hy = signStartY;
+        doc.setFont('Helvetica', 'normal');
+        doc.setFontSize(7.8);
+        if (slot.showTitimangsa) {
+          doc.text(extTanggalTerbit, cx, hy, { align: 'center' });
+          hy += 3.4;
+        }
+        if (slot.headerPrefix) {
+          doc.text(slot.headerPrefix, cx, hy, { align: 'center' });
+          hy += 3.4;
+        }
+        const roleLines = String(slot.roleTitle || '')
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean);
+        roleLines.forEach((line, lIdx) => {
+          doc.setFont('Helvetica', lIdx > 0 ? 'bold' : 'normal');
+          let fSize = lIdx > 0 ? 7.4 : 7.8;
+          doc.setFontSize(fSize);
+          while (doc.getTextWidth(line) > colWidth - 6 && fSize > 5.5) {
+            fSize -= 0.25;
+            doc.setFontSize(fSize);
+          }
+          doc.text(line, cx, hy, { align: 'center' });
+          hy += 3.4;
+        });
+        const effLineY = Math.min(196, Math.max(lineY, hy + 9));
+        const halfLine = Math.min(30, Math.max(18, (colWidth - 8) / 2));
+        doc.setLineWidth(0.25);
+        doc.line(cx - halfLine, effLineY, cx + halfLine, effLineY);
+        if (slot.personName && slot.personName.trim()) {
+          doc.setFont('Helvetica', 'bold');
+          let nSize = 7.8;
+          doc.setFontSize(nSize);
+          while (doc.getTextWidth(slot.personName) > colWidth - 6 && nSize > 5.8) {
+            nSize -= 0.25;
+            doc.setFontSize(nSize);
+          }
+          doc.text(slot.personName, cx, effLineY - 1.2, { align: 'center' });
+        }
+        const nipFormatted = formatNip(slot.nip);
+        if (nipFormatted) {
+          doc.setFont('Helvetica', 'normal');
+          doc.setFontSize(7);
+          doc.text(nipFormatted, cx, effLineY + 3.2, { align: 'center' });
+        }
+      });
+      return;
+    }
 
     doc.setFont('Helvetica', 'italic');
     doc.setFontSize(7.5);
-    doc.text('Keterangan nilai:', 58, extFooterY + 2);
+    doc.text('Keterangan nilai:', 54, extFooterY + 1.8);
 
     autoTable(doc, {
-      startY: extFooterY + 3.5,
-      margin: { left: 58, right: 185 },
-      tableWidth: 64,
+      startY: extFooterY + 3,
+      margin: { left: 54, right: 175 },
+      tableWidth: 68,
       theme: 'grid',
       head: [['No.', 'Rentang Nilai Angka', 'Huruf', 'Predikat']],
-      body: [
-        ['1.', '90 - 100', 'A', 'Sangat Baik'],
-        ['2.', '80 - 89', 'B', 'Baik'],
-        ['3.', '70 - 79', 'C', 'Cukup'],
-        ['4.', '< 70', 'D', 'Kurang'],
-      ],
+      body: ext.legendRows.map((lr) => [lr.no, lr.range, lr.huruf, lr.predikat]),
       styles: {
         font: 'Helvetica',
-        fontSize: 7,
+        fontSize: 6.8,
         textColor: [0, 0, 0],
         lineColor: [0, 0, 0],
         lineWidth: 0.2,
-        cellPadding: [0.6, 1.2],
+        cellPadding: [0.45, 1.1],
         halign: 'center',
       },
       headStyles: {
@@ -993,26 +1254,31 @@ export const renderSertifikatBack = (
       },
       columnStyles: {
         0: { cellWidth: 8 },
-        1: { cellWidth: 23 },
+        1: { cellWidth: 26 },
         2: { cellWidth: 11 },
-        3: { cellWidth: 22, halign: 'left' },
+        3: { cellWidth: 23, halign: 'left' },
       },
     });
 
-    const extPicNama = options?.picNama !== undefined ? options.picNama : (mitra.instruktur_nama || mitra.penanggung_jawab_nama || '');
+    const extPicNama =
+      options?.picNama !== undefined
+        ? options.picNama
+        : mitra.instruktur_nama || mitra.penanggung_jawab_nama || '';
+    const extPicJabatan =
+      options?.picJabatan || 'Penanggung jawab perusahaan/Instansi/Dunia Usaha,';
     const sigRightX = 204;
     doc.setFont('Helvetica', 'normal');
-    doc.setFontSize(8.8);
-    doc.text('Penanggung jawab perusahaan/Instansi/Dunia Usaha,', sigRightX, extFooterY + 2, { align: 'center' });
+    doc.setFontSize(8.5);
+    doc.text(extPicJabatan, sigRightX, extFooterY + 1.8, { align: 'center' });
     if (showDudiName && mitra.nama) {
       doc.setFont('Helvetica', 'bold');
-      doc.setFontSize(8.2);
-      doc.text(mitra.nama, sigRightX, extFooterY + 6.5, { align: 'center' });
+      doc.setFontSize(8);
+      doc.text(mitra.nama.toUpperCase(), sigRightX, extFooterY + 6, { align: 'center' });
     }
-    const sigLineY = Math.min(194, extFooterY + 26);
+    const sigLineY = Math.min(196, extFooterY + (isDenseBack ? 20 : 23));
     if (showPicName && extPicNama && extPicNama.trim().length > 0) {
       doc.setFont('Helvetica', 'bold');
-      doc.setFontSize(8.8);
+      doc.setFontSize(8.5);
       doc.text(extPicNama, sigRightX, sigLineY - 1.5, { align: 'center' });
       doc.setLineWidth(0.3);
       doc.line(sigRightX - 34, sigLineY, sigRightX + 34, sigLineY);
@@ -1322,8 +1588,10 @@ export const renderSertifikatBack = (
 
   const finalTableY = (doc as any).lastAutoTable?.finalY ?? (hasSchoolEval ? 130 : 145);
   const footerY = finalTableY + (hasSchoolEval ? 5 : 6);
-  const kotaSekolah = data.sekolah?.kota || 'Purwakarta';
-  const tanggalTerbit = data.tanggal_terbit || `${kotaSekolah}, 22 Desember 2025`;
+  const kotaSekolah = data.sekolah?.kota || '';
+  const tanggalTerbit =
+    data.tanggal_terbit ||
+    (kotaSekolah ? `${kotaSekolah}, ${formatTanggalIndonesia(new Date())}` : formatTanggalIndonesia(new Date()));
   const customBackSigners = options?.backSigners && options.backSigners.length > 0 ? options.backSigners : null;
 
   /**
@@ -1522,8 +1790,14 @@ export const generateSertifikatPdf = async (
     showPicName?: boolean;
     picNama?: string;
     picJabatan?: string;
+    frontSigners?: PdfBackSignerSlot[];
     backSigners?: PdfBackSignerSlot[];
     templateVariant?: 'CLASSIC_FORMAL' | 'CLASSIC_EXTENDED';
+    showDefaultKop?: boolean;
+    customIntroText?: string;
+    customFooterNote?: string;
+    periodeMulai?: string | Date | null;
+    periodeSelesai?: string | Date | null;
   }
 ): Promise<jsPDF> => {
   const mode = options?.mode || 'all';
@@ -1567,6 +1841,8 @@ export const generateSertifikatPdf = async (
       picJabatan: options?.picJabatan,
       backSigners: options?.backSigners,
       templateVariant: options?.templateVariant,
+      periodeMulai: options?.periodeMulai,
+      periodeSelesai: options?.periodeSelesai,
     });
   }
 
@@ -1585,8 +1861,14 @@ export const generateSertifikatSinglePdf = async (
     showPicName?: boolean;
     picNama?: string;
     picJabatan?: string;
+    frontSigners?: PdfBackSignerSlot[];
     backSigners?: PdfBackSignerSlot[];
     templateVariant?: 'CLASSIC_FORMAL' | 'CLASSIC_EXTENDED';
+    showDefaultKop?: boolean;
+    customIntroText?: string;
+    customFooterNote?: string;
+    periodeMulai?: string | Date | null;
+    periodeSelesai?: string | Date | null;
   }
 ): Promise<{ blobUrl: string; filename: string }> => {
   const doc = await generateSertifikatPdf(data, {
@@ -1597,8 +1879,14 @@ export const generateSertifikatSinglePdf = async (
     showPicName: options?.showPicName ?? true,
     picNama: options?.picNama,
     picJabatan: options?.picJabatan,
+    frontSigners: options?.frontSigners,
     backSigners: options?.backSigners,
     templateVariant: options?.templateVariant,
+    showDefaultKop: options?.showDefaultKop,
+    customIntroText: options?.customIntroText,
+    customFooterNote: options?.customFooterNote,
+    periodeMulai: options?.periodeMulai,
+    periodeSelesai: options?.periodeSelesai,
   });
 
   const cleanName = (data.siswa.nama_siswa || 'Siswa').replace(/\s+/g, '_');
@@ -1622,9 +1910,14 @@ export const generateSertifikatBatchPdf = async (
     showPicName?: boolean;
     picNama?: string;
     picJabatan?: string;
+    frontSigners?: PdfBackSignerSlot[];
+    resolveFrontSigners?: (item: SertifikatPklPrintData) => PdfBackSignerSlot[];
     backSigners?: PdfBackSignerSlot[];
     resolveBackSigners?: (item: SertifikatPklPrintData) => PdfBackSignerSlot[];
     templateVariant?: 'CLASSIC_FORMAL' | 'CLASSIC_EXTENDED';
+    showDefaultKop?: boolean;
+    customIntroText?: string;
+    customFooterNote?: string;
   }
 ): Promise<{ blobUrl: string; filename: string }> => {
   const doc = new jsPDF({
@@ -1651,6 +1944,12 @@ export const generateSertifikatBatchPdf = async (
       logoSekolahAspect: logoSekolahOpt?.aspect,
       fotoSiswaBase64: fotoSiswaOpt?.dataUrl || data.siswa.foto,
       templateVariant: options?.templateVariant,
+      showDefaultKop: options?.showDefaultKop,
+      customIntroText: options?.customIntroText,
+      customFooterNote: options?.customFooterNote,
+      periodeMulai: data.tanggal_mulai,
+      periodeSelesai: data.tanggal_selesai,
+      frontSigners: options?.resolveFrontSigners ? options.resolveFrontSigners(data) : options?.frontSigners,
     };
 
     if (index > 0) {
@@ -1666,6 +1965,8 @@ export const generateSertifikatBatchPdf = async (
       picJabatan: options?.picJabatan,
       backSigners: options?.resolveBackSigners ? options.resolveBackSigners(data) : options?.backSigners,
       templateVariant: options?.templateVariant,
+      periodeMulai: data.tanggal_mulai,
+      periodeSelesai: data.tanggal_selesai,
     });
   }
 

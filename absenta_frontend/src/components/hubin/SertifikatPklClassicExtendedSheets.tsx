@@ -16,7 +16,7 @@ export const SertifikatPklClassicExtendedFrontSheet: React.FC<SertifikatModernRe
     const { student, schoolTitleName, waktuPelaksanaan, predikatTitle } = model;
 
     const showDefaultKop = settings.showDefaultKop !== false;
-    const durasiJp = settings.overrideDurasiJp || String(certData.durasi_jp || '792');
+    const durasiJp = settings.overrideDurasiJp || (certData.durasi_jp ? String(certData.durasi_jp) : '-');
     const kepsekNama = settings.overrideKepalaSekolah || certData.sekolah?.kepala_sekolah || '';
     const kepsekNipFormatted = formatNip(settings.overrideNipKepala ?? certData.sekolah?.nip_kepala);
     const introLine =
@@ -209,17 +209,13 @@ export const SertifikatPklClassicExtendedBackSheet: React.FC<SertifikatModernRen
     const model = buildClassicExtendedModel(certData, periodeMulai, periodeSelesai);
     const {
       student,
-      softWeight,
-      hardWeight,
-      schoolWeight,
       hasSectionC,
+      sectionCTitle,
       softRows,
       hardRows,
       sectionCRows,
-      jumlahNilai,
-      avgScore,
-      avgScoreFormatted,
-      predikatHuruf,
+      summaryRows,
+      legendRows,
     } = model;
 
     const backSigners = resolveActiveBackPklSigners(
@@ -239,19 +235,36 @@ export const SertifikatPklClassicExtendedBackSheet: React.FC<SertifikatModernRen
 
     const picNama =
       certData.mitra.instruktur_nama || certData.mitra.penanggung_jawab_nama || '';
-    const cellPad = hasSectionC ? 'py-[2px] px-2 text-[11px]' : 'py-[3.5px] px-2 text-[11.5px]';
+    const totalTableRows =
+      2 +
+      1 +
+      softRows.length +
+      1 +
+      hardRows.length +
+      (hasSectionC ? 1 + sectionCRows.length : 0) +
+      summaryRows.length;
+    const isDenseBack = totalTableRows >= 18;
+    const cellPad = isDenseBack
+      ? 'py-[1px] px-2 text-[10px] leading-[1.2]'
+      : hasSectionC
+      ? 'py-[1.5px] px-2 text-[10.5px] leading-[1.25]'
+      : 'py-[3px] px-2 text-[11.5px] leading-[1.3]';
 
     return (
       <div
         className="cert-modern-page w-[1050px] h-[742px] bg-white text-black relative overflow-hidden box-border select-text p-[18px]"
         style={{ letterSpacing: 'normal' }}
       >
-        <div className="w-full h-full border border-[#5a7aa8] px-16 py-5 flex flex-col justify-between box-border">
+        <div
+          className={`w-full h-full border border-[#5a7aa8] ${
+            hasSectionC ? 'px-14 py-3' : 'px-16 py-4.5'
+          } flex flex-col justify-between box-border`}
+        >
           <div>
             {/* Judul 2 Baris Serif */}
-            <div className="text-center font-serif leading-tight mb-2">
-              <div className={hasSectionC ? 'text-[15px]' : 'text-[16px]'}>Daftar Nilai</div>
-              <div className={hasSectionC ? 'text-[16px] uppercase' : 'text-[17px] uppercase'}>
+            <div className={`text-center font-serif leading-tight ${hasSectionC ? 'mb-1' : 'mb-2'}`}>
+              <div className={hasSectionC ? 'text-[14px]' : 'text-[16px]'}>Daftar Nilai</div>
+              <div className={hasSectionC ? 'text-[15px] uppercase' : 'text-[17px] uppercase'}>
                 PRAKTIK KERJA LAPANGAN (PKL)
               </div>
             </div>
@@ -259,7 +272,9 @@ export const SertifikatPklClassicExtendedBackSheet: React.FC<SertifikatModernRen
             {/* 5 Baris Identitas di Atas Tabel */}
             <div
               className={`grid grid-cols-[240px_12px_1fr] font-sans ${
-                hasSectionC ? 'text-[10.5px] gap-y-[1px] mb-2' : 'text-[11.5px] gap-y-[2px] mb-3'
+                hasSectionC
+                  ? 'text-[10px] leading-[1.25] gap-y-0 mb-1.5'
+                  : 'text-[11.5px] gap-y-[2px] mb-2.5'
               } pl-20`}
             >
               <div>Nama</div>
@@ -284,48 +299,71 @@ export const SertifikatPklClassicExtendedBackSheet: React.FC<SertifikatModernRen
             </div>
 
             {/* Tabel Aspek Penilaian */}
-            <div className="mx-12">
+            <div className="mx-10">
               <table className="w-full border-collapse border border-black font-serif text-black">
                 <thead>
-                  <tr className="border-b border-black text-center font-normal">
-                    <th rowSpan={2} className={`w-12 border-r border-black ${hasSectionC ? 'py-1 text-[11.5px]' : 'py-1.5 text-[12px]'}`}>
+                  <tr className="text-center font-normal">
+                    <th
+                      rowSpan={2}
+                      className={`w-12 border border-black ${
+                        isDenseBack ? 'py-0.5 text-[11px]' : hasSectionC ? 'py-0.5 text-[11.5px]' : 'py-1.5 text-[12px]'
+                      }`}
+                    >
                       No.
                     </th>
-                    <th rowSpan={2} className={`border-r border-black ${hasSectionC ? 'py-1 text-[11.5px]' : 'py-1.5 text-[12px]'}`}>
+                    <th
+                      rowSpan={2}
+                      className={`border border-black ${
+                        isDenseBack ? 'py-0.5 text-[11px]' : hasSectionC ? 'py-0.5 text-[11.5px]' : 'py-1.5 text-[12px]'
+                      }`}
+                    >
                       Aspek Penilaian
                     </th>
-                    <th colSpan={2} className={`border-b border-black ${hasSectionC ? 'py-0.5 text-[11.5px]' : 'py-1 text-[12px]'}`}>
+                    <th
+                      colSpan={2}
+                      className={`border border-black ${
+                        isDenseBack ? 'py-0.5 text-[11px]' : hasSectionC ? 'py-0.5 text-[11.5px]' : 'py-1 text-[12px]'
+                      }`}
+                    >
                       Nilai
                     </th>
                   </tr>
-                  <tr className="border-b border-black text-center font-normal">
-                    <th className={`w-32 border-r border-black ${hasSectionC ? 'py-0.5 text-[11px]' : 'py-1 text-[11.5px]'}`}>
+                  <tr className="text-center font-normal">
+                    <th
+                      className={`w-32 border border-black ${
+                        isDenseBack ? 'py-0.5 text-[10.5px]' : hasSectionC ? 'py-0.5 text-[11px]' : 'py-1 text-[11.5px]'
+                      }`}
+                    >
                       Angka
                     </th>
-                    <th className={`w-32 ${hasSectionC ? 'py-0.5 text-[11px]' : 'py-1 text-[11.5px]'}`}>
+                    <th
+                      className={`w-32 border border-black ${
+                        isDenseBack ? 'py-0.5 text-[10.5px]' : hasSectionC ? 'py-0.5 text-[11px]' : 'py-1 text-[11.5px]'
+                      }`}
+                    >
                       Huruf
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-black">
+                <tbody>
                   {/* A. SOFT SKILL */}
                   <tr>
-                    <td className={`${cellPad} text-center border-r border-black font-bold`}>A.</td>
-                    <td colSpan={3} className={`${cellPad} font-bold`}>
-                      {hasSectionC ? `SOFT SKILL (Bobot ${softWeight}%)` : 'SOFT SKILL'}
+                    <td className={`${cellPad} text-center border border-black font-bold`}>A.</td>
+                    <td colSpan={3} className={`${cellPad} border border-black font-bold`}>
+                      SOFT SKILL
                     </td>
                   </tr>
                   {softRows?.map((r) => (
                     <tr key={`soft-${r.no}`}>
-                      <td className={`${cellPad} text-center border-r border-black`} />
-                      <td className={`${cellPad} border-r border-black pl-5`}>
+                      <td className={`${cellPad} text-center border border-black`} />
+                      <td className={`${cellPad} border border-black pl-5`}>
                         <span className="inline-block w-6">{r.no}</span>
                         {r.label}
                       </td>
-                      <td className={`${cellPad} text-center border-r border-black`}>
+                      <td className={`${cellPad} text-center border border-black`}>
                         {r.value !== null ? r.value : ''}
                       </td>
-                      <td className={`${cellPad} text-center`}>
+                      <td className={`${cellPad} text-center border border-black`}>
                         {r.huruf !== '-' ? r.huruf : ''}
                       </td>
                     </tr>
@@ -333,47 +371,47 @@ export const SertifikatPklClassicExtendedBackSheet: React.FC<SertifikatModernRen
 
                   {/* B. HARD SKILL */}
                   <tr>
-                    <td className={`${cellPad} text-center border-r border-black font-bold`}>B.</td>
-                    <td colSpan={3} className={`${cellPad} font-bold`}>
-                      {hasSectionC ? `HARD SKILL (Bobot ${hardWeight}%)` : 'HARD SKILL'}
+                    <td className={`${cellPad} text-center border border-black font-bold`}>B.</td>
+                    <td colSpan={3} className={`${cellPad} border border-black font-bold`}>
+                      HARD SKILL
                     </td>
                   </tr>
                   {hardRows?.map((r) => (
                     <tr key={`hard-${r.no}`}>
-                      <td className={`${cellPad} text-center border-r border-black`} />
-                      <td className={`${cellPad} border-r border-black pl-5`}>
+                      <td className={`${cellPad} text-center border border-black`} />
+                      <td className={`${cellPad} border border-black pl-5`}>
                         <span className="inline-block w-6">{r.no}</span>
                         {r.label}
                       </td>
-                      <td className={`${cellPad} text-center border-r border-black`}>
+                      <td className={`${cellPad} text-center border border-black`}>
                         {r.value !== null ? r.value : ''}
                       </td>
-                      <td className={`${cellPad} text-center`}>
+                      <td className={`${cellPad} text-center border border-black`}>
                         {r.huruf !== '-' ? r.huruf : ''}
                       </td>
                     </tr>
                   ))}
 
-                  {/* C. UJIAN/PRESENTASI JURNAL PKL */}
+                  {/* C. UJIAN / SIDANG / EVALUASI SEKOLAH (100% Dinamis dari DB) */}
                   {hasSectionC && (
                     <>
                       <tr>
-                        <td className={`${cellPad} text-center border-r border-black font-bold`}>C.</td>
-                        <td colSpan={3} className={`${cellPad} font-bold`}>
-                          UJIAN/PRESENTASI JURNAL PKL (Bobot {schoolWeight}%)
+                        <td className={`${cellPad} text-center border border-black font-bold`}>C.</td>
+                        <td colSpan={3} className={`${cellPad} border border-black font-bold`}>
+                          {sectionCTitle}
                         </td>
                       </tr>
                       {sectionCRows?.map((r) => (
                         <tr key={`sidang-${r.no}`}>
-                          <td className={`${cellPad} text-center border-r border-black`} />
-                          <td className={`${cellPad} border-r border-black pl-5`}>
+                          <td className={`${cellPad} text-center border border-black`} />
+                          <td className={`${cellPad} border border-black pl-5`}>
                             <span className="inline-block w-6">{r.no}</span>
                             {r.label}
                           </td>
-                          <td className={`${cellPad} text-center border-r border-black`}>
+                          <td className={`${cellPad} text-center border border-black`}>
                             {r.value !== null ? r.value : ''}
                           </td>
-                          <td className={`${cellPad} text-center`}>
+                          <td className={`${cellPad} text-center border border-black`}>
                             {r.huruf !== '-' ? r.huruf : ''}
                           </td>
                         </tr>
@@ -382,28 +420,20 @@ export const SertifikatPklClassicExtendedBackSheet: React.FC<SertifikatModernRen
                   )}
 
                   {/* Ringkasan Bawah */}
-                  <tr>
-                    <td className={`${cellPad} text-center border-r border-black`} />
-                    <td className={`${cellPad} text-center border-r border-black font-semibold`}>
-                      Jumlah Nilai
-                    </td>
-                    <td className={`${cellPad} text-center border-r border-black font-semibold`}>
-                      {jumlahNilai > 0 ? jumlahNilai : ''}
-                    </td>
-                    <td className={`${cellPad} text-center`} />
-                  </tr>
-                  <tr>
-                    <td className={`${cellPad} text-center border-r border-black`} />
-                    <td className={`${cellPad} text-center border-r border-black font-semibold`}>
-                      Nilai Akhir Rata-Rata
-                    </td>
-                    <td className={`${cellPad} text-center border-r border-black font-semibold`}>
-                      {avgScore > 0 ? avgScoreFormatted : ''}
-                    </td>
-                    <td className={`${cellPad} text-center font-semibold`}>
-                      {avgScore > 0 ? predikatHuruf : ''}
-                    </td>
-                  </tr>
+                  {summaryRows?.map((sr) => (
+                    <tr key={`summary-${sr.label}`}>
+                      <td className={`${cellPad} text-center border border-black`} />
+                      <td className={`${cellPad} text-center border border-black font-semibold`}>
+                        {sr.label}
+                      </td>
+                      <td className={`${cellPad} text-center border border-black font-semibold`}>
+                        {sr.angka}
+                      </td>
+                      <td className={`${cellPad} text-center border border-black font-semibold`}>
+                        {sr.huruf}
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -411,13 +441,14 @@ export const SertifikatPklClassicExtendedBackSheet: React.FC<SertifikatModernRen
 
           {/* Bagian Bawah: Keterangan Nilai + Tanda Tangan */}
           {backSigners.length >= 2 ? (
-            <div className="mx-12 space-y-1.5 pt-1 font-sans">
-              <div className="border border-black px-2.5 py-0.5 flex flex-wrap items-center gap-x-4 text-[9px]">
+            <div className="mx-10 space-y-1 pt-1 font-sans">
+              <div className="border border-black px-2.5 py-0.5 flex flex-wrap items-center justify-center gap-x-4 text-[9px]">
                 <span className="italic font-semibold">Keterangan nilai:</span>
-                <span><strong>90 - 100</strong> A (Sangat Baik)</span>
-                <span><strong>80 - 89</strong> B (Baik)</span>
-                <span><strong>70 - 79</strong> C (Cukup)</span>
-                <span><strong>&lt; 70</strong> D (Kurang)</span>
+                {legendRows?.map((lr) => (
+                  <span key={`leg-strip-${lr.no}`}>
+                    <strong>{lr.range}</strong> {lr.huruf} ({lr.predikat})
+                  </span>
+                ))}
               </div>
               <PklSignaturesBlock
                 signers={backSigners}
@@ -427,65 +458,49 @@ export const SertifikatPklClassicExtendedBackSheet: React.FC<SertifikatModernRen
               />
             </div>
           ) : (
-            <div className="mx-12 flex items-start justify-between pt-2 font-sans">
-              <div className="pl-6">
-                <div className="italic text-[10px] mb-0.5">Keterangan nilai:</div>
-                <table className="border-collapse border border-black text-[9.5px] text-black">
+            <div className="mx-10 flex items-start justify-between pt-1 font-sans">
+              <div className="pl-4">
+                <div className="italic text-[9.5px] mb-0.5">Keterangan nilai:</div>
+                <table className="border-collapse border border-black text-[9px] text-black">
                   <thead>
-                    <tr className="border-b border-black text-center font-semibold">
-                      <th className="border-r border-black px-1.5 py-0.5">No.</th>
-                      <th className="border-r border-black px-2 py-0.5 leading-tight">
+                    <tr className="text-center font-semibold">
+                      <th className="border border-black px-1.5 py-0.5">No.</th>
+                      <th className="border border-black px-2 py-0.5 leading-tight">
                         Rentang<br />Nilai Angka
                       </th>
-                      <th className="border-r border-black px-1.5 py-0.5">Huruf</th>
-                      <th className="px-2.5 py-0.5">Predikat</th>
+                      <th className="border border-black px-1.5 py-0.5">Huruf</th>
+                      <th className="border border-black px-2.5 py-0.5">Predikat</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-black">
-                    <tr>
-                      <td className="border-r border-black px-1.5 py-[1px] text-center">1.</td>
-                      <td className="border-r border-black px-2 py-[1px] text-center">90 - 100</td>
-                      <td className="border-r border-black px-1.5 py-[1px] text-center">A</td>
-                      <td className="px-2.5 py-[1px]">Sangat Baik</td>
-                    </tr>
-                    <tr>
-                      <td className="border-r border-black px-1.5 py-[1px] text-center">2.</td>
-                      <td className="border-r border-black px-2 py-[1px] text-center">80 - 89</td>
-                      <td className="border-r border-black px-1.5 py-[1px] text-center">B</td>
-                      <td className="px-2.5 py-[1px]">Baik</td>
-                    </tr>
-                    <tr>
-                      <td className="border-r border-black px-1.5 py-[1px] text-center">3.</td>
-                      <td className="border-r border-black px-2 py-[1px] text-center">70 - 79</td>
-                      <td className="border-r border-black px-1.5 py-[1px] text-center">C</td>
-                      <td className="px-2.5 py-[1px]">Cukup</td>
-                    </tr>
-                    <tr>
-                      <td className="border-r border-black px-1.5 py-[1px] text-center">4.</td>
-                      <td className="border-r border-black px-2 py-[1px] text-center">&lt; 70</td>
-                      <td className="border-r border-black px-1.5 py-[1px] text-center">D</td>
-                      <td className="px-2.5 py-[1px]">Kurang</td>
-                    </tr>
+                  <tbody>
+                    {legendRows?.map((lr) => (
+                      <tr key={`leg-${lr.no}`}>
+                        <td className="border border-black px-1.5 py-[0.5px] text-center">{lr.no}</td>
+                        <td className="border border-black px-2 py-[0.5px] text-center">{lr.range}</td>
+                        <td className="border border-black px-1.5 py-[0.5px] text-center">{lr.huruf}</td>
+                        <td className="border border-black px-2.5 py-[0.5px]">{lr.predikat}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
 
-              <div className="text-center text-[11px] pr-6 min-w-[280px]">
+              <div className="text-center text-[10.5px] pr-6 min-w-[280px]">
                 <div>
                   {settings.overrideJabatan?.trim() || 'Penanggung jawab perusahaan/Instansi/Dunia Usaha,'}
                 </div>
                 {settings.showDudiName && certData.mitra.nama && (
-                  <div className="font-bold text-[10.5px] mt-0.5 uppercase">
+                  <div className="font-bold text-[10px] mt-0.5 uppercase">
                     {certData.mitra.nama}
                   </div>
                 )}
-                <div className={hasSectionC ? 'h-[34px]' : 'h-[46px]'} />
+                <div className={isDenseBack ? 'h-[26px]' : hasSectionC ? 'h-[30px]' : 'h-[40px]'} />
                 {settings.showPicName && picNama ? (
                   <div className="font-bold underline decoration-black underline-offset-2">
                     {picNama}
                   </div>
                 ) : (
-                  <div className="tracking-widest text-[10.5px]">
+                  <div className="tracking-widest text-[10px]">
                     ............................................................
                   </div>
                 )}

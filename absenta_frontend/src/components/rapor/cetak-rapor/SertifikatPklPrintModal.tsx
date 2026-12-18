@@ -216,135 +216,6 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
     });
   }, [selectedStudent, detailSiswa, placement, certDetail]);
 
-  // Susun data cetak sertifikat
-  const certData: SertifikatPklPrintData | null = useMemo(() => {
-    if (!selectedStudent) return null;
-
-    const storedSettings = getStoredSertifikatSettings();
-    const kotaSekolah = (rawSekolah as any)?.kota || tenantInfo?.city || 'Purwakarta';
-
-    // Resolusi Titimangsa sesuai Pengaturan Hubin (Tahun Pelajaran spesifik atau global)
-    const rawTglTerbit =
-      certDetail?.referensi_sertifikat?.tanggal_terbit ||
-      storedSettings.tanggal_terbit;
-
-    let formattedTglTerbit = '';
-    if (rawTglTerbit) {
-      const parts = String(rawTglTerbit).split('-');
-      if (parts.length === 3) {
-        const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-        formattedTglTerbit = `${parseInt(parts[2], 10)} ${months[parseInt(parts[1], 10) - 1]} ${parts[0]}`;
-      } else {
-        formattedTglTerbit = formatTanggalIndonesia(rawTglTerbit);
-      }
-    } else {
-      formattedTglTerbit = formatTanggalIndonesia(new Date());
-    }
-
-    const tempatTerbit =
-      certDetail?.referensi_sertifikat?.tempat_terbit ||
-      kotaSekolah;
-
-    const tglTerbit = `${tempatTerbit}, ${formattedTglTerbit}`;
-
-    const nomorSertifikat =
-      certDetail?.referensi_sertifikat?.nomor_surat ||
-      placement?.nomor_sertifikat ||
-      certDetail?.nomor_sertifikat ||
-      storedSettings.nomor_sertifikat ||
-      '-';
-
-    const durasiJp =
-      certDetail?.referensi_sertifikat?.durasi_jp ||
-      placement?.durasi_jp ||
-      certDetail?.durasi_jp ||
-      storedSettings.durasi_jp ||
-      '792';
-
-    const assessmentMode =
-      certDetail?.assessment_mode ||
-      storedSettings.assessment_mode ||
-      'DUDI_ONLY';
-
-    const kepsekNama =
-      certDetail?.referensi_sertifikat?.penandatangan_nama ||
-      certDetail?.sekolah?.kepala_sekolah ||
-      tenantInfo?.kepala_sekolah ||
-      rawSekolah?.kepala_sekolah ||
-      '';
-
-    const kepsekNip =
-      certDetail?.referensi_sertifikat?.penandatangan_nip ||
-      certDetail?.sekolah?.nip_kepala ||
-      tenantInfo?.nip_kepala ||
-      (rawSekolah as any)?.nip_kepala_sekolah ||
-      '';
-
-    return {
-      nomor_sertifikat: nomorSertifikat,
-      durasi_jp: durasiJp,
-      tanggal_terbit: tglTerbit,
-      tanggal_mulai: placement?.tanggal_mulai || certDetail?.tanggal_mulai || null,
-      tanggal_selesai: placement?.tanggal_selesai || certDetail?.tanggal_selesai || null,
-      assessment_mode: assessmentMode,
-      weight_dudi: certDetail?.weight_dudi ?? 70,
-      weight_laporan: certDetail?.weight_laporan ?? 15,
-      weight_sidang: certDetail?.weight_sidang ?? 15,
-      sekolah: {
-        nama: certDetail?.sekolah?.nama || rawSekolah?.nama || tenantInfo?.name || 'SMK NEGERI 1 PLERED',
-        alamat: certDetail?.sekolah?.alamat || rawSekolah?.alamat || tenantInfo?.address || '',
-        kota: tempatTerbit,
-        kode_pos: (rawSekolah as any)?.kode_pos || '',
-        telepon: (rawSekolah as any)?.telepon || '',
-        email: (rawSekolah as any)?.email || '',
-        website: (rawSekolah as any)?.website || '',
-        kepala_sekolah: kepsekNama,
-        nip_kepala: kepsekNip,
-        print_header_lines: tenantInfo?.print_header_lines,
-      },
-      siswa: {
-        nama_siswa: studentIdentity.nama,
-        nis: studentIdentity.nis,
-        nisn: studentIdentity.nisn,
-        tempat_lahir: studentIdentity.tempatLahir,
-        tanggal_lahir: studentIdentity.tanggalLahir,
-        foto: studentIdentity.fotoUrl,
-        program_keahlian: studentIdentity.programKeahlian,
-        konsentrasi_keahlian: studentIdentity.jurusanNama,
-        nama_kelas: studentIdentity.namaKelas,
-      },
-      mitra: {
-        nama: certDetail?.Mitra?.nama || placement?.Mitra?.nama || placement?.mitra_nama || 'DU/DI Mitra',
-        alamat: certDetail?.Mitra?.alamat || placement?.alamat_dudi || placement?.Mitra?.alamat || '',
-        penanggung_jawab_nama: certDetail?.penanggung_jawab_nama || placement?.penanggung_jawab_nama || certDetail?.Mitra?.pimpinan_nama || placement?.Mitra?.pimpinan_nama || placement?.Mitra?.pic_nama || certDetail?.Mitra?.nama || 'Pimpinan Perusahaan',
-        penanggung_jawab_jabatan: placement?.penanggung_jawab_jabatan || certDetail?.Mitra?.pimpinan_jabatan || 'Pimpinan Perusahaan',
-        instruktur_nama: certDetail?.instruktur_nama || placement?.instruktur_nama || certDetail?.Mitra?.pic_nama || placement?.Mitra?.pic_nama || certDetail?.Mitra?.pimpinan_nama || '-',
-      },
-      pembimbing: {
-        nama: certDetail?.pembimbing_nama || certDetail?.Pembimbing?.nama_guru || placement?.Pembimbing?.nama_guru || null,
-        nip: certDetail?.pembimbing_nip || certDetail?.Pembimbing?.nip || placement?.Pembimbing?.nip || null,
-      },
-      penilaian: {
-        hard_kompetensi_teknis: certDetail?.hard_kompetensi_teknis ?? placement?.hard_kompetensi_teknis ?? 0,
-        hard_sop_k3lh: certDetail?.hard_sop_k3lh ?? placement?.hard_sop_k3lh ?? 0,
-        hard_alur_bisnis: certDetail?.hard_alur_bisnis ?? placement?.hard_alur_bisnis ?? 0,
-        soft_kedisiplinan: certDetail?.soft_kedisiplinan ?? placement?.soft_kedisiplinan ?? 0,
-        soft_kerajinan_inisiatif: certDetail?.soft_kerajinan_inisiatif ?? placement?.soft_kerajinan_inisiatif ?? 0,
-        soft_kerjasama: certDetail?.soft_kerjasama ?? placement?.soft_kerjasama ?? 0,
-        soft_kejujuran: certDetail?.soft_kejujuran ?? placement?.soft_kejujuran ?? 0,
-        soft_tanggung_jawab: certDetail?.soft_tanggung_jawab ?? placement?.soft_tanggung_jawab ?? 0,
-        nilai_akhir_pkl: certDetail?.nilai_akhir_pkl ?? placement?.nilai_akhir_pkl ?? null,
-        predikat_pkl: certDetail?.predikat_pkl || placement?.predikat_pkl || null,
-        nilai_laporan: certDetail?.nilai_laporan ?? null,
-        nilai_sidang: certDetail?.nilai_sidang ?? null,
-        sidang_materi: (certDetail as unknown as { sidang_materi?: number | null })?.sidang_materi ?? (placement as unknown as { nilai_json?: { sidang_materi?: number | null } })?.nilai_json?.sidang_materi ?? null,
-        sidang_komunikasi: (certDetail as unknown as { sidang_komunikasi?: number | null })?.sidang_komunikasi ?? (placement as unknown as { nilai_json?: { sidang_komunikasi?: number | null } })?.nilai_json?.sidang_komunikasi ?? null,
-        sidang_portofolio: (certDetail as unknown as { sidang_portofolio?: number | null })?.sidang_portofolio ?? (placement as unknown as { nilai_json?: { sidang_portofolio?: number | null } })?.nilai_json?.sidang_portofolio ?? null,
-        sidang_sikap: (certDetail as unknown as { sidang_sikap?: number | null })?.sidang_sikap ?? (placement as unknown as { nilai_json?: { sidang_sikap?: number | null } })?.nilai_json?.sidang_sikap ?? null,
-      },
-    };
-  }, [selectedStudent, placement, certDetail, detailSiswa, rawSekolah, tenantInfo]);
-
   const effectiveSettings = useMemo(() => {
     void settingsRevision;
     const merged = mergeSertifikatSettings(certDetail?.template_config);
@@ -367,6 +238,153 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
     () => effectiveSettings.customLayout || createDefaultCustomLayout('classic'),
     [effectiveSettings.customLayout]
   );
+
+  // Susun data cetak sertifikat
+  const certData: SertifikatPklPrintData | null = useMemo(() => {
+    if (!selectedStudent) return null;
+
+    const storedSettings = getStoredSertifikatSettings();
+    const kotaSekolah =
+      (rawSekolah as unknown as { kota?: string })?.kota ||
+      tenantInfo?.city ||
+      docSigners.city ||
+      '';
+
+    // Resolusi Titimangsa sesuai Pengaturan Hubin (Tahun Pelajaran spesifik atau global)
+    const rawTglTerbit =
+      certDetail?.referensi_sertifikat?.tanggal_terbit ||
+      storedSettings.tanggal_terbit;
+
+    let formattedTglTerbit = '';
+    if (rawTglTerbit) {
+      const parts = String(rawTglTerbit).split('-');
+      if (parts.length === 3) {
+        const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+        formattedTglTerbit = `${parseInt(parts[2], 10)} ${months[parseInt(parts[1], 10) - 1]} ${parts[0]}`;
+      } else {
+        formattedTglTerbit = formatTanggalIndonesia(rawTglTerbit);
+      }
+    } else {
+      formattedTglTerbit = docSigners.dateStr || formatTanggalIndonesia(new Date());
+    }
+
+    const tempatTerbit =
+      certDetail?.referensi_sertifikat?.tempat_terbit ||
+      kotaSekolah;
+
+    const tglTerbit =
+      effectiveSettings.overrideTanggalTerbit ||
+      (tempatTerbit ? `${tempatTerbit}, ${formattedTglTerbit}` : formattedTglTerbit);
+
+    const nomorSertifikat =
+      certDetail?.referensi_sertifikat?.nomor_surat ||
+      placement?.nomor_sertifikat ||
+      certDetail?.nomor_sertifikat ||
+      storedSettings.nomor_sertifikat ||
+      '-';
+
+    const durasiJp =
+      effectiveSettings.overrideDurasiJp ||
+      certDetail?.referensi_sertifikat?.durasi_jp ||
+      placement?.durasi_jp ||
+      certDetail?.durasi_jp ||
+      storedSettings.durasi_jp ||
+      '';
+
+    const assessmentMode = (
+      certDetail?.assessment_mode ||
+      storedSettings.assessment_mode ||
+      'DUDI_ONLY'
+    ) as 'DUDI_ONLY' | 'DUDI_SIDANG' | 'COMPOSITE';
+
+    const kepsekNama =
+      effectiveSettings.overrideKepalaSekolah ||
+      certDetail?.referensi_sertifikat?.penandatangan_nama ||
+      certDetail?.sekolah?.kepala_sekolah ||
+      tenantInfo?.kepala_sekolah ||
+      rawSekolah?.kepala_sekolah ||
+      (docSigners.kepsek?.isAssigned ? docSigners.kepsek.personName : '') ||
+      '';
+
+    const kepsekNip =
+      effectiveSettings.overrideNipKepala ||
+      certDetail?.referensi_sertifikat?.penandatangan_nip ||
+      certDetail?.sekolah?.nip_kepala ||
+      tenantInfo?.nip_kepala ||
+      (rawSekolah as unknown as { nip_kepala_sekolah?: string })?.nip_kepala_sekolah ||
+      (docSigners.kepsek?.isAssigned ? docSigners.kepsek.nip : '') ||
+      '';
+
+    const toNullableNum = (v: unknown): number | null =>
+      v !== undefined && v !== null && v !== '' && !Number.isNaN(Number(v)) ? Number(v) : null;
+
+    return {
+      nomor_sertifikat: nomorSertifikat,
+      durasi_jp: durasiJp,
+      tanggal_terbit: tglTerbit,
+      tanggal_mulai: placement?.tanggal_mulai || certDetail?.tanggal_mulai || null,
+      tanggal_selesai: placement?.tanggal_selesai || certDetail?.tanggal_selesai || null,
+      assessment_mode: assessmentMode,
+      weight_dudi: certDetail?.weight_dudi ?? 70,
+      weight_laporan: certDetail?.weight_laporan ?? 15,
+      weight_sidang: certDetail?.weight_sidang ?? (assessmentMode === 'DUDI_SIDANG' ? 30 : 15),
+      sekolah: {
+        nama: certDetail?.sekolah?.nama || rawSekolah?.nama || tenantInfo?.name || '',
+        alamat: certDetail?.sekolah?.alamat || rawSekolah?.alamat || tenantInfo?.address || '',
+        kota: tempatTerbit,
+        kode_pos: (rawSekolah as unknown as { kode_pos?: string })?.kode_pos || tenantInfo?.kode_pos || '',
+        telepon: (rawSekolah as unknown as { telepon?: string })?.telepon || tenantInfo?.phone || '',
+        email: (rawSekolah as unknown as { email?: string })?.email || tenantInfo?.email || '',
+        website: (rawSekolah as unknown as { website?: string })?.website || tenantInfo?.website || '',
+        kepala_sekolah: kepsekNama,
+        nip_kepala: kepsekNip,
+        nama_dinas_atas: tenantInfo?.nama_dinas_atas,
+        nama_dinas_bawah: tenantInfo?.nama_dinas_bawah,
+        nama_cabang_dinas: tenantInfo?.nama_cabang_dinas,
+        print_header_lines: tenantInfo?.print_header_lines,
+      },
+      siswa: {
+        nama_siswa: studentIdentity.nama,
+        nis: studentIdentity.nis,
+        nisn: studentIdentity.nisn,
+        tempat_lahir: studentIdentity.tempatLahir,
+        tanggal_lahir: studentIdentity.tanggalLahir,
+        foto: studentIdentity.fotoUrl,
+        program_keahlian: studentIdentity.programKeahlian,
+        konsentrasi_keahlian: studentIdentity.jurusanNama,
+        nama_kelas: studentIdentity.namaKelas,
+      },
+      mitra: {
+        nama: certDetail?.Mitra?.nama || placement?.Mitra?.nama || placement?.mitra_nama || '-',
+        alamat: certDetail?.Mitra?.alamat || placement?.alamat_dudi || placement?.Mitra?.alamat || '',
+        penanggung_jawab_nama: certDetail?.penanggung_jawab_nama || placement?.penanggung_jawab_nama || certDetail?.Mitra?.pimpinan_nama || placement?.Mitra?.pimpinan_nama || placement?.Mitra?.pic_nama || '',
+        penanggung_jawab_jabatan: effectiveSettings.overrideJabatan || placement?.penanggung_jawab_jabatan || certDetail?.Mitra?.pimpinan_jabatan || 'Pimpinan Perusahaan',
+        instruktur_nama: certDetail?.instruktur_nama || placement?.instruktur_nama || certDetail?.Mitra?.pic_nama || placement?.Mitra?.pic_nama || certDetail?.Mitra?.pimpinan_nama || '',
+      },
+      pembimbing: {
+        nama: certDetail?.pembimbing_nama || certDetail?.Pembimbing?.nama_guru || placement?.Pembimbing?.nama_guru || null,
+        nip: certDetail?.pembimbing_nip || certDetail?.Pembimbing?.nip || placement?.Pembimbing?.nip || null,
+      },
+      penilaian: {
+        hard_kompetensi_teknis: toNullableNum(certDetail?.hard_kompetensi_teknis ?? placement?.hard_kompetensi_teknis),
+        hard_sop_k3lh: toNullableNum(certDetail?.hard_sop_k3lh ?? placement?.hard_sop_k3lh),
+        hard_alur_bisnis: toNullableNum(certDetail?.hard_alur_bisnis ?? placement?.hard_alur_bisnis),
+        soft_kedisiplinan: toNullableNum(certDetail?.soft_kedisiplinan ?? placement?.soft_kedisiplinan),
+        soft_kerajinan_inisiatif: toNullableNum(certDetail?.soft_kerajinan_inisiatif ?? placement?.soft_kerajinan_inisiatif),
+        soft_kerjasama: toNullableNum(certDetail?.soft_kerjasama ?? placement?.soft_kerjasama),
+        soft_kejujuran: toNullableNum(certDetail?.soft_kejujuran ?? placement?.soft_kejujuran),
+        soft_tanggung_jawab: toNullableNum(certDetail?.soft_tanggung_jawab ?? placement?.soft_tanggung_jawab),
+        nilai_akhir_pkl: certDetail?.nilai_akhir_pkl ?? placement?.nilai_akhir_pkl ?? null,
+        predikat_pkl: certDetail?.predikat_pkl || placement?.predikat_pkl || null,
+        nilai_laporan: certDetail?.nilai_laporan ?? null,
+        nilai_sidang: certDetail?.nilai_sidang ?? null,
+        sidang_materi: (certDetail as unknown as { sidang_materi?: number | null })?.sidang_materi ?? (placement as unknown as { nilai_json?: { sidang_materi?: number | null } })?.nilai_json?.sidang_materi ?? null,
+        sidang_komunikasi: (certDetail as unknown as { sidang_komunikasi?: number | null })?.sidang_komunikasi ?? (placement as unknown as { nilai_json?: { sidang_komunikasi?: number | null } })?.nilai_json?.sidang_komunikasi ?? null,
+        sidang_portofolio: (certDetail as unknown as { sidang_portofolio?: number | null })?.sidang_portofolio ?? (placement as unknown as { nilai_json?: { sidang_portofolio?: number | null } })?.nilai_json?.sidang_portofolio ?? null,
+        sidang_sikap: (certDetail as unknown as { sidang_sikap?: number | null })?.sidang_sikap ?? (placement as unknown as { nilai_json?: { sidang_sikap?: number | null } })?.nilai_json?.sidang_sikap ?? null,
+      },
+    };
+  }, [selectedStudent, placement, certDetail, studentIdentity, rawSekolah, tenantInfo, docSigners, effectiveSettings]);
 
   const sharedTenantInfo = useMemo(
     () => ({
@@ -399,7 +417,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
       else setIsExportingPdf(true);
 
       try {
-        if ((isModernOrCustom || isClassicExtended) && modernContainerRef.current) {
+        if (isModernOrCustom && modernContainerRef.current) {
           const doc = await exportSertifikatDomToPdf(modernContainerRef.current);
           const customFilename = `Sertifikat_PKL_${certData.siswa.nama_siswa.replace(/\s+/g, '_')}.pdf`;
           const blobUrl = URL.createObjectURL(doc.output('blob'));
@@ -410,19 +428,26 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
           }
           return;
         }
+        const signerOptions = {
+          showDudiName: effectiveSettings.showDudiName,
+          showPicName: effectiveSettings.showPicName,
+          overrideJabatan: effectiveSettings.overrideJabatan,
+          kaprogName: orgSigners.kaprogName,
+          kaprogNip: orgSigners.kaprogNip,
+          wakaHubinName: orgSigners.wakaHubinName,
+          wakaHubinNip: orgSigners.wakaHubinNip,
+        };
+        const frontSigners = resolveActivePklSigners(
+          effectiveSettings.sigPreset,
+          effectiveSettings.customSigners,
+          certData,
+          signerOptions
+        );
         const backSigners = resolveActiveBackPklSigners(
           effectiveSettings.backSigPreset,
           effectiveSettings.backCustomSigners,
           certData,
-          {
-            showDudiName: effectiveSettings.showDudiName,
-            showPicName: effectiveSettings.showPicName,
-            overrideJabatan: effectiveSettings.overrideJabatan,
-            kaprogName: orgSigners.kaprogName,
-            kaprogNip: orgSigners.kaprogNip,
-            wakaHubinName: orgSigners.wakaHubinName,
-            wakaHubinNip: orgSigners.wakaHubinNip,
-          }
+          signerOptions
         );
         const { blobUrl, filename } = await generateSertifikatSinglePdf(certData, {
           logoDaerahBase64: showLogoDaerah ? logoDaerahBase64 : null,
@@ -430,7 +455,14 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
           showDudiName: effectiveSettings.showDudiName,
           showPicName: effectiveSettings.showPicName,
           picJabatan: effectiveSettings.overrideJabatan || certData.mitra.penanggung_jawab_jabatan,
+          frontSigners,
           backSigners,
+          templateVariant: isClassicExtended ? 'CLASSIC_EXTENDED' : 'CLASSIC_FORMAL',
+          showDefaultKop: effectiveSettings.showDefaultKop,
+          customIntroText: effectiveSettings.customIntroText,
+          customFooterNote: effectiveSettings.customFooterNote,
+          periodeMulai: placement?.tanggal_mulai || certDetail?.tanggal_mulai,
+          periodeSelesai: placement?.tanggal_selesai || certDetail?.tanggal_selesai,
         });
         if (mode === 'print') {
           printPdfBlobUrl(blobUrl, { fileName: filename });
@@ -445,7 +477,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
         else setIsExportingPdf(false);
       }
     },
-    [certData, isLockedOrBlocked, isModernOrCustom, isClassicExtended, showLogoDaerah, showLogoSekolah, logoDaerahBase64, logoSekolahBase64, isExportingPdf, isPrintingPdf, effectiveSettings, orgSigners]
+    [certData, isLockedOrBlocked, isModernOrCustom, isClassicExtended, showLogoDaerah, showLogoSekolah, logoDaerahBase64, logoSekolahBase64, isExportingPdf, isPrintingPdf, effectiveSettings, orgSigners, placement?.tanggal_mulai, placement?.tanggal_selesai, certDetail?.tanggal_mulai, certDetail?.tanggal_selesai]
   );
 
   const handleDownloadPdf = useCallback(() => executeSingleSertifikatPdf('download'), [executeSingleSertifikatPdf]);
@@ -513,14 +545,14 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
               nip: pl?.Pembimbing?.nip || null,
             },
             penilaian: {
-              hard_kompetensi_teknis: pl?.hard_kompetensi_teknis ?? 0,
-              hard_sop_k3lh: pl?.hard_sop_k3lh ?? 0,
-              hard_alur_bisnis: pl?.hard_alur_bisnis ?? 0,
-              soft_kedisiplinan: pl?.soft_kedisiplinan ?? 0,
-              soft_kerajinan_inisiatif: pl?.soft_kerajinan_inisiatif ?? 0,
-              soft_kerjasama: pl?.soft_kerjasama ?? 0,
-              soft_kejujuran: pl?.soft_kejujuran ?? 0,
-              soft_tanggung_jawab: pl?.soft_tanggung_jawab ?? 0,
+              hard_kompetensi_teknis: pl?.hard_kompetensi_teknis ?? null,
+              hard_sop_k3lh: pl?.hard_sop_k3lh ?? null,
+              hard_alur_bisnis: pl?.hard_alur_bisnis ?? null,
+              soft_kedisiplinan: pl?.soft_kedisiplinan ?? null,
+              soft_kerajinan_inisiatif: pl?.soft_kerajinan_inisiatif ?? null,
+              soft_kerjasama: pl?.soft_kerjasama ?? null,
+              soft_kejujuran: pl?.soft_kejujuran ?? null,
+              soft_tanggung_jawab: pl?.soft_tanggung_jawab ?? null,
               nilai_akhir_pkl: pl?.nilai_akhir_pkl ?? null,
               predikat_pkl: pl?.predikat_pkl || null,
               nilai_laporan: pl?.nilai_json?.nilai_laporan ?? pl?.nilai_laporan ?? null,
@@ -551,6 +583,24 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
           showPicName: effectiveSettings.showPicName,
           picJabatan: effectiveSettings.overrideJabatan || undefined,
           templateVariant: isClassicExtended ? 'CLASSIC_EXTENDED' : 'CLASSIC_FORMAL',
+          showDefaultKop: effectiveSettings.showDefaultKop,
+          customIntroText: effectiveSettings.customIntroText,
+          customFooterNote: effectiveSettings.customFooterNote,
+          resolveFrontSigners: (item) =>
+            resolveActivePklSigners(
+              effectiveSettings.sigPreset,
+              effectiveSettings.customSigners,
+              item,
+              {
+                showDudiName: effectiveSettings.showDudiName,
+                showPicName: effectiveSettings.showPicName,
+                overrideJabatan: effectiveSettings.overrideJabatan,
+                kaprogName: orgSigners.kaprogName,
+                kaprogNip: orgSigners.kaprogNip,
+                wakaHubinName: orgSigners.wakaHubinName,
+                wakaHubinNip: orgSigners.wakaHubinNip,
+              }
+            ),
           resolveBackSigners: (item) =>
             resolveActiveBackPklSigners(
               effectiveSettings.backSigPreset,

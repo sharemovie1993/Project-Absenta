@@ -2093,10 +2093,11 @@ export class HubinPenilaianService extends HubinCommonHelper {
       hasActiveReplacement: activeReplacementCount > 0,
     });
 
-    const officialNomor = hubinCertRow?.nomor_surat_sertifikat || certNomorConfig?.value || '425.1/0630/SMKN1PLD-KCD Wil.IV';
+    const officialNomor =
+      (hubinCertRow?.nomor_surat_sertifikat || certNomorConfig?.value || '').trim() || null;
 
-    // Auto-generate / assign nomor sertifikat HANYA jika kelayakan sertifikat terpenuhi penuh
-    if (sertifikatEligibility.eligible && !pkl.nomor_sertifikat) {
+    // Auto-generate / assign nomor sertifikat HANYA jika kelayakan sertifikat terpenuhi penuh dan nomor resmi sudah dikonfigurasi
+    if (sertifikatEligibility.eligible && !pkl.nomor_sertifikat && officialNomor) {
       pkl.nomor_sertifikat = officialNomor;
       await prisma.siswaPkl.update({
         where: { id: pkl.id },
@@ -2111,7 +2112,12 @@ export class HubinPenilaianService extends HubinCommonHelper {
 
     const weightDudi = Number(hubinCertRow?.weight_dudi ?? weightDudiTpCfg?.value ?? weightDudiCfg?.value ?? 70);
     const weightLaporan = Number(hubinCertRow?.weight_laporan ?? weightLaporanTpCfg?.value ?? weightLaporanCfg?.value ?? 15);
-    const weightSidang = Number(hubinCertRow?.weight_sidang ?? weightSidangTpCfg?.value ?? weightSidangCfg?.value ?? 15);
+    const weightSidang = Number(
+      hubinCertRow?.weight_sidang ??
+        weightSidangTpCfg?.value ??
+        weightSidangCfg?.value ??
+        (assessmentMode === 'DUDI_SIDANG' ? 30 : 15)
+    );
 
     // Extract nilai_laporan, nilai_sidang & 4 rincian aspek sidang dari nilai_json
     const nilaiJson = (pkl.nilai_json as Record<string, any>) || {};
@@ -2144,10 +2150,10 @@ export class HubinPenilaianService extends HubinCommonHelper {
       pembimbing_nip: pkl.Pembimbing?.nip || null,
       template_config: parsedTemplateConfig,
       referensi_sertifikat: {
-        nomor_surat: pkl.nomor_sertifikat || officialNomor,
+        nomor_surat: pkl.nomor_sertifikat || officialNomor || null,
         tanggal_terbit: hubinCertRow?.tanggal_terbit || certTanggalConfig?.value || null,
-        durasi_jp: hubinCertRow?.durasi_jp || certDurasiConfig?.value || '792',
-        tempat_terbit: hubinCertRow?.tempat_terbit || certTempatConfig?.value || sekolah?.kota || 'Purwakarta',
+        durasi_jp: hubinCertRow?.durasi_jp || certDurasiConfig?.value || null,
+        tempat_terbit: hubinCertRow?.tempat_terbit || certTempatConfig?.value || sekolah?.kota || null,
         penandatangan_nama: hubinCertRow?.penandatangan_nama || certPenandatanganNamaConfig?.value || sekolah?.kepala_sekolah || null,
         penandatangan_nip: hubinCertRow?.penandatangan_nip || certPenandatanganNipConfig?.value || sekolah?.nip_kepala || null,
       }
