@@ -336,6 +336,72 @@ Kepala {{nama_sekolah}},
 {{kepala_sekolah}}`,
       },
       {
+        nama_template: 'Surat Keputusan (SK) Tim Pengelola Kotak Saran Digital & Layanan Pengaduan',
+        kategori: 'SK',
+        variabel_list: ['nomor_surat', 'nama_sekolah', 'tahun_ajaran', 'tanggal', 'kepala_sekolah', 'nip_kepsek'],
+        isi_template: `KEPUTUSAN KEPALA {{nama_sekolah}}
+Nomor: {{nomor_surat}}
+
+TENTANG
+PEMBENTUKAN TIM PENGELOLA KOTAK SARAN DIGITAL DAN LAYANAN PENGADUAN MASYARAKAT
+TAHUN PELAJARAN {{tahun_ajaran}}
+
+KEPALA {{nama_sekolah}},
+
+Menimbang :
+a. bahwa dalam rangka meningkatkan mutu layanan pendidikan, transparansi, akuntabilitas publik, serta mendukung Pengelolaan Kinerja Kepala Sekolah (PKKS), dipandang perlu menyediakan layanan Kotak Saran Digital dan pengaduan bagi warga sekolah dan masyarakat;
+b. bahwa agar pengelolaan aspirasi, saran, dan pengaduan berjalan tertib, responsif sesuai standar waktu layanan (SLA), dan terjaga kerahasiaannya, perlu ditetapkan Tim Pengelola Kotak Saran Digital dengan Keputusan Kepala Sekolah.
+
+Mengingat :
+1. Undang-Undang Nomor 20 Tahun 2003 tentang Sistem Pendidikan Nasional;
+2. Undang-Undang Nomor 14 Tahun 2008 tentang Keterbukaan Informasi Publik;
+3. Undang-Undang Nomor 25 Tahun 2009 tentang Pelayanan Publik;
+4. Peraturan Menteri Pendidikan, Kebudayaan, Riset, dan Teknologi tentang Pencegahan dan Penanganan Kekerasan di Lingkungan Satuan Pendidikan serta Pengelolaan Kinerja Kepala Sekolah.
+
+MEMUTUSKAN :
+
+Menetapkan :
+KESATU : Membentuk Tim Pengelola Kotak Saran Digital dan Layanan Pengaduan {{nama_sekolah}} Tahun Pelajaran {{tahun_ajaran}} dengan susunan keanggotaan sebagaimana tercantum dalam Lampiran Keputusan ini.
+
+KEDUA : Tugas dan wewenang Tim Pengelola sebagaimana dimaksud pada Diktum KESATU meliputi:
+1. Mengelola kotak saran digital, kategori layanan, dan instrumen umpan balik warga sekolah/masyarakat;
+2. Memverifikasi, menelaah, mendisposisikan, dan menindaklanjuti setiap saran/pengaduan sesuai bidang dan batas waktu layanan (SLA) yang ditetapkan;
+3. Menjaga kerahasiaan identitas pelapor serta perlindungan data pribadi, khususnya pada aduan sensitif atau anonim;
+4. Menyusun rekapitulasi berkala dan laporan tindak lanjut sebagai bahan evaluasi peningkatan mutu sekolah dan bukti dukung PKKS kepada Kepala Sekolah.
+
+KETIGA : Segala biaya yang timbul akibat pelaksanaan Keputusan ini dibebankan pada anggaran sekolah yang relevan sesuai ketentuan berlaku.
+
+KEEMPAT : Keputusan ini mulai berlaku sejak tanggal ditetapkan, dengan ketentuan apabila di kemudian hari terdapat kekeliruan akan diadakan perbaikan sebagaimana mestinya.
+
+Ditetapkan di : [Kota / Kabupaten]
+Pada tanggal  : {{tanggal}}
+
+Kepala {{nama_sekolah}},
+
+{{kepala_sekolah}}
+NIP. {{nip_kepsek}}
+
+---
+LAMPIRAN KEPUTUSAN KEPALA {{nama_sekolah}}
+Nomor   : {{nomor_surat}}
+Tanggal : {{tanggal}}
+Tentang : Susunan Tim Pengelola Kotak Saran Digital & Layanan Pengaduan Tahun Pelajaran {{tahun_ajaran}}
+
+1. Penanggung Jawab              : {{kepala_sekolah}} (Kepala Sekolah)
+2. Koordinator Layanan / PPID    : [Nama Waka Humas] (Waka Humas)
+3. Sekretaris / Admin Sistem     : [Nama Kepala TU / Operator] (Tata Usaha)
+4. Petugas Bidang Akademik       : [Nama Waka Kurikulum] (Kurikulum)
+5. Petugas Bidang Kesiswaan      : [Nama Waka Kesiswaan] (Kesiswaan)
+6. Petugas Bidang Sarpras        : [Nama Waka Sarpras] (Sarana & Prasarana)
+7. Petugas Aduan Sensitif / SRA  : [Nama Koordinator BK / Satgas TPPK] (BP/BK)
+8. Petugas Bidang Hubin / DUDI   : [Nama Waka Hubin] (Hubungan Industri)
+
+Kepala {{nama_sekolah}},
+
+{{kepala_sekolah}}
+NIP. {{nip_kepsek}}`,
+      },
+      {
         nama_template: 'Surat Pengantar Resmi Sekolah',
         kategori: 'Umum',
         variabel_list: ['nomor_surat', 'nama_sekolah', 'tanggal', 'kepala_sekolah'],
