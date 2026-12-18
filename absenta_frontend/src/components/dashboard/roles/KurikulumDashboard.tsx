@@ -511,7 +511,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
       case 'pengumuman': return 'Pengumuman';
       case 'jam_kbm': return 'Jam Pelajaran';
       case 'ppid': return 'Usulkan Dokumen PPID';
-      case 'kotak_saran': return 'Kotak Saran PKKS';
+      case 'kotak_saran': return 'Kotak Saran';
       case 'pkks': return 'Portofolio & Siklus PKKS';
       case 'rekap_mapel': return 'Rekap Mapel';
       case 'settings': return 'Pengaturan';
@@ -1223,7 +1223,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
               aria-hidden={activeTab !== 'kotak_saran'}
               className={cn('w-full min-w-0', activeTab === 'kotak_saran' ? 'block' : 'hidden')}
             >
-              <Suspense fallback={<TabFallback label="Memuat Kotak Saran PKKS..." />}>
+              <Suspense fallback={<TabFallback label="Memuat Kotak Saran..." />}>
                 <KotakSaranView hideLayout defaultMode="kelola" />
               </Suspense>
             </div>

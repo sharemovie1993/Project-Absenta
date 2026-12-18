@@ -1756,7 +1756,23 @@ export function getAdminTabs(teacherDashboards: MobileBottomSubItem[]): MobileBo
       icon: LayoutGrid,
       targetPath: '/dashboard',
       isActive: () => false,
-      children: teacherDashboards,
+      children: [
+        ...teacherDashboards,
+        {
+          id: 'admin-kotak-saran',
+          label: 'Kotak Saran',
+          icon: MessageSquare,
+          targetPath: '/dashboard?tab=admin&subtab=kotak_saran',
+          color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400',
+        },
+        {
+          id: 'admin-pkks',
+          label: 'Portofolio PKKS',
+          icon: ClipboardCheck,
+          targetPath: '/dashboard?tab=admin&subtab=pkks',
+          color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400',
+        },
+      ],
     },
     {
       id: 'admin_users',
@@ -1806,7 +1822,7 @@ export function getSiswaTabs(
       icon: LayoutGrid,
       targetPath: '/dashboard?tab=ringkasan',
       badge: pendingBadgeCount > 0 ? String(pendingBadgeCount) : undefined,
-      isActive: (p, t) => Boolean(t && ['classroom', 'jadwal', 'ekskul', 'kaih', 'p5', 'presensi-kelas', 'cbt', 'pkl', 'catatan', 'berkas', 'koperasi'].includes(t)),
+      isActive: (p, t) => Boolean(t && ['classroom', 'jadwal', 'ekskul', 'kaih', 'p5', 'presensi-kelas', 'cbt', 'pkl', 'catatan', 'berkas', 'koperasi', 'kotak-saran'].includes(t)),
       children: [
         { id: 'ringkasan', label: 'Ringkasan Beranda', icon: Home, targetPath: '/dashboard?tab=ringkasan', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400', category: 'operasional' },
         { id: 'classroom', label: 'Classroom', icon: GraduationCap, targetPath: '/dashboard?tab=classroom', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400', category: 'akademik' },
@@ -1815,6 +1831,7 @@ export function getSiswaTabs(
         { id: 'catatan', label: 'Catatan BK & Disiplin', icon: FileText, targetPath: '/dashboard?tab=catatan', color: 'bg-rose-50 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400', category: 'operasional' },
         { id: 'berkas', label: 'Berkas Dokumen & Nilai', icon: BookOpen, targetPath: '/dashboard?tab=berkas', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400', category: 'akademik' },
         { id: 'koperasi', label: 'Koperasi Siswa (Anggota)', icon: PiggyBank, targetPath: '/dashboard?tab=koperasi', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400', category: 'layanan' },
+        { id: 'kotak-saran', label: 'Kotak Saran', icon: MessageSquare, targetPath: '/dashboard?tab=kotak-saran', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400', category: 'layanan' },
         ...(isPetugasKelas ? [
           { id: 'petugas_ops', label: 'Petugas Presensi', icon: CheckCircle2, targetPath: '/attendance/ops', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400', category: 'operasional' }
         ] : []),

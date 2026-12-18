@@ -375,7 +375,7 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
       case 'sarpras-denah': return 'Denah Spasial Aset';
       case 'struktur_organisasi': return 'Struktur Organisasi TU';
       case 'ppid': return 'Layanan PPID';
-      case 'kotak_saran': return 'Kotak Saran PKKS';
+      case 'kotak_saran': return 'Kotak Saran';
       case 'pkks': return 'Portofolio & Siklus PKKS';
       default: return 'Tata Usaha';
     }

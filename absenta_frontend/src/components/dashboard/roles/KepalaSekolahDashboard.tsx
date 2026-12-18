@@ -414,11 +414,9 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
       },
       {
         id: 'kotak_saran',
-        label: 'Kotak Saran (PKKS)',
+        label: 'Kotak Saran',
         shortLabel: 'Saran',
         icon: MessageCircle,
-        badge: 'PKKS',
-        badgeColor: 'bg-indigo-600 text-white',
       },
       {
         id: 'pkks',
@@ -495,7 +493,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
       case 'hubin': return 'Pengawasan Kemitraan';
       case 'tu': return 'Pengawasan Tata Usaha';
       case 'ppid': return 'Layanan PPID (Atasan)';
-      case 'kotak_saran': return 'Kotak Saran Digital (PKKS)';
+      case 'kotak_saran': return 'Kotak Saran';
       case 'pkks': return 'Portofolio & Siklus PKKS';
       case 'pleno': return 'Sidang Pleno Kenaikan';
       case 'aturan_absensi': return 'Aturan Presensi';
@@ -905,7 +903,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
                 fallback={
                   <div className="py-20 flex flex-col items-center justify-center gap-3">
                     <Loader size="md" />
-                    <span className="text-xs text-slate-500 font-medium">Memuat Kotak Saran PKKS...</span>
+                    <span className="text-xs text-slate-500 font-medium">Memuat Kotak Saran...</span>
                   </div>
                 }
               >

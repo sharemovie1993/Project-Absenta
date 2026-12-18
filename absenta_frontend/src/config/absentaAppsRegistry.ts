@@ -178,10 +178,10 @@ export const ABSENTA_APPS_REGISTRY: AbsentaApp[] = [
     category: 'PERSURATAN',
   },
 
-  // 6b. Kotak Saran Digital (PKKS)
+  // 6b. Kotak Saran Digital
   {
     id: 'kotak-saran',
-    name: 'Kotak Saran PKKS',
+    name: 'Kotak Saran',
     description: 'Saluran aspirasi dinamis warga sekolah, pelacak tiket, dan dasbor tindak lanjut PKKS',
     icon: MessageSquare,
     iconName: 'MessageSquare',

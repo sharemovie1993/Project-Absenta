@@ -212,7 +212,7 @@ export const HubinDashboard: React.FC<HubinDashboardProps> = () => {
       case 'pengaturan': return 'Pengaturan & Kuota';
       case 'struktur_organisasi': return 'Struktur Organisasi';
       case 'ppid': return 'Layanan PPID';
-      case 'kotak_saran': return 'Kotak Saran PKKS';
+      case 'kotak_saran': return 'Kotak Saran';
       case 'pkks': return 'Portofolio & Siklus PKKS';
       default: return 'Beranda';
     }
@@ -515,7 +515,7 @@ export const HubinDashboard: React.FC<HubinDashboardProps> = () => {
                 aria-hidden={activeTab !== 'kotak_saran'}
                 className={cn('w-full min-w-0', activeTab === 'kotak_saran' ? 'block' : 'hidden')}
               >
-                <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Kotak Saran PKKS...</div>}>
+                <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Kotak Saran...</div>}>
                   <KotakSaranView hideLayout defaultMode="kelola" />
                 </Suspense>
               </div>

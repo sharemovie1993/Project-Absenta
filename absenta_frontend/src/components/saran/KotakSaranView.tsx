@@ -137,7 +137,7 @@ export const KotakSaranView: React.FC<UniversalKotakSaranViewProps> = React.memo
             </div>
             <div>
               <h2 className="text-sm font-extrabold text-slate-900 dark:text-white leading-tight">
-                Kotak Saran Digital (PKKS)
+                Kotak Saran Digital
               </h2>
               {!hideLayout && (
                 <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -169,7 +169,7 @@ export const KotakSaranView: React.FC<UniversalKotakSaranViewProps> = React.memo
                     : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
-                <SlidersHorizontal className="w-3.5 h-3.5" /> Kelola &amp; Inbox PKKS
+                <SlidersHorizontal className="w-3.5 h-3.5" /> Kelola &amp; Inbox
               </button>
             </div>
           )}

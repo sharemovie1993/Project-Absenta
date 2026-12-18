@@ -15,7 +15,10 @@ import {
   GraduationCap, 
   LayoutGrid,
   CheckSquare,
-  PiggyBank
+  PiggyBank,
+  MessageSquare,
+  ClipboardCheck,
+  Scale
 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { useCapabilities } from '@/hooks/useCapabilities';
@@ -100,22 +103,25 @@ export function useBottomNavTabs(): UseBottomNavTabsReturn {
   const { currentPillar, setPillar } = useExecutivePillarStore();
   const kepsekTabs = useMemo<MobileBottomTabItem[]>(() => {
     const isProfileTab = currentTab === 'profil';
+    const kepsekBaseTab = currentTab === 'kepsek' ? 'kepsek' : 'ringkasan';
+    const isOnKepsek = (pathname: string, tabParam: string | null) =>
+      (pathname === '/dashboard' || pathname === '/dashboard/') && (!tabParam || tabParam === 'ringkasan' || tabParam === 'kepsek') && !isProfileTab;
     return [
       {
         id: 'ringkasan',
         label: 'Ringkasan 360°',
         shortLabel: 'Overview',
         icon: Award,
-        targetPath: '/dashboard?tab=ringkasan&subtab=ringkasan',
-        isActive: (pathname, tabParam) => (pathname === '/dashboard' || pathname === '/dashboard/') && (!tabParam || tabParam === 'ringkasan') && currentPillar === 'ringkasan' && !isProfileTab,
+        targetPath: `/dashboard?tab=${kepsekBaseTab}&subtab=ringkasan`,
+        isActive: (pathname, tabParam) => isOnKepsek(pathname, tabParam) && currentPillar === 'ringkasan',
       },
       {
         id: 'kbm',
         label: 'KBM & Kurikulum',
         shortLabel: 'KBM',
         icon: BookOpen,
-        targetPath: '/dashboard?tab=ringkasan&subtab=kbm',
-        isActive: (pathname, tabParam) => (pathname === '/dashboard' || pathname === '/dashboard/') && (!tabParam || tabParam === 'ringkasan') && currentPillar === 'kbm' && !isProfileTab,
+        targetPath: `/dashboard?tab=${kepsekBaseTab}&subtab=kbm`,
+        isActive: (pathname, tabParam) => isOnKepsek(pathname, tabParam) && currentPillar === 'kbm',
       },
       {
         id: 'lensa_more',
@@ -123,13 +129,18 @@ export function useBottomNavTabs(): UseBottomNavTabsReturn {
         shortLabel: 'Menu Kepsek',
         icon: LayoutGrid,
         badge: '360°',
-        targetPath: '/dashboard?tab=ringkasan',
-        isActive: (pathname, tabParam) => (pathname === '/dashboard' || pathname === '/dashboard/') && (!tabParam || tabParam === 'ringkasan') && ['bk', 'sarpras', 'hubin', 'tu'].includes(currentPillar) && !isProfileTab,
+        targetPath: `/dashboard?tab=${kepsekBaseTab}`,
+        isActive: (pathname, tabParam) =>
+          isOnKepsek(pathname, tabParam) &&
+          ['bk', 'sarpras', 'hubin', 'tu', 'ppid', 'kotak_saran', 'pkks'].includes(currentPillar),
         children: [
-          { id: 'bk', label: 'Bimbingan Konseling (EWS)', icon: HeartHandshake, targetPath: '/dashboard?tab=ringkasan&subtab=bk', color: 'bg-rose-50 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400' },
-          { id: 'sarpras', label: 'Sarpras & Fasilitas', icon: Building, targetPath: '/dashboard?tab=ringkasan&subtab=sarpras', color: 'bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400' },
-          { id: 'hubin', label: 'Hubin & Kemitraan', icon: Briefcase, targetPath: '/dashboard?tab=ringkasan&subtab=hubin', color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400' },
-          { id: 'tu', label: 'Tata Usaha & Surat', icon: FileText, targetPath: '/dashboard?tab=ringkasan&subtab=tu', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400' },
+          { id: 'bk', label: 'Bimbingan Konseling (EWS)', icon: HeartHandshake, targetPath: `/dashboard?tab=${kepsekBaseTab}&subtab=bk`, color: 'bg-rose-50 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400' },
+          { id: 'sarpras', label: 'Sarpras & Fasilitas', icon: Building, targetPath: `/dashboard?tab=${kepsekBaseTab}&subtab=sarpras`, color: 'bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400' },
+          { id: 'hubin', label: 'Hubin & Kemitraan', icon: Briefcase, targetPath: `/dashboard?tab=${kepsekBaseTab}&subtab=hubin`, color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400' },
+          { id: 'tu', label: 'Tata Usaha & Surat', icon: FileText, targetPath: `/dashboard?tab=${kepsekBaseTab}&subtab=tu`, color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400' },
+          { id: 'ppid', label: 'Layanan PPID', icon: Scale, targetPath: `/dashboard?tab=${kepsekBaseTab}&subtab=ppid`, color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400' },
+          { id: 'kotak_saran', label: 'Kotak Saran', icon: MessageSquare, targetPath: `/dashboard?tab=${kepsekBaseTab}&subtab=kotak_saran`, color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
+          { id: 'pkks', label: 'Portofolio PKKS', icon: ClipboardCheck, targetPath: `/dashboard?tab=${kepsekBaseTab}&subtab=pkks`, color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
         ],
       },
       {
@@ -137,8 +148,8 @@ export function useBottomNavTabs(): UseBottomNavTabsReturn {
         label: 'Kesiswaan & Disiplin',
         shortLabel: 'Kesiswaan',
         icon: Users,
-        targetPath: '/dashboard?tab=ringkasan&subtab=kesiswaan',
-        isActive: (pathname, tabParam) => (pathname === '/dashboard' || pathname === '/dashboard/') && (!tabParam || tabParam === 'ringkasan') && currentPillar === 'kesiswaan' && !isProfileTab,
+        targetPath: `/dashboard?tab=${kepsekBaseTab}&subtab=kesiswaan`,
+        isActive: (pathname, tabParam) => isOnKepsek(pathname, tabParam) && currentPillar === 'kesiswaan',
       },
       {
         id: 'profil',
@@ -299,6 +310,27 @@ export function useBottomNavTabs(): UseBottomNavTabsReturn {
             };
 
         // 4. Center FAB (Elevated Notch): Menu Aksi Cepat & Seluruh Jabatan
+        const portalExtraChildren: MobileBottomSubItem[] = [
+          {
+            id: 'kotak_saran',
+            label: 'Kotak Saran',
+            icon: MessageSquare,
+            targetPath: '/dashboard?tab=kotak_saran',
+            color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400',
+          },
+          ...(isAdmin || isAdminRole || isKepsek
+            ? [
+                {
+                  id: 'pkks',
+                  label: 'Portofolio PKKS',
+                  icon: ClipboardCheck,
+                  targetPath: '/pkks',
+                  color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400',
+                },
+              ]
+            : []),
+        ];
+
         const tab4_CenterFab: MobileBottomTabItem = {
           id: 'base_divisi_more',
           label: 'Pusat Layanan & Menu',
@@ -307,11 +339,15 @@ export function useBottomNavTabs(): UseBottomNavTabsReturn {
           targetPath: '/dashboard',
           badge: teacherDashboards.length > 4 ? `${teacherDashboards.length}` : undefined,
           isActive: (p, t) => Boolean(t && !['ringkasan', 'action_hub', 'manual_presensi', 'profil'].includes(t)),
-          children: teacherDashboards.length > 0 ? teacherDashboards : [
-            { id: 'presensi', label: 'Presensi KBM', icon: CheckCircle2, targetPath: '/dashboard?tab=manual_presensi', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
-            { id: 'jurnal', label: 'Jurnal Mengajar', icon: FileText, targetPath: '/kurikulum/jurnal', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
-            { id: 'koperasi-saya', label: 'Koperasi Saya (Anggota)', icon: PiggyBank, targetPath: '/dashboard?tab=koperasi-saya', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
-          ],
+          children:
+            teacherDashboards.length > 0
+              ? [...teacherDashboards, ...portalExtraChildren]
+              : [
+                  { id: 'presensi', label: 'Presensi KBM', icon: CheckCircle2, targetPath: '/dashboard?tab=manual_presensi', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
+                  { id: 'jurnal', label: 'Jurnal Mengajar', icon: FileText, targetPath: '/kurikulum/jurnal', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
+                  { id: 'koperasi-saya', label: 'Koperasi Saya (Anggota)', icon: PiggyBank, targetPath: '/dashboard?tab=koperasi-saya', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
+                  ...portalExtraChildren,
+                ],
         };
 
         // 5. Kanan 1: Jabatan 3 (jika ada) atau Buku Nilai

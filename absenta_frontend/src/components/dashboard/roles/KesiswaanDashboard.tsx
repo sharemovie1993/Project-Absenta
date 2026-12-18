@@ -240,7 +240,7 @@ export const KesiswaanDashboard: React.FC<KesiswaanDashboardProps> = ({ user }) 
       case 'rekap': return 'Cetak Dokumen';
       case 'aturan_absensi': return 'Aturan Presensi';
       case 'struktur_organisasi': return 'Struktur Organisasi';
-      case 'kotak_saran': return 'Kotak Saran PKKS';
+      case 'kotak_saran': return 'Kotak Saran';
       case 'pkks': return 'Portofolio & Siklus PKKS';
       default: return 'Beranda';
     }
@@ -590,7 +590,7 @@ export const KesiswaanDashboard: React.FC<KesiswaanDashboardProps> = ({ user }) 
                 fallback={
                   <div className="py-20 flex flex-col items-center justify-center gap-3">
                     <Loader size="default" />
-                    <span className="text-xs text-slate-500 font-medium">Memuat Kotak Saran PKKS...</span>
+                    <span className="text-xs text-slate-500 font-medium">Memuat Kotak Saran...</span>
                   </div>
                 }
               >

@@ -118,7 +118,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
   },
   {
     id: 'kotak_saran',
-    label: 'Kotak Saran PKKS',
+    label: 'Kotak Saran',
     shortLabel: 'Kotak Saran',
     category: 'persuratan',
     icon: MessageCircle,

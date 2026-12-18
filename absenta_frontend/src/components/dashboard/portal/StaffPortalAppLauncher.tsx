@@ -31,6 +31,7 @@ import {
   ShieldCheck,
   Network,
   MapPin,
+  ClipboardCheck,
 } from 'lucide-react';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
@@ -266,6 +267,19 @@ export const StaffPortalAppLauncher: React.FC<StaffPortalAppLauncherProps> = ({
         bgLightClass: 'bg-indigo-50 dark:bg-indigo-950/60',
         path: '/kotak-saran',
       },
+      ...(isAdminUser(user) ||
+      positions.some((p) => ['KEPSEK', 'KURIKULUM', 'KESISWAAN', 'HUBIN', 'SARPRAS', 'TU'].includes(p))
+        ? [
+            {
+              id: 'b2-portofolio-pkks',
+              title: 'Portofolio PKKS',
+              iconComp: ClipboardCheck,
+              colorClass: 'text-emerald-600 dark:text-emerald-400',
+              bgLightClass: 'bg-emerald-50 dark:bg-emerald-950/60',
+              path: '/pkks',
+            },
+          ]
+        : []),
       {
         id: 'b2-absen-guru',
         title: 'Presensi Guru',

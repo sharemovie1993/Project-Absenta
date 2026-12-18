@@ -369,11 +369,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
       },
       {
         id: 'kotak_saran',
-        label: 'Kotak Saran PKKS',
+        label: 'Kotak Saran',
         shortLabel: 'Kotak Saran',
         category: 'kontrol',
         icon: MessageCircle,
-        badge: 'PKKS',
       },
       {
         id: 'pkks',
@@ -1434,7 +1433,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
                 fallback={
                   <div className="py-20 flex flex-col items-center justify-center gap-3">
                     <Loader size="md" />
-                    <span className="text-xs text-slate-500 font-medium">Memuat Kotak Saran PKKS...</span>
+                    <span className="text-xs text-slate-500 font-medium">Memuat Kotak Saran...</span>
                   </div>
                 }
               >
