@@ -51,6 +51,7 @@ import {
 
 const ServiceCenterView = lazy(() => import('@/pages/billing/ServiceCenterPage').then((m) => ({ default: m.ServiceCenterView })));
 const PpidManagementView = lazy(() => import('@/components/ppid/PpidManagementView').then((m) => ({ default: m.PpidManagementView })));
+const KotakSaranView = lazy(() => import('@/components/saran/KotakSaranView').then((m) => ({ default: m.KotakSaranView })));
 
 const VALID_HUBIN_TABS: readonly HubinTabId[] = [
   'ringkasan',
@@ -63,6 +64,7 @@ const VALID_HUBIN_TABS: readonly HubinTabId[] = [
   'pengaturan',
   'struktur_organisasi',
   'ppid',
+  'kotak_saran',
   'langganan',
 ] as const;
 
@@ -496,6 +498,19 @@ export const HubinDashboard: React.FC<HubinDashboardProps> = () => {
               >
                 <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Layanan PPID...</div>}>
                   <PpidManagementView roleContext="HUBIN" />
+                </Suspense>
+              </div>
+            )}
+
+            {/* TAB: KOTAK SARAN DIGITAL (PKKS) */}
+            {visitedTabs.has('kotak_saran') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'kotak_saran'}
+                className={cn('w-full min-w-0', activeTab === 'kotak_saran' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Kotak Saran PKKS...</div>}>
+                  <KotakSaranView hideLayout defaultMode="kelola" />
                 </Suspense>
               </div>
             )}

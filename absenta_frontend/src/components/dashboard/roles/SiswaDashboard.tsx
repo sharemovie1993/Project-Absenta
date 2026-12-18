@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { toast } from 'react-hot-toast';
 import {
   LayoutList,
+  MessageCircle,
   LayoutGrid,
   Compass,
   CheckCircle2,
@@ -87,6 +88,9 @@ const SiswaAsesmenBkTab = lazy(() =>
 );
 import { SiswaPklTab } from './siswa/tabs/SiswaPklTab';
 import { SiswaCbtTab } from './siswa/tabs/SiswaCbtTab';
+const KotakSaranView = lazy(() =>
+  import('@/components/saran/KotakSaranView').then((m) => ({ default: m.KotakSaranView }))
+);
 import { SiswaKehadiranTab } from './siswa/tabs/SiswaKehadiranTab';
 import { SiswaCatatanTab } from './siswa/tabs/SiswaCatatanTab';
 import { SiswaBerkasTab } from './siswa/tabs/SiswaBerkasTab';
@@ -131,7 +135,7 @@ const UniversalCoopMemberView = lazy(() =>
 export const SiswaDashboard: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get('tab') as SiswaTabId | null;
-  const validTabs: SiswaTabId[] = ['ringkasan', 'classroom', 'jadwal', 'denah', 'ekskul', 'kaih', 'ekologi', 'p5', 'pkl', 'cbt', 'asesmen-bk', 'kehadiran', 'catatan', 'berkas', 'profil', 'presensi-kelas', 'koperasi'];
+  const validTabs: SiswaTabId[] = ['ringkasan', 'classroom', 'jadwal', 'denah', 'ekskul', 'kaih', 'ekologi', 'p5', 'pkl', 'cbt', 'asesmen-bk', 'kehadiran', 'catatan', 'berkas', 'profil', 'presensi-kelas', 'koperasi', 'kotak-saran'];
   const activeTab: SiswaTabId = rawTab && validTabs.includes(rawTab) ? rawTab : 'ringkasan';
 
   const { activeEvent, eventName } = useCbtOperationMode();
@@ -523,6 +527,7 @@ export const SiswaDashboard: React.FC = () => {
         category: 'layanan',
       },
       { id: 'koperasi', label: 'Koperasi Siswa', shortLabel: 'Koperasi', icon: ShoppingBag, category: 'layanan' },
+      { id: 'kotak-saran', label: 'Kotak Saran', shortLabel: 'Saran', icon: MessageCircle, category: 'layanan' },
       { id: 'profil', label: 'Profil', shortLabel: 'Profil', icon: User, category: 'layanan' }
     );
     return tabs;
@@ -554,6 +559,7 @@ export const SiswaDashboard: React.FC = () => {
       case 'catatan': return 'Poin & Kedisiplinan';
       case 'berkas': return 'Berkas Akademik';
       case 'koperasi': return 'Koperasi Siswa';
+      case 'kotak-saran': return 'Kotak Saran Digital';
       case 'profil': return 'Profil Saya';
       default: return 'Portal Siswa';
     }
@@ -1055,6 +1061,18 @@ export const SiswaDashboard: React.FC = () => {
             >
               <Suspense fallback={<div className="py-12 text-center text-xs text-slate-400">Memuat Asesmen Digital BK...</div>}>
                 <SiswaAsesmenBkTab />
+              </Suspense>
+            </div>
+          )}
+
+          {visitedTabs.has('kotak-saran') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'kotak-saran'}
+              className={cn('w-full min-w-0', activeTab === 'kotak-saran' ? 'block' : 'hidden')}
+            >
+              <Suspense fallback={<div className="py-12 text-center text-xs text-slate-400">Memuat Kotak Saran...</div>}>
+                <KotakSaranView hideLayout />
               </Suspense>
             </div>
           )}

@@ -1,0 +1,895 @@
+import React, { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import * as XLSX from 'xlsx';
+import {
+  BarChart3,
+  CheckCircle2,
+  Clock,
+  Copy,
+  FileSpreadsheet,
+  Globe,
+  Inbox,
+  Loader2,
+  Lock,
+  MessageSquarePlus,
+  Plus,
+  Printer,
+  QrCode,
+  Search,
+  Send,
+  Settings2,
+  ShieldAlert,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react';
+import { toast } from 'react-hot-toast';
+import {
+  saranApi,
+  type SaranKotakAdmin,
+  type SaranMasukItem,
+  type SaranPrioritas,
+  type SaranStatus,
+} from '@/api/saran.api';
+import { resolveProfilePhotoUrl } from '@/lib/utils';
+import { KotakEditorModal } from './KotakEditorModal';
+import { KotakQrModal } from './KotakQrModal';
+import { SaranPkksPrintModal } from './SaranPkksPrintModal';
+
+export interface SaranManagePanelProps {
+  isManager: boolean;
+  tenantSlug?: string;
+  schoolName?: string;
+  readOnly?: boolean;
+}
+
+type ManageSubTab = 'dasbor' | 'inbox' | 'kelola';
+
+const STATUS_BADGE: Record<SaranStatus, string> = {
+  BARU: 'bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300',
+  DITELAAH: 'bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300',
+  DIPROSES: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300',
+  SELESAI: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300',
+  DITOLAK: 'bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300',
+};
+
+const PRIORITAS_BADGE: Record<SaranPrioritas, string> = {
+  RENDAH: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+  NORMAL: 'bg-sky-100 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300',
+  TINGGI: 'bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300',
+};
+
+export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
+  ({ isManager, tenantSlug, schoolName, readOnly = false }) => {
+    const queryClient = useQueryClient();
+    const [subTab, setSubTab] = useState<ManageSubTab>('inbox');
+    const [filterKotakId, setFilterKotakId] = useState<string>('');
+    const [filterStatus, setFilterStatus] = useState<string>('');
+    const [filterPrioritas, setFilterPrioritas] = useState<string>('');
+    const [searchQuery, setSearchQuery] = useState('');
+    const [selectedId, setSelectedId] = useState<string | null>(null);
+
+    const [replyText, setReplyText] = useState('');
+    const [replyInternal, setReplyInternal] = useState(false);
+    const [sendingReply, setSendingReply] = useState(false);
+    const [updatingItem, setUpdatingItem] = useState(false);
+
+    const [editorOpen, setEditorOpen] = useState(false);
+    const [editingKotakId, setEditingKotakId] = useState<string | null>(null);
+    const [qrKotak, setQrKotak] = useState<SaranKotakAdmin | null>(null);
+    const [printOpen, setPrintOpen] = useState(false);
+
+    const { data: manageKotaks = [], isLoading: loadingKotaks } = useQuery({
+      queryKey: ['saran-manage-kotak'],
+      queryFn: () => saranApi.listManageKotak(),
+      enabled: isManager,
+    });
+
+    const { data: petugasOptions = [] } = useQuery({
+      queryKey: ['saran-petugas-options'],
+      queryFn: () => saranApi.getPetugasOptions(),
+      enabled: isManager,
+    });
+
+    const { data: statsData, isLoading: loadingStats } = useQuery({
+      queryKey: ['saran-inbox-stats', filterKotakId],
+      queryFn: () => saranApi.getInboxStats(filterKotakId || undefined),
+    });
+
+    const { data: inboxData, isLoading: loadingInbox } = useQuery({
+      queryKey: ['saran-inbox', filterKotakId, filterStatus, filterPrioritas, searchQuery],
+      queryFn: () =>
+        saranApi.listInbox({
+          kotak_id: filterKotakId || undefined,
+          status: filterStatus || undefined,
+          prioritas: filterPrioritas || undefined,
+          search: searchQuery.trim() || undefined,
+          limit: 50,
+        }),
+    });
+
+    const { data: detailItem, isLoading: loadingDetail } = useQuery({
+      queryKey: ['saran-inbox-detail', selectedId],
+      queryFn: () => saranApi.getInboxDetail(selectedId!),
+      enabled: Boolean(selectedId),
+    });
+
+    const inboxItems = inboxData?.items || [];
+
+    const invalidateAll = () => {
+      void queryClient.invalidateQueries({ queryKey: ['saran-manage-kotak'] });
+      void queryClient.invalidateQueries({ queryKey: ['saran-inbox'] });
+      void queryClient.invalidateQueries({ queryKey: ['saran-inbox-stats'] });
+      void queryClient.invalidateQueries({ queryKey: ['saran-kotak-tersedia'] });
+      if (selectedId) {
+        void queryClient.invalidateQueries({ queryKey: ['saran-inbox-detail', selectedId] });
+      }
+    };
+
+    const handleUpdateItem = async (
+      patch: Parameters<typeof saranApi.updateInboxItem>[1],
+      successMsg = 'Status diperbarui.'
+    ) => {
+      if (!selectedId || readOnly) return;
+      setUpdatingItem(true);
+      try {
+        await saranApi.updateInboxItem(selectedId, patch);
+        toast.success(successMsg);
+        invalidateAll();
+      } catch (err: unknown) {
+        const msg =
+          (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          'Gagal memperbarui saran.';
+        toast.error(msg);
+      } finally {
+        setUpdatingItem(false);
+      }
+    };
+
+    const handleSendReply = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!selectedId || !replyText.trim() || readOnly) return;
+      setSendingReply(true);
+      try {
+        await saranApi.addTanggapan(selectedId, {
+          isi: replyText.trim(),
+          is_internal: replyInternal,
+        });
+        setReplyText('');
+        toast.success(replyInternal ? 'Catatan internal disimpan.' : 'Tanggapan resmi dikirim.');
+        invalidateAll();
+      } catch (err: unknown) {
+        const msg =
+          (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          'Gagal mengirim tanggapan.';
+        toast.error(msg);
+      } finally {
+        setSendingReply(false);
+      }
+    };
+
+    const handleExportExcel = () => {
+      const rows = inboxItems?.map((it, i) => ({
+        No: i + 1,
+        'Kode Tiket': it.kode_tiket,
+        Tanggal: new Date(it.created_at).toLocaleDateString('id-ID'),
+        'Kotak Saran': it.Kotak?.nama || '-',
+        Kategori: it.Kategori?.nama || '-',
+        Pengirim: it.is_anonim ? 'Anonim' : it.nama_pengirim || it.tipe_pengirim,
+        Peran: it.tipe_pengirim,
+        Judul: it.judul || '-',
+        Isi: it.isi,
+        'Unit Tujuan': it.unit_tujuan || '-',
+        Prioritas: it.prioritas,
+        Status: it.status,
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows || []);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Kotak Saran PKKS');
+      XLSX.writeFile(wb, `Rekap_Kotak_Saran_PKKS_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      toast.success('File Excel berhasil diunduh!');
+    };
+
+    const handleToggleKotakActive = async (k: SaranKotakAdmin) => {
+      try {
+        await saranApi.updateKotak(k.id, { is_active: !k.is_active });
+        toast.success(k.is_active ? 'Kotak dinonaktifkan.' : 'Kotak diaktifkan.');
+        invalidateAll();
+      } catch {
+        toast.error('Gagal mengubah status kotak.');
+      }
+    };
+
+    const handleDuplicateKotak = async (k: SaranKotakAdmin) => {
+      try {
+        await saranApi.duplicateKotak(k.id);
+        toast.success('Kotak berhasil diduplikat.');
+        invalidateAll();
+      } catch {
+        toast.error('Gagal menduplikat kotak.');
+      }
+    };
+
+    const handleDeleteKotak = async (k: SaranKotakAdmin) => {
+      try {
+        const res = await saranApi.deleteKotak(k.id);
+        toast.success(res.message);
+        invalidateAll();
+      } catch {
+        toast.error('Gagal menghapus kotak.');
+      }
+    };
+
+    const activeKotakName =
+      manageKotaks.find((k) => k.id === filterKotakId)?.nama || 'Semua Kotak Saran';
+
+    const tabs: Array<{ id: ManageSubTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+      { id: 'inbox', label: 'Inbox & Tindak Lanjut', icon: Inbox },
+      { id: 'dasbor', label: 'Dasbor Akuntabilitas PKKS', icon: BarChart3 },
+      ...(isManager ? [{ id: 'kelola' as ManageSubTab, label: 'Kelola Kotak Saran', icon: SlidersHorizontal }] : []),
+    ];
+
+    return (
+      <div className="space-y-4">
+        {/* Sub-tab switcher & PKKS Export Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {tabs?.map((t) => {
+              const Icon = t.icon;
+              const active = subTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setSubTab(t.id)}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold cursor-pointer"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>Export Excel</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setPrintOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Cetak Bukti PKKS</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 1. DASBOR AKUNTABILITAS PKKS */}
+        {subTab === 'dasbor' && (
+          <div className="space-y-4">
+            {loadingStats || !statsData ? (
+              <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-500">
+                <Loader2 className="w-4 h-4 animate-spin text-indigo-600" /> Memuat statistik PKKS...
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    <div className="text-[11px] font-semibold text-slate-500">Total Saran Masuk</div>
+                    <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">{statsData.total}</div>
+                  </div>
+                  <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    <div className="text-[11px] font-semibold text-slate-500">Selesai Ditindaklanjuti</div>
+                    <div className="text-2xl font-black text-emerald-600 mt-1">{statsData.selesai}</div>
+                  </div>
+                  <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    <div className="text-[11px] font-semibold text-slate-500">Persentase Tuntas</div>
+                    <div className="text-2xl font-black text-indigo-600 mt-1">{statsData.persen_selesai}%</div>
+                  </div>
+                  <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    <div className="text-[11px] font-semibold text-slate-500">Rata-rata Respon</div>
+                    <div className="text-2xl font-black text-amber-600 mt-1">
+                      {statsData.rata_rata_jam_tindak_lanjut !== null
+                        ? `${statsData.rata_rata_jam_tindak_lanjut} jam`
+                        : '-'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      Sebaran per Kategori
+                    </h4>
+                    {statsData.per_kategori.length === 0 ? (
+                      <p className="text-xs text-slate-400">Belum ada data.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {statsData.per_kategori?.map((row) => {
+                          const pct = statsData.total > 0 ? Math.round((row.jumlah / statsData.total) * 100) : 0;
+                          return (
+                            <div key={row.kategori} className="space-y-1">
+                              <div className="flex justify-between text-xs">
+                                <span className="font-semibold text-slate-700 dark:text-slate-200">{row.kategori}</span>
+                                <span className="font-mono text-slate-500">{row.jumlah} ({pct}%)</span>
+                              </div>
+                              <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                                <div className="h-full bg-indigo-600 rounded-full" style={{ width: `${pct}%` }} />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      Sebaran per Kotak &amp; Status
+                    </h4>
+                    <div className="space-y-2">
+                      {statsData.per_kotak?.map((row) => (
+                        <div key={row.kotak} className="flex items-center justify-between text-xs py-1 border-b border-slate-100 dark:border-slate-800">
+                          <span className="font-semibold text-slate-700 dark:text-slate-200">{row.kotak}</span>
+                          <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-bold">
+                            {row.jumlah}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap gap-2 pt-2">
+                      {statsData.per_status?.map((s) => (
+                        <span
+                          key={s.status}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                            STATUS_BADGE[s.status as SaranStatus] || 'bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          {s.status}: {s.jumlah}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* 2. INBOX & TINDAK LANJUT */}
+        {subTab === 'inbox' && (
+          <div className="space-y-3">
+            {/* Filter bar */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari kode tiket atau isi saran..."
+                  className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                />
+              </div>
+              {isManager && (
+                <select
+                  value={filterKotakId}
+                  onChange={(e) => setFilterKotakId(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                >
+                  <option value="">Semua Kotak Saran</option>
+                  {manageKotaks?.map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.nama}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <select
+                value={filterStatus}
+                onChange={(e) => setFilterStatus(e.target.value)}
+                className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+              >
+                <option value="">Semua Status</option>
+                <option value="BARU">BARU</option>
+                <option value="DITELAAH">DITELAAH</option>
+                <option value="DIPROSES">DIPROSES</option>
+                <option value="SELESAI">SELESAI</option>
+                <option value="DITOLAK">DITOLAK</option>
+              </select>
+              <select
+                value={filterPrioritas}
+                onChange={(e) => setFilterPrioritas(e.target.value)}
+                className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+              >
+                <option value="">Semua Prioritas</option>
+                <option value="TINGGI">TINGGI</option>
+                <option value="NORMAL">NORMAL</option>
+                <option value="RENDAH">RENDAH</option>
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              {/* Daftar Saran */}
+              <div className="lg:col-span-5 space-y-2 max-h-[640px] overflow-y-auto pr-1">
+                {loadingInbox ? (
+                  <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-500">
+                    <Loader2 className="w-4 h-4 animate-spin text-indigo-600" /> Memuat inbox saran...
+                  </div>
+                ) : inboxItems.length === 0 ? (
+                  <div className="p-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500">
+                    Belum ada saran masuk yang sesuai filter.
+                  </div>
+                ) : (
+                  inboxItems?.map((item: SaranMasukItem) => {
+                    const active = selectedId === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setSelectedId(item.id)}
+                        className={`w-full text-left p-3.5 rounded-2xl border transition-all cursor-pointer ${
+                          active
+                            ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/30 shadow-xs'
+                            : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span className="font-mono text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                            {item.kode_tiket}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${STATUS_BADGE[item.status]}`}>
+                            {item.status}
+                          </span>
+                        </div>
+                        <div className="text-xs font-bold text-slate-900 dark:text-white line-clamp-1">
+                          {item.judul || item.Kotak?.nama || 'Saran Masuk'}
+                        </div>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 mt-0.5">
+                          {item.isi}
+                        </p>
+                        <div className="flex flex-wrap items-center justify-between gap-2 mt-2 text-[10px] text-slate-400">
+                          <span className="inline-flex items-center gap-1">
+                            {item.is_anonim ? (
+                              <>
+                                <Lock className="w-3 h-3" /> Anonim ({item.tipe_pengirim})
+                              </>
+                            ) : (
+                              `${item.nama_pengirim || item.tipe_pengirim}`
+                            )}
+                          </span>
+                          <span className={`px-1.5 py-0.5 rounded font-bold ${PRIORITAS_BADGE[item.prioritas]}`}>
+                            {item.prioritas}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Panel Detail & Tanggapan */}
+              <div className="lg:col-span-7">
+                {!selectedId ? (
+                  <div className="p-10 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400">
+                    Pilih salah satu saran di sebelah kiri untuk melihat detail dan menindaklanjuti.
+                  </div>
+                ) : loadingDetail || !detailItem ? (
+                  <div className="p-10 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center gap-2 text-xs text-slate-500">
+                    <Loader2 className="w-4 h-4 animate-spin text-indigo-600" /> Memuat detail saran...
+                  </div>
+                ) : (
+                  <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-bold text-indigo-600">
+                            {detailItem.kode_tiket}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${STATUS_BADGE[detailItem.status]}`}>
+                            {detailItem.status}
+                          </span>
+                        </div>
+                        <h4 className="text-sm font-bold text-slate-900 dark:text-white mt-1">
+                          {detailItem.judul || detailItem.Kotak?.nama}
+                        </h4>
+                        <div className="text-[11px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-2">
+                          <span>Kotak: <strong>{detailItem.Kotak?.nama}</strong></span>
+                          {detailItem.Kategori?.nama && <span>• Kategori: <strong>{detailItem.Kategori.nama}</strong></span>}
+                          <span>• {new Date(detailItem.created_at).toLocaleString('id-ID')}</span>
+                        </div>
+                      </div>
+
+                      <div className="text-right text-[11px]">
+                        {detailItem.is_anonim ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-bold">
+                            <Lock className="w-3 h-3" /> Anonim (Identitas Tidak Tersimpan)
+                          </span>
+                        ) : (
+                          <div className="text-slate-600 dark:text-slate-300">
+                            <div className="font-bold">{detailItem.nama_pengirim || detailItem.tipe_pengirim}</div>
+                            {detailItem.kontak_pengirim && (
+                              <div className="text-[10px] text-slate-400">{detailItem.kontak_pengirim}</div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Isi Saran */}
+                    <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
+                      {detailItem.isi}
+                    </div>
+
+                    {/* Jawaban Form Dinamis */}
+                    {detailItem.jawaban && Object.keys(detailItem.jawaban).length > 0 && (
+                      <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 space-y-1.5">
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                          Isian Formulir Tambahan
+                        </div>
+                        {Object.entries(detailItem.jawaban)?.map(([k, v]) => {
+                          const fieldMeta = detailItem.Kotak?.form_schema?.find((f) => f.key === k);
+                          return (
+                            <div key={k} className="grid grid-cols-3 gap-2 text-xs py-1 border-t border-slate-100 dark:border-slate-800 first:border-t-0">
+                              <div className="font-semibold text-slate-500">{fieldMeta?.label || k}</div>
+                              <div className="col-span-2 font-medium text-slate-900 dark:text-white">{String(v)}</div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Lampiran Foto */}
+                    {detailItem.lampiran_url && (
+                      <div>
+                        <div className="text-[11px] font-bold text-slate-500 mb-1">Lampiran Foto</div>
+                        <a
+                          href={resolveProfilePhotoUrl(detailItem.lampiran_url)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-block rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700"
+                        >
+                          <img
+                            src={resolveProfilePhotoUrl(detailItem.lampiran_url)}
+                            alt="Lampiran saran"
+                            className="max-h-48 object-contain"
+                          />
+                        </a>
+                      </div>
+                    )}
+
+                    {/* Kontrol Status, Prioritas, Disposisi & Tayang Portal */}
+                    {!readOnly && (
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-500 mb-1">Status</label>
+                          <select
+                            disabled={updatingItem}
+                            value={detailItem.status}
+                            onChange={(e) => void handleUpdateItem({ status: e.target.value as SaranStatus })}
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
+                          >
+                            <option value="BARU">BARU</option>
+                            <option value="DITELAAH">DITELAAH</option>
+                            <option value="DIPROSES">DIPROSES</option>
+                            <option value="SELESAI">SELESAI</option>
+                            <option value="DITOLAK">DITOLAK</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-500 mb-1">Prioritas</label>
+                          <select
+                            disabled={updatingItem}
+                            value={detailItem.prioritas}
+                            onChange={(e) => void handleUpdateItem({ prioritas: e.target.value as SaranPrioritas })}
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
+                          >
+                            <option value="RENDAH">RENDAH</option>
+                            <option value="NORMAL">NORMAL</option>
+                            <option value="TINGGI">TINGGI</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-500 mb-1">Unit Tujuan</label>
+                          <input
+                            type="text"
+                            defaultValue={detailItem.unit_tujuan || ''}
+                            onBlur={(e) => {
+                              const next = e.target.value.trim();
+                              if (next !== (detailItem.unit_tujuan || '')) {
+                                void handleUpdateItem({ unit_tujuan: next || null }, 'Unit tujuan diperbarui.');
+                              }
+                            }}
+                            placeholder="HUMAS / SARPRAS / BK"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                          />
+                        </div>
+
+                        <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <button
+                            type="button"
+                            disabled={updatingItem}
+                            onClick={() =>
+                              void handleUpdateItem(
+                                { unit_tujuan: 'BPBK_SRA', prioritas: 'TINGGI', status: 'DIPROSES' },
+                                'Saran didisposisikan ke Satgas SRA / BK.'
+                              )
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-[11px] font-bold cursor-pointer"
+                          >
+                            <ShieldAlert className="w-3.5 h-3.5" /> Disposisi ke BP/BK (Satgas SRA)
+                          </button>
+
+                          {detailItem.status === 'SELESAI' && (
+                            <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={detailItem.tayang_portal}
+                                onChange={(e) =>
+                                  void handleUpdateItem(
+                                    { tayang_portal: e.target.checked },
+                                    e.target.checked ? 'Ditayangkan di portal publik.' : 'Ditarik dari portal publik.'
+                                  )
+                                }
+                                className="w-3.5 h-3.5 rounded text-emerald-600"
+                              />
+                              <Globe className="w-3.5 h-3.5" />
+                              <span>Tayangkan di Portal Tindak Lanjut</span>
+                            </label>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Riwayat Tanggapan */}
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Tanggapan &amp; Catatan Tindak Lanjut
+                      </div>
+                      {(detailItem.Tanggapan || []).length === 0 ? (
+                        <p className="text-xs text-slate-400">Belum ada tanggapan.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {detailItem.Tanggapan?.map((t) => (
+                            <div
+                              key={t.id}
+                              className={`p-3 rounded-xl border text-xs ${
+                                t.is_internal
+                                  ? 'bg-amber-50/70 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800/50'
+                                  : 'bg-indigo-50/50 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-800/50'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between text-[10px] text-slate-500 mb-1">
+                                <span className="font-bold">
+                                  {t.oleh_nama || 'Pengelola'}{' '}
+                                  {t.is_internal ? '(Catatan Internal — Tidak Tampil ke Pengirim)' : '(Tanggapan Resmi)'}
+                                </span>
+                                <span>{new Date(t.created_at).toLocaleString('id-ID')}</span>
+                              </div>
+                              <div className="text-slate-800 dark:text-slate-200 whitespace-pre-wrap">{t.isi}</div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {!readOnly && (
+                        <form onSubmit={handleSendReply} className="space-y-2 pt-2">
+                          <textarea
+                            rows={2}
+                            value={replyText}
+                            onChange={(e) => setReplyText(e.target.value)}
+                            placeholder="Tulis tanggapan resmi atau catatan internal..."
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                          />
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={replyInternal}
+                                onChange={(e) => setReplyInternal(e.target.checked)}
+                                className="w-3.5 h-3.5 rounded text-amber-600"
+                              />
+                              <span>Catatan internal saja (tersembunyi dari pelacak tiket)</span>
+                            </label>
+                            <button
+                              type="submit"
+                              disabled={sendingReply || !replyText.trim()}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                            >
+                              {sendingReply ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                              <span>Kirim</span>
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 3. KELOLA KOTAK SARAN */}
+        {subTab === 'kelola' && isManager && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Daftar Kotak Saran Dinamis
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Buat kotak berbeda untuk survei PKKS, pengaduan sarpras, aspirasi siswa, atau masukan orang tua.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingKotakId(null);
+                  setEditorOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer shadow-sm"
+              >
+                <Plus className="w-4 h-4" /> Buat Kotak Baru
+              </button>
+            </div>
+
+            {loadingKotaks ? (
+              <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-500">
+                <Loader2 className="w-4 h-4 animate-spin text-indigo-600" /> Memuat daftar kotak...
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {manageKotaks?.map((k) => (
+                  <div
+                    key={k.id}
+                    className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-3"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <div
+                            className="w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0"
+                            style={{ backgroundColor: k.warna || '#6366f1' }}
+                          >
+                            <MessageSquarePlus className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <div className="text-sm font-bold text-slate-900 dark:text-white">{k.nama}</div>
+                            <div className="text-[11px] font-mono text-slate-400">/{k.slug}</div>
+                          </div>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            k.sedang_buka
+                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                              : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                          }`}
+                        >
+                          {k.sedang_buka ? 'BUKA' : k.is_active ? 'TERJADWAL/TUTUP' : 'NONAKTIF'}
+                        </span>
+                      </div>
+
+                      {k.deskripsi && (
+                        <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">{k.deskripsi}</p>
+                      )}
+
+                      <div className="flex flex-wrap gap-1">
+                        {k.audiens?.map((a) => (
+                          <span
+                            key={a}
+                            className="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold"
+                          >
+                            {a}
+                          </span>
+                        ))}
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-semibold">
+                          {k.mode_anonim}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-4 text-[11px] text-slate-500 pt-1">
+                        <span className="inline-flex items-center gap-1">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                          Total: <strong>{k.total_masuk ?? 0}</strong>
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5 text-blue-500" />
+                          Baru: <strong>{k.total_baru ?? 0}</strong>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingKotakId(k.id);
+                            setEditorOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold cursor-pointer"
+                        >
+                          <Settings2 className="w-3.5 h-3.5" /> Atur
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setQrKotak(k)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-bold cursor-pointer"
+                        >
+                          <QrCode className="w-3.5 h-3.5" /> QR &amp; Link
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDuplicateKotak(k)}
+                          className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
+                          title="Duplikat kotak"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleKotakActive(k)}
+                          className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+                        >
+                          {k.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteKotak(k)}
+                          className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                          title="Hapus / Arsipkan"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <KotakEditorModal
+          isOpen={editorOpen}
+          onClose={() => setEditorOpen(false)}
+          kotakId={editingKotakId}
+          petugasOptions={petugasOptions}
+          onSaved={invalidateAll}
+        />
+
+        <KotakQrModal
+          isOpen={Boolean(qrKotak)}
+          onClose={() => setQrKotak(null)}
+          kotak={qrKotak}
+          tenantSlug={tenantSlug}
+          schoolName={schoolName}
+        />
+
+        <SaranPkksPrintModal
+          isOpen={printOpen}
+          onClose={() => setPrintOpen(false)}
+          stats={statsData || null}
+          items={inboxItems}
+          kotakLabel={activeKotakName}
+        />
+      </div>
+    );
+  }
+);
+
+SaranManagePanel.displayName = 'SaranManagePanel';

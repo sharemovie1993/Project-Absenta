@@ -1,4 +1,5 @@
 import { prisma } from '@/utils/prisma';
+import { submitSaran, trackByKode, SaranError } from '@/modules/saran/services/saran.service';
 import type {
   PublicGraduationResult,
   PublicGuestBookTicket,
@@ -173,6 +174,34 @@ export class PublicPortalInteractiveService {
     }
   ): Promise<PublicAspirasiTicket> {
     const now = new Date();
+
+    // Jalur utama: Kotak Saran Digital dinamis (tabel khusus, bukan BullyingReport).
+    try {
+      const labelKategori = String(payload.kategori_aspirasi || '').replace(/_/g, ' ').trim();
+      const res = await submitSaran(
+        tenantId,
+        'saran-umum',
+        'PUBLIK',
+        {
+          judul: labelKategori || undefined,
+          isi: payload.isi_laporan,
+          is_anonim: payload.is_anonim,
+          nama_pengirim: payload.nama_pengirim,
+        },
+        { ipKey: 'legacy-portal' }
+      );
+      return {
+        ticket_code: res.kode_tiket,
+        kategori: payload.kategori_aspirasi,
+        pengirim: payload.is_anonim ? 'Pelapor Anonim (Dilindungi)' : payload.nama_pengirim?.trim() || 'Masyarakat / Wali Murid',
+        tanggal: now.toISOString().split('T')[0],
+        status: 'DITERIMA',
+        pesan_konfirmasi: res.pesan,
+      };
+    } catch (err) {
+      if (!(err instanceof SaranError) || err.status === 429) throw err;
+      // Kotak 'saran-umum' tidak tersedia (dinonaktifkan/dihapus): lanjut ke jalur lama.
+    }
     const ticketCode = `SRA-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
 
     const senderDisplay = payload.is_anonim
@@ -217,6 +246,35 @@ export class PublicPortalInteractiveService {
         status_terkini: 'TIDAK DITEMUKAN',
         tahapan: [],
         catatan_tindak_lanjut: 'Masukkan nomor tiket PTSP atau SRA yang valid.',
+      };
+    }
+
+    const saranTicket = await trackByKode(tenantId, cleanCode).catch(() => null);
+    if (saranTicket) {
+      const tgl = new Date(saranTicket.tanggal).toISOString().split('T')[0];
+      const urutan = ['BARU', 'DITELAAH', 'DIPROSES', 'SELESAI'];
+      const idx = urutan.indexOf(saranTicket.status);
+      const label: Record<string, string> = {
+        BARU: 'Saran diterima sistem',
+        DITELAAH: 'Ditelaah oleh pengelola',
+        DIPROSES: 'Sedang ditindaklanjuti',
+        SELESAI: 'Selesai ditindaklanjuti',
+      };
+      const lastReply = saranTicket.tanggapan[saranTicket.tanggapan.length - 1];
+      return {
+        found: true,
+        ticket_code: saranTicket.kode_tiket,
+        jenis_layanan: `Kotak Saran: ${saranTicket.kotak}${saranTicket.kategori ? ` (${saranTicket.kategori})` : ''}`,
+        nama_pemohon: 'Pengirim Saran',
+        unit_tujuan: 'Pengelola Kotak Saran',
+        tanggal_pengajuan: tgl,
+        status_terkini: saranTicket.status,
+        tahapan: urutan.map((s, i) => ({
+          label: label[s],
+          waktu: i === 0 ? tgl : i <= idx ? 'Selesai' : '-',
+          selesai: idx >= i,
+        })),
+        catatan_tindak_lanjut: lastReply ? lastReply.isi : 'Belum ada tanggapan dari pengelola.',
       };
     }
 

@@ -178,6 +178,25 @@ export const ABSENTA_APPS_REGISTRY: AbsentaApp[] = [
     category: 'PERSURATAN',
   },
 
+  // 6b. Kotak Saran Digital (PKKS)
+  {
+    id: 'kotak-saran',
+    name: 'Kotak Saran PKKS',
+    description: 'Saluran aspirasi dinamis warga sekolah, pelacak tiket, dan dasbor tindak lanjut PKKS',
+    icon: MessageSquare,
+    iconName: 'MessageSquare',
+    color: {
+      bg: 'bg-indigo-500/10 dark:bg-indigo-500/20',
+      text: 'text-indigo-600 dark:text-indigo-400',
+      badge: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-200',
+      hover: 'hover:border-indigo-300 dark:hover:border-indigo-700 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/20',
+      gradient: 'from-indigo-600 to-purple-600',
+    },
+    defaultPath: '/kotak-saran',
+    pathPrefixes: ['/kotak-saran'],
+    category: 'LAYANAN',
+  },
+
   // 7. WhatsApp
   {
     id: 'whatsapp',
@@ -394,6 +413,9 @@ export function getVisibleApps(
       case 'correspondence':
         return hasPos('TU_PERSURATAN', 'TU_KEPALA', 'KEPALA_SEKOLAH') ||
           hasCap('correspondence.inbox.manage', 'correspondence.outbox.manage', 'correspondence.outbox.sign');
+
+      case 'kotak-saran':
+        return true;
 
       // WhatsApp Gateway
       case 'whatsapp':

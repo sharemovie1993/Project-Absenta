@@ -55,6 +55,8 @@ const CatalogPage = lazy(() => import('./pages/billing/CatalogPage'));
 const RABCalculatorPage = lazy(() => import('./pages/billing/RABCalculatorPage').then(m => ({ default: m.RABCalculatorPage })));
 const SIPLaHAuditVerifyPage = lazy(() => import('./pages/public/SIPLaHAuditVerifyPage'));
 const PublicPortalPage = lazy(() => import('./pages/public/portal/PublicPortalPage'));
+const PublicKotakSaranPage = lazy(() => import('./pages/public/PublicKotakSaranPage'));
+const KotakSaranPage = lazy(() => import('./pages/saran/KotakSaranPage'));
 const PublicDenahRaporPage = lazy(() => import('./pages/public/PublicDenahRaporPage'));
 const PublicArticleDetailPage = lazy(() => import('./pages/public/portal/PublicArticleDetailPage').then(m => ({ default: m.PublicArticleDetailPage })));
 const PublicKaihPage = lazy(() => import('./pages/public/portal/programs/PublicKaihPage'));
@@ -564,6 +566,12 @@ function App() {
                 {/* Public School Web Portal (Multi-Tenant & Multi-Jenjang) */}
                 <Route path="/portal" element={<PublicPortalPage />} />
                 <Route path="/portal/:tenantSlug" element={<PublicPortalPage />} />
+                <Route path="/portal/:tenantSlug/saran" element={<PublicKotakSaranPage />} />
+                <Route path="/portal/:tenantSlug/saran/:boxSlug" element={<PublicKotakSaranPage />} />
+                <Route path="/p/:tenantSlug/saran" element={<PublicKotakSaranPage />} />
+                <Route path="/p/:tenantSlug/saran/:boxSlug" element={<PublicKotakSaranPage />} />
+                <Route path="/saran-publik" element={<PublicKotakSaranPage />} />
+                <Route path="/saran-publik/:boxSlug" element={<PublicKotakSaranPage />} />
                 <Route path="/portal/:tenantSlug/berita/:articleSlug" element={<PublicArticleDetailPage />} />
                 <Route path="/portal/:tenantSlug/program/kaih" element={<PublicKaihPage />} />
                 <Route path="/portal/:tenantSlug/program/ketarunaan" element={<PublicKetarunaanPage />} />
@@ -635,6 +643,7 @@ function App() {
                   <Route element={<ProtectedRoute />}>
                     <Route index element={<Navigate to={'/dashboard'} replace />} />
                     <Route path="/onboarding" element={<OnboardingDashboard />} />
+                    <Route path="/kotak-saran" element={<KotakSaranPage />} />
                     <Route path="/dashboard" element={
                       <RoleSwitch
                         superadmin={<Navigate to="/tenants" replace />}

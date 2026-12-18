@@ -21,6 +21,7 @@ import {
   ChevronDown,
   Monitor,
   Scale,
+  MessageCircle,
 } from 'lucide-react';
 import { useTvStore } from '@/store/tvStore';
 import { Loader } from '@/components/ui';
@@ -86,6 +87,11 @@ const KetarunaanStatistikTab = lazy(() =>
 const PpidManagementView = lazy(() =>
   import('@/components/ppid/PpidManagementView').then((m) => ({
     default: m.PpidManagementView,
+  }))
+);
+const KotakSaranView = lazy(() =>
+  import('@/components/saran/KotakSaranView').then((m) => ({
+    default: m.KotakSaranView,
   }))
 );
 
@@ -399,6 +405,14 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
         icon: Scale,
         badge: 'KIP',
         badgeColor: 'bg-teal-600 text-white',
+      },
+      {
+        id: 'kotak_saran',
+        label: 'Kotak Saran (PKKS)',
+        shortLabel: 'Saran',
+        icon: MessageCircle,
+        badge: 'PKKS',
+        badgeColor: 'bg-indigo-600 text-white',
       },
       {
         id: 'pleno',
@@ -859,6 +873,26 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
                 }
               >
                 <PpidManagementView roleContext="KEPSEK" />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: KOTAK SARAN DIGITAL (PKKS) */}
+          {visitedTabs.has('kotak_saran') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'kotak_saran'}
+              className={cn('w-full min-w-0', activeTab === 'kotak_saran' ? 'block' : 'hidden')}
+            >
+              <Suspense
+                fallback={
+                  <div className="py-20 flex flex-col items-center justify-center gap-3">
+                    <Loader size="md" />
+                    <span className="text-xs text-slate-500 font-medium">Memuat Kotak Saran PKKS...</span>
+                  </div>
+                }
+              >
+                <KotakSaranView hideLayout defaultMode="kelola" />
               </Suspense>
             </div>
           )}

@@ -227,6 +227,7 @@ model Tenant {
   PpidProfile              PpidProfile?
   PpidDocument             PpidDocument[]
   PpidRequest              PpidRequest[]
+  SaranKotak               SaranKotak[]
 }
 
 enum BackupStatus {
@@ -7672,4 +7673,124 @@ model PpidRequest {
   @@index([tenant_id, status])
   @@index([tenant_id, created_at])
   @@map("ppid_requests")
+}
+
+// ─── KOTAK SARAN DIGITAL (PKKS) — dinamis, dapat dikelola admin ───────────────
+
+model SaranKotak {
+  id                   String    @id @default(uuid())
+  tenant_id            String
+  slug                 String    @db.VarChar(80)
+  nama                 String    @db.VarChar(150)
+  deskripsi            String?   @db.Text
+  ikon                 String?   @db.VarChar(40)
+  warna                String?   @db.VarChar(20)
+  is_active            Boolean   @default(true)
+  buka_pada            DateTime?
+  tutup_pada           DateTime?
+  audiens              String[]  @default(["PUBLIK"]) // PUBLIK, SISWA, GURU, TENDIK, ORTU, ALUMNI
+  mode_anonim          String    @default("OPSIONAL") @db.VarChar(20) // WAJIB_ANONIM, OPSIONAL, WAJIB_IDENTITAS
+  izinkan_lampiran     Boolean   @default(false)
+  form_schema          Json? // [{key,label,type,required,options[]}]
+  boleh_tayang_portal  Boolean   @default(false)
+  batas_kirim_per_hari Int       @default(5)
+  notif_wa             Boolean   @default(false)
+  template_notif       String?   @db.Text
+  urutan               Int       @default(0)
+  created_by           String?
+  created_at           DateTime  @default(now())
+  updated_at           DateTime  @updatedAt
+
+  Tenant   Tenant          @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  Kategori SaranKategori[]
+  Masuk    SaranMasuk[]
+  Petugas  SaranPetugas[]
+
+  @@unique([tenant_id, slug])
+  @@index([tenant_id, is_active])
+  @@map("saran_kotak")
+}
+
+model SaranKategori {
+  id              String   @id @default(uuid())
+  tenant_id       String
+  kotak_id        String
+  nama            String   @db.VarChar(120)
+  unit_tujuan     String?  @db.VarChar(80)
+  petugas_user_id String?
+  urutan          Int      @default(0)
+  is_active       Boolean  @default(true)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  Kotak SaranKotak   @relation(fields: [kotak_id], references: [id], onDelete: Cascade)
+  Masuk SaranMasuk[]
+
+  @@index([tenant_id, kotak_id])
+  @@map("saran_kategori")
+}
+
+model SaranMasuk {
+  id               String    @id @default(uuid())
+  tenant_id        String
+  kotak_id         String
+  kategori_id      String?
+  kode_tiket       String    @unique @db.VarChar(40)
+  judul            String?   @db.VarChar(200)
+  isi              String    @db.Text
+  jawaban          Json? // jawaban field dinamis sesuai form_schema
+  tipe_pengirim    String    @default("UMUM") @db.VarChar(20) // SISWA, GURU, TENDIK, ORTU, ALUMNI, UMUM
+  is_anonim        Boolean   @default(false)
+  pengirim_user_id String? // null bila anonim (identitas tidak disimpan)
+  nama_pengirim    String?   @db.VarChar(150) // null bila anonim
+  kontak_pengirim  String?   @db.VarChar(120) // email / WA, null bila anonim
+  lampiran_url     String?   @db.Text
+  status           String    @default("BARU") @db.VarChar(30) // BARU, DITELAAH, DIPROSES, SELESAI, DITOLAK
+  prioritas        String    @default("NORMAL") @db.VarChar(20) // RENDAH, NORMAL, TINGGI
+  unit_tujuan      String?   @db.VarChar(80)
+  ditugaskan_ke    String?
+  tayang_portal    Boolean   @default(false)
+  selesai_at       DateTime?
+  created_at       DateTime  @default(now())
+  updated_at       DateTime  @updatedAt
+
+  Kotak     SaranKotak       @relation(fields: [kotak_id], references: [id], onDelete: Cascade)
+  Kategori  SaranKategori?   @relation(fields: [kategori_id], references: [id], onDelete: SetNull)
+  Tanggapan SaranTanggapan[]
+
+  @@index([tenant_id, kotak_id, status])
+  @@index([tenant_id, created_at])
+  @@index([pengirim_user_id])
+  @@map("saran_masuk")
+}
+
+model SaranTanggapan {
+  id           String   @id @default(uuid())
+  tenant_id    String
+  saran_id     String
+  isi          String   @db.Text
+  is_internal  Boolean  @default(false)
+  oleh_user_id String?
+  oleh_nama    String?  @db.VarChar(150)
+  created_at   DateTime @default(now())
+
+  Saran SaranMasuk @relation(fields: [saran_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id, saran_id])
+  @@map("saran_tanggapan")
+}
+
+model SaranPetugas {
+  id          String   @id @default(uuid())
+  tenant_id   String
+  kotak_id    String
+  kategori_id String? // null = seluruh kategori pada kotak
+  user_id     String
+  created_at  DateTime @default(now())
+
+  Kotak SaranKotak @relation(fields: [kotak_id], references: [id], onDelete: Cascade)
+
+  @@unique([kotak_id, kategori_id, user_id])
+  @@index([tenant_id, user_id])
+  @@map("saran_petugas")
 }

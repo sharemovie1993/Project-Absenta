@@ -194,4 +194,112 @@ export async function parentAppRoutes(fastify: any) {
     preHandler: [parentAuthGuard, determineDataScope()],
     handler: BkKonsultasiParentController.cancelBooking
   });
+
+  // === KOTAK SARAN DIGITAL (SISI ORANG TUA) ===
+  const {
+    SaranError,
+    listKotakForAudiens,
+    submitSaran,
+    mySaran,
+  } = await import('../../saran/services/saran.service');
+  const { UploadService } = await import('../../upload/services/upload.service');
+  const parentSaranUpload = new UploadService();
+
+  const resolveParentTenantId = (request: any): string | undefined =>
+    request.tenantId ?? request.parent?.tenant_id ?? request.scope?.tenantId;
+
+  fastify.get('/saran/kotak', {
+    config: { skipAuth: true },
+    preHandler: [parentAuthGuard, determineDataScope()],
+    handler: async (request: any, reply: any) => {
+      try {
+        const tenantId = resolveParentTenantId(request);
+        if (!tenantId) {
+          reply.status(401);
+          return { success: false, message: 'Tenant orang tua tidak valid.' };
+        }
+        return { success: true, data: await listKotakForAudiens(tenantId, 'ORTU') };
+      } catch (err: any) {
+        reply.status(err?.status || 500);
+        return { success: false, message: err?.message || 'Gagal memuat kotak saran.' };
+      }
+    },
+  });
+
+  fastify.post('/saran/kotak/:slug/kirim', {
+    config: { skipAuth: true },
+    preHandler: [parentAuthGuard, determineDataScope()],
+    handler: async (request: any, reply: any) => {
+      try {
+        const tenantId = resolveParentTenantId(request);
+        if (!tenantId || !request.parent?.id) {
+          reply.status(401);
+          return { success: false, message: 'Autentikasi orang tua tidak valid.' };
+        }
+        const data = await submitSaran(tenantId, String(request.params.slug), 'ORTU', request.body || {}, {
+          userId: `parent:${request.parent.id}`,
+          roleName: 'ORTU',
+          nama: request.parent?.nama,
+          ipKey: request.ip,
+        });
+        return { success: true, data };
+      } catch (err: any) {
+        if (err instanceof SaranError) {
+          reply.status(err.status);
+          return { success: false, message: err.message };
+        }
+        reply.status(500);
+        return { success: false, message: err?.message || 'Gagal mengirim saran.' };
+      }
+    },
+  });
+
+  fastify.get('/saran/saya', {
+    config: { skipAuth: true },
+    preHandler: [parentAuthGuard, determineDataScope()],
+    handler: async (request: any, reply: any) => {
+      try {
+        const tenantId = resolveParentTenantId(request);
+        if (!tenantId || !request.parent?.id) {
+          reply.status(401);
+          return { success: false, message: 'Autentikasi orang tua tidak valid.' };
+        }
+        return { success: true, data: await mySaran(tenantId, `parent:${request.parent.id}`) };
+      } catch (err: any) {
+        reply.status(err?.status || 500);
+        return { success: false, message: err?.message || 'Gagal memuat riwayat saran.' };
+      }
+    },
+  });
+
+  fastify.post('/saran/upload', {
+    config: { skipAuth: true },
+    preHandler: [parentAuthGuard, determineDataScope()],
+    handler: async (request: any, reply: any) => {
+      try {
+        const tenantId = resolveParentTenantId(request);
+        if (!tenantId) {
+          reply.status(401);
+          return { success: false, message: 'Tenant orang tua tidak valid.' };
+        }
+        const file = await request.file();
+        if (!file) {
+          reply.status(400);
+          return { success: false, message: 'Tidak ada file yang diunggah.' };
+        }
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
+          reply.status(400);
+          return { success: false, message: 'Format lampiran harus JPG, PNG, atau WEBP.' };
+        }
+        const saved = await parentSaranUpload.saveFile(file, { tenantId });
+        return {
+          success: true,
+          data: { url: saved.url, filename: file.filename, mimetype: file.mimetype, size_bytes: saved.sizeBytes },
+        };
+      } catch (err: any) {
+        reply.status(500);
+        return { success: false, message: err?.message || 'Gagal mengunggah lampiran.' };
+      }
+    },
+  });
 }

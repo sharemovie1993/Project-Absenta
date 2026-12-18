@@ -127,6 +127,7 @@ const PembimbingPklDashboard = React.lazy(() => import('./PembimbingPklDashboard
 const SatpamDashboard = React.lazy(() => import('./SatpamDashboard').then(m => ({ default: m.SatpamDashboard })));
 // Informasi Umum Sekolah (Public-to-Staff: Analitik Holistik & Progres Rapor tanpa filter)
 const InformasiUmumDashboardTab = React.lazy(() => import('../analytics/InformasiUmumDashboardTab').then(m => ({ default: m.InformasiUmumDashboardTab })));
+const KotakSaranView = React.lazy(() => import('@/components/saran/KotakSaranView').then(m => ({ default: m.KotakSaranView })));
 
 // Executive Principal Dashboard — dirender di tab Overview Eksekutif untuk KEPALA_SEKOLAH
 const KepalaSekolahDashboard = React.lazy(() => import('./KepalaSekolahDashboard').then(m => ({ default: m.KepalaSekolahDashboard })));
@@ -1140,6 +1141,13 @@ export const UnifiedStaffDashboard: React.FC = () => {
       icon: Globe,
     });
 
+    // 1.3 Kotak Saran Digital PKKS (terbuka untuk seluruh staf & pengelola)
+    list.push({
+      id: 'kotak_saran',
+      label: 'Kotak Saran',
+      icon: MessageCircle,
+    });
+
     // 3. Wali Kelas (Khusus Guru Wali Kelas Rombel Binaan)
     if ((isWaliKelas || Boolean(waliKelasId)) && !isKepsek) {
       list.push({ 
@@ -1423,7 +1431,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
   // Normalisasi tab aktif jika tab di URL tidak termasuk dalam daftar kapabilitas user
   useEffect(() => {
     // Tab binaan, kepsek, kaprog, kepegawaian, pembimbing_pkl, dan peran struktural lainnya valid jika user memiliki hak tersebut
-    if (activeTab === 'ringkasan' || activeTab === 'informasi_umum' || activeTab === 'denah' || activeTab === 'profil' || activeTab === 'koperasi-saya') return;
+    if (activeTab === 'ringkasan' || activeTab === 'informasi_umum' || activeTab === 'kotak_saran' || activeTab === 'denah' || activeTab === 'profil' || activeTab === 'koperasi-saya') return;
     if (activeTab === 'sosialisasi_view' && (isGlobalRapatActive || isSosialisasiActive) && (isAdminRole || isKurikulum)) return;
     if (activeTab === 'binaan' && (isWaliKelas || Boolean(waliKelasId))) return;
     if (activeTab === 'kepsek' && (isKepsek || isAdminRole)) return;
@@ -1952,6 +1960,18 @@ export const UnifiedStaffDashboard: React.FC = () => {
           >
             <Suspense fallback={<div className="py-20 flex justify-center"><Loader /></div>}>
               <InformasiUmumDashboardTab />
+            </Suspense>
+          </div>
+        )}
+        {visitedTabs.has('kotak_saran') && (
+          <div
+            key="tab-kotak_saran"
+            role="tabpanel"
+            aria-hidden={activeTab !== 'kotak_saran'}
+            className={cn("w-full min-w-0", activeTab === 'kotak_saran' ? "block" : "hidden")}
+          >
+            <Suspense fallback={<div className="py-20 flex justify-center"><Loader /></div>}>
+              <KotakSaranView hideLayout />
             </Suspense>
           </div>
         )}

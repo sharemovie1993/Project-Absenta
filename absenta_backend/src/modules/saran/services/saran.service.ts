@@ -1,0 +1,874 @@
+import crypto from 'crypto';
+import { prisma } from '@/utils/prisma';
+import { getRedisConnection } from '@/queue/redis';
+import { waGatewayService } from '@/services/wa-gateway.service';
+
+/**
+ * Kotak Saran Digital (PKKS) — dinamis & dapat dikelola admin.
+ * SSOT seluruh aturan: audiens, anonimitas, periode buka/tutup, form dinamis,
+ * routing kategori → petugas, dan akses inbox.
+ */
+
+export const SARAN_AUDIENS = ['PUBLIK', 'SISWA', 'GURU', 'TENDIK', 'ORTU', 'ALUMNI'] as const;
+export const SARAN_STATUS = ['BARU', 'DITELAAH', 'DIPROSES', 'SELESAI', 'DITOLAK'] as const;
+export const SARAN_PRIORITAS = ['RENDAH', 'NORMAL', 'TINGGI'] as const;
+export const SARAN_MODE_ANONIM = ['WAJIB_ANONIM', 'OPSIONAL', 'WAJIB_IDENTITAS'] as const;
+export const SARAN_FIELD_TYPES = ['TEXT', 'TEXTAREA', 'SELECT', 'RATING', 'NUMBER'] as const;
+
+export type SaranAudiens = (typeof SARAN_AUDIENS)[number];
+
+export interface SaranFormField {
+  key: string;
+  label: string;
+  type: (typeof SARAN_FIELD_TYPES)[number];
+  required?: boolean;
+  options?: string[];
+}
+
+export class SaranError extends Error {
+  status: number;
+  constructor(message: string, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export interface SaranActor {
+  userId?: string;
+  roleName?: string;
+  nama?: string;
+}
+
+const MANAGER_ROLES = new Set([
+  'ADMIN',
+  'SUPERADMIN',
+  'KEPALA_SEKOLAH',
+  'KEPSEK',
+  'HUMAS',
+  'WAKA_HUMAS',
+  'WAKA_KESISWAAN',
+  'HUBIN',
+  'WAKA_HUBIN',
+  'TU',
+  'TATA_USAHA',
+]);
+
+const MANAGER_POSITION_CODES = [
+  'HUMAS',
+  'WAKA_HUMAS',
+  'KEPALA_SEKOLAH',
+  'WAKA_KESISWAAN',
+  'HUBIN',
+  'WAKA_HUBIN',
+  'TU_KEPALA',
+  'KEPALA_TU',
+];
+
+function normRole(role?: string): string {
+  return String(role || '').toUpperCase();
+}
+
+/** Pemetaan peran akun → audiens kotak. */
+export function resolveAudiensFromRole(role?: string): SaranAudiens {
+  const r = normRole(role);
+  if (r === 'SISWA') return 'SISWA';
+  if (r === 'ORANG_TUA' || r === 'WALI_MURID' || r === 'ORTU') return 'ORTU';
+  if (r === 'ALUMNI') return 'ALUMNI';
+  if (r.includes('GURU') || r === 'WALI_KELAS' || r === 'KAPROG' || r === 'KAPRODI') return 'GURU';
+  return 'TENDIK';
+}
+
+export async function isSaranManager(tenantId: string, actor: SaranActor): Promise<boolean> {
+  if (MANAGER_ROLES.has(normRole(actor.roleName))) return true;
+  if (!actor.userId) return false;
+  const assignment = await prisma.organizationalAssignment
+    .findFirst({
+      where: {
+        tenant_id: tenantId,
+        user_id: actor.userId,
+        is_active: true,
+        Position: { code: { in: MANAGER_POSITION_CODES } },
+      },
+      select: { id: true },
+    })
+    .catch(() => null);
+  return Boolean(assignment);
+}
+
+function slugify(input: string): string {
+  return (
+    String(input || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 70) || 'kotak'
+  );
+}
+
+function sanitizeText(v: unknown, max: number): string {
+  return String(v ?? '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+    .trim()
+    .slice(0, max);
+}
+
+export function sanitizeFormSchema(raw: unknown): SaranFormField[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: SaranFormField[] = [];
+  raw.forEach((item: any) => {
+    const label = sanitizeText(item?.label, 120);
+    if (!label) return;
+    let key = slugify(String(item?.key || label)).replace(/-/g, '_').slice(0, 40) || 'field';
+    while (seen.has(key)) key = `${key}_x`;
+    seen.add(key);
+    const type = SARAN_FIELD_TYPES.includes(item?.type) ? item.type : 'TEXT';
+    const options =
+      type === 'SELECT' && Array.isArray(item?.options)
+        ? item.options.map((o: unknown) => sanitizeText(o, 80)).filter(Boolean).slice(0, 30)
+        : undefined;
+    out.push({ key, label, type, required: Boolean(item?.required), options });
+  });
+  return out.slice(0, 20);
+}
+
+function validateJawaban(schema: SaranFormField[], jawaban: unknown): Record<string, string | number> {
+  const src = (jawaban && typeof jawaban === 'object' ? jawaban : {}) as Record<string, unknown>;
+  const result: Record<string, string | number> = {};
+  for (const f of schema) {
+    const raw = src[f.key];
+    const empty = raw === undefined || raw === null || String(raw).trim() === '';
+    if (empty) {
+      if (f.required) throw new SaranError(`Kolom "${f.label}" wajib diisi.`);
+      continue;
+    }
+    if (f.type === 'RATING') {
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n < 1 || n > 5) throw new SaranError(`Kolom "${f.label}" harus bernilai 1–5.`);
+      result[f.key] = n;
+    } else if (f.type === 'NUMBER') {
+      const n = Number(raw);
+      if (Number.isNaN(n)) throw new SaranError(`Kolom "${f.label}" harus berupa angka.`);
+      result[f.key] = n;
+    } else if (f.type === 'SELECT') {
+      const v = sanitizeText(raw, 80);
+      if (f.options && !f.options.includes(v)) throw new SaranError(`Pilihan pada "${f.label}" tidak valid.`);
+      result[f.key] = v;
+    } else {
+      result[f.key] = sanitizeText(raw, f.type === 'TEXTAREA' ? 2000 : 300);
+    }
+  }
+  return result;
+}
+
+function pickAudiens(raw: unknown): string[] {
+  const list = Array.isArray(raw) ? raw.map((a) => String(a).toUpperCase()) : [];
+  const valid = list.filter((a) => (SARAN_AUDIENS as readonly string[]).includes(a));
+  return valid.length > 0 ? Array.from(new Set(valid)) : ['PUBLIK'];
+}
+
+function parseDate(v: unknown): Date | null {
+  if (!v) return null;
+  const d = new Date(String(v));
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function kotakData(payload: any) {
+  const mode = SARAN_MODE_ANONIM.includes(payload?.mode_anonim) ? payload.mode_anonim : 'OPSIONAL';
+  return {
+    nama: sanitizeText(payload?.nama, 150),
+    deskripsi: sanitizeText(payload?.deskripsi, 1000) || null,
+    ikon: sanitizeText(payload?.ikon, 40) || null,
+    warna: sanitizeText(payload?.warna, 20) || null,
+    is_active: payload?.is_active === undefined ? true : Boolean(payload.is_active),
+    buka_pada: parseDate(payload?.buka_pada),
+    tutup_pada: parseDate(payload?.tutup_pada),
+    audiens: pickAudiens(payload?.audiens),
+    mode_anonim: mode,
+    izinkan_lampiran: Boolean(payload?.izinkan_lampiran),
+    form_schema: sanitizeFormSchema(payload?.form_schema) as any,
+    boleh_tayang_portal: Boolean(payload?.boleh_tayang_portal),
+    batas_kirim_per_hari: Math.min(100, Math.max(1, Number(payload?.batas_kirim_per_hari) || 5)),
+    notif_wa: Boolean(payload?.notif_wa),
+    template_notif: sanitizeText(payload?.template_notif, 800) || null,
+    urutan: Number(payload?.urutan) || 0,
+  };
+}
+
+function isKotakOpen(k: { is_active: boolean; buka_pada: Date | null; tutup_pada: Date | null }, now = new Date()) {
+  if (!k.is_active) return false;
+  if (k.buka_pada && now < k.buka_pada) return false;
+  if (k.tutup_pada && now > k.tutup_pada) return false;
+  return true;
+}
+
+async function generateKode(): Promise<string> {
+  const now = new Date();
+  const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+  for (let i = 0; i < 8; i++) {
+    const code = `SRN-${ymd}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    const exists = await prisma.saranMasuk.findUnique({ where: { kode_tiket: code }, select: { id: true } });
+    if (!exists) return code;
+  }
+  throw new SaranError('Gagal membuat nomor tiket. Coba lagi.', 500);
+}
+
+async function uniqueSlug(tenantId: string, base: string, ignoreId?: string): Promise<string> {
+  let slug = slugify(base);
+  let n = 1;
+  for (;;) {
+    const found = await prisma.saranKotak.findFirst({
+      where: { tenant_id: tenantId, slug, ...(ignoreId ? { id: { not: ignoreId } } : {}) },
+      select: { id: true },
+    });
+    if (!found) return slug;
+    n += 1;
+    slug = `${slugify(base).slice(0, 65)}-${n}`;
+  }
+}
+
+async function overDailyLimit(kotakId: string, limit: number, key: string): Promise<boolean> {
+  try {
+    const redis = getRedisConnection() as any;
+    if (!redis?.incr) return false;
+    const day = new Date().toISOString().slice(0, 10);
+    const redisKey = `saran:rl:${kotakId}:${day}:${crypto.createHash('sha256').update(key).digest('hex').slice(0, 24)}`;
+    const count = await redis.incr(redisKey);
+    if (count === 1) await redis.expire(redisKey, 86400);
+    return count > limit;
+  } catch {
+    return false;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MANAJEMEN KOTAK (admin / pengelola)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const DEFAULT_KATEGORI = [
+  { nama: 'Akademik & Pembelajaran', unit_tujuan: 'KURIKULUM' },
+  { nama: 'Sarana & Prasarana', unit_tujuan: 'SARPRAS' },
+  { nama: 'Kesiswaan & Karakter', unit_tujuan: 'KESISWAAN' },
+  { nama: 'Layanan & Administrasi', unit_tujuan: 'TU' },
+  { nama: 'Lainnya', unit_tujuan: 'HUMAS' },
+];
+
+const migratedTenants = new Set<string>();
+
+async function migrateLegacySraReports(tenantId: string) {
+  if (migratedTenants.has(tenantId)) return;
+  migratedTenants.add(tenantId);
+  try {
+    const defaultKotak = await prisma.saranKotak.findFirst({
+      where: { tenant_id: tenantId, slug: 'saran-umum' },
+      select: { id: true },
+    });
+    if (!defaultKotak) return;
+    const legacy = await prisma.bullyingReport.findMany({
+      where: { tenant_id: tenantId, victim_name: { startsWith: '[SRA-' } },
+      take: 500,
+    });
+    for (const r of legacy) {
+      const m = /^\[(SRA-[A-Z0-9-]+)\]\s*(.*)$/i.exec(r.victim_name || '');
+      if (!m) continue;
+      const kode = m[1].toUpperCase();
+      const sender = (m[2] || '').trim();
+      const exists = await prisma.saranMasuk.findUnique({ where: { kode_tiket: kode }, select: { id: true } });
+      if (exists) continue;
+      const isAnon = /anonim/i.test(sender);
+      await prisma.saranMasuk
+        .create({
+          data: {
+            tenant_id: tenantId,
+            kotak_id: defaultKotak.id,
+            kode_tiket: kode,
+            judul: (r.reporter_class || 'Aspirasi Publik').slice(0, 200),
+            isi: r.details || '-',
+            tipe_pengirim: 'UMUM',
+            is_anonim: isAnon,
+            nama_pengirim: isAnon ? null : sender.slice(0, 150) || null,
+            status: r.status === 'SELESAI' ? 'SELESAI' : 'BARU',
+            selesai_at: r.status === 'SELESAI' ? r.updated_at : null,
+            created_at: r.incident_date,
+          },
+        })
+        .catch(() => null);
+    }
+  } catch {
+    // Non-blocking legacy bridge
+  }
+}
+
+export async function ensureDefaultKotak(tenantId: string) {
+  const count = await prisma.saranKotak.count({ where: { tenant_id: tenantId } });
+  if (count === 0) {
+    await prisma.saranKotak.create({
+      data: {
+        tenant_id: tenantId,
+        slug: 'saran-umum',
+        nama: 'Kotak Saran Umum',
+        deskripsi: 'Sampaikan saran, kritik, dan aspirasi Anda untuk kemajuan sekolah.',
+        ikon: 'MessageSquareHeart',
+        warna: '#6366f1',
+        audiens: ['PUBLIK'],
+        mode_anonim: 'OPSIONAL',
+        form_schema: [],
+        Kategori: {
+          create: DEFAULT_KATEGORI.map((k, i) => ({ tenant_id: tenantId, nama: k.nama, unit_tujuan: k.unit_tujuan, urutan: i })),
+        },
+      },
+    });
+  }
+  await migrateLegacySraReports(tenantId);
+}
+
+export async function listPetugasOptions(tenantId: string) {
+  const users = await prisma.user.findMany({
+    where: {
+      tenant_id: tenantId,
+      status: 'ACTIVE',
+      Role: { name: { notIn: ['SISWA', 'ORANG_TUA', 'WALI_MURID', 'ALUMNI'] } },
+    },
+    select: {
+      id: true,
+      full_name: true,
+      email: true,
+      Role: { select: { name: true } },
+    },
+    orderBy: { full_name: 'asc' },
+    take: 300,
+  });
+  return users.map((u) => ({
+    id: u.id,
+    nama: u.full_name || u.email,
+    email: u.email,
+    role: u.Role?.name || 'STAFF',
+  }));
+}
+
+export async function hasInboxAccess(tenantId: string, actor: SaranActor): Promise<{ is_manager: boolean; can_access_inbox: boolean }> {
+  const isManager = await isSaranManager(tenantId, actor);
+  if (isManager) return { is_manager: true, can_access_inbox: true };
+  if (!actor.userId) return { is_manager: false, can_access_inbox: false };
+  const [pCount, kCount, dCount] = await Promise.all([
+    prisma.saranPetugas.count({ where: { tenant_id: tenantId, user_id: actor.userId } }),
+    prisma.saranKategori.count({ where: { tenant_id: tenantId, petugas_user_id: actor.userId } }),
+    prisma.saranMasuk.count({ where: { tenant_id: tenantId, ditugaskan_ke: actor.userId } }),
+  ]);
+  return { is_manager: false, can_access_inbox: pCount + kCount + dCount > 0 };
+}
+
+export async function listKotak(tenantId: string) {
+  await ensureDefaultKotak(tenantId);
+  const kotaks = await prisma.saranKotak.findMany({
+    where: { tenant_id: tenantId },
+    orderBy: [{ urutan: 'asc' }, { created_at: 'asc' }],
+    include: { _count: { select: { Masuk: true, Kategori: true } } },
+  });
+  const baru = await prisma.saranMasuk.groupBy({
+    by: ['kotak_id'],
+    where: { tenant_id: tenantId, status: 'BARU' },
+    _count: { _all: true },
+  });
+  const baruMap = new Map(baru.map((b) => [b.kotak_id, b._count._all]));
+  return kotaks.map((k) => ({
+    ...k,
+    total_masuk: k._count.Masuk,
+    total_kategori: k._count.Kategori,
+    total_baru: baruMap.get(k.id) ?? 0,
+    sedang_buka: isKotakOpen(k),
+  }));
+}
+
+export async function getKotak(tenantId: string, id: string) {
+  const k = await prisma.saranKotak.findFirst({
+    where: { id, tenant_id: tenantId },
+    include: {
+      Kategori: { orderBy: [{ urutan: 'asc' }, { created_at: 'asc' }] },
+      Petugas: true,
+    },
+  });
+  if (!k) throw new SaranError('Kotak saran tidak ditemukan.', 404);
+  return k;
+}
+
+export async function createKotak(tenantId: string, actor: SaranActor, payload: any) {
+  const data = kotakData(payload);
+  if (!data.nama) throw new SaranError('Nama kotak wajib diisi.');
+  const slug = await uniqueSlug(tenantId, payload?.slug || data.nama);
+  const kategori = Array.isArray(payload?.kategori) ? payload.kategori : [];
+  return prisma.saranKotak.create({
+    data: {
+      ...data,
+      tenant_id: tenantId,
+      slug,
+      created_by: actor.userId ?? null,
+      Kategori: {
+        create: kategori
+          .map((k: any, i: number) => ({
+            tenant_id: tenantId,
+            nama: sanitizeText(k?.nama, 120),
+            unit_tujuan: sanitizeText(k?.unit_tujuan, 80) || null,
+            urutan: i,
+          }))
+          .filter((k: { nama: string }) => k.nama),
+      },
+    },
+  });
+}
+
+export async function updateKotak(tenantId: string, id: string, payload: any) {
+  const existing = await getKotak(tenantId, id);
+  const data = kotakData({ ...existing, ...payload });
+  if (!data.nama) throw new SaranError('Nama kotak wajib diisi.');
+  const slug = payload?.slug ? await uniqueSlug(tenantId, payload.slug, id) : existing.slug;
+  return prisma.saranKotak.update({ where: { id }, data: { ...data, slug } });
+}
+
+export async function deleteKotak(tenantId: string, id: string) {
+  await getKotak(tenantId, id);
+  const masuk = await prisma.saranMasuk.count({ where: { kotak_id: id, tenant_id: tenantId } });
+  if (masuk > 0) {
+    await prisma.saranKotak.update({ where: { id }, data: { is_active: false } });
+    return { archived: true, message: `Kotak memiliki ${masuk} saran, sehingga diarsipkan (dinonaktifkan), tidak dihapus.` };
+  }
+  await prisma.saranKotak.delete({ where: { id } });
+  return { archived: false, message: 'Kotak saran dihapus.' };
+}
+
+export async function duplicateKotak(tenantId: string, actor: SaranActor, id: string) {
+  const src = await getKotak(tenantId, id);
+  const slug = await uniqueSlug(tenantId, `${src.slug}-salinan`);
+  return prisma.saranKotak.create({
+    data: {
+      tenant_id: tenantId,
+      slug,
+      nama: `${src.nama} (Salinan)`,
+      deskripsi: src.deskripsi,
+      ikon: src.ikon,
+      warna: src.warna,
+      is_active: false,
+      audiens: src.audiens,
+      mode_anonim: src.mode_anonim,
+      izinkan_lampiran: src.izinkan_lampiran,
+      form_schema: (src.form_schema ?? []) as any,
+      boleh_tayang_portal: src.boleh_tayang_portal,
+      batas_kirim_per_hari: src.batas_kirim_per_hari,
+      notif_wa: src.notif_wa,
+      template_notif: src.template_notif,
+      created_by: actor.userId ?? null,
+      Kategori: {
+        create: src.Kategori.map((k) => ({
+          tenant_id: tenantId,
+          nama: k.nama,
+          unit_tujuan: k.unit_tujuan,
+          petugas_user_id: k.petugas_user_id,
+          urutan: k.urutan,
+          is_active: k.is_active,
+        })),
+      },
+    },
+  });
+}
+
+export async function upsertKategori(tenantId: string, kotakId: string, payload: any) {
+  await getKotak(tenantId, kotakId);
+  const nama = sanitizeText(payload?.nama, 120);
+  if (!nama) throw new SaranError('Nama kategori wajib diisi.');
+  const data = {
+    nama,
+    unit_tujuan: sanitizeText(payload?.unit_tujuan, 80) || null,
+    petugas_user_id: sanitizeText(payload?.petugas_user_id, 64) || null,
+    urutan: Number(payload?.urutan) || 0,
+    is_active: payload?.is_active === undefined ? true : Boolean(payload.is_active),
+  };
+  if (payload?.id) {
+    const found = await prisma.saranKategori.findFirst({ where: { id: payload.id, kotak_id: kotakId, tenant_id: tenantId } });
+    if (!found) throw new SaranError('Kategori tidak ditemukan.', 404);
+    return prisma.saranKategori.update({ where: { id: payload.id }, data });
+  }
+  return prisma.saranKategori.create({ data: { ...data, tenant_id: tenantId, kotak_id: kotakId } });
+}
+
+export async function deleteKategori(tenantId: string, kotakId: string, kategoriId: string) {
+  const found = await prisma.saranKategori.findFirst({ where: { id: kategoriId, kotak_id: kotakId, tenant_id: tenantId } });
+  if (!found) throw new SaranError('Kategori tidak ditemukan.', 404);
+  await prisma.saranKategori.delete({ where: { id: kategoriId } });
+  return { deleted: true };
+}
+
+export async function setPetugas(tenantId: string, kotakId: string, list: Array<{ user_id: string; kategori_id?: string | null }>) {
+  await getKotak(tenantId, kotakId);
+  const rows = (Array.isArray(list) ? list : [])
+    .map((p) => ({ user_id: sanitizeText(p?.user_id, 64), kategori_id: p?.kategori_id ? sanitizeText(p.kategori_id, 64) : null }))
+    .filter((p) => p.user_id);
+  await prisma.$transaction([
+    prisma.saranPetugas.deleteMany({ where: { kotak_id: kotakId, tenant_id: tenantId } }),
+    prisma.saranPetugas.createMany({
+      data: rows.map((p) => ({ tenant_id: tenantId, kotak_id: kotakId, user_id: p.user_id, kategori_id: p.kategori_id })),
+    }),
+  ]);
+  return { count: rows.length };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// INBOX & TINDAK LANJUT
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function buildInboxScope(tenantId: string, actor: SaranActor): Promise<any> {
+  const base: any = { tenant_id: tenantId };
+  if (await isSaranManager(tenantId, actor)) return base;
+  if (!actor.userId) throw new SaranError('Anda tidak berhak mengakses inbox saran.', 403);
+  const tugas = await prisma.saranPetugas.findMany({ where: { tenant_id: tenantId, user_id: actor.userId } });
+  const kategoriTugas = await prisma.saranKategori.findMany({
+    where: { tenant_id: tenantId, petugas_user_id: actor.userId },
+    select: { id: true },
+  });
+  if (tugas.length === 0 && kategoriTugas.length === 0) {
+    throw new SaranError('Anda tidak berhak mengakses inbox saran.', 403);
+  }
+  const or: any[] = [];
+  tugas.forEach((t) => {
+    or.push(t.kategori_id ? { kotak_id: t.kotak_id, kategori_id: t.kategori_id } : { kotak_id: t.kotak_id });
+  });
+  if (kategoriTugas.length > 0) or.push({ kategori_id: { in: kategoriTugas.map((k) => k.id) } });
+  or.push({ ditugaskan_ke: actor.userId });
+  return { ...base, OR: or };
+}
+
+export async function listSaran(
+  tenantId: string,
+  actor: SaranActor,
+  q: { kotak_id?: string; kategori_id?: string; status?: string; prioritas?: string; search?: string; page?: number; limit?: number }
+) {
+  const scope = await buildInboxScope(tenantId, actor);
+  const where: any = { ...scope };
+  if (q.kotak_id) where.kotak_id = q.kotak_id;
+  if (q.kategori_id) where.kategori_id = q.kategori_id;
+  if (q.status && (SARAN_STATUS as readonly string[]).includes(q.status)) where.status = q.status;
+  if (q.prioritas && (SARAN_PRIORITAS as readonly string[]).includes(q.prioritas)) where.prioritas = q.prioritas;
+  if (q.search) {
+    const s = sanitizeText(q.search, 80);
+    const searchOr = [
+      { kode_tiket: { contains: s, mode: 'insensitive' } },
+      { isi: { contains: s, mode: 'insensitive' } },
+      { judul: { contains: s, mode: 'insensitive' } },
+    ];
+    where.AND = [{ OR: searchOr }];
+  }
+  const page = Math.max(1, Number(q.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(q.limit) || 20));
+  const [items, total] = await Promise.all([
+    prisma.saranMasuk.findMany({
+      where,
+      orderBy: { created_at: 'desc' },
+      skip: (page - 1) * limit,
+      take: limit,
+      include: {
+        Kotak: { select: { id: true, nama: true, slug: true, warna: true } },
+        Kategori: { select: { id: true, nama: true } },
+        _count: { select: { Tanggapan: true } },
+      },
+    }),
+    prisma.saranMasuk.count({ where }),
+  ]);
+  return { items, total, page, limit, total_pages: Math.max(1, Math.ceil(total / limit)) };
+}
+
+export async function getSaranDetail(tenantId: string, actor: SaranActor, id: string) {
+  const scope = await buildInboxScope(tenantId, actor);
+  const saran = await prisma.saranMasuk.findFirst({
+    where: { id, ...scope },
+    include: {
+      Kotak: { select: { id: true, nama: true, slug: true, form_schema: true } },
+      Kategori: { select: { id: true, nama: true } },
+      Tanggapan: { orderBy: { created_at: 'asc' } },
+    },
+  });
+  if (!saran) throw new SaranError('Saran tidak ditemukan.', 404);
+  return saran;
+}
+
+export async function updateSaran(tenantId: string, actor: SaranActor, id: string, payload: any) {
+  const current = await getSaranDetail(tenantId, actor, id);
+  const data: any = {};
+  if (payload?.status !== undefined) {
+    if (!(SARAN_STATUS as readonly string[]).includes(payload.status)) throw new SaranError('Status tidak valid.');
+    data.status = payload.status;
+    data.selesai_at = payload.status === 'SELESAI' ? new Date() : null;
+  }
+  if (payload?.prioritas !== undefined) {
+    if (!(SARAN_PRIORITAS as readonly string[]).includes(payload.prioritas)) throw new SaranError('Prioritas tidak valid.');
+    data.prioritas = payload.prioritas;
+  }
+  if (payload?.unit_tujuan !== undefined) data.unit_tujuan = sanitizeText(payload.unit_tujuan, 80) || null;
+  if (payload?.ditugaskan_ke !== undefined) data.ditugaskan_ke = sanitizeText(payload.ditugaskan_ke, 64) || null;
+  if (payload?.kategori_id !== undefined) data.kategori_id = payload.kategori_id || null;
+  if (payload?.tayang_portal !== undefined) {
+    const kotak = await prisma.saranKotak.findUnique({ where: { id: current.kotak_id } });
+    if (payload.tayang_portal && !kotak?.boleh_tayang_portal) {
+      throw new SaranError('Kotak ini tidak mengizinkan penayangan ke portal.');
+    }
+    if (payload.tayang_portal && current.status !== 'SELESAI' && data.status !== 'SELESAI') {
+      throw new SaranError('Hanya saran berstatus SELESAI yang dapat ditayangkan.');
+    }
+    data.tayang_portal = Boolean(payload.tayang_portal);
+  }
+  const updated = await prisma.saranMasuk.update({ where: { id }, data });
+  if (data.status && data.status !== current.status) {
+    void notifyPengirim(tenantId, updated.id, `Status saran Anda (${updated.kode_tiket}) kini: ${data.status}.`);
+  }
+  return updated;
+}
+
+export async function addTanggapan(tenantId: string, actor: SaranActor, id: string, payload: { isi: string; is_internal?: boolean }) {
+  await getSaranDetail(tenantId, actor, id);
+  const isi = sanitizeText(payload?.isi, 3000);
+  if (!isi) throw new SaranError('Isi tanggapan wajib diisi.');
+  const isInternal = Boolean(payload?.is_internal);
+  const row = await prisma.saranTanggapan.create({
+    data: {
+      tenant_id: tenantId,
+      saran_id: id,
+      isi,
+      is_internal: isInternal,
+      oleh_user_id: actor.userId ?? null,
+      oleh_nama: actor.nama ?? null,
+    },
+  });
+  if (!isInternal) {
+    void notifyPengirim(tenantId, id, `Ada tanggapan baru atas saran Anda: ${isi.slice(0, 160)}`);
+  }
+  return row;
+}
+
+export async function getStats(tenantId: string, actor: SaranActor, kotakId?: string) {
+  const scope = await buildInboxScope(tenantId, actor);
+  const where: any = { ...scope, ...(kotakId ? { kotak_id: kotakId } : {}) };
+  const [total, byStatus, byKategori, byKotak, selesai] = await Promise.all([
+    prisma.saranMasuk.count({ where }),
+    prisma.saranMasuk.groupBy({ by: ['status'], where, _count: { _all: true } }),
+    prisma.saranMasuk.groupBy({ by: ['kategori_id'], where, _count: { _all: true } }),
+    prisma.saranMasuk.groupBy({ by: ['kotak_id'], where, _count: { _all: true } }),
+    prisma.saranMasuk.findMany({ where: { ...where, status: 'SELESAI', selesai_at: { not: null } }, select: { created_at: true, selesai_at: true }, take: 2000 }),
+  ]);
+  const kategoriNama = await prisma.saranKategori.findMany({ where: { tenant_id: tenantId }, select: { id: true, nama: true } });
+  const kotakNama = await prisma.saranKotak.findMany({ where: { tenant_id: tenantId }, select: { id: true, nama: true } });
+  const kMap = new Map(kategoriNama.map((k) => [k.id, k.nama]));
+  const ktMap = new Map(kotakNama.map((k) => [k.id, k.nama]));
+  const totalJam = selesai.reduce((acc, s) => acc + ((s.selesai_at as Date).getTime() - s.created_at.getTime()) / 36e5, 0);
+  const selesaiCount = byStatus.find((s) => s.status === 'SELESAI')?._count._all ?? 0;
+  return {
+    total,
+    selesai: selesaiCount,
+    persen_selesai: total > 0 ? Math.round((selesaiCount / total) * 1000) / 10 : 0,
+    rata_rata_jam_tindak_lanjut: selesai.length > 0 ? Math.round((totalJam / selesai.length) * 10) / 10 : null,
+    per_status: byStatus.map((s) => ({ status: s.status, jumlah: s._count._all })),
+    per_kategori: byKategori
+      .map((k) => ({ kategori: k.kategori_id ? kMap.get(k.kategori_id) || 'Tanpa kategori' : 'Tanpa kategori', jumlah: k._count._all }))
+      .sort((a, b) => b.jumlah - a.jumlah),
+    per_kotak: byKotak.map((k) => ({ kotak: ktMap.get(k.kotak_id) || '-', jumlah: k._count._all })),
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PENGIRIMAN (warga login & publik)
+// ─────────────────────────────────────────────────────────────────────────────
+
+function publicKotakShape(k: any) {
+  return {
+    id: k.id,
+    slug: k.slug,
+    nama: k.nama,
+    deskripsi: k.deskripsi,
+    ikon: k.ikon,
+    warna: k.warna,
+    mode_anonim: k.mode_anonim,
+    izinkan_lampiran: k.izinkan_lampiran,
+    form_schema: k.form_schema ?? [],
+    buka_pada: k.buka_pada,
+    tutup_pada: k.tutup_pada,
+    kategori: (k.Kategori || []).filter((c: any) => c.is_active).map((c: any) => ({ id: c.id, nama: c.nama })),
+  };
+}
+
+export async function listKotakForAudiens(tenantId: string, audiens: SaranAudiens | 'PUBLIK') {
+  await ensureDefaultKotak(tenantId);
+  const now = new Date();
+  const kotaks = await prisma.saranKotak.findMany({
+    where: {
+      tenant_id: tenantId,
+      is_active: true,
+      audiens: { hasSome: audiens === 'PUBLIK' ? ['PUBLIK'] : [audiens, 'PUBLIK'] },
+      AND: [
+        { OR: [{ buka_pada: null }, { buka_pada: { lte: now } }] },
+        { OR: [{ tutup_pada: null }, { tutup_pada: { gte: now } }] },
+      ],
+    },
+    orderBy: [{ urutan: 'asc' }, { created_at: 'asc' }],
+    include: { Kategori: { orderBy: [{ urutan: 'asc' }] } },
+  });
+  return kotaks.map(publicKotakShape);
+}
+
+export async function getKotakBySlugForAudiens(tenantId: string, slug: string, audiens: SaranAudiens | 'PUBLIK') {
+  const k = await prisma.saranKotak.findFirst({
+    where: { tenant_id: tenantId, slug },
+    include: { Kategori: { orderBy: [{ urutan: 'asc' }] } },
+  });
+  if (!k || !isKotakOpen(k)) throw new SaranError('Kotak saran tidak tersedia atau sudah ditutup.', 404);
+  const allowed = k.audiens.includes('PUBLIK') || k.audiens.includes(audiens);
+  if (!allowed) throw new SaranError('Kotak saran ini tidak ditujukan untuk peran Anda.', 403);
+  return k;
+}
+
+export interface SubmitInput {
+  kategori_id?: string;
+  judul?: string;
+  isi?: string;
+  jawaban?: Record<string, unknown>;
+  is_anonim?: boolean;
+  nama_pengirim?: string;
+  kontak_pengirim?: string;
+  lampiran_url?: string;
+}
+
+export async function submitSaran(
+  tenantId: string,
+  slug: string,
+  audiens: SaranAudiens | 'PUBLIK',
+  input: SubmitInput,
+  actor: SaranActor & { ipKey?: string }
+) {
+  const kotak = await getKotakBySlugForAudiens(tenantId, slug, audiens);
+
+  const isi = sanitizeText(input.isi, 4000);
+  const schema = (Array.isArray(kotak.form_schema) ? kotak.form_schema : []) as unknown as SaranFormField[];
+  const jawaban = validateJawaban(schema, input.jawaban);
+  if (!isi && Object.keys(jawaban).length === 0) throw new SaranError('Isi saran wajib diisi.');
+
+  let isAnonim = Boolean(input.is_anonim);
+  if (kotak.mode_anonim === 'WAJIB_ANONIM') isAnonim = true;
+  if (kotak.mode_anonim === 'WAJIB_IDENTITAS') {
+    isAnonim = false;
+    if (!actor.userId && !sanitizeText(input.nama_pengirim, 150)) {
+      throw new SaranError('Kotak ini mewajibkan identitas pengirim (nama).');
+    }
+  }
+
+  let kategoriId: string | null = null;
+  let unitTujuan: string | null = null;
+  let ditugaskan: string | null = null;
+  if (input.kategori_id) {
+    const kat = await prisma.saranKategori.findFirst({
+      where: { id: input.kategori_id, kotak_id: kotak.id, tenant_id: tenantId, is_active: true },
+    });
+    if (!kat) throw new SaranError('Kategori tidak valid.');
+    kategoriId = kat.id;
+    unitTujuan = kat.unit_tujuan;
+    ditugaskan = kat.petugas_user_id;
+  }
+
+  const limitKey = actor.userId ? `u:${actor.userId}` : `ip:${actor.ipKey || 'unknown'}`;
+  if (await overDailyLimit(kotak.id, kotak.batas_kirim_per_hari, limitKey)) {
+    throw new SaranError(`Batas pengiriman harian (${kotak.batas_kirim_per_hari}x) pada kotak ini telah tercapai.`, 429);
+  }
+
+  const lampiran = kotak.izinkan_lampiran ? sanitizeText(input.lampiran_url, 500) || null : null;
+  const kode = await generateKode();
+
+  const created = await prisma.saranMasuk.create({
+    data: {
+      tenant_id: tenantId,
+      kotak_id: kotak.id,
+      kategori_id: kategoriId,
+      kode_tiket: kode,
+      judul: sanitizeText(input.judul, 200) || null,
+      isi: isi || '(lihat jawaban formulir)',
+      jawaban: Object.keys(jawaban).length > 0 ? (jawaban as any) : undefined,
+      tipe_pengirim: audiens === 'PUBLIK' ? 'UMUM' : audiens,
+      is_anonim: isAnonim,
+      // Anonim penuh: identitas TIDAK disimpan sama sekali.
+      pengirim_user_id: isAnonim ? null : actor.userId ?? null,
+      nama_pengirim: isAnonim ? null : sanitizeText(input.nama_pengirim, 150) || actor.nama || null,
+      kontak_pengirim: isAnonim ? null : sanitizeText(input.kontak_pengirim, 120) || null,
+      lampiran_url: lampiran,
+      unit_tujuan: unitTujuan,
+      ditugaskan_ke: ditugaskan,
+    },
+  });
+
+  return {
+    kode_tiket: created.kode_tiket,
+    kotak: kotak.nama,
+    status: created.status,
+    is_anonim: created.is_anonim,
+    pesan: 'Terima kasih. Saran Anda telah diterima. Simpan nomor tiket untuk memantau tindak lanjutnya.',
+  };
+}
+
+export async function mySaran(tenantId: string, userId: string) {
+  return prisma.saranMasuk.findMany({
+    where: { tenant_id: tenantId, pengirim_user_id: userId },
+    orderBy: { created_at: 'desc' },
+    take: 100,
+    include: { Kotak: { select: { nama: true } }, Kategori: { select: { nama: true } } },
+  });
+}
+
+export async function trackByKode(tenantId: string, kode: string) {
+  const clean = String(kode || '').trim().toUpperCase();
+  if (!clean) throw new SaranError('Masukkan nomor tiket.');
+  const s = await prisma.saranMasuk.findFirst({
+    where: { tenant_id: tenantId, kode_tiket: clean },
+    include: {
+      Kotak: { select: { nama: true } },
+      Kategori: { select: { nama: true } },
+      Tanggapan: { where: { is_internal: false }, orderBy: { created_at: 'asc' } },
+    },
+  });
+  if (!s) return null;
+  return {
+    kode_tiket: s.kode_tiket,
+    kotak: s.Kotak.nama,
+    kategori: s.Kategori?.nama ?? null,
+    status: s.status,
+    tanggal: s.created_at,
+    selesai_at: s.selesai_at,
+    tanggapan: s.Tanggapan.map((t) => ({ isi: t.isi, oleh: t.oleh_nama || 'Pengelola', waktu: t.created_at })),
+  };
+}
+
+export async function listPublished(tenantId: string, limit = 12) {
+  const rows = await prisma.saranMasuk.findMany({
+    where: { tenant_id: tenantId, tayang_portal: true, status: 'SELESAI', Kotak: { boleh_tayang_portal: true } },
+    orderBy: { selesai_at: 'desc' },
+    take: Math.min(50, limit),
+    include: {
+      Kategori: { select: { nama: true } },
+      Tanggapan: { where: { is_internal: false }, orderBy: { created_at: 'desc' }, take: 1 },
+    },
+  });
+  return rows.map((r) => ({
+    kode_tiket: r.kode_tiket,
+    kategori: r.Kategori?.nama ?? null,
+    saran: r.isi.slice(0, 280),
+    tindak_lanjut: r.Tanggapan[0]?.isi ?? null,
+    selesai_at: r.selesai_at,
+  }));
+}
+
+async function notifyPengirim(tenantId: string, saranId: string, pesan: string) {
+  try {
+    const s = await prisma.saranMasuk.findUnique({ where: { id: saranId }, include: { Kotak: true } });
+    if (!s || s.is_anonim || !s.Kotak.notif_wa || !s.kontak_pengirim) return;
+    const digits = s.kontak_pengirim.replace(/[^0-9]/g, '');
+    if (digits.length < 9) return;
+    const prefix = s.Kotak.template_notif ? `${s.Kotak.template_notif}\n\n` : '';
+    await waGatewayService.sendMessageSoft(tenantId, digits, `${prefix}${pesan}`);
+  } catch {
+    // Non-blocking
+  }
+}

@@ -34,6 +34,7 @@ import {
   Cpu,
   Home,
   Scale,
+  MessageCircle,
   QrCode,
   Sparkles,
   ChevronDown,
@@ -97,6 +98,9 @@ const HolisticAnalyticsDualTab = lazy(() =>
 );
 const PpidManagementView = lazy(() =>
   import('@/components/ppid/PpidManagementView').then((m) => ({ default: m.PpidManagementView }))
+);
+const KotakSaranView = lazy(() =>
+  import('@/components/saran/KotakSaranView').then((m) => ({ default: m.KotakSaranView }))
 );
 
 export interface AdminDashboardProps {
@@ -356,6 +360,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
         category: 'kontrol',
         icon: Scale,
         badge: 'KIP',
+      },
+      {
+        id: 'kotak_saran',
+        label: 'Kotak Saran PKKS',
+        shortLabel: 'Kotak Saran',
+        category: 'kontrol',
+        icon: MessageCircle,
+        badge: 'PKKS',
       },
 
       // ⚙️ KATEGORI 2: DATA MASTER AKADEMIK (PERSIS MODUL AKADEMIK)
@@ -1393,6 +1405,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
                 }
               >
                 <PpidManagementView roleContext="ADMIN" />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: KOTAK SARAN DIGITAL (PKKS) */}
+          {visitedTabs.has('kotak_saran') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'kotak_saran'}
+              className={cn('w-full min-w-0', activeTab === 'kotak_saran' ? 'block' : 'hidden')}
+            >
+              <Suspense
+                fallback={
+                  <div className="py-20 flex flex-col items-center justify-center gap-3">
+                    <Loader size="md" />
+                    <span className="text-xs text-slate-500 font-medium">Memuat Kotak Saran PKKS...</span>
+                  </div>
+                }
+              >
+                <KotakSaranView hideLayout defaultMode="kelola" />
               </Suspense>
             </div>
           )}

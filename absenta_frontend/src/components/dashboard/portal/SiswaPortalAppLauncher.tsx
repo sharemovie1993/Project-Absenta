@@ -28,6 +28,7 @@ import {
   BookOpen,
   FileText,
   HeartHandshake,
+  MessageSquareHeart,
   LayoutGrid,
   Shield,
   Briefcase,
@@ -228,6 +229,14 @@ export const SiswaPortalAppLauncher: React.FC<SiswaPortalAppLauncherProps> = ({
         colorClass: 'text-indigo-600 dark:text-indigo-400',
         bgLightClass: 'bg-indigo-50 dark:bg-indigo-950/60',
         path: '/dashboard?tab=profil',
+      },
+      {
+        id: 'b2-kotak-saran',
+        title: 'Kotak Saran',
+        iconComp: MessageSquareHeart,
+        colorClass: 'text-indigo-600 dark:text-indigo-400',
+        bgLightClass: 'bg-indigo-50 dark:bg-indigo-950/60',
+        path: '/dashboard?tab=kotak-saran',
       },
     ];
 

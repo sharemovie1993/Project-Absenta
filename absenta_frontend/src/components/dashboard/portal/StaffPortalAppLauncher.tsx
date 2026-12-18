@@ -259,6 +259,14 @@ export const StaffPortalAppLauncher: React.FC<StaffPortalAppLauncherProps> = ({
         path: '/dashboard?tab=denah',
       },
       {
+        id: 'b2-kotak-saran',
+        title: 'Kotak Saran',
+        iconComp: HeartHandshake,
+        colorClass: 'text-indigo-600 dark:text-indigo-400',
+        bgLightClass: 'bg-indigo-50 dark:bg-indigo-950/60',
+        path: '/kotak-saran',
+      },
+      {
         id: 'b2-absen-guru',
         title: 'Presensi Guru',
         iconComp: User,

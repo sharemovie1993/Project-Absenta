@@ -24,6 +24,7 @@ import ReportAbsenceModal from '../components/ReportAbsenceModal';
 import { ParentKehadiranTab } from '../components/ParentKehadiranTab';
 import ParentRapor from './ParentRapor';
 import ParentChat from './ParentChat';
+import { KotakSaranView } from '@/components/saran/KotakSaranView';
 import { ParentDenahRaporTab } from '../components/ParentDenahRaporTab';
 import { SearchableSelect } from '../../../components/ui/SearchableSelect';
 import { Button } from '@/components/ui/Button';
@@ -250,6 +251,11 @@ export default function ParentDashboard() {
     label: 'Chat',
     fullLabel: 'Chat Wali Kelas',
     icon: MessageCircle
+  }, {
+    id: 'saran',
+    label: 'Saran',
+    fullLabel: 'Kotak Saran Sekolah',
+    icon: Heart
   }, {
     id: 'catatan',
     label: 'Catatan',
@@ -1006,6 +1012,22 @@ export default function ParentDashboard() {
           duration: 0.2
         }}>
               <ParentChat embedded />
+            </motion.div>}
+
+          {/* 💡 TAB: KOTAK SARAN DIGITAL PKKS */}
+          {activeTab === 'saran' && <motion.div key="tab-saran" initial={{
+          opacity: 0,
+          y: 8
+        }} animate={{
+          opacity: 1,
+          y: 0
+        }} exit={{
+          opacity: 0,
+          y: -8
+        }} transition={{
+          duration: 0.2
+        }}>
+              <KotakSaranView hideLayout parentMode />
             </motion.div>}
 
           {/* 👤 TAB 5: PROFIL ORTU & PENGATURAN NOTIFIKASI WA */}
