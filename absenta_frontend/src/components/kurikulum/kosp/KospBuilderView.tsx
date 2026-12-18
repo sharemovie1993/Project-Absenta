@@ -31,11 +31,12 @@ export interface UniversalKospBuilderViewProps {
   isModal?: boolean;
   hideLayout?: boolean;
   readOnly?: boolean;
+  autoOpenEditor?: boolean;
   onClose?: () => void;
 }
 
 export const KospBuilderView: React.FC<UniversalKospBuilderViewProps> = React.memo(
-  ({ tahunPelajaranId, isModal = false, hideLayout = false, readOnly = false }) => {
+  ({ tahunPelajaranId, isModal = false, hideLayout = false, readOnly = false, autoOpenEditor = false }) => {
     const { isKurikulum, isKepsek, isAdmin, can } = useCapabilities();
     const canManageKosp =
       !readOnly && (isAdmin || isKurikulum || isKepsek || can('academic.manage.academic'));
@@ -70,6 +71,13 @@ export const KospBuilderView: React.FC<UniversalKospBuilderViewProps> = React.me
         setSelectedTahunId(tahunPelajaranId);
       }
     }, [tahunPelajaranId, selectedTahunId, setSelectedTahunId]);
+
+    useEffect(() => {
+      if (autoOpenEditor && compiledPages.length > 0) {
+        setSelectedPageIndex(0);
+        setIsEditorOpen(true);
+      }
+    }, [autoOpenEditor, compiledPages.length, setIsEditorOpen]);
 
     const breadcrumbs = useMemo(() => [{ label: 'Kurikulum' }, { label: 'Generator KOSP' }], []);
 

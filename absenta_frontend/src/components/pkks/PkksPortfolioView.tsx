@@ -145,6 +145,25 @@ const VERIF_BADGE: Record<PkksBuktiVerifikasiStatus, string> = {
   PERLU_REVISI: 'bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300',
 };
 
+const resolveBuktiSourceModal = (b: PkksBuktiDukungItem): PkksSourceModalKey | null => {
+  switch (b.sumber_modul) {
+    case 'KOSP_BUILDER':
+      return 'kosp';
+    case 'REKAP_KEHADIRAN':
+      return 'kehadiran';
+    case 'SUPERVISI_GURU':
+      return 'supervisi';
+    case 'RAPAT_SOSIALISASI':
+      return 'rapat';
+    case 'KOTAK_SARAN':
+      return 'saran';
+    case 'PPID':
+      return 'ppid';
+    default:
+      return null;
+  }
+};
+
 function toInputDate(iso?: string | null): string {
   if (!iso) return '';
   const d = new Date(iso);
@@ -163,6 +182,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
   }) => {
     const queryClient = useQueryClient();
     const [activeSourceModal, setActiveSourceModal] = useState<PkksSourceModalKey | null>(null);
+    const [kospAutoOpenEditor, setKospAutoOpenEditor] = useState(false);
     const internalAcademic = useAcademicFilter({
       enableTp: true,
       enableSemester: true,
@@ -1870,7 +1890,50 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                           {b.deskripsi && <p className="text-[11px] text-slate-500">{b.deskripsi}</p>}
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          {(() => {
+                            const srcKey = resolveBuktiSourceModal(b);
+                            return (
+                              <>
+                                {srcKey && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setKospAutoOpenEditor(false);
+                                      setActiveSourceModal(srcKey);
+                                    }}
+                                    title={`Buka ${SOURCE_MODAL_TITLES[srcKey]}`}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-slate-700 hover:text-indigo-700 dark:text-slate-200 dark:hover:text-indigo-300 text-[11px] font-bold cursor-pointer transition-colors"
+                                  >
+                                    <ExternalLink className="w-3 h-3" /> Sumber
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (b.sumber_modul === 'KOSP_BUILDER') {
+                                      setKospAutoOpenEditor(true);
+                                      setActiveSourceModal('kosp');
+                                    } else if (b.file_url) {
+                                      window.open(resolveProfilePhotoUrl(b.file_url), '_blank', 'noopener,noreferrer');
+                                    } else {
+                                      setPrintOpen(true);
+                                    }
+                                  }}
+                                  title={
+                                    b.sumber_modul === 'KOSP_BUILDER'
+                                      ? 'Buka Editor & Cetak PDF/Word KOSP'
+                                      : b.file_url
+                                        ? 'Buka & Cetak Berkas Terunggah'
+                                        : 'Cetak Portofolio & Rekap Bukti PKKS'
+                                  }
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold cursor-pointer transition-colors"
+                                >
+                                  <Printer className="w-3 h-3" /> Cetak
+                                </button>
+                              </>
+                            );
+                          })()}
                           {b.file_url && (
                             <a
                               href={resolveProfilePhotoUrl(b.file_url)}
@@ -2207,6 +2270,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
             isOpen={Boolean(activeSourceModal)}
             onClose={() => {
               setActiveSourceModal(null);
+              setKospAutoOpenEditor(false);
               void refetch();
             }}
             title={SOURCE_MODAL_TITLES[activeSourceModal]}
@@ -2227,8 +2291,10 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                     hideLayout={true}
                     readOnly={readOnly}
                     tahunPelajaranId={effectiveTpId}
+                    autoOpenEditor={kospAutoOpenEditor}
                     onClose={() => {
                       setActiveSourceModal(null);
+                      setKospAutoOpenEditor(false);
                       void refetch();
                     }}
                   />
