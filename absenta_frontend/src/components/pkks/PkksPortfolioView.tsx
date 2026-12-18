@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Award,
@@ -89,6 +90,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
     readOnly = false,
     onClose,
   }) => {
+    const navigate = useNavigate();
     const queryClient = useQueryClient();
     const internalAcademic = useAcademicFilter({
       enableTp: true,
@@ -578,9 +580,23 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
         {activeTab === 'ringkasan' && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-500">KOSP Satuan Pendidikan</span>
+              {/* 1. KOSP Satuan Pendidikan */}
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => navigate('/kurikulum/kosp-builder')}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navigate('/kurikulum/kosp-builder');
+                  }
+                }}
+                className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500 hover:shadow-sm transition-all space-y-2 cursor-pointer text-left"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-500 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                    KOSP Satuan Pendidikan
+                  </span>
                   <span
                     className={cn(
                       'px-2 py-0.5 rounded-full text-[10px] font-bold',
@@ -594,12 +610,31 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                   Visi/Misi: {radar.kosp.has_visi_misi ? 'Lengkap' : 'Kosong'} • Karakteristik:{' '}
                   {radar.kosp.has_karakteristik ? 'Ada' : 'Belum'}
                 </div>
-                <div className="text-[11px] text-slate-500">Sumber: KOSP Builder</div>
+                <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-500">
+                  <span>Sumber: KOSP Builder</span>
+                  <span className="inline-flex items-center gap-1 font-bold text-indigo-600 dark:text-indigo-400 opacity-80 group-hover:opacity-100">
+                    Buka <ExternalLink className="w-3 h-3" />
+                  </span>
+                </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-500">Rangkuman Kehadiran Guru</span>
+              {/* 2. Rangkuman Kehadiran Guru */}
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => navigate('/attendance/guru-monitoring')}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navigate('/attendance/guru-monitoring');
+                  }
+                }}
+                className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500 hover:shadow-sm transition-all space-y-2 cursor-pointer text-left"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-500 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                    Rangkuman Kehadiran Guru
+                  </span>
                   <Users className="w-4 h-4 text-indigo-600" />
                 </div>
                 <div className="text-xl font-black text-slate-900 dark:text-white">
@@ -607,61 +642,162 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                     ? `${radar.kehadiran_guru.persen_kehadiran}%`
                     : `${radar.kehadiran_guru.total_guru} Guru`}
                 </div>
-                <div className="text-[11px] text-slate-500">
-                  {radar.kehadiran_guru.total_sesi_kbm} sesi KBM • {radar.kehadiran_guru.total_catatan} log absen guru
+                <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-500">
+                  <span>
+                    {radar.kehadiran_guru.total_sesi_kbm} sesi KBM • {radar.kehadiran_guru.total_catatan} log absen guru
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-bold text-indigo-600 dark:text-indigo-400 opacity-80 group-hover:opacity-100 shrink-0">
+                    Buka <ExternalLink className="w-3 h-3" />
+                  </span>
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-500">Supervisi &amp; Perangkat Ajar</span>
+              {/* 3. Supervisi & Perangkat Ajar */}
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => navigate('/kurikulum/supervisi')}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navigate('/kurikulum/supervisi');
+                  }
+                }}
+                className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-400 dark:hover:border-emerald-500 hover:shadow-sm transition-all space-y-2 cursor-pointer text-left"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-500 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                    Supervisi &amp; Perangkat Ajar
+                  </span>
                   <FileCheck2 className="w-4 h-4 text-emerald-600" />
                 </div>
                 <div className="text-xl font-black text-slate-900 dark:text-white">
                   {radar.supervisi.selesai}/{radar.supervisi.total_jadwal} Selesai
                 </div>
-                <div className="text-[11px] text-slate-500">
-                  {radar.supervisi.rata_nilai !== null ? `Rata-rata nilai ${radar.supervisi.rata_nilai} • ` : ''}
-                  {radar.supervisi.total_perangkat_ajar} perangkat ajar
+                <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-500">
+                  <span>
+                    {radar.supervisi.rata_nilai !== null ? `Rata-rata nilai ${radar.supervisi.rata_nilai} • ` : ''}
+                    {radar.supervisi.total_perangkat_ajar} perangkat ajar
+                  </span>
+                  <div className="inline-flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        navigate('/kurikulum/perangkat-ajar');
+                      }}
+                      className="font-bold text-slate-500 hover:text-emerald-600 underline underline-offset-2 cursor-pointer"
+                    >
+                      Perangkat
+                    </button>
+                    <span className="inline-flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400 opacity-80 group-hover:opacity-100">
+                      Supervisi <ExternalLink className="w-3 h-3" />
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-500">Rapat &amp; Komunitas Belajar</span>
+              {/* 4. Rapat & Komunitas Belajar */}
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => navigate('/management/platform-compliance?tab=SOSIALISASI')}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navigate('/management/platform-compliance?tab=SOSIALISASI');
+                  }
+                }}
+                className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-amber-400 dark:hover:border-amber-500 hover:shadow-sm transition-all space-y-2 cursor-pointer text-left"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-500 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+                    Rapat &amp; Komunitas Belajar
+                  </span>
                   <Calendar className="w-4 h-4 text-amber-600" />
                 </div>
                 <div className="text-xl font-black text-slate-900 dark:text-white">
                   {radar.rapat_kombel.total_rapat} Agenda
                 </div>
-                <div className="text-[11px] text-slate-500">
-                  {radar.rapat_kombel.selesai} selesai • {radar.rapat_kombel.dengan_notulen} ber-notulen
+                <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-500">
+                  <span>
+                    {radar.rapat_kombel.selesai} selesai • {radar.rapat_kombel.dengan_notulen} ber-notulen
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-400 opacity-80 group-hover:opacity-100 shrink-0">
+                    Buka <ExternalLink className="w-3 h-3" />
+                  </span>
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-500">PPID &amp; Persuratan</span>
+              {/* 5. PPID & Persuratan */}
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => navigate('/dashboard?tab=ppid')}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navigate('/dashboard?tab=ppid');
+                  }
+                }}
+                className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-teal-400 dark:hover:border-teal-500 hover:shadow-sm transition-all space-y-2 cursor-pointer text-left"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-500 group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors">
+                    PPID &amp; Persuratan
+                  </span>
                   <FileText className="w-4 h-4 text-teal-600" />
                 </div>
                 <div className="text-xl font-black text-slate-900 dark:text-white">
                   {radar.ppid_persuratan.total_ppid_published} DIP Publik
                 </div>
-                <div className="text-[11px] text-slate-500">
-                  {radar.ppid_persuratan.total_surat_keluar} arsip surat keluar sekolah
+                <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-500">
+                  <span>{radar.ppid_persuratan.total_surat_keluar} arsip surat keluar sekolah</span>
+                  <div className="inline-flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        navigate('/correspondence/surat-keluar');
+                      }}
+                      className="font-bold text-slate-500 hover:text-teal-600 underline underline-offset-2 cursor-pointer"
+                    >
+                      Persuratan
+                    </button>
+                    <span className="inline-flex items-center gap-1 font-bold text-teal-600 dark:text-teal-400 opacity-80 group-hover:opacity-100">
+                      PPID <ExternalLink className="w-3 h-3" />
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-500">Refleksi Warga (Kotak Saran)</span>
+              {/* 6. Refleksi Warga (Kotak Saran) */}
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => navigate('/kotak-saran')}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navigate('/kotak-saran');
+                  }
+                }}
+                className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-pink-400 dark:hover:border-pink-500 hover:shadow-sm transition-all space-y-2 cursor-pointer text-left"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-500 group-hover:text-pink-600 dark:group-hover:text-pink-400 transition-colors">
+                    Refleksi Warga (Kotak Saran)
+                  </span>
                   <MessageSquareHeart className="w-4 h-4 text-pink-600" />
                 </div>
                 <div className="text-xl font-black text-slate-900 dark:text-white">
                   {radar.refleksi_warga.total_saran_masuk} Masukan
                 </div>
-                <div className="text-[11px] text-slate-500">
-                  {radar.refleksi_warga.selesai_ditindaklanjuti} tuntas ditindaklanjuti
+                <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-500">
+                  <span>{radar.refleksi_warga.selesai_ditindaklanjuti} tuntas ditindaklanjuti</span>
+                  <span className="inline-flex items-center gap-1 font-bold text-pink-600 dark:text-pink-400 opacity-80 group-hover:opacity-100 shrink-0">
+                    Buka <ExternalLink className="w-3 h-3" />
+                  </span>
                 </div>
               </div>
             </div>

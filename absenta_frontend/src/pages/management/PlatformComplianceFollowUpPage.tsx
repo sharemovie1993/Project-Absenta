@@ -11,6 +11,7 @@
  */
 
 import React from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   PlatformComplianceView,
   type UniversalPlatformComplianceViewProps,
@@ -20,10 +21,17 @@ import {
 
 export type { TeacherComplianceItem, StudentComplianceItem };
 
-export interface PlatformComplianceFollowUpPageProps extends UniversalPlatformComplianceViewProps {}
+export type PlatformComplianceFollowUpPageProps = UniversalPlatformComplianceViewProps;
+
+type ComplianceTabKey = 'GURU' | 'SISWA' | 'TREND' | 'SOSIALISASI';
+const VALID_COMPLIANCE_TABS: readonly ComplianceTabKey[] = ['GURU', 'SISWA', 'TREND', 'SOSIALISASI'];
 
 export const PlatformComplianceFollowUpPage: React.FC<PlatformComplianceFollowUpPageProps> = (props) => {
-  return <PlatformComplianceView hideLayout={false} {...props} />;
+  const [searchParams] = useSearchParams();
+  const rawTab = (searchParams.get('tab') || '').toUpperCase() as ComplianceTabKey;
+  const queryTab = VALID_COMPLIANCE_TABS.includes(rawTab) ? rawTab : undefined;
+
+  return <PlatformComplianceView hideLayout={false} initialTab={queryTab} {...props} />;
 };
 
 export default PlatformComplianceFollowUpPage;
