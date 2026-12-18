@@ -17,8 +17,8 @@ export const SertifikatPklClassicExtendedFrontSheet: React.FC<SertifikatModernRe
 
     const showDefaultKop = settings.showDefaultKop !== false;
     const durasiJp = settings.overrideDurasiJp || (certData.durasi_jp ? String(certData.durasi_jp) : '-');
-    const kepsekNama = settings.overrideKepalaSekolah || certData.sekolah?.kepala_sekolah || '';
-    const kepsekNipFormatted = formatNip(settings.overrideNipKepala ?? certData.sekolah?.nip_kepala);
+    const kepsekNama = settings.overrideKepalaSekolah?.trim() || certData.sekolah?.kepala_sekolah || '';
+    const kepsekNipFormatted = formatNip(settings.overrideNipKepala?.trim() || certData.sekolah?.nip_kepala);
     const introLine =
       settings.customIntroText?.trim() || `Kepala ${schoolTitleName} menerangkan bahwa:`;
     const footerNote =
@@ -189,7 +189,7 @@ export const SertifikatPklClassicExtendedFrontSheet: React.FC<SertifikatModernRe
                 <div>{certData.tanggal_terbit}</div>
                 <div>Kepala Sekolah,</div>
                 <div className="h-[58px]" />
-                <div className="font-bold text-black">{kepsekNama}</div>
+                <div className="font-bold text-black underline decoration-black underline-offset-2">{kepsekNama}</div>
                 {kepsekNipFormatted && (
                   <div className="text-[11.5px] text-black">{kepsekNipFormatted}</div>
                 )}

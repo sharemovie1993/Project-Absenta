@@ -821,6 +821,11 @@ export const renderSertifikatFront = (
       const kepsekNameY = bottomY + 30;
       doc.setFont('Helvetica', 'bold');
       doc.text(kepalaSekolahNama, sigX, kepsekNameY, { align: 'left' });
+      if (kepalaSekolahNama) {
+        const kepsekNameW = doc.getTextWidth(kepalaSekolahNama);
+        doc.setLineWidth(0.3);
+        doc.line(sigX, kepsekNameY + 0.8, sigX + kepsekNameW, kepsekNameY + 0.8);
+      }
       const formattedNip = formatNip(kepalaSekolahNip);
       if (formattedNip) {
         doc.setFont('Helvetica', 'normal');
