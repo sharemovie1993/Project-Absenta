@@ -183,7 +183,7 @@ export const HubinSettingsView: React.FC<UniversalHubinSettingsViewProps> = Reac
     });
 
     if (!parseResult.success) {
-      toast.error(parseResult.error.errors[0]?.message || 'Input storage tidak valid');
+      toast.error(parseResult.error.issues?.[0]?.message || 'Input storage tidak valid');
       return;
     }
 

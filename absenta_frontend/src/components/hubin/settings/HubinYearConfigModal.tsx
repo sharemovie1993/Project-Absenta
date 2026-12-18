@@ -114,7 +114,7 @@ export const HubinYearConfigModal: React.FC<HubinYearConfigModalProps> = React.m
     });
 
     if (!parseResult.success) {
-      toast.error(parseResult.error.errors[0]?.message || 'Data sertifikat tidak valid');
+      toast.error(parseResult.error.issues?.[0]?.message || 'Data sertifikat tidak valid');
       setModalTab('sertifikat');
       return;
     }
