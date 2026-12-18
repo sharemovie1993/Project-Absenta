@@ -859,35 +859,102 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
               </div>
             </div>
 
-            {/* Kontrol Status Siklus */}
-            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <div className="text-xs font-bold text-slate-900 dark:text-white">Tahap Siklus Aktif Saat Ini</div>
-                <div className="text-[11px] text-slate-500">
-                  Klik tahap atau gunakan tombol Sinkronkan Bukti SSOT untuk memperbarui paket bukti otomatis.
+            {/* Progres Tahap Siklus Otomatis (Berbasis Syarat SSOT) */}
+            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-bold text-slate-900 dark:text-white">
+                      Tahap Siklus Aktif Saat Ini
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[10px] font-bold">
+                      <Sparkles className="w-2.5 h-2.5" /> Otomatis (Berbasis Syarat)
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    Tahap berpindah otomatis ke fase berikutnya setelah seluruh syarat fase aktif terpenuhi. Klik tahap atau syarat di bawah untuk langsung melengkapinya.
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    workspace?.siklus_progression?.stages ||
+                    STATUS_SIKLUS_OPTIONS?.map((opt) => ({
+                      id: opt.id,
+                      label: opt.label,
+                      completed: false,
+                      is_current: statusSiklus === opt.id,
+                      target_tab:
+                        opt.id === 'PERENCANAAN'
+                          ? ('perencanaan' as const)
+                          : opt.id === 'PENILAIAN_SELESAI'
+                            ? ('penilaian' as const)
+                            : ('siklus' as const),
+                      requirements: [],
+                    }))
+                  )?.map((stage) => (
+                    <button
+                      key={stage.id}
+                      type="button"
+                      onClick={() => setActiveTab(stage.target_tab)}
+                      title={`Buka tab ${stage.label}`}
+                      className={cn(
+                        'inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer',
+                        stage.is_current
+                          ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
+                          : stage.completed
+                            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:border-indigo-300'
+                      )}
+                    >
+                      {stage.completed && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+                      <span>{stage.label}</span>
+                    </button>
+                  ))}
                 </div>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {STATUS_SIKLUS_OPTIONS?.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    disabled={!canEdit || saving}
-                    onClick={() => {
-                      setStatusSiklus(opt.id);
-                      void handleSaveSiklus({ status_siklus: opt.id }, `Tahap siklus diubah ke ${opt.label}`);
-                    }}
-                    className={cn(
-                      'px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer',
-                      statusSiklus === opt.id
-                        ? 'bg-indigo-600 border-indigo-600 text-white'
-                        : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+
+              {/* Checklist Syarat Perpindahan Tahap Berikutnya */}
+              {workspace?.siklus_progression && (
+                workspace.siklus_progression.computed_status === 'PENILAIAN_SELESAI' ? (
+                  <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-200 font-semibold flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>
+                      Seluruh tahap siklus PKKS telah terpenuhi dan penilaian akhir sudah ditetapkan. Portofolio siap dicetak atau dibagikan.
+                    </span>
+                  </div>
+                ) : (
+                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                    <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                      Syarat otomatis untuk naik ke tahap berikutnya ({workspace.siklus_progression.current_stage_requirements.filter((r) => r.met).length}/{workspace.siklus_progression.current_stage_requirements.length} terpenuhi):
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {workspace.siklus_progression.current_stage_requirements?.map((req) => (
+                        <button
+                          key={req.key}
+                          type="button"
+                          onClick={() => setActiveTab(req.target_tab)}
+                          className={cn(
+                            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer text-left',
+                            req.met
+                              ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 hover:border-amber-400'
+                          )}
+                        >
+                          {req.met ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          ) : (
+                            <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
+                          )}
+                          <span>{req.label}</span>
+                          {!req.met && (
+                            <span className="text-[10px] font-bold underline ml-0.5">Lengkapi →</span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )
+              )}
             </div>
           </div>
         )}

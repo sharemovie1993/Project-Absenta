@@ -181,8 +181,32 @@ export interface PkksLiveRadar {
   };
 }
 
+export interface PkksStageRequirement {
+  key: string;
+  label: string;
+  met: boolean;
+  target_tab: 'perencanaan' | 'siklus' | 'penilaian';
+}
+
+export interface PkksStageProgress {
+  id: PkksSiklusStatus;
+  label: string;
+  completed: boolean;
+  is_current: boolean;
+  target_tab: 'perencanaan' | 'siklus' | 'penilaian';
+  requirements: PkksStageRequirement[];
+}
+
+export interface PkksSiklusProgression {
+  computed_status: PkksSiklusStatus;
+  stages: PkksStageProgress[];
+  current_stage_requirements: PkksStageRequirement[];
+  next_missing: PkksStageRequirement[];
+}
+
 export interface PkksWorkspaceResponse {
   siklus: PkksSiklusData;
+  siklus_progression?: PkksSiklusProgression;
   live_radar: PkksLiveRadar;
   kotak_saran_options: Array<{
     id: string;

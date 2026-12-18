@@ -391,6 +391,220 @@ export async function buildLiveSsotRadar(
   };
 }
 
+export interface PkksStageRequirement {
+  key: string;
+  label: string;
+  met: boolean;
+  target_tab: 'perencanaan' | 'siklus' | 'penilaian';
+}
+
+export interface PkksStageProgress {
+  id: 'PERENCANAAN' | 'BASELINE' | 'MIDLINE' | 'ENDLINE' | 'PENILAIAN_SELESAI';
+  label: string;
+  completed: boolean;
+  is_current: boolean;
+  target_tab: 'perencanaan' | 'siklus' | 'penilaian';
+  requirements: PkksStageRequirement[];
+}
+
+export interface PkksSiklusProgression {
+  computed_status: 'PERENCANAAN' | 'BASELINE' | 'MIDLINE' | 'ENDLINE' | 'PENILAIAN_SELESAI';
+  stages: PkksStageProgress[];
+  current_stage_requirements: PkksStageRequirement[];
+  next_missing: PkksStageRequirement[];
+}
+
+function hasText(v: unknown): boolean {
+  return typeof v === 'string' && v.trim().length > 0;
+}
+
+/**
+ * SSOT Auto-Progression Engine untuk Tahap Siklus PKKS.
+ * Menentukan tahap aktif secara berjenjang (sequential) berdasarkan pemenuhan syarat tiap tahap.
+ */
+export function evaluateSiklusProgression(siklus: {
+  sub_indikator_d3?: string | null;
+  target_perilaku?: unknown;
+  rencana_kompetensi?: unknown;
+  perilaku_berakhlak?: unknown;
+  baseline_tanggal?: Date | string | null;
+  baseline_fokus_diskusi?: string | null;
+  baseline_catatan_observasi?: string | null;
+  baseline_status?: string | null;
+  midline_tanggal?: Date | string | null;
+  midline_rencana_tindak_lanjut?: string | null;
+  midline_pelaksanaan_catatan?: string | null;
+  midline_status?: string | null;
+  endline_tanggal?: Date | string | null;
+  endline_refleksi_capaian?: string | null;
+  endline_status?: string | null;
+  rating_praktik_kinerja?: string | null;
+  rating_perilaku_kerja?: string | null;
+  predikat_kinerja?: string | null;
+}): PkksSiklusProgression {
+  const targetArr = Array.isArray(siklus.target_perilaku) ? siklus.target_perilaku : [];
+  const kompArr = Array.isArray(siklus.rencana_kompetensi) ? siklus.rencana_kompetensi : [];
+  const berakhlakArr = Array.isArray(siklus.perilaku_berakhlak) ? siklus.perilaku_berakhlak : [];
+
+  const reqPerencanaan: PkksStageRequirement[] = [
+    {
+      key: 'd3_target',
+      label: 'Fokus Indikator D3 & minimal 1 Target Perilaku terisi',
+      met:
+        hasText(siklus.sub_indikator_d3) &&
+        targetArr.some((it) => hasText((it as Record<string, unknown>)?.teks)),
+      target_tab: 'perencanaan',
+    },
+    {
+      key: 'rencana_kompetensi',
+      label: 'Minimal 1 Rencana Pengembangan Kompetensi terisi',
+      met: kompArr.some((it) => hasText((it as Record<string, unknown>)?.kegiatan)),
+      target_tab: 'perencanaan',
+    },
+    {
+      key: 'perilaku_berakhlak',
+      label: 'Minimal 1 Perwujudan Perilaku BerAKHLAK terisi',
+      met: berakhlakArr.some((it) => hasText((it as Record<string, unknown>)?.perwujudan)),
+      target_tab: 'perencanaan',
+    },
+  ];
+  const perencanaanDone = reqPerencanaan.every((r) => r.met);
+
+  const reqBaseline: PkksStageRequirement[] = [
+    {
+      key: 'baseline_tanggal',
+      label: 'Tanggal Pelaksanaan Baseline terisi',
+      met: Boolean(siklus.baseline_tanggal),
+      target_tab: 'siklus',
+    },
+    {
+      key: 'baseline_catatan',
+      label: 'Fokus Diskusi & Catatan Observasi Baseline terisi',
+      met: hasText(siklus.baseline_fokus_diskusi) && hasText(siklus.baseline_catatan_observasi),
+      target_tab: 'siklus',
+    },
+    {
+      key: 'baseline_selesai',
+      label: 'Status Tahap Baseline ditandai SELESAI',
+      met: String(siklus.baseline_status || '').toUpperCase() === 'SELESAI',
+      target_tab: 'siklus',
+    },
+  ];
+  const baselineDone = perencanaanDone && reqBaseline.every((r) => r.met);
+
+  const reqMidline: PkksStageRequirement[] = [
+    {
+      key: 'midline_tanggal',
+      label: 'Tanggal Evaluasi Midline terisi',
+      met: Boolean(siklus.midline_tanggal),
+      target_tab: 'siklus',
+    },
+    {
+      key: 'midline_catatan',
+      label: 'Rencana Tindak Lanjut & Catatan Pelaksanaan Midline terisi',
+      met:
+        hasText(siklus.midline_rencana_tindak_lanjut) &&
+        hasText(siklus.midline_pelaksanaan_catatan),
+      target_tab: 'siklus',
+    },
+    {
+      key: 'midline_selesai',
+      label: 'Status Tahap Midline ditandai SELESAI',
+      met: String(siklus.midline_status || '').toUpperCase() === 'SELESAI',
+      target_tab: 'siklus',
+    },
+  ];
+  const midlineDone = baselineDone && reqMidline.every((r) => r.met);
+
+  const reqEndline: PkksStageRequirement[] = [
+    {
+      key: 'endline_tanggal_refleksi',
+      label: 'Tanggal Endline & Refleksi Capaian terisi',
+      met: Boolean(siklus.endline_tanggal) && hasText(siklus.endline_refleksi_capaian),
+      target_tab: 'siklus',
+    },
+    {
+      key: 'endline_selesai',
+      label: 'Status Tahap Endline ditandai SELESAI',
+      met: String(siklus.endline_status || '').toUpperCase() === 'SELESAI',
+      target_tab: 'siklus',
+    },
+    {
+      key: 'penilaian_akhir',
+      label: 'Rating Praktik & Perilaku Kerja (atau Predikat Kinerja) ditetapkan',
+      met:
+        (hasText(siklus.rating_praktik_kinerja) && hasText(siklus.rating_perilaku_kerja)) ||
+        hasText(siklus.predikat_kinerja),
+      target_tab: 'penilaian',
+    },
+  ];
+  const endlineDone = midlineDone && reqEndline.every((r) => r.met);
+
+  const computed_status: PkksSiklusProgression['computed_status'] = !perencanaanDone
+    ? 'PERENCANAAN'
+    : !baselineDone
+      ? 'BASELINE'
+      : !midlineDone
+        ? 'MIDLINE'
+        : !endlineDone
+          ? 'ENDLINE'
+          : 'PENILAIAN_SELESAI';
+
+  const stages: PkksStageProgress[] = [
+    {
+      id: 'PERENCANAAN',
+      label: '1. Perencanaan',
+      completed: perencanaanDone,
+      is_current: computed_status === 'PERENCANAAN',
+      target_tab: 'perencanaan',
+      requirements: reqPerencanaan,
+    },
+    {
+      id: 'BASELINE',
+      label: '2. Baseline',
+      completed: baselineDone,
+      is_current: computed_status === 'BASELINE',
+      target_tab: 'siklus',
+      requirements: reqBaseline,
+    },
+    {
+      id: 'MIDLINE',
+      label: '3. Midline',
+      completed: midlineDone,
+      is_current: computed_status === 'MIDLINE',
+      target_tab: 'siklus',
+      requirements: reqMidline,
+    },
+    {
+      id: 'ENDLINE',
+      label: '4. Endline',
+      completed: endlineDone,
+      is_current: computed_status === 'ENDLINE',
+      target_tab: 'siklus',
+      requirements: reqEndline,
+    },
+    {
+      id: 'PENILAIAN_SELESAI',
+      label: '5. Selesai / Dinilai',
+      completed: endlineDone,
+      is_current: computed_status === 'PENILAIAN_SELESAI',
+      target_tab: 'penilaian',
+      requirements: [],
+    },
+  ];
+
+  const activeStage = stages.find((s) => s.is_current);
+  const current_stage_requirements = activeStage?.requirements || [];
+  const next_missing = current_stage_requirements.filter((r) => !r.met);
+
+  return {
+    computed_status,
+    stages,
+    current_stage_requirements,
+    next_missing,
+  };
+}
+
 export async function getActiveSiklusWorkspace(
   tenantId: string,
   query: { tahunPelajaranId?: string; semesterId?: string },
@@ -445,6 +659,20 @@ export async function getActiveSiklusWorkspace(
     });
   }
 
+  const progression = evaluateSiklusProgression(siklus);
+  if (siklus.status_siklus !== progression.computed_status) {
+    siklus = await prisma.pkksSiklus.update({
+      where: { id: siklus.id },
+      data: { status_siklus: progression.computed_status },
+      include: {
+        BuktiDukung: { orderBy: [{ kategori: 'asc' }, { created_at: 'desc' }] },
+        CatatanVisitasi: { orderBy: { created_at: 'desc' } },
+        TahunPelajaran: { select: { id: true, tahun: true } },
+        Semester: { select: { id: true, nama_semester: true } },
+      },
+    });
+  }
+
   const [liveRadar, kotakSaranList] = await Promise.all([
     buildLiveSsotRadar(tenantId, tp.id, sem.id, siklus),
     prisma.saranKotak.findMany({
@@ -456,6 +684,7 @@ export async function getActiveSiklusWorkspace(
 
   return {
     siklus,
+    siklus_progression: progression,
     live_radar: liveRadar,
     kotak_saran_options: kotakSaranList,
     referensi: {
@@ -570,6 +799,11 @@ export async function updateSiklus(tenantId: string, siklusId: string, payload: 
   if (payload.rating_perilaku_kerja !== undefined) data.rating_perilaku_kerja = sanitizeText(payload.rating_perilaku_kerja, 40) || null;
   if (payload.predikat_kinerja !== undefined) data.predikat_kinerja = sanitizeText(payload.predikat_kinerja, 40) || null;
   if (payload.catatan_tim_kinerja !== undefined) data.catatan_tim_kinerja = sanitizeText(payload.catatan_tim_kinerja, 4000) || null;
+
+  // Evaluasi otomatis tahap siklus berdasarkan syarat SSOT (abaikan override manual yang belum memenuhi syarat)
+  const mergedForEval = { ...existing, ...data };
+  const progression = evaluateSiklusProgression(mergedForEval);
+  data.status_siklus = progression.computed_status;
 
   return prisma.pkksSiklus.update({
     where: { id: siklusId },
