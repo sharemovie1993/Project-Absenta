@@ -1047,31 +1047,63 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
 
             {/* Pengembangan Kompetensi */}
             <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-              <div className="text-sm font-bold text-slate-900 dark:text-white">Rencana Pengembangan Kompetensi</div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-sm font-bold text-slate-900 dark:text-white">
+                  Rencana Pengembangan Kompetensi
+                </div>
+                <span className="text-[11px] text-slate-500">
+                  Isi minimal 1 kegiatan pengembangan diri semester ini
+                </span>
+              </div>
               {canEdit && (
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    type="text"
-                    value={newKompJudul}
-                    onChange={(e) => setNewKompJudul(e.target.value)}
-                    placeholder="Misal: Pelatihan Coaching Supervisi Akademik / Kombel Kepsek..."
-                    className="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-                  />
-                  <input
-                    type="number"
-                    min={0}
-                    value={newKompJp}
-                    onChange={(e) => setNewKompJp(Number(e.target.value) || 0)}
-                    className="w-24 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-                    placeholder="JP/Poin"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddKompetensi}
-                    className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Tambah
-                  </button>
+                <div className="space-y-2">
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={newKompJudul}
+                      onChange={(e) => setNewKompJudul(e.target.value)}
+                      placeholder="Misal: Pelatihan Coaching Supervisi Akademik / Kombel Kepsek..."
+                      className="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                    />
+                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 shrink-0">
+                      <span className="text-[11px] font-bold text-slate-500 whitespace-nowrap">Poin / JP:</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={newKompJp}
+                        onChange={(e) => setNewKompJp(Number(e.target.value) || 0)}
+                        aria-label="Jumlah Poin atau Jam Pelajaran"
+                        className="w-14 bg-transparent text-xs font-bold text-slate-900 dark:text-white focus:outline-hidden text-center"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleAddKompetensi}
+                      className="inline-flex items-center justify-center gap-1 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Tambah
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="text-slate-400 font-semibold">Saran cepat:</span>
+                    {[
+                      { label: 'Pelatihan Mandiri Ruang GTK', jp: 8 },
+                      { label: 'Komunitas Belajar / MKKS Kepala Sekolah', jp: 4 },
+                      { label: 'Workshop Coaching & Supervisi Pembelajaran', jp: 6 },
+                    ]?.map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => {
+                          setNewKompJudul(preset.label);
+                          setNewKompJp(preset.jp);
+                        }}
+                        className="px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-300 text-slate-600 dark:text-slate-300 font-medium cursor-pointer transition-colors"
+                      >
+                        + {preset.label} ({preset.jp} Poin/JP)
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
 
@@ -1144,6 +1176,20 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                 ))}
               </div>
             </div>
+
+            {canEdit && (
+              <div className="flex items-center justify-end pt-1">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSaveSiklus()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer shadow-xs"
+                >
+                  {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                  <span>Simpan Perubahan Perencanaan</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
 
