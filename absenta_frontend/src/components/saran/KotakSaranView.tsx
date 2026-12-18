@@ -121,19 +121,29 @@ export const KotakSaranView: React.FC<UniversalKotakSaranViewProps> = React.memo
 
     return (
       <div className={`space-y-4 ${isModal ? 'p-3 sm:p-5' : hideLayout ? '' : 'max-w-6xl mx-auto p-4 sm:p-6'}`}>
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
-              <MessageSquareHeart className="w-5 h-5" />
+        {/* Header: ramping 1 baris saat berada di dalam tab Dashboard (hideLayout) */}
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2.5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs ${
+            hideLayout ? 'px-3.5 py-2.5' : 'p-4'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            <div
+              className={`rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 ${
+                hideLayout ? 'w-8 h-8' : 'w-10 h-10 rounded-2xl'
+              }`}
+            >
+              <MessageSquareHeart className={hideLayout ? 'w-4 h-4' : 'w-5 h-5'} />
             </div>
             <div>
-              <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
+              <h2 className="text-sm font-extrabold text-slate-900 dark:text-white leading-tight">
                 Kotak Saran Digital (PKKS)
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Saluran aspirasi, masukan layanan, dan tindak lanjut terukur untuk kemajuan sekolah.
-              </p>
+              {!hideLayout && (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Saluran aspirasi, masukan layanan, dan tindak lanjut terukur untuk kemajuan sekolah.
+                </p>
+              )}
             </div>
           </div>
 

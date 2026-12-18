@@ -5,6 +5,8 @@ import {
   AlertTriangle,
   BarChart3,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Copy,
   Download,
@@ -89,6 +91,7 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
     const [printOpen, setPrintOpen] = useState(false);
     const [presetFase, setPresetFase] = useState<'UMUM' | 'MIDLINE' | 'ENDLINE'>('UMUM');
     const [installingPresetCode, setInstallingPresetCode] = useState<string | null>(null);
+    const [presetBankOpen, setPresetBankOpen] = useState(false);
 
     const { data: pkksPresets = [], refetch: refetchPresets } = useQuery({
       queryKey: ['saran-pkks-presets'],
@@ -312,17 +315,28 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
 
     const activeKotakName =
       manageKotaks.find((k) => k.id === filterKotakId)?.nama || 'Semua Kotak Saran';
+    const baruCount = statsData?.per_status?.find((s) => s.status === 'BARU')?.jumlah || 0;
+    const installedPresetCount = pkksPresets.filter(
+      (p) =>
+        Boolean(p.existing_kotak_id) ||
+        manageKotaks.some((k) => k.slug.startsWith(p.preset_saran.slug_base))
+    ).length;
 
-    const tabs: Array<{ id: ManageSubTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-      { id: 'inbox', label: 'Inbox & Tindak Lanjut', icon: Inbox },
+    const tabs: Array<{
+      id: ManageSubTab;
+      label: string;
+      icon: React.ComponentType<{ className?: string }>;
+      badge?: number;
+    }> = [
+      { id: 'inbox', label: 'Inbox & Tindak Lanjut', icon: Inbox, badge: baruCount > 0 ? baruCount : undefined },
       { id: 'dasbor', label: 'Dasbor Akuntabilitas PKKS', icon: BarChart3 },
       ...(isManager ? [{ id: 'kelola' as ManageSubTab, label: 'Kelola Kotak Saran', icon: SlidersHorizontal }] : []),
     ];
 
     return (
-      <div className="space-y-4">
-        {/* Sub-tab switcher & PKKS Export Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800">
+      <div className="space-y-3.5">
+        {/* Sub-tab switcher & Kontekstual Action Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white dark:bg-slate-900 px-3 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800">
           <div className="flex flex-wrap items-center gap-1.5">
             {tabs?.map((t) => {
               const Icon = t.icon;
@@ -332,7 +346,7 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
                   key={t.id}
                   type="button"
                   onClick={() => setSubTab(t.id)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                     active
                       ? 'bg-indigo-600 text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -340,44 +354,88 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
                 >
                   <Icon className="w-3.5 h-3.5" />
                   <span>{t.label}</span>
+                  {t.badge !== undefined && (
+                    <span
+                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
+                        active ? 'bg-white/20 text-white' : 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                      }`}
+                    >
+                      {t.badge}
+                    </span>
+                  )}
                 </button>
               );
             })}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={exportingCsv}
-              onClick={() => void handleExportCsv()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 text-xs font-bold cursor-pointer disabled:opacity-50"
-              title="Unduh seluruh data sesuai filter langsung dari server (hingga 5.000 baris)"
-            >
-              {exportingCsv ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-              <span>Export CSV</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleExportExcel}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold cursor-pointer"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5" />
-              <span>Export Excel</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setPrintOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Cetak Bukti PKKS</span>
-            </button>
+            {subTab === 'kelola' && isManager && !readOnly ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingKotakId(null);
+                  setEditorOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer shadow-xs"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Buat Kotak Baru</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={exportingCsv}
+                  onClick={() => void handleExportCsv()}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 text-xs font-bold cursor-pointer disabled:opacity-50"
+                  title="Unduh seluruh data sesuai filter langsung dari server (hingga 5.000 baris)"
+                >
+                  {exportingCsv ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                  <span>CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportExcel}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <span>Excel</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPrintOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Cetak Bukti PKKS</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
 
         {/* 1. DASBOR AKUNTABILITAS PKKS */}
         {subTab === 'dasbor' && (
           <div className="space-y-4">
+            {isManager && manageKotaks.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-slate-900 px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800">
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                  Cakupan Statistik: <strong className="text-slate-900 dark:text-white">{activeKotakName}</strong>
+                </span>
+                <select
+                  value={filterKotakId}
+                  onChange={(e) => setFilterKotakId(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-semibold"
+                >
+                  <option value="">Semua Kotak Saran ({manageKotaks.length})</option>
+                  {manageKotaks?.map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.nama}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             {loadingStats || !statsData ? (
               <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-500">
                 <Loader2 className="w-4 h-4 animate-spin text-indigo-600" /> Memuat statistik PKKS...
@@ -527,28 +585,34 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                       Sebaran per Kotak &amp; Status
                     </h4>
-                    <div className="space-y-2">
-                      {statsData.per_kotak?.map((row) => (
-                        <div key={row.kotak} className="flex items-center justify-between text-xs py-1 border-b border-slate-100 dark:border-slate-800">
-                          <span className="font-semibold text-slate-700 dark:text-slate-200">{row.kotak}</span>
-                          <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-bold">
-                            {row.jumlah}
-                          </span>
+                    {statsData.per_kotak.length === 0 && statsData.per_status.length === 0 ? (
+                      <p className="text-xs text-slate-400">Belum ada data sebaran kotak &amp; status.</p>
+                    ) : (
+                      <>
+                        <div className="space-y-2">
+                          {statsData.per_kotak?.map((row) => (
+                            <div key={row.kotak} className="flex items-center justify-between text-xs py-1 border-b border-slate-100 dark:border-slate-800">
+                              <span className="font-semibold text-slate-700 dark:text-slate-200">{row.kotak}</span>
+                              <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-bold">
+                                {row.jumlah}
+                              </span>
+                            </div>
+                          ))}
                         </div>
-                      ))}
-                    </div>
-                    <div className="flex flex-wrap gap-2 pt-2">
-                      {statsData.per_status?.map((s) => (
-                        <span
-                          key={s.status}
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                            STATUS_BADGE[s.status as SaranStatus] || 'bg-slate-100 text-slate-700'
-                          }`}
-                        >
-                          {s.status}: {s.jumlah}
-                        </span>
-                      ))}
-                    </div>
+                        <div className="flex flex-wrap gap-2 pt-2">
+                          {statsData.per_status?.map((s) => (
+                            <span
+                              key={s.status}
+                              className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                                STATUS_BADGE[s.status as SaranStatus] || 'bg-slate-100 text-slate-700'
+                              }`}
+                            >
+                              {s.status}: {s.jumlah}
+                            </span>
+                          ))}
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
               </>
@@ -648,8 +712,21 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
                     <Loader2 className="w-4 h-4 animate-spin text-indigo-600" /> Memuat inbox saran...
                   </div>
                 ) : inboxItems.length === 0 ? (
-                  <div className="p-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500">
-                    Belum ada saran masuk yang sesuai filter.
+                  <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-2.5">
+                    <Inbox className="w-7 h-7 text-slate-300 dark:text-slate-600 mx-auto" />
+                    <div className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                      Belum ada saran masuk yang sesuai filter.
+                    </div>
+                    {isManager && (
+                      <button
+                        type="button"
+                        onClick={() => setSubTab('kelola')}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[11px] font-bold cursor-pointer hover:bg-indigo-100"
+                      >
+                        <QrCode className="w-3.5 h-3.5" />
+                        <span>Bagikan QR / Tautan Kotak Saran</span>
+                      </button>
+                    )}
                   </div>
                 ) : (
                   inboxItems?.map((item: SaranMasukItem) => {
@@ -1175,81 +1252,132 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
               </div>
             )}
 
-            {/* Bank Preset Survei Refleksi 8 Sub-Indikator D3 PKKS Kemendikdasmen */}
+            {/* Bank Preset Survei Refleksi 8 Sub-Indikator D3 PKKS Kemendikdasmen (Collapsible) */}
             {pkksPresets.length > 0 && (
-              <div className="mt-5 p-4 rounded-2xl bg-gradient-to-br from-indigo-50/80 to-slate-50 dark:from-indigo-950/30 dark:to-slate-900 border border-indigo-200/80 dark:border-indigo-900/50 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h4 className="text-xs sm:text-sm font-bold text-indigo-900 dark:text-indigo-200 flex items-center gap-1.5">
-                      <Sparkles className="w-4 h-4 text-indigo-600" />
-                      Bank Preset Survei Refleksi PKKS Kemendikdasmen (8 Sub-Indikator D3)
-                    </h4>
+              <div className="mt-4 rounded-2xl bg-gradient-to-br from-indigo-50/80 to-slate-50 dark:from-indigo-950/30 dark:to-slate-900 border border-indigo-200/80 dark:border-indigo-900/50 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setPresetBankOpen((v) => !v)}
+                  className="w-full p-4 flex flex-wrap items-center justify-between gap-3 text-left cursor-pointer hover:bg-indigo-50/50 dark:hover:bg-indigo-950/40 transition-colors"
+                >
+                  <div className="space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="text-xs sm:text-sm font-bold text-indigo-900 dark:text-indigo-200 flex items-center gap-1.5">
+                        <Sparkles className="w-4 h-4 text-indigo-600" />
+                        Bank Preset Survei Refleksi PKKS Kemendikdasmen (8 Sub-Indikator D3)
+                      </h4>
+                      <span className="px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold">
+                        {installedPresetCount}/{pkksPresets.length} terpasang
+                      </span>
+                    </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                      Pasang kuesioner refleksi kepemimpinan pembelajaran 1-klik dengan 3 fokus perilaku (skala 1–5) siap sebar ke Guru/Siswa/Ortu.
+                      Pasang kuesioner refleksi kepemimpinan pembelajaran 1-klik (skala 1–5) siap sebar ke Guru/Siswa/Ortu.
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5 bg-white dark:bg-slate-950 p-1 rounded-xl border border-indigo-200 dark:border-indigo-800">
-                    {(['UMUM', 'MIDLINE', 'ENDLINE'] as const)?.map((f) => (
-                      <button
-                        key={f}
-                        type="button"
-                        onClick={() => setPresetFase(f)}
-                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer transition-colors ${
-                          presetFase === f
-                            ? 'bg-indigo-600 text-white'
-                            : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        {f === 'UMUM' ? 'Umum' : f === 'MIDLINE' ? 'Pelaksanaan' : 'Refleksi'}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                  <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-indigo-200 dark:border-indigo-800 text-xs font-bold text-indigo-700 dark:text-indigo-300 shrink-0">
+                    {presetBankOpen ? (
+                      <>
+                        <span>Tutup Bank Preset</span>
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      </>
+                    ) : (
+                      <>
+                        <span>Lihat Bank Preset</span>
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      </>
+                    )}
+                  </span>
+                </button>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                  {pkksPresets?.map((p) => (
-                    <div
-                      key={p.kode}
-                      className="p-3 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3"
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-[10px] font-black">
-                            {p.kode.replace('_', '.')}
-                          </span>
-                          <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                            {p.judul}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 line-clamp-2">{p.deskripsi}</p>
-                        <div className="flex flex-wrap gap-1 pt-0.5">
-                          {p.preset_saran.audiens?.map((a) => (
-                            <span
-                              key={a}
-                              className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9.5px] font-semibold text-slate-600 dark:text-slate-300"
-                            >
-                              {a}
-                            </span>
-                          ))}
-                        </div>
+                {presetBankOpen && (
+                  <div className="px-4 pb-4 space-y-3 border-t border-indigo-200/60 dark:border-indigo-900/40 pt-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                        Pilih fase survei yang ingin dipasang:
+                      </span>
+                      <div className="flex items-center gap-1.5 bg-white dark:bg-slate-950 p-1 rounded-xl border border-indigo-200 dark:border-indigo-800">
+                        {(['UMUM', 'MIDLINE', 'ENDLINE'] as const)?.map((f) => (
+                          <button
+                            key={f}
+                            type="button"
+                            onClick={() => setPresetFase(f)}
+                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer transition-colors ${
+                              presetFase === f
+                                ? 'bg-indigo-600 text-white'
+                                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            {f === 'UMUM' ? 'Umum' : f === 'MIDLINE' ? 'Pelaksanaan' : 'Refleksi'}
+                          </button>
+                        ))}
                       </div>
-
-                      <button
-                        type="button"
-                        disabled={installingPresetCode === p.kode}
-                        onClick={() => void handleInstallPkksPreset(p.kode)}
-                        className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
-                      >
-                        {installingPresetCode === p.kode ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Plus className="w-3.5 h-3.5" />
-                        )}
-                        <span>Pasang</span>
-                      </button>
                     </div>
-                  ))}
-                </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      {pkksPresets?.map((p) => {
+                        const expectedSlug =
+                          presetFase === 'UMUM'
+                            ? p.preset_saran.slug_base
+                            : `${p.preset_saran.slug_base}-${presetFase.toLowerCase()}`;
+                        const isInstalled = manageKotaks.some((k) => k.slug === expectedSlug);
+
+                        return (
+                          <div
+                            key={p.kode}
+                            className={`p-3 rounded-xl bg-white dark:bg-slate-950 border flex items-start justify-between gap-3 ${
+                              isInstalled
+                                ? 'border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/20 dark:bg-emerald-950/10'
+                                : 'border-slate-200 dark:border-slate-800'
+                            }`}
+                          >
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-[10px] font-black">
+                                  {p.kode.replace('_', '.')}
+                                </span>
+                                <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                  {p.judul}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-500 line-clamp-2">{p.deskripsi}</p>
+                              <div className="flex flex-wrap gap-1 pt-0.5">
+                                {p.preset_saran.audiens?.map((a) => (
+                                  <span
+                                    key={a}
+                                    className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9.5px] font-semibold text-slate-600 dark:text-slate-300"
+                                  >
+                                    {a}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+
+                            {isInstalled ? (
+                              <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>Terpasang</span>
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={installingPresetCode === p.kode}
+                                onClick={() => void handleInstallPkksPreset(p.kode)}
+                                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+                              >
+                                {installingPresetCode === p.kode ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Plus className="w-3.5 h-3.5" />
+                                )}
+                                <span>Pasang</span>
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
