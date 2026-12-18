@@ -518,8 +518,8 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
       { id: 'ringkasan', label: 'Ringkasan', icon: Sparkles },
       { id: 'perencanaan', label: '1. Perencanaan', icon: BookOpen },
       { id: 'siklus', label: '2. Siklus', icon: Calendar },
-      { id: 'bukti', label: '3. Bukti Dukung', icon: FolderOpen },
-      { id: 'penilaian', label: '4. Visitasi & Nilai', icon: Award },
+      { id: 'bukti', label: '3. Bukti', icon: FolderOpen },
+      { id: 'penilaian', label: '4. Penilaian', icon: Award },
     ];
 
     if (isLoading || !siklus || !radar) {
