@@ -13,6 +13,7 @@ import {
   Users,
   CreditCard,
   GraduationCap,
+  MessageCircle,
   type LucideIcon,
 } from 'lucide-react';
 import type { BpbkTabId, BpbkNavTabItem } from './types';
@@ -72,6 +73,7 @@ export const BPBK_SUBTABS_BASE: BpbkTabDefinition[] = [
   { id: 'rekap', label: 'Cetak', shortLabel: 'Cetak', category: 'intervensi', icon: Printer, targetPath: '/dashboard?tab=bpbk&subtab=rekap', color: 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400' },
   { id: 'ploting', label: 'Ploting & Delegasi', shortLabel: 'Ploting BK', category: 'intervensi', icon: Users, targetPath: '/dashboard?tab=bpbk&subtab=ploting', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
   { id: 'struktur_organisasi', label: 'Organisasi', shortLabel: 'Organisasi', category: 'intervensi', icon: Network, targetPath: '/dashboard?tab=bpbk&subtab=struktur_organisasi', color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400' },
+  { id: 'kotak_saran', label: 'Disposisi Saran & SRA', shortLabel: 'Kotak Saran', category: 'intervensi', icon: MessageCircle, targetPath: '/dashboard?tab=bpbk&subtab=kotak_saran', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
   { id: 'langganan', label: 'Paket Langganan', shortLabel: 'Langganan', category: 'intervensi', icon: CreditCard, targetPath: '/dashboard?tab=bpbk&subtab=langganan', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
 ];
 
@@ -83,7 +85,7 @@ export interface BpbkTabBadges {
 }
 
 export function getBpbkNavTabs(badges?: BpbkTabBadges): (BpbkNavTabItem & { category: string })[] {
-  return BPBK_SUBTABS_BASE.map((tab) => {
+  return BPBK_SUBTABS_BASE?.map((tab) => {
     let badge: string | number | undefined;
     let badgeColor: string | undefined;
 
@@ -113,7 +115,7 @@ export function getBpbkNavTabs(badges?: BpbkTabBadges): (BpbkNavTabItem & { cate
 }
 
 export function getBpbkMobileChildren(): BpbkMobileChildItem[] {
-  return BPBK_SUBTABS_BASE.map((tab) => ({
+  return BPBK_SUBTABS_BASE?.map((tab) => ({
     id: tab.id,
     label: tab.label,
     shortLabel: tab.shortLabel,

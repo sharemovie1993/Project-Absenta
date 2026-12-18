@@ -43,6 +43,12 @@ const EkologiMonitoringView = React.lazy(() =>
 const ServiceCenterView = React.lazy(() =>
   import('@/pages/billing/ServiceCenterPage').then((m) => ({ default: m.ServiceCenterView }))
 );
+const KotakSaranView = React.lazy(() =>
+  import('@/components/saran/KotakSaranView').then((m) => ({ default: m.KotakSaranView }))
+);
+const PkksPortfolioView = React.lazy(() =>
+  import('@/components/pkks/PkksPortfolioView').then((m) => ({ default: m.PkksPortfolioView }))
+);
 import { 
   UniversalMobileSubtabSidebar, 
   useMobileSubtabSidebar,
@@ -77,6 +83,8 @@ export const SarprasDashboard: React.FC<SarprasDashboardProps> = ({ user }) => {
     'ekologi',
     'denah',
     'struktur_organisasi',
+    'kotak_saran',
+    'pkks',
     'langganan',
   ];
 
@@ -214,6 +222,8 @@ export const SarprasDashboard: React.FC<SarprasDashboardProps> = ({ user }) => {
       case 'denah': return 'Denah Gedung';
       case 'ekologi': return 'Zona Ekologi & Konservasi';
       case 'struktur_organisasi': return 'Struktur Organisasi';
+      case 'kotak_saran': return 'Kotak Saran PKKS';
+      case 'pkks': return 'Portofolio & Siklus PKKS';
       case 'langganan': return 'Paket Langganan';
       default: return 'Beranda';
     }
@@ -330,7 +340,7 @@ export const SarprasDashboard: React.FC<SarprasDashboardProps> = ({ user }) => {
 
             {/* Navigasi Menu Vertikal Sidebar */}
             <nav className="p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1">
-              {navTabs.map((tab) => {
+              {navTabs?.map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.id;
                 return (
@@ -475,6 +485,36 @@ export const SarprasDashboard: React.FC<SarprasDashboardProps> = ({ user }) => {
                   divisionTitle="Struktur Organisasi Sarpras"
                   hideLayout={true}
                 />
+              </div>
+            )}
+
+            {/* TAB: KOTAK SARAN DIGITAL (DISPOSISI SARPRAS) */}
+            {visitedTabs.has('kotak_saran') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'kotak_saran'}
+                className={cn('w-full min-w-0', activeTab === 'kotak_saran' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Kotak Saran PKKS...</div>}>
+                  <KotakSaranView hideLayout defaultMode="kelola" />
+                </Suspense>
+              </div>
+            )}
+
+            {/* TAB: PORTOFOLIO & SIKLUS PKKS */}
+            {visitedTabs.has('pkks') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'pkks'}
+                className={cn('w-full min-w-0', activeTab === 'pkks' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Portofolio PKKS...</div>}>
+                  <PkksPortfolioView
+                    hideLayout
+                    tahunPelajaranId={academicFilter.values.tahunPelajaranId || undefined}
+                    semesterId={academicFilter.values.semesterId || undefined}
+                  />
+                </Suspense>
               </div>
             )}
 

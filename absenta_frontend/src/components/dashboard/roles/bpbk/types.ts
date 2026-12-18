@@ -16,6 +16,7 @@ export type BpbkTabId =
   | 'rekap'
   | 'ploting'
   | 'struktur_organisasi'
+  | 'kotak_saran'
   | 'langganan';
 
 export interface BpbkNavTabItem {

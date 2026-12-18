@@ -51,6 +51,7 @@ const MANAGER_ROLES = new Set([
   'KEPSEK',
   'HUMAS',
   'WAKA_HUMAS',
+  'KESISWAAN',
   'WAKA_KESISWAAN',
   'HUBIN',
   'WAKA_HUBIN',
@@ -62,12 +63,65 @@ const MANAGER_POSITION_CODES = [
   'HUMAS',
   'WAKA_HUMAS',
   'KEPALA_SEKOLAH',
+  'KESISWAAN',
   'WAKA_KESISWAAN',
   'HUBIN',
   'WAKA_HUBIN',
   'TU_KEPALA',
   'KEPALA_TU',
+  'TU_HUMAS',
 ];
+
+const POSITION_TO_UNIT_TUJUAN: Record<string, string[]> = {
+  KURIKULUM: ['KURIKULUM'],
+  WAKA_KURIKULUM: ['KURIKULUM'],
+  SARPRAS: ['SARPRAS'],
+  WAKA_SARPRAS: ['SARPRAS'],
+  TU_SARPRAS: ['SARPRAS'],
+  BPBK: ['BPBK', 'BPBK_SRA', 'BK'],
+  KOORDINATOR_BK: ['BPBK', 'BPBK_SRA', 'BK'],
+  KESISWAAN: ['KESISWAAN'],
+  WAKA_KESISWAAN: ['KESISWAAN'],
+  HUBIN: ['HUBIN', 'HUMAS'],
+  WAKA_HUBIN: ['HUBIN', 'HUMAS'],
+  TU_PERSURATAN: ['TU'],
+  TU_KEPEGAWAIAN: ['TU'],
+  TU_KEUANGAN: ['TU'],
+  TU_KESISWAAN: ['TU', 'KESISWAAN'],
+};
+
+async function resolveActorUnitTargets(tenantId: string, actor: SaranActor): Promise<string[]> {
+  const units = new Set<string>();
+  const r = normRole(actor.roleName);
+  if (r.includes('KURIKULUM')) units.add('KURIKULUM');
+  if (r.includes('SARPRAS')) units.add('SARPRAS');
+  if (r.includes('BPBK') || r === 'BK' || r === 'GURU_BK') {
+    units.add('BPBK');
+    units.add('BPBK_SRA');
+    units.add('BK');
+  }
+  if (r.includes('KESISWAAN')) units.add('KESISWAAN');
+  if (r.includes('HUBIN') || r.includes('HUMAS')) {
+    units.add('HUBIN');
+    units.add('HUMAS');
+  }
+  if (r === 'TU' || r.startsWith('TU_') || r === 'TATA_USAHA') units.add('TU');
+
+  if (actor.userId) {
+    const assignments = await prisma.organizationalAssignment
+      .findMany({
+        where: { tenant_id: tenantId, user_id: actor.userId, is_active: true },
+        include: { Position: { select: { code: true } } },
+      })
+      .catch(() => []);
+    assignments.forEach((a) => {
+      const code = String(a.Position?.code || '').toUpperCase();
+      const mapped = POSITION_TO_UNIT_TUJUAN[code];
+      if (mapped) mapped.forEach((u) => units.add(u));
+    });
+  }
+  return Array.from(units);
+}
 
 function normRole(role?: string): string {
   return String(role || '').toUpperCase();
@@ -357,12 +411,13 @@ export async function hasInboxAccess(tenantId: string, actor: SaranActor): Promi
   const isManager = await isSaranManager(tenantId, actor);
   if (isManager) return { is_manager: true, can_access_inbox: true };
   if (!actor.userId) return { is_manager: false, can_access_inbox: false };
-  const [pCount, kCount, dCount] = await Promise.all([
+  const [pCount, kCount, dCount, unitTargets] = await Promise.all([
     prisma.saranPetugas.count({ where: { tenant_id: tenantId, user_id: actor.userId } }),
     prisma.saranKategori.count({ where: { tenant_id: tenantId, petugas_user_id: actor.userId } }),
     prisma.saranMasuk.count({ where: { tenant_id: tenantId, ditugaskan_ke: actor.userId } }),
+    resolveActorUnitTargets(tenantId, actor),
   ]);
-  return { is_manager: false, can_access_inbox: pCount + kCount + dCount > 0 };
+  return { is_manager: false, can_access_inbox: pCount + kCount + dCount + unitTargets.length > 0 };
 }
 
 export async function listKotak(tenantId: string) {
@@ -526,12 +581,15 @@ async function buildInboxScope(tenantId: string, actor: SaranActor): Promise<any
   const base: any = { tenant_id: tenantId };
   if (await isSaranManager(tenantId, actor)) return base;
   if (!actor.userId) throw new SaranError('Anda tidak berhak mengakses inbox saran.', 403);
-  const tugas = await prisma.saranPetugas.findMany({ where: { tenant_id: tenantId, user_id: actor.userId } });
-  const kategoriTugas = await prisma.saranKategori.findMany({
-    where: { tenant_id: tenantId, petugas_user_id: actor.userId },
-    select: { id: true },
-  });
-  if (tugas.length === 0 && kategoriTugas.length === 0) {
+  const [tugas, kategoriTugas, unitTargets] = await Promise.all([
+    prisma.saranPetugas.findMany({ where: { tenant_id: tenantId, user_id: actor.userId } }),
+    prisma.saranKategori.findMany({
+      where: { tenant_id: tenantId, petugas_user_id: actor.userId },
+      select: { id: true },
+    }),
+    resolveActorUnitTargets(tenantId, actor),
+  ]);
+  if (tugas.length === 0 && kategoriTugas.length === 0 && unitTargets.length === 0) {
     throw new SaranError('Anda tidak berhak mengakses inbox saran.', 403);
   }
   const or: any[] = [];
@@ -539,6 +597,10 @@ async function buildInboxScope(tenantId: string, actor: SaranActor): Promise<any
     or.push(t.kategori_id ? { kotak_id: t.kotak_id, kategori_id: t.kategori_id } : { kotak_id: t.kotak_id });
   });
   if (kategoriTugas.length > 0) or.push({ kategori_id: { in: kategoriTugas.map((k) => k.id) } });
+  if (unitTargets.length > 0) {
+    or.push({ unit_tujuan: { in: unitTargets } });
+    or.push({ Kategori: { unit_tujuan: { in: unitTargets } } });
+  }
   or.push({ ditugaskan_ke: actor.userId });
   return { ...base, OR: or };
 }

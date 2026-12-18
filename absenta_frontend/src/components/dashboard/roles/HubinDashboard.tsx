@@ -52,6 +52,7 @@ import {
 const ServiceCenterView = lazy(() => import('@/pages/billing/ServiceCenterPage').then((m) => ({ default: m.ServiceCenterView })));
 const PpidManagementView = lazy(() => import('@/components/ppid/PpidManagementView').then((m) => ({ default: m.PpidManagementView })));
 const KotakSaranView = lazy(() => import('@/components/saran/KotakSaranView').then((m) => ({ default: m.KotakSaranView })));
+const PkksPortfolioView = lazy(() => import('@/components/pkks/PkksPortfolioView').then((m) => ({ default: m.PkksPortfolioView })));
 
 const VALID_HUBIN_TABS: readonly HubinTabId[] = [
   'ringkasan',
@@ -65,6 +66,7 @@ const VALID_HUBIN_TABS: readonly HubinTabId[] = [
   'struktur_organisasi',
   'ppid',
   'kotak_saran',
+  'pkks',
   'langganan',
 ] as const;
 
@@ -101,11 +103,12 @@ export const HubinDashboard: React.FC<HubinDashboardProps> = () => {
 
   useEffect(() => {
     // Separation of Concerns: Redirect BKK operational subtabs to dedicated BKK Dashboard
-    if (subtabParam === ('bkk' as any) || subtabParam === ('loker' as any)) {
+    const rawSub = searchParams.get('subtab');
+    if (rawSub === 'bkk' || rawSub === 'loker') {
       navigate('/dashboard?tab=bkk&subtab=loker', { replace: true });
       return;
     }
-    if (subtabParam === ('tracer' as any)) {
+    if (rawSub === 'tracer') {
       navigate('/dashboard?tab=bkk&subtab=tracer', { replace: true });
       return;
     }
@@ -208,6 +211,9 @@ export const HubinDashboard: React.FC<HubinDashboardProps> = () => {
       case 'sertifikat_pkl': return 'Cetak Sertifikat PKL';
       case 'pengaturan': return 'Pengaturan & Kuota';
       case 'struktur_organisasi': return 'Struktur Organisasi';
+      case 'ppid': return 'Layanan PPID';
+      case 'kotak_saran': return 'Kotak Saran PKKS';
+      case 'pkks': return 'Portofolio & Siklus PKKS';
       default: return 'Beranda';
     }
   }, [activeTab]);
@@ -511,6 +517,23 @@ export const HubinDashboard: React.FC<HubinDashboardProps> = () => {
               >
                 <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Kotak Saran PKKS...</div>}>
                   <KotakSaranView hideLayout defaultMode="kelola" />
+                </Suspense>
+              </div>
+            )}
+
+            {/* TAB: PORTOFOLIO & SIKLUS PKKS */}
+            {visitedTabs.has('pkks') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'pkks'}
+                className={cn('w-full min-w-0', activeTab === 'pkks' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Portofolio PKKS...</div>}>
+                  <PkksPortfolioView
+                    hideLayout
+                    tahunPelajaranId={academicFilter.values.tahunPelajaranId || undefined}
+                    semesterId={academicFilter.values.semesterId || undefined}
+                  />
                 </Suspense>
               </div>
             )}

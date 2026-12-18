@@ -17,6 +17,8 @@ import {
   Calendar,
   GraduationCap,
   Scale,
+  MessageCircle,
+  ClipboardCheck,
   type LucideIcon,
 } from 'lucide-react';
 import type { TuTabId, TuNavTabItem } from './types';
@@ -112,6 +114,24 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     category: 'persuratan',
     icon: Scale,
     targetPath: '/dashboard?tab=kepegawaian&subtab=ppid',
+    color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400',
+  },
+  {
+    id: 'kotak_saran',
+    label: 'Kotak Saran PKKS',
+    shortLabel: 'Kotak Saran',
+    category: 'persuratan',
+    icon: MessageCircle,
+    targetPath: '/dashboard?tab=kepegawaian&subtab=kotak_saran',
+    color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400',
+  },
+  {
+    id: 'pkks',
+    label: 'Portofolio PKKS',
+    shortLabel: 'PKKS',
+    category: 'administrasi',
+    icon: ClipboardCheck,
+    targetPath: '/dashboard?tab=kepegawaian&subtab=pkks',
     color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400',
   },
   {

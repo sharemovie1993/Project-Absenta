@@ -56,6 +56,12 @@ const StudentHolisticAnalyticsView = React.lazy(() =>
     default: m.StudentHolisticAnalyticsView,
   }))
 );
+const KotakSaranView = React.lazy(() =>
+  import('@/components/saran/KotakSaranView').then((m) => ({ default: m.KotakSaranView }))
+);
+const PkksPortfolioView = React.lazy(() =>
+  import('@/components/pkks/PkksPortfolioView').then((m) => ({ default: m.PkksPortfolioView }))
+);
 
 export interface KesiswaanDashboardProps {
   user?: {
@@ -85,6 +91,8 @@ export const KesiswaanDashboard: React.FC<KesiswaanDashboardProps> = ({ user }) 
     'rekap',
     'aturan_absensi',
     'struktur_organisasi',
+    'kotak_saran',
+    'pkks',
   ];
 
   // Mobile Filter Collapsible State
@@ -232,6 +240,8 @@ export const KesiswaanDashboard: React.FC<KesiswaanDashboardProps> = ({ user }) 
       case 'rekap': return 'Cetak Dokumen';
       case 'aturan_absensi': return 'Aturan Presensi';
       case 'struktur_organisasi': return 'Struktur Organisasi';
+      case 'kotak_saran': return 'Kotak Saran PKKS';
+      case 'pkks': return 'Portofolio & Siklus PKKS';
       default: return 'Beranda';
     }
   }, [activeTab]);
@@ -341,7 +351,7 @@ export const KesiswaanDashboard: React.FC<KesiswaanDashboardProps> = ({ user }) 
 
           {/* Navigasi Menu Vertikal Sidebar */}
           <nav className="p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1">
-            {navTabs.map((tab) => {
+            {navTabs?.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
               return (
@@ -566,6 +576,50 @@ export const KesiswaanDashboard: React.FC<KesiswaanDashboardProps> = ({ user }) 
                 divisionTitle="Struktur Organisasi Kesiswaan"
                 hideLayout={true}
               />
+            </div>
+          )}
+
+          {/* TAB: KOTAK SARAN DIGITAL (PKKS) */}
+          {visitedTabs.has('kotak_saran') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'kotak_saran'}
+              className={cn('w-full min-w-0', activeTab === 'kotak_saran' ? 'block' : 'hidden')}
+            >
+              <Suspense
+                fallback={
+                  <div className="py-20 flex flex-col items-center justify-center gap-3">
+                    <Loader size="default" />
+                    <span className="text-xs text-slate-500 font-medium">Memuat Kotak Saran PKKS...</span>
+                  </div>
+                }
+              >
+                <KotakSaranView hideLayout defaultMode="kelola" />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: PORTOFOLIO & SIKLUS PKKS */}
+          {visitedTabs.has('pkks') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'pkks'}
+              className={cn('w-full min-w-0', activeTab === 'pkks' ? 'block' : 'hidden')}
+            >
+              <Suspense
+                fallback={
+                  <div className="py-20 flex flex-col items-center justify-center gap-3">
+                    <Loader size="default" />
+                    <span className="text-xs text-slate-500 font-medium">Memuat Portofolio PKKS...</span>
+                  </div>
+                }
+              >
+                <PkksPortfolioView
+                  hideLayout
+                  tahunPelajaranId={academicFilter.values.tahunPelajaranId || undefined}
+                  semesterId={academicFilter.values.semesterId || undefined}
+                />
+              </Suspense>
             </div>
           )}
         </main>

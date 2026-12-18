@@ -66,6 +66,8 @@ import toast from 'react-hot-toast';
 // Tab Subcomponents (Code-Split via React.lazy untuk eliminasi bundle overhead & zero network leak)
 const KurikulumBerandaTab = React.lazy(() => import('./kurikulum/tabs/KurikulumBerandaTab').then((m) => ({ default: m.KurikulumBerandaTab })));
 const PpidManagementView = React.lazy(() => import('@/components/ppid/PpidManagementView').then((m) => ({ default: m.PpidManagementView })));
+const KotakSaranView = React.lazy(() => import('@/components/saran/KotakSaranView').then((m) => ({ default: m.KotakSaranView })));
+const PkksPortfolioView = React.lazy(() => import('@/components/pkks/PkksPortfolioView').then((m) => ({ default: m.PkksPortfolioView })));
 const KurikulumJadwalTab = React.lazy(() => import('./kurikulum/tabs/KurikulumJadwalTab').then((m) => ({ default: m.KurikulumJadwalTab })));
 const KurikulumGuruMapelTab = React.lazy(() => import('./kurikulum/tabs/KurikulumGuruMapelTab').then((m) => ({ default: m.KurikulumGuruMapelTab })));
 const KurikulumStrukturTab = React.lazy(() => import('./kurikulum/tabs/KurikulumStrukturTab').then((m) => ({ default: m.KurikulumStrukturTab })));
@@ -111,7 +113,7 @@ const DenahSpasialView = React.lazy(() =>
 
 const TabFallback: React.FC<{ label?: string }> = ({ label = 'Memuat modul kurikulum...' }) => (
   <div className="py-20 flex flex-col items-center justify-center gap-3">
-    <Loader size="md" />
+    <Loader size="default" />
     <span className="text-xs text-slate-500 font-medium">{label}</span>
   </div>
 );
@@ -172,6 +174,8 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
     'log_wa',
     'struktur_organisasi',
     'ppid',
+    'kotak_saran',
+    'pkks',
   ];
 
   // Mobile Filter Collapsible State
@@ -379,13 +383,13 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
       }
     }
 
-    return teachers
-      .map((t) => ({
+    return (teachers
+      ?.map((t) => ({
         id: t.id,
         nama: t.nama_guru,
         nip: t.nip,
         jp: jwMap[t.id] || 0,
-      }))
+      })) || [])
       .sort((a, b) => b.jp - a.jp);
   }, [activeEducators, jwR]);
 
@@ -424,7 +428,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
     const pending = Math.max(0, total - approved - rejected);
 
     const uniqueApprovedTeachers = new Set(
-      list.filter((p) => p.status?.toUpperCase() === 'APPROVED' && p.guru_id).map((p) => p.guru_id)
+      list.filter((p) => p.status?.toUpperCase() === 'APPROVED' && p.guru_id)?.map((p) => p.guru_id) || []
     );
 
     const teachersCount = activeEducators.length;
@@ -506,6 +510,9 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
       case 'kokurikuler': return 'Kokurikuler (P5)';
       case 'pengumuman': return 'Pengumuman';
       case 'jam_kbm': return 'Jam Pelajaran';
+      case 'ppid': return 'Usulkan Dokumen PPID';
+      case 'kotak_saran': return 'Kotak Saran PKKS';
+      case 'pkks': return 'Portofolio & Siklus PKKS';
       case 'rekap_mapel': return 'Rekap Mapel';
       case 'settings': return 'Pengaturan';
       default: return 'Beranda';
@@ -643,7 +650,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
 
           {/* Navigasi Menu Vertikal Sidebar tersegmentasi 5 Fokus Kerja (Pola Kaprog) */}
           <nav className="p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2.5">
-            {kurikulumCategories.map((cat, idx) => {
+            {kurikulumCategories?.map((cat, idx) => {
               const catTabs = navTabs.filter((t) => t.category === cat.id);
               if (catTabs.length === 0) return null;
               const CatIcon = cat.icon;
@@ -670,7 +677,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
                         {catTabs.length}
                       </span>
                     </div>
-                    {catTabs.map((tab) => {
+                    {catTabs?.map((tab) => {
                       const Icon = tab.icon;
                       const isActive = activeTab === tab.id;
                       return (
@@ -1205,6 +1212,36 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
             >
               <Suspense fallback={<TabFallback label="Memuat Usulan PPID..." />}>
                 <PpidManagementView roleContext="KURIKULUM" mode="proposer" />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: KOTAK SARAN DIGITAL (DISPOSISI KURIKULUM) */}
+          {visitedTabs.has('kotak_saran') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'kotak_saran'}
+              className={cn('w-full min-w-0', activeTab === 'kotak_saran' ? 'block' : 'hidden')}
+            >
+              <Suspense fallback={<TabFallback label="Memuat Kotak Saran PKKS..." />}>
+                <KotakSaranView hideLayout defaultMode="kelola" />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: PORTOFOLIO & SIKLUS PKKS */}
+          {visitedTabs.has('pkks') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'pkks'}
+              className={cn('w-full min-w-0', activeTab === 'pkks' ? 'block' : 'hidden')}
+            >
+              <Suspense fallback={<TabFallback label="Memuat Portofolio PKKS..." />}>
+                <PkksPortfolioView
+                  hideLayout
+                  tahunPelajaranId={resolvedTahunPelajaranId || undefined}
+                  semesterId={resolvedSemesterId || undefined}
+                />
               </Suspense>
             </div>
           )}

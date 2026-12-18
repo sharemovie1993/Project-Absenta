@@ -11,6 +11,8 @@ import {
   Network,
   Sparkles,
   Leaf,
+  MessageCircle,
+  ClipboardCheck,
   type LucideIcon,
 } from 'lucide-react';
 import type { KesiswaanTabId, KesiswaanNavTabItem } from './types';
@@ -68,6 +70,8 @@ export const KESISWAAN_SUBTABS_BASE: KesiswaanTabDefinition[] = [
   { id: 'rekap', label: 'Cetak', shortLabel: 'Cetak', category: 'regulasi', icon: Printer, targetPath: '/dashboard?tab=kesiswaan&subtab=rekap', color: 'bg-purple-50 dark:bg-purple-950/70 text-purple-600 dark:text-purple-400' },
   { id: 'aturan_absensi', label: 'Aturan', shortLabel: 'Aturan', category: 'regulasi', icon: Clock, targetPath: '/dashboard?tab=kesiswaan&subtab=aturan_absensi', color: 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400' },
   { id: 'struktur_organisasi', label: 'Organisasi', shortLabel: 'Organisasi', category: 'regulasi', icon: Network, targetPath: '/dashboard?tab=kesiswaan&subtab=struktur_organisasi', color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400' },
+  { id: 'kotak_saran', label: 'Kotak Saran PKKS', shortLabel: 'Kotak Saran', category: 'regulasi', icon: MessageCircle, targetPath: '/dashboard?tab=kesiswaan&subtab=kotak_saran', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
+  { id: 'pkks', label: 'Portofolio PKKS', shortLabel: 'PKKS', category: 'regulasi', icon: ClipboardCheck, targetPath: '/dashboard?tab=kesiswaan&subtab=pkks', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
 ];
 
 export interface KesiswaanTabBadges {
@@ -76,7 +80,7 @@ export interface KesiswaanTabBadges {
 }
 
 export function getKesiswaanNavTabs(badges?: KesiswaanTabBadges): (KesiswaanNavTabItem & { category: string })[] {
-  return KESISWAAN_SUBTABS_BASE.map((tab) => {
+  return KESISWAAN_SUBTABS_BASE?.map((tab) => {
     let badge: string | number | undefined;
     let badgeColor: string | undefined;
 
@@ -102,7 +106,7 @@ export function getKesiswaanNavTabs(badges?: KesiswaanTabBadges): (KesiswaanNavT
 }
 
 export function getKesiswaanMobileChildren(): KesiswaanMobileChildItem[] {
-  return KESISWAAN_SUBTABS_BASE.map((tab) => ({
+  return KESISWAAN_SUBTABS_BASE?.map((tab) => ({
     id: tab.id,
     label: tab.label,
     shortLabel: tab.shortLabel,

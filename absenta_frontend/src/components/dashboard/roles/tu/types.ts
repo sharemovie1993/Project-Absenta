@@ -19,7 +19,9 @@ export type TuTabId =
   | 'sarpras-perbaikan'
   | 'sarpras-denah'
   | 'struktur_organisasi'
-  | 'ppid';
+  | 'ppid'
+  | 'kotak_saran'
+  | 'pkks';
 
 export interface TuNavTabItem {
   id: TuTabId;

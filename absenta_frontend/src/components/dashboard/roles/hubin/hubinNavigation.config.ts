@@ -10,6 +10,7 @@ import {
   CreditCard,
   Scale,
   MessageCircle,
+  ClipboardCheck,
   type LucideIcon,
 } from 'lucide-react';
 import type { HubinTabId, HubinNavTabItem } from './types';
@@ -66,6 +67,7 @@ export const HUBIN_SUBTABS_BASE: HubinTabDefinition[] = [
   { id: 'struktur_organisasi', label: 'Organisasi', shortLabel: 'Organisasi', category: 'administrasi', icon: Network, targetPath: '/dashboard?tab=hubin&subtab=struktur_organisasi', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400' },
   { id: 'ppid', label: 'Layanan PPID', shortLabel: 'PPID', category: 'administrasi', icon: Scale, targetPath: '/dashboard?tab=hubin&subtab=ppid', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
   { id: 'kotak_saran', label: 'Kotak Saran PKKS', shortLabel: 'Kotak Saran', category: 'administrasi', icon: MessageCircle, targetPath: '/dashboard?tab=hubin&subtab=kotak_saran', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
+  { id: 'pkks', label: 'Portofolio PKKS', shortLabel: 'PKKS', category: 'administrasi', icon: ClipboardCheck, targetPath: '/dashboard?tab=hubin&subtab=pkks', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
   { id: 'langganan', label: 'Paket Langganan', shortLabel: 'Langganan', category: 'administrasi', icon: CreditCard, targetPath: '/dashboard?tab=hubin&subtab=langganan', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
 ];
 
@@ -77,7 +79,7 @@ export interface HubinTabBadges {
 }
 
 export function getHubinNavTabs(badges?: HubinTabBadges): (HubinNavTabItem & { category: string })[] {
-  return HUBIN_SUBTABS_BASE.map((tab) => {
+  return HUBIN_SUBTABS_BASE?.map((tab) => {
     let badge: string | number | undefined;
     let badgeColor: string | undefined;
 
@@ -111,7 +113,7 @@ export function getHubinNavTabs(badges?: HubinTabBadges): (HubinNavTabItem & { c
 }
 
 export function getHubinMobileChildren(): HubinMobileChildItem[] {
-  return HUBIN_SUBTABS_BASE.map((tab) => ({
+  return HUBIN_SUBTABS_BASE?.map((tab) => ({
     id: tab.id,
     label: tab.label,
     shortLabel: tab.shortLabel,

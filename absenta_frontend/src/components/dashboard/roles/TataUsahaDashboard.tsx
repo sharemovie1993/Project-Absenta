@@ -40,6 +40,12 @@ const SuratKeluarView = lazy(() =>
 const PpidManagementView = lazy(() =>
   import('@/components/ppid/PpidManagementView').then((m) => ({ default: m.PpidManagementView }))
 );
+const KotakSaranView = lazy(() =>
+  import('@/components/saran/KotakSaranView').then((m) => ({ default: m.KotakSaranView }))
+);
+const PkksPortfolioView = lazy(() =>
+  import('@/components/pkks/PkksPortfolioView').then((m) => ({ default: m.PkksPortfolioView }))
+);
 const SiswaView = lazy(() =>
   import('@/components/academic/siswa/SiswaView').then((m) => ({ default: m.SiswaView }))
 );
@@ -368,6 +374,9 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
       case 'sarpras-perbaikan': return 'Pemeliharaan & Perbaikan';
       case 'sarpras-denah': return 'Denah Spasial Aset';
       case 'struktur_organisasi': return 'Struktur Organisasi TU';
+      case 'ppid': return 'Layanan PPID';
+      case 'kotak_saran': return 'Kotak Saran PKKS';
+      case 'pkks': return 'Portofolio & Siklus PKKS';
       default: return 'Tata Usaha';
     }
   }, [activeTab]);
@@ -749,6 +758,26 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
             <div className={activeTab === 'ppid' ? 'block animate-in fade-in duration-100' : 'hidden'}>
               <Suspense fallback={<div className="py-20 flex justify-center"><Loader /></div>}>
                 <PpidManagementView roleContext="TU" />
+              </Suspense>
+            </div>
+          )}
+
+          {allowedTabIds.has('kotak_saran') && visitedTabs.has('kotak_saran') && (
+            <div className={activeTab === 'kotak_saran' ? 'block animate-in fade-in duration-100' : 'hidden'}>
+              <Suspense fallback={<div className="py-20 flex justify-center"><Loader /></div>}>
+                <KotakSaranView hideLayout defaultMode="kelola" />
+              </Suspense>
+            </div>
+          )}
+
+          {allowedTabIds.has('pkks') && visitedTabs.has('pkks') && (
+            <div className={activeTab === 'pkks' ? 'block animate-in fade-in duration-100' : 'hidden'}>
+              <Suspense fallback={<div className="py-20 flex justify-center"><Loader /></div>}>
+                <PkksPortfolioView
+                  hideLayout
+                  tahunPelajaranId={activeTpId || undefined}
+                  semesterId={activeSemesterId || undefined}
+                />
               </Suspense>
             </div>
           )}

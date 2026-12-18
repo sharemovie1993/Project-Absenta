@@ -437,7 +437,7 @@ export function getVisibleApps(
         return true;
 
       case 'pkks':
-        return hasPos('KEPALA_SEKOLAH', 'KURIKULUM', 'WAKA_KURIKULUM', 'TU_KEPALA', 'KEPALA_TU', 'HUMAS', 'HUBIN');
+        return hasPos('KEPALA_SEKOLAH', 'KURIKULUM', 'WAKA_KURIKULUM', 'KESISWAAN', 'WAKA_KESISWAAN', 'SARPRAS', 'WAKA_SARPRAS', 'TU_KEPALA', 'KEPALA_TU', 'HUMAS', 'HUBIN');
 
       // WhatsApp Gateway
       case 'whatsapp':

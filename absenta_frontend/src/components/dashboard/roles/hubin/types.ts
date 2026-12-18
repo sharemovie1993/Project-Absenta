@@ -12,7 +12,8 @@ export type HubinTabId =
   | 'struktur_organisasi'
   | 'langganan'
   | 'ppid'
-  | 'kotak_saran';
+  | 'kotak_saran'
+  | 'pkks';
 
 export interface HubinNavTabItem {
   id: HubinTabId;

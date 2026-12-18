@@ -67,6 +67,9 @@ const SnbpEligibleView = lazy(() =>
 const BpbkPlotingTab = lazy(() =>
   import('./bpbk/tabs/BpbkPlotingTab').then((m) => ({ default: m.BpbkPlotingTab }))
 );
+const KotakSaranView = lazy(() =>
+  import('@/components/saran/KotakSaranView').then((m) => ({ default: m.KotakSaranView }))
+);
 
 export interface BpbkDashboardProps {
   user?: {
@@ -97,6 +100,7 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
     'rekap',
     'ploting',
     'struktur_organisasi',
+    'kotak_saran',
     'langganan',
   ];
 
@@ -251,6 +255,7 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
       case 'prestasi': return 'Catatan Prestasi';
       case 'rekap': return 'Cetak Dokumen';
       case 'struktur_organisasi': return 'Struktur Organisasi';
+      case 'kotak_saran': return 'Disposisi Kotak Saran & SRA';
       case 'langganan': return 'Paket Langganan';
       default: return 'Beranda';
     }
@@ -353,7 +358,7 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
 
             {/* Desktop Vertical Nav Menu (Terkelompok Kategori SSOT ala Kaprog & Kurikulum) */}
             <nav className="p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2">
-              {BPBK_CATEGORIES.map((cat, idx) => {
+              {BPBK_CATEGORIES?.map((cat, idx) => {
                 const catTabs = navTabs.filter((t) => t.category === cat.id);
                 if (catTabs.length === 0) return null;
                 const CatIcon = cat.icon;
@@ -374,7 +379,7 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
                       </div>
 
                       {/* Tombol Sub-tab dalam Kategori */}
-                      {catTabs.map((tab) => {
+                      {catTabs?.map((tab) => {
                         const Icon = tab.icon;
                         const isActive = activeTab === tab.id;
 
@@ -611,6 +616,19 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
                   divisionTitle="Struktur Organisasi Bimbingan & Konseling (BP/BK)"
                   hideLayout={true}
                 />
+              </div>
+            )}
+
+            {/* TAB 9B: DISPOSISI KOTAK SARAN & SATGAS SRA */}
+            {visitedTabs.has('kotak_saran') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'kotak_saran'}
+                className={cn('w-full min-w-0', activeTab === 'kotak_saran' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Kotak Saran &amp; Disposisi SRA...</div>}>
+                  <KotakSaranView hideLayout defaultMode="kelola" />
+                </Suspense>
               </div>
             )}
 

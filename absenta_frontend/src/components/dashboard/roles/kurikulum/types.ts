@@ -29,7 +29,9 @@ export type KurikulumTabId =
   | 'denah_sekolah'
   | 'log_wa'
   | 'struktur_organisasi'
-  | 'ppid';
+  | 'ppid'
+  | 'kotak_saran'
+  | 'pkks';
 
 export type KurikulumCategory = 'kbm' | 'mutu' | 'asesmen_rapor' | 'plotting' | 'tata_kelola';
 
