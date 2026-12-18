@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { prisma } from '@/utils/prisma';
 import { getRedisConnection } from '@/queue/redis';
 import { waGatewayService } from '@/services/wa-gateway.service';
+import { evaluateAntispam, notifyPetugasSaranBaru, resolveActivePeriode } from './saran-ops.service';
 import {
   PKKS_D3_MAP,
   PKKS_D3_SUB_INDIKATORS,
@@ -372,6 +373,9 @@ function kotakData(payload: any) {
     batas_kirim_per_hari: Math.min(100, Math.max(1, Number(payload?.batas_kirim_per_hari) || 5)),
     notif_wa: Boolean(payload?.notif_wa),
     template_notif: sanitizeText(payload?.template_notif, 800) || null,
+    sla_jam: Math.min(720, Math.max(1, Number(payload?.sla_jam) || 72)),
+    ikat_periode: Boolean(payload?.ikat_periode),
+    periode_label: sanitizeText(payload?.periode_label, 80) || null,
     urutan: Number(payload?.urutan) || 0,
   };
 }
@@ -638,6 +642,9 @@ export async function duplicateKotak(tenantId: string, actor: SaranActor, id: st
       batas_kirim_per_hari: src.batas_kirim_per_hari,
       notif_wa: src.notif_wa,
       template_notif: src.template_notif,
+      sla_jam: src.sla_jam,
+      ikat_periode: src.ikat_periode,
+      periode_label: src.periode_label,
       created_by: actor.userId ?? null,
       Kategori: {
         create: src.Kategori.map((k) => ({
@@ -725,13 +732,135 @@ async function buildInboxScope(tenantId: string, actor: SaranActor): Promise<any
   return { ...base, OR: or };
 }
 
+function applyInboxExtraFilters(
+  where: any,
+  q: { tahun_pelajaran?: string; semester_id?: string; moderasi?: string; overdue?: string; status?: string }
+) {
+  if (q.tahun_pelajaran) where.tahun_pelajaran = sanitizeText(q.tahun_pelajaran, 20);
+  if (q.semester_id) where.semester_id = sanitizeText(q.semester_id, 64);
+  if (q.moderasi === '1' || q.moderasi === 'true') where.flag_moderasi = true;
+  if (q.overdue === '1' || q.overdue === 'true') {
+    where.sla_due_at = { lt: new Date() };
+    if (!q.status) where.status = { in: ['BARU', 'DITELAAH', 'DIPROSES'] };
+  }
+}
+
+function csvCell(v: unknown): string {
+  const s = v === null || v === undefined ? '' : String(v);
+  // Cegah CSV/formula injection pada Excel
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+/** Ekspor inbox saran ke CSV (UTF-8 BOM) sesuai cakupan akses & filter aktif. */
+export async function exportSaranCsv(
+  tenantId: string,
+  actor: SaranActor,
+  q: {
+    kotak_id?: string;
+    kategori_id?: string;
+    status?: string;
+    prioritas?: string;
+    tahun_pelajaran?: string;
+    semester_id?: string;
+    moderasi?: string;
+    overdue?: string;
+  }
+): Promise<{ filename: string; csv: string }> {
+  const scope = await buildInboxScope(tenantId, actor);
+  const where: any = { ...scope };
+  applyInboxExtraFilters(where, q);
+  if (q.kotak_id) where.kotak_id = q.kotak_id;
+  if (q.kategori_id) where.kategori_id = q.kategori_id;
+  if (q.status && (SARAN_STATUS as readonly string[]).includes(q.status)) where.status = q.status;
+  if (q.prioritas && (SARAN_PRIORITAS as readonly string[]).includes(q.prioritas)) where.prioritas = q.prioritas;
+
+  const rows = await prisma.saranMasuk.findMany({
+    where,
+    orderBy: { created_at: 'desc' },
+    take: 5000,
+    include: {
+      Kotak: { select: { nama: true } },
+      Kategori: { select: { nama: true } },
+      Tanggapan: { where: { is_internal: false }, orderBy: { created_at: 'desc' }, take: 1 },
+    },
+  });
+
+  const header = [
+    'Nomor Tiket',
+    'Tanggal Masuk',
+    'Kotak',
+    'Kategori',
+    'Tahun Pelajaran',
+    'Semester',
+    'Pengirim',
+    'Jenis Pengirim',
+    'Anonim',
+    'Judul',
+    'Isi Saran',
+    'Status',
+    'Prioritas',
+    'Batas SLA',
+    'Selesai Pada',
+    'Lewat SLA',
+    'Perlu Moderasi',
+    'Tanggapan Terakhir',
+  ];
+  const now = Date.now();
+  const lines = rows.map((r) => {
+    const open = ['BARU', 'DITELAAH', 'DIPROSES'].includes(r.status);
+    const lewat = open && r.sla_due_at ? r.sla_due_at.getTime() < now : false;
+    return [
+      r.kode_tiket,
+      r.created_at.toISOString(),
+      r.Kotak?.nama,
+      r.Kategori?.nama,
+      r.tahun_pelajaran,
+      r.semester_nama,
+      r.is_anonim ? 'Anonim' : r.nama_pengirim,
+      r.tipe_pengirim,
+      r.is_anonim ? 'Ya' : 'Tidak',
+      r.judul,
+      r.isi,
+      r.status,
+      r.prioritas,
+      r.sla_due_at ? r.sla_due_at.toISOString() : '',
+      r.selesai_at ? r.selesai_at.toISOString() : '',
+      lewat ? 'Ya' : 'Tidak',
+      r.flag_moderasi ? `Ya: ${r.flag_alasan || ''}` : 'Tidak',
+      r.Tanggapan[0]?.isi,
+    ]
+      .map(csvCell)
+      .join(',');
+  });
+
+  const stamp = new Date().toISOString().slice(0, 10);
+  return {
+    filename: `Rekap_Kotak_Saran_${stamp}.csv`,
+    csv: `\uFEFF${[header.map(csvCell).join(','), ...lines].join('\r\n')}`,
+  };
+}
+
 export async function listSaran(
   tenantId: string,
   actor: SaranActor,
-  q: { kotak_id?: string; kategori_id?: string; status?: string; prioritas?: string; search?: string; page?: number; limit?: number }
+  q: {
+    kotak_id?: string;
+    kategori_id?: string;
+    status?: string;
+    prioritas?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+    tahun_pelajaran?: string;
+    semester_id?: string;
+    moderasi?: string;
+    overdue?: string;
+  }
 ) {
   const scope = await buildInboxScope(tenantId, actor);
   const where: any = { ...scope };
+  applyInboxExtraFilters(where, q);
   if (q.kotak_id) where.kotak_id = q.kotak_id;
   if (q.kategori_id) where.kategori_id = q.kategori_id;
   if (q.status && (SARAN_STATUS as readonly string[]).includes(q.status)) where.status = q.status;
@@ -801,7 +930,14 @@ export async function updateSaran(tenantId: string, actor: SaranActor, id: strin
     if (payload.tayang_portal && current.status !== 'SELESAI' && data.status !== 'SELESAI') {
       throw new SaranError('Hanya saran berstatus SELESAI yang dapat ditayangkan.');
     }
+    if (payload.tayang_portal && current.flag_moderasi && payload.flag_moderasi !== false) {
+      throw new SaranError('Saran ini ditandai perlu moderasi. Setujui (bersihkan tanda) terlebih dahulu sebelum ditayangkan.');
+    }
     data.tayang_portal = Boolean(payload.tayang_portal);
+  }
+  if (payload?.flag_moderasi === false) {
+    data.flag_moderasi = false;
+    data.flag_alasan = null;
   }
   const updated = await prisma.saranMasuk.update({ where: { id }, data });
   if (data.status && data.status !== current.status) {
@@ -1015,6 +1151,10 @@ export interface SubmitInput {
   nama_pengirim?: string;
   kontak_pengirim?: string;
   lampiran_url?: string;
+  /** Honeypot antispam: harus kosong (field tersembunyi di form publik). */
+  website?: string;
+  /** Lama pengisian form (ms) sejak form dibuka. */
+  elapsed_ms?: number;
 }
 
 export async function submitSaran(
@@ -1059,6 +1199,28 @@ export async function submitSaran(
   }
 
   const lampiran = kotak.izinkan_lampiran ? sanitizeText(input.lampiran_url, 500) || null : null;
+
+  // Antispam (honeypot, kecepatan isi, duplikat, moderasi konten)
+  const isPublicSubmit = audiens === 'PUBLIK' && !actor.userId;
+  const verdict = await evaluateAntispam({
+    isPublic: isPublicSubmit,
+    isi: `${isi} ${JSON.stringify(jawaban)}`.trim(),
+    sourceKey: limitKey,
+    input: { honeypot: input.website, elapsedMs: input.elapsed_ms },
+  });
+  if (verdict.action === 'SILENT_DROP') {
+    return {
+      kode_tiket: `SRN-${Date.now().toString(36).toUpperCase()}`,
+      kotak: kotak.nama,
+      status: 'BARU',
+      is_anonim: isAnonim,
+      pesan: 'Terima kasih. Saran Anda telah diterima.',
+    };
+  }
+  if (verdict.action === 'REJECT') throw new SaranError(verdict.message, 429);
+
+  const periode = kotak.ikat_periode ? await resolveActivePeriode(tenantId) : null;
+  const slaDue = new Date(Date.now() + (kotak.sla_jam || 72) * 3600 * 1000);
   const kode = await generateKode();
 
   const created = await prisma.saranMasuk.create({
@@ -1079,8 +1241,17 @@ export async function submitSaran(
       lampiran_url: lampiran,
       unit_tujuan: unitTujuan,
       ditugaskan_ke: ditugaskan,
+      sla_due_at: slaDue,
+      flag_moderasi: verdict.flagged,
+      flag_alasan: verdict.reason,
+      tahun_pelajaran_id: periode?.tahun_pelajaran_id ?? null,
+      tahun_pelajaran: periode?.tahun_pelajaran ?? null,
+      semester_id: periode?.semester_id ?? null,
+      semester_nama: periode?.semester_nama ?? null,
     },
   });
+
+  void notifyPetugasSaranBaru(tenantId, created.id);
 
   return {
     kode_tiket: created.kode_tiket,
@@ -1222,6 +1393,7 @@ export async function instantiatePkksSaranPreset(
     nama: `${ind.preset_saran.nama}${faseTitleBadge}`,
     deskripsi: ind.preset_saran.deskripsi,
     warna: ind.preset_saran.warna,
+    ikat_periode: true,
     is_active: true,
     audiens: ind.preset_saran.audiens,
     mode_anonim: ind.preset_saran.mode_anonim,

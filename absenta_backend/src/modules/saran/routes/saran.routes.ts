@@ -21,6 +21,7 @@ import {
   updateSaran,
   addTanggapan,
   getStats,
+  exportSaranCsv,
   listKotakForAudiens,
   getKotakBySlugForAudiens,
   submitSaran,
@@ -79,7 +80,7 @@ function managerOnly(handler: (request: any, tenantId: string, actor: SaranActor
 export async function saranRoutes(fastify: any) {
   const pre = { preHandler: [determineDataScope()] };
 
-  // ── Sisi warga sekolah (login) ──────────────────────────────────────────────
+  // â”€â”€ Sisi warga sekolah (login) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   fastify.get('/kotak/tersedia', pre, wrap(async (_req, tenantId, actor) =>
     listKotakForAudiens(tenantId, resolveAudiensFromRole(actor.roleName))
   ));
@@ -114,7 +115,7 @@ export async function saranRoutes(fastify: any) {
     return { url: saved.url, filename: file.filename, mimetype: file.mimetype, size_bytes: saved.sizeBytes };
   }));
 
-  // ── Manajemen kotak (pengelola) ─────────────────────────────────────────────
+  // â”€â”€ Manajemen kotak (pengelola) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   fastify.get('/manage/kotak', pre, managerOnly(async (_req, tenantId) => listKotak(tenantId)));
   fastify.get('/manage/petugas-options', pre, managerOnly(async (_req, tenantId) => listPetugasOptions(tenantId)));
   fastify.get('/manage/kotak/:id', pre, managerOnly(async (req, tenantId) => getKotak(tenantId, String(req.params.id))));
@@ -136,8 +137,30 @@ export async function saranRoutes(fastify: any) {
     })
   ));
 
-  // ── Inbox & tindak lanjut (pengelola atau petugas yang ditugaskan) ──────────
+  // â”€â”€ Inbox & tindak lanjut (pengelola atau petugas yang ditugaskan) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   fastify.get('/inbox', pre, wrap(async (req, tenantId, actor) => listSaran(tenantId, actor, req.query || {})));
+  fastify.get('/inbox/export', pre, async (req: any, reply: any) => {
+    try {
+      const tenantId = getTenantId(req);
+      if (!tenantId) {
+        reply.status(401);
+        return { success: false, message: 'Autentikasi tenant tidak valid.' };
+      }
+      const { filename, csv } = await exportSaranCsv(tenantId, getActor(req), req.query || {});
+      reply
+        .header('Content-Type', 'text/csv; charset=utf-8')
+        .header('Content-Disposition', 'attachment; filename="' + filename + '"');
+      return csv;
+    } catch (err: any) {
+      if (err instanceof SaranError) {
+        reply.status(err.status);
+        return { success: false, message: err.message };
+      }
+      req.log?.error?.(err);
+      reply.status(500);
+      return { success: false, message: 'Gagal mengekspor Kotak Saran.' };
+    }
+  });
   fastify.get('/inbox/stats', pre, wrap(async (req, tenantId, actor) => getStats(tenantId, actor, req.query?.kotak_id)));
   fastify.get('/inbox/akses', pre, wrap(async (_req, tenantId, actor) => hasInboxAccess(tenantId, actor)));
   fastify.get('/inbox/:id', pre, wrap(async (req, tenantId, actor) => getSaranDetail(tenantId, actor, String(req.params.id))));

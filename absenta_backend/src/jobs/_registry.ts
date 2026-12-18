@@ -28,6 +28,7 @@ import './licensePullSync.job';
 
 // ── Trial & Notification ──────────────────────────────────────────────────────
 import './trial-reminder.job';
+import './saranSla.job';
 import './trialExpiration.job';
 import './trialNotification.job';
 

@@ -86,6 +86,9 @@ export const KotakEditorModal: React.FC<KotakEditorModalProps> = ({
   const [bukaPada, setBukaPada] = useState('');
   const [tutupPada, setTutupPada] = useState('');
   const [batasKirim, setBatasKirim] = useState(5);
+  const [slaJam, setSlaJam] = useState(72);
+  const [ikatPeriode, setIkatPeriode] = useState(false);
+  const [periodeLabel, setPeriodeLabel] = useState('');
   const [urutan, setUrutan] = useState(0);
 
   const [audiens, setAudiens] = useState<SaranAudiens[]>(['PUBLIK']);
@@ -122,6 +125,7 @@ export const KotakEditorModal: React.FC<KotakEditorModalProps> = ({
     setWarna(found.preset_saran.warna);
     setAudiens(found.preset_saran.audiens);
     setModeAnonim(found.preset_saran.mode_anonim);
+    setIkatPeriode(true);
     setFormSchema(found.preset_saran.form_schema);
     setKategoriList(
       found.preset_saran.kategori?.map((k, idx) => ({
@@ -147,6 +151,9 @@ export const KotakEditorModal: React.FC<KotakEditorModalProps> = ({
       setBukaPada('');
       setTutupPada('');
       setBatasKirim(5);
+      setSlaJam(72);
+      setIkatPeriode(false);
+      setPeriodeLabel('');
       setUrutan(0);
       setAudiens(['PUBLIK', 'SISWA', 'GURU', 'TENDIK', 'ORTU']);
       setModeAnonim('OPSIONAL');
@@ -172,6 +179,9 @@ export const KotakEditorModal: React.FC<KotakEditorModalProps> = ({
         setBukaPada(toLocalInputDateTime(k.buka_pada));
         setTutupPada(toLocalInputDateTime(k.tutup_pada));
         setBatasKirim(k.batas_kirim_per_hari || 5);
+        setSlaJam(k.sla_jam || 72);
+        setIkatPeriode(Boolean(k.ikat_periode));
+        setPeriodeLabel(k.periode_label || '');
         setUrutan(k.urutan || 0);
         setAudiens((k.audiens as SaranAudiens[]) || ['PUBLIK']);
         setModeAnonim(k.mode_anonim || 'OPSIONAL');
@@ -286,6 +296,9 @@ export const KotakEditorModal: React.FC<KotakEditorModalProps> = ({
         buka_pada: bukaPada ? new Date(bukaPada).toISOString() : null,
         tutup_pada: tutupPada ? new Date(tutupPada).toISOString() : null,
         batas_kirim_per_hari: batasKirim,
+        sla_jam: slaJam,
+        ikat_periode: ikatPeriode,
+        periode_label: periodeLabel.trim() || null,
         urutan,
         audiens,
         mode_anonim: modeAnonim,
@@ -490,6 +503,22 @@ export const KotakEditorModal: React.FC<KotakEditorModalProps> = ({
                         onChange={(e) => setBatasKirim(Math.max(1, Number(e.target.value) || 5))}
                         className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
                       />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                        Batas Waktu Tindak Lanjut / SLA (Jam)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={720}
+                        value={slaJam}
+                        onChange={(e) => setSlaJam(Math.min(720, Math.max(1, Number(e.target.value) || 72)))}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                      />
+                      <p className="text-[10px] text-slate-400 mt-0.5">
+                        Pengingat otomatis ke petugas lewat SLA, eskalasi ke pimpinan +24 jam.
+                      </p>
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
@@ -722,6 +751,32 @@ export const KotakEditorModal: React.FC<KotakEditorModalProps> = ({
                         );
                       })}
                     </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2.5">
+                    <label className="flex items-start gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={ikatPeriode}
+                        onChange={(e) => setIkatPeriode(e.target.checked)}
+                        className="w-4 h-4 rounded text-indigo-600 mt-0.5"
+                      />
+                      <span className="text-xs font-bold text-slate-800 dark:text-white leading-snug">
+                        Catat Konteks Periode Akademik Aktif (Opsional — disarankan untuk PKKS)
+                        <span className="block text-[11px] font-normal text-slate-500 mt-0.5">
+                          Setiap saran yang masuk akan menyimpan salinan Tahun Pelajaran &amp; Semester aktif saat dikirim agar laporan per periode tetap akurat.
+                        </span>
+                      </span>
+                    </label>
+                    {ikatPeriode && (
+                      <input
+                        type="text"
+                        value={periodeLabel}
+                        onChange={(e) => setPeriodeLabel(e.target.value)}
+                        placeholder="Label periode opsional (misal: Semester Ganjil 2026/2027 - Fase Midline)"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                      />
+                    )}
                   </div>
 
                   <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2.5">

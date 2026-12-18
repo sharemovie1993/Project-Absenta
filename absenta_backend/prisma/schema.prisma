@@ -7704,6 +7704,9 @@ model SaranKotak {
   batas_kirim_per_hari Int       @default(5)
   notif_wa             Boolean   @default(false)
   template_notif       String?   @db.Text
+  sla_jam              Int       @default(72) // batas waktu tindak lanjut (jam)
+  ikat_periode         Boolean   @default(false) // opsional: catat periode akademik aktif pada tiap saran
+  periode_label        String?   @db.VarChar(80)
   urutan               Int       @default(0)
   created_by           String?
   created_at           DateTime  @default(now())
@@ -7759,6 +7762,16 @@ model SaranMasuk {
   ditugaskan_ke    String?
   tayang_portal    Boolean   @default(false)
   selesai_at       DateTime?
+  sla_due_at       DateTime?
+  sla_reminded_at  DateTime?
+  eskalasi_at      DateTime?
+  notif_petugas_at DateTime?
+  tahun_pelajaran_id String?
+  tahun_pelajaran  String?   @db.VarChar(20) // snapshot saat saran dikirim
+  semester_id      String?
+  semester_nama    String?   @db.VarChar(40)
+  flag_moderasi    Boolean   @default(false)
+  flag_alasan      String?   @db.VarChar(200)
   created_at       DateTime  @default(now())
   updated_at       DateTime  @updatedAt
 
@@ -7769,6 +7782,7 @@ model SaranMasuk {
   @@index([tenant_id, kotak_id, status])
   @@index([tenant_id, created_at])
   @@index([pengirim_user_id])
+  @@index([status, sla_due_at])
   @@map("saran_masuk")
 }
 

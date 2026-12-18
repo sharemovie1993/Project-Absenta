@@ -79,6 +79,9 @@ export interface SaranKotakAdmin {
   batas_kirim_per_hari: number;
   notif_wa: boolean;
   template_notif?: string | null;
+  sla_jam?: number;
+  ikat_periode?: boolean;
+  periode_label?: string | null;
   urutan: number;
   total_masuk?: number;
   total_kategori?: number;
@@ -119,6 +122,16 @@ export interface SaranMasukItem {
   ditugaskan_ke?: string | null;
   tayang_portal: boolean;
   selesai_at?: string | null;
+  sla_due_at?: string | null;
+  sla_reminded_at?: string | null;
+  eskalasi_at?: string | null;
+  notif_petugas_at?: string | null;
+  tahun_pelajaran_id?: string | null;
+  tahun_pelajaran?: string | null;
+  semester_id?: string | null;
+  semester_nama?: string | null;
+  flag_moderasi?: boolean;
+  flag_alasan?: string | null;
   created_at: string;
   updated_at: string;
   Kotak?: { id?: string; nama: string; slug?: string; warna?: string | null; form_schema?: SaranFormField[] };
@@ -218,6 +231,8 @@ export interface SaranSubmitPayload {
   nama_pengirim?: string;
   kontak_pengirim?: string;
   lampiran_url?: string;
+  website?: string;
+  elapsed_ms?: number;
 }
 
 export interface SaranUploadResult {
@@ -383,6 +398,10 @@ export const saranApi = {
     status?: string;
     prioritas?: string;
     search?: string;
+    tahun_pelajaran?: string;
+    semester_id?: string;
+    moderasi?: string;
+    overdue?: string;
     page?: number;
     limit?: number;
   }): Promise<{ items: SaranMasukItem[]; total: number; page: number; limit: number; total_pages: number }> {
@@ -390,6 +409,23 @@ export const saranApi = {
       ApiEnvelope<{ items: SaranMasukItem[]; total: number; page: number; limit: number; total_pages: number }>
     >('/saran/inbox', { params });
     return res.data.data;
+  },
+
+  async exportInboxCsv(params?: {
+    kotak_id?: string;
+    kategori_id?: string;
+    status?: string;
+    prioritas?: string;
+    tahun_pelajaran?: string;
+    semester_id?: string;
+    moderasi?: string;
+    overdue?: string;
+  }): Promise<Blob> {
+    const res = await axiosInstance.get<Blob>('/saran/inbox/export', {
+      params,
+      responseType: 'blob',
+    });
+    return res.data;
   },
 
   async getInboxStats(kotakId?: string): Promise<SaranStatsData> {
@@ -413,6 +449,7 @@ export const saranApi = {
       ditugaskan_ke?: string | null;
       kategori_id?: string | null;
       tayang_portal?: boolean;
+      flag_moderasi?: boolean;
     }
   ): Promise<SaranMasukItem> {
     const res = await axiosInstance.patch<ApiEnvelope<SaranMasukItem>>(`/saran/inbox/${id}`, payload);

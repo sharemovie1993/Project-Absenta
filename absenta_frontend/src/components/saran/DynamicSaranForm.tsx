@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -60,6 +60,8 @@ export const DynamicSaranForm: React.FC<DynamicSaranFormProps> = React.memo(
     const [uploading, setUploading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [receipt, setReceipt] = useState<SaranSubmitReceipt | null>(null);
+    const [honeypot, setHoneypot] = useState('');
+    const openedAtRef = useRef<number>(Date.now());
 
     const hasDynamicQuestions = Array.isArray(kotak.form_schema) && kotak.form_schema.length > 0;
 
@@ -73,6 +75,8 @@ export const DynamicSaranForm: React.FC<DynamicSaranFormProps> = React.memo(
       setKontakPengirim('');
       setLampiranUrl('');
       setReceipt(null);
+      setHoneypot('');
+      openedAtRef.current = Date.now();
     }, [kotak.id, kotak.mode_anonim, kotak.kategori]);
 
     const handleUpload = async (file?: File) => {
@@ -177,6 +181,12 @@ export const DynamicSaranForm: React.FC<DynamicSaranFormProps> = React.memo(
           nama_pengirim: effectiveAnonim ? undefined : namaPengirim.trim() || undefined,
           kontak_pengirim: effectiveAnonim ? undefined : kontakPengirim.trim() || undefined,
           lampiran_url: kotak.izinkan_lampiran && lampiranUrl ? lampiranUrl : undefined,
+          ...(mode === 'public'
+            ? {
+                website: honeypot || undefined,
+                elapsed_ms: Math.max(0, Date.now() - openedAtRef.current),
+              }
+            : {}),
         };
 
         const res =
@@ -269,6 +279,22 @@ export const DynamicSaranForm: React.FC<DynamicSaranFormProps> = React.memo(
 
     return (
       <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Honeypot antispam (tersembunyi dari pengguna & pembaca layar) */}
+        {mode === 'public' && (
+          <div className="hidden" aria-hidden="true">
+            <label htmlFor="saran-hp-website">Website</label>
+            <input
+              id="saran-hp-website"
+              type="text"
+              name="website"
+              tabIndex={-1}
+              autoComplete="off"
+              value={honeypot}
+              onChange={(e) => setHoneypot(e.target.value)}
+            />
+          </div>
+        )}
+
         {/* Privasi & Anonimitas */}
         <div className="p-3.5 rounded-2xl border border-indigo-200/80 dark:border-indigo-800/50 bg-indigo-50/70 dark:bg-indigo-950/30 flex items-center justify-between gap-3">
           <div className="flex items-start gap-2.5">

@@ -2,10 +2,12 @@ import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as XLSX from 'xlsx';
 import {
+  AlertTriangle,
   BarChart3,
   CheckCircle2,
   Clock,
   Copy,
+  Download,
   FileSpreadsheet,
   Globe,
   Inbox,
@@ -69,6 +71,10 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
     const [filterKotakId, setFilterKotakId] = useState<string>('');
     const [filterStatus, setFilterStatus] = useState<string>('');
     const [filterPrioritas, setFilterPrioritas] = useState<string>('');
+    const [filterTahunPelajaran, setFilterTahunPelajaran] = useState<string>('');
+    const [filterOverdue, setFilterOverdue] = useState(false);
+    const [filterModerasi, setFilterModerasi] = useState(false);
+    const [exportingCsv, setExportingCsv] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -108,12 +114,24 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
     });
 
     const { data: inboxData, isLoading: loadingInbox } = useQuery({
-      queryKey: ['saran-inbox', filterKotakId, filterStatus, filterPrioritas, searchQuery],
+      queryKey: [
+        'saran-inbox',
+        filterKotakId,
+        filterStatus,
+        filterPrioritas,
+        filterTahunPelajaran,
+        filterOverdue,
+        filterModerasi,
+        searchQuery,
+      ],
       queryFn: () =>
         saranApi.listInbox({
           kotak_id: filterKotakId || undefined,
           status: filterStatus || undefined,
           prioritas: filterPrioritas || undefined,
+          tahun_pelajaran: filterTahunPelajaran.trim() || undefined,
+          overdue: filterOverdue ? '1' : undefined,
+          moderasi: filterModerasi ? '1' : undefined,
           search: searchQuery.trim() || undefined,
           limit: 50,
         }),
@@ -191,12 +209,16 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
                 })
                 .join(' | ')
             : '-';
+        const isOpen = ['BARU', 'DITELAAH', 'DIPROSES'].includes(it.status);
+        const lewatSla = isOpen && it.sla_due_at ? new Date(it.sla_due_at).getTime() < Date.now() : false;
         return {
           No: i + 1,
           'Kode Tiket': it.kode_tiket,
           Tanggal: new Date(it.created_at).toLocaleDateString('id-ID'),
           'Kotak Saran': it.Kotak?.nama || '-',
           Kategori: it.Kategori?.nama || '-',
+          'Tahun Pelajaran': it.tahun_pelajaran || '-',
+          Semester: it.semester_nama || '-',
           Pengirim: it.is_anonim ? 'Anonim' : it.nama_pengirim || it.tipe_pengirim,
           Peran: it.tipe_pengirim,
           Judul: it.judul || '-',
@@ -205,6 +227,9 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
           'Unit Tujuan': it.unit_tujuan || '-',
           Prioritas: it.prioritas,
           Status: it.status,
+          'Batas SLA': it.sla_due_at ? new Date(it.sla_due_at).toLocaleString('id-ID') : '-',
+          'Lewat SLA': lewatSla ? 'Ya' : 'Tidak',
+          'Perlu Moderasi': it.flag_moderasi ? `Ya (${it.flag_alasan || '-'})` : 'Tidak',
         };
       });
       const ws = XLSX.utils.json_to_sheet(rows || []);
@@ -212,6 +237,33 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
       XLSX.utils.book_append_sheet(wb, ws, 'Kotak Saran PKKS');
       XLSX.writeFile(wb, `Rekap_Kotak_Saran_PKKS_${new Date().toISOString().slice(0, 10)}.xlsx`);
       toast.success('File Excel berhasil diunduh!');
+    };
+
+    const handleExportCsv = async () => {
+      setExportingCsv(true);
+      try {
+        const blob = await saranApi.exportInboxCsv({
+          kotak_id: filterKotakId || undefined,
+          status: filterStatus || undefined,
+          prioritas: filterPrioritas || undefined,
+          tahun_pelajaran: filterTahunPelajaran.trim() || undefined,
+          overdue: filterOverdue ? '1' : undefined,
+          moderasi: filterModerasi ? '1' : undefined,
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Rekap_Kotak_Saran_${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        toast.success('Rekap CSV (lengkap dari server) berhasil diunduh!');
+      } catch {
+        toast.error('Gagal mengunduh CSV.');
+      } finally {
+        setExportingCsv(false);
+      }
     };
 
     const handleToggleKotakActive = async (k: SaranKotakAdmin) => {
@@ -293,7 +345,17 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
             })}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={exportingCsv}
+              onClick={() => void handleExportCsv()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 text-xs font-bold cursor-pointer disabled:opacity-50"
+              title="Unduh seluruh data sesuai filter langsung dari server (hingga 5.000 baris)"
+            >
+              {exportingCsv ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+              <span>Export CSV</span>
+            </button>
             <button
               type="button"
               onClick={handleExportExcel}
@@ -545,6 +607,37 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
                 <option value="NORMAL">NORMAL</option>
                 <option value="RENDAH">RENDAH</option>
               </select>
+              <input
+                type="text"
+                value={filterTahunPelajaran}
+                onChange={(e) => setFilterTahunPelajaran(e.target.value)}
+                placeholder="TP (mis. 2026/2027)"
+                className="w-36 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+              />
+              <button
+                type="button"
+                onClick={() => setFilterOverdue((v) => !v)}
+                className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                  filterOverdue
+                    ? 'border-rose-500 bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
+                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>Lewat SLA</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterModerasi((v) => !v)}
+                className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                  filterModerasi
+                    ? 'border-amber-500 bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
+                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <AlertTriangle className="w-3.5 h-3.5" />
+                <span>Perlu Moderasi</span>
+              </button>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -600,6 +693,33 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
                             {item.prioritas}
                           </span>
                         </div>
+                        {(item.flag_moderasi ||
+                          item.tahun_pelajaran ||
+                          (['BARU', 'DITELAAH', 'DIPROSES'].includes(item.status) &&
+                            item.sla_due_at &&
+                            new Date(item.sla_due_at).getTime() < Date.now())) && (
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                            {['BARU', 'DITELAAH', 'DIPROSES'].includes(item.status) &&
+                              item.sla_due_at &&
+                              new Date(item.sla_due_at).getTime() < Date.now() && (
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 text-[10px] font-bold">
+                                  <Clock className="w-2.5 h-2.5" />
+                                  {item.eskalasi_at ? 'Tereskalasi' : 'Lewat SLA'}
+                                </span>
+                              )}
+                            {item.flag_moderasi && (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 text-[10px] font-bold">
+                                <AlertTriangle className="w-2.5 h-2.5" /> Moderasi
+                              </span>
+                            )}
+                            {item.tahun_pelajaran && (
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-semibold">
+                                {item.tahun_pelajaran}
+                                {item.semester_nama ? ` • ${item.semester_nama}` : ''}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </button>
                     );
                   })
@@ -634,6 +754,16 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
                         <div className="text-[11px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-2">
                           <span>Kotak: <strong>{detailItem.Kotak?.nama}</strong></span>
                           {detailItem.Kategori?.nama && <span>• Kategori: <strong>{detailItem.Kategori.nama}</strong></span>}
+                          {detailItem.tahun_pelajaran && (
+                            <span>
+                              • Periode: <strong>{detailItem.tahun_pelajaran}{detailItem.semester_nama ? ` (${detailItem.semester_nama})` : ''}</strong>
+                            </span>
+                          )}
+                          {detailItem.sla_due_at && (
+                            <span>
+                              • SLA: <strong>{new Date(detailItem.sla_due_at).toLocaleString('id-ID')}</strong>
+                            </span>
+                          )}
                           <span>• {new Date(detailItem.created_at).toLocaleString('id-ID')}</span>
                         </div>
                       </div>
@@ -653,6 +783,36 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
                         )}
                       </div>
                     </div>
+
+                    {/* Banner Moderasi Antispam */}
+                    {detailItem.flag_moderasi && (
+                      <div className="p-3 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-start gap-2 text-xs text-amber-900 dark:text-amber-200">
+                          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                          <div>
+                            <div className="font-bold">Ditandai Perlu Moderasi</div>
+                            <div className="text-[11px] opacity-85">
+                              Alasan: {detailItem.flag_alasan || 'Terdeteksi aturan antispam'}. Saran ini tidak dapat ditayangkan ke portal sebelum disetujui.
+                            </div>
+                          </div>
+                        </div>
+                        {!readOnly && (
+                          <button
+                            type="button"
+                            disabled={updatingItem}
+                            onClick={() =>
+                              void handleUpdateItem(
+                                { flag_moderasi: false },
+                                'Tanda moderasi dibersihkan. Saran dinyatakan layak.'
+                              )
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Setujui &amp; Bersihkan Tanda
+                          </button>
+                        )}
+                      </div>
+                    )}
 
                     {/* Isi Saran */}
                     <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
