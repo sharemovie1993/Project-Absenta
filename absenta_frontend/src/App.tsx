@@ -57,6 +57,8 @@ const SIPLaHAuditVerifyPage = lazy(() => import('./pages/public/SIPLaHAuditVerif
 const PublicPortalPage = lazy(() => import('./pages/public/portal/PublicPortalPage'));
 const PublicKotakSaranPage = lazy(() => import('./pages/public/PublicKotakSaranPage'));
 const KotakSaranPage = lazy(() => import('./pages/saran/KotakSaranPage'));
+const PublicPkksVisitasiPage = lazy(() => import('./pages/public/PublicPkksVisitasiPage'));
+const PkksPortfolioPage = lazy(() => import('./pages/pkks/PkksPortfolioPage'));
 const PublicDenahRaporPage = lazy(() => import('./pages/public/PublicDenahRaporPage'));
 const PublicArticleDetailPage = lazy(() => import('./pages/public/portal/PublicArticleDetailPage').then(m => ({ default: m.PublicArticleDetailPage })));
 const PublicKaihPage = lazy(() => import('./pages/public/portal/programs/PublicKaihPage'));
@@ -572,6 +574,8 @@ function App() {
                 <Route path="/p/:tenantSlug/saran/:boxSlug" element={<PublicKotakSaranPage />} />
                 <Route path="/saran-publik" element={<PublicKotakSaranPage />} />
                 <Route path="/saran-publik/:boxSlug" element={<PublicKotakSaranPage />} />
+                <Route path="/visitasi-pkks/:token" element={<PublicPkksVisitasiPage />} />
+                <Route path="/public/pkks/:token" element={<PublicPkksVisitasiPage />} />
                 <Route path="/portal/:tenantSlug/berita/:articleSlug" element={<PublicArticleDetailPage />} />
                 <Route path="/portal/:tenantSlug/program/kaih" element={<PublicKaihPage />} />
                 <Route path="/portal/:tenantSlug/program/ketarunaan" element={<PublicKetarunaanPage />} />
@@ -644,6 +648,7 @@ function App() {
                     <Route index element={<Navigate to={'/dashboard'} replace />} />
                     <Route path="/onboarding" element={<OnboardingDashboard />} />
                     <Route path="/kotak-saran" element={<KotakSaranPage />} />
+                    <Route path="/pkks" element={<PkksPortfolioPage />} />
                     <Route path="/dashboard" element={
                       <RoleSwitch
                         superadmin={<Navigate to="/tenants" replace />}

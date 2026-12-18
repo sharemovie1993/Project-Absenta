@@ -169,6 +169,10 @@ export async function registerRoutes(fastify: any, prisma: any) {
         const { saranPublicRoutes } = await import('../modules/saran/routes/saran-public.routes');
         await fastify.register(saranPublicRoutes, { prefix: '/public/saran' });
 
+        // Public Visitasi Pengawas Portofolio PKKS (Read-Only Tokenized)
+        const { pkksPublicRoutes } = await import('../modules/pkks/routes/pkks-public.routes');
+        await fastify.register(pkksPublicRoutes, { prefix: '/public/pkks' });
+
         // Public Sosialisasi Kehadiran Guru (Scan QR Presensi)
         const { publicSosialisasiRoutes } = await import('../modules/academic/sosialisasi/routes/sosialisasi.routes');
         await fastify.register(publicSosialisasiRoutes, { prefix: '/public/sosialisasi' });
@@ -691,6 +695,8 @@ export async function registerRoutes(fastify: any, prisma: any) {
       await fastify.register(ppidRoutes, { prefix: '/ppid' });
       const { saranRoutes } = await import('../modules/saran/routes/saran.routes');
       await fastify.register(saranRoutes, { prefix: '/saran' });
+      const { pkksRoutes } = await import('../modules/pkks/routes/pkks.routes');
+      await fastify.register(pkksRoutes, { prefix: '/pkks' });
       // (Moved sekolahRoutes to public block above)
       const { consentRoutes } = await import('../modules/consent/routes/consent.routes');
       await fastify.register(consentRoutes, { prefix: '/consent' });

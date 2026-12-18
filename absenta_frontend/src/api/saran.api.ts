@@ -113,14 +113,44 @@ export interface SaranMasukItem {
   _count?: { Tanggapan: number };
 }
 
+export interface SaranStatsRatingField {
+  key: string;
+  label: string;
+  rata_rata: number;
+  jumlah_responden: number;
+}
+
 export interface SaranStatsData {
   total: number;
   selesai: number;
   persen_selesai: number;
   rata_rata_jam_tindak_lanjut: number | null;
+  indeks_rata_rata?: number | null;
+  rata_rating_per_field?: SaranStatsRatingField[];
   per_status: Array<{ status: string; jumlah: number }>;
   per_kategori: Array<{ kategori: string; jumlah: number }>;
   per_kotak: Array<{ kotak: string; jumlah: number }>;
+}
+
+export interface SaranPkksPresetItem {
+  kode: string;
+  nomor: number;
+  judul: string;
+  deskripsi: string;
+  fokus_perilaku: string[];
+  preset_saran: {
+    slug_base: string;
+    nama: string;
+    deskripsi: string;
+    warna: string;
+    audiens: SaranAudiens[];
+    mode_anonim: SaranModeAnonim;
+    kategori: Array<{ nama: string; unit_tujuan: string }>;
+    form_schema: SaranFormField[];
+  };
+  existing_kotak_id: string | null;
+  existing_slug: string | null;
+  existing_active: boolean;
 }
 
 export interface SaranTrackResult {
@@ -306,6 +336,22 @@ export const saranApi = {
   async getPetugasOptions(): Promise<SaranPetugasOption[]> {
     const res = await axiosInstance.get<ApiEnvelope<SaranPetugasOption[]>>('/saran/manage/petugas-options');
     return res.data.data || [];
+  },
+
+  async listPkksPresets(): Promise<SaranPkksPresetItem[]> {
+    const res = await axiosInstance.get<ApiEnvelope<SaranPkksPresetItem[]>>('/saran/manage/pkks-presets');
+    return res.data.data || [];
+  },
+
+  async instantiatePkksPreset(
+    code: string,
+    fase: 'MIDLINE' | 'ENDLINE' | 'UMUM' = 'UMUM'
+  ): Promise<SaranKotakAdmin> {
+    const res = await axiosInstance.post<ApiEnvelope<SaranKotakAdmin>>(
+      `/saran/manage/pkks-presets/${encodeURIComponent(code)}/instantiate`,
+      { fase }
+    );
+    return res.data.data;
   },
 
   async listInbox(params?: {

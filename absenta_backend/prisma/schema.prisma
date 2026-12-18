@@ -228,6 +228,7 @@ model Tenant {
   PpidDocument             PpidDocument[]
   PpidRequest              PpidRequest[]
   SaranKotak               SaranKotak[]
+  PkksSiklus               PkksSiklus[]
 }
 
 enum BackupStatus {
@@ -1107,6 +1108,7 @@ model TahunPelajaran {
   EkologiRekapSemester   EkologiRekapSemester[]
   RapatMaster            RapatMaster[]
   NilaiChangeLog         NilaiChangeLog[]
+  PkksSiklus             PkksSiklus[]
 
   @@unique([tenant_id, tahun])
   @@index([tenant_id])
@@ -1158,6 +1160,7 @@ model Semester {
   EkologiRekapSemester   EkologiRekapSemester[]
   RapatMaster            RapatMaster[]
   NilaiChangeLog         NilaiChangeLog[]
+  PkksSiklus             PkksSiklus[]
 
   @@index([tenant_id])
 }
@@ -7793,4 +7796,103 @@ model SaranPetugas {
   @@unique([kotak_id, kategori_id, user_id])
   @@index([tenant_id, user_id])
   @@map("saran_petugas")
+}
+
+// ─── PORTOFOLIO & SIKLUS PKKS KEMENDIKDASMEN (D3 KEPEMIMPINAN PEMBELAJARAN) ───
+
+model PkksSiklus {
+  id                               String    @id @default(uuid())
+  tenant_id                        String
+  tahun_pelajaran_id               String
+  semester_id                      String
+  judul_periode                    String    @db.VarChar(160)
+  status_siklus                    String    @default("PERENCANAAN") @db.VarChar(30) // PERENCANAAN | BASELINE | MIDLINE | ENDLINE | PENILAIAN_SELESAI
+  kepsek_nama                      String?   @db.VarChar(150)
+  kepsek_nip                       String?   @db.VarChar(60)
+  pengawas_nama                    String?   @db.VarChar(150)
+  pengawas_nip                     String?   @db.VarChar(60)
+  pengawas_jabatan                 String?   @db.VarChar(120)
+  pejabat_penilai_nama             String?   @db.VarChar(150)
+  pejabat_penilai_nip              String?   @db.VarChar(60)
+  pejabat_penilai_jabatan          String?   @db.VarChar(120)
+  sub_indikator_d3                 String    @default("D3_1") @db.VarChar(20) // D3_1 .. D3_8
+  target_perilaku                  Json?
+  rencana_kompetensi               Json?
+  perilaku_berakhlak               Json?
+  baseline_tanggal                 DateTime?
+  baseline_fokus_diskusi           String?   @db.Text
+  baseline_catatan_observasi       String?   @db.Text
+  baseline_status                  String    @default("BELUM") @db.VarChar(20) // BELUM | PROSES | SELESAI
+  midline_tanggal                  DateTime?
+  midline_rencana_tindak_lanjut    String?   @db.Text
+  midline_pelaksanaan_catatan      String?   @db.Text
+  midline_kotak_saran_id           String?
+  midline_status                   String    @default("BELUM") @db.VarChar(20)
+  endline_tanggal                  DateTime?
+  endline_refleksi_capaian         String?   @db.Text
+  endline_tantangan                String?   @db.Text
+  endline_rencana_berkelanjutan    String?   @db.Text
+  endline_kotak_saran_id           String?
+  endline_status                   String    @default("BELUM") @db.VarChar(20)
+  rating_praktik_kinerja           String?   @db.VarChar(40)
+  rating_perilaku_kerja            String?   @db.VarChar(40)
+  predikat_kinerja                 String?   @db.VarChar(40)
+  catatan_tim_kinerja              String?   @db.Text
+  visitasi_enabled                 Boolean   @default(false)
+  visitasi_token                   String?   @unique @db.VarChar(80)
+  visitasi_kode_akses              String?   @db.VarChar(30)
+  visitasi_expires_at              DateTime?
+  created_by                       String?
+  created_at                       DateTime  @default(now())
+  updated_at                       DateTime  @updatedAt
+
+  Tenant          Tenant                @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  TahunPelajaran  TahunPelajaran        @relation(fields: [tahun_pelajaran_id], references: [id], onDelete: Cascade)
+  Semester        Semester              @relation(fields: [semester_id], references: [id], onDelete: Cascade)
+  BuktiDukung     PkksBuktiDukung[]
+  CatatanVisitasi PkksVisitasiCatatan[]
+
+  @@unique([tenant_id, tahun_pelajaran_id, semester_id])
+  @@index([tenant_id, status_siklus])
+  @@map("pkks_siklus")
+}
+
+model PkksBuktiDukung {
+  id                String   @id @default(uuid())
+  tenant_id         String
+  siklus_id         String
+  kategori          String   @db.VarChar(40) // KOSP | PERENCANAAN_SEKOLAH | LAPORAN_SEKOLAH | KEHADIRAN_GURU | SUPERVISI_PEMBELAJARAN | BASELINE | MIDLINE | ENDLINE | PENGEMBANGAN_KOMPETENSI
+  judul             String   @db.VarChar(220)
+  deskripsi         String?  @db.Text
+  sumber_modul      String   @default("MANUAL") @db.VarChar(40) // MANUAL | KOSP_BUILDER | REKAP_KEHADIRAN | SUPERVISI_GURU | RAPAT_SOSIALISASI | PPID_DIP | KOTAK_SARAN | SURAT_KELUAR
+  referensi_data    Json?
+  file_url          String?  @db.Text
+  tautan_eksternal  String?  @db.Text
+  status_verifikasi String   @default("SIAP") @db.VarChar(25) // DRAFT | SIAP | TERVERIFIKASI_PENGAWAS | PERLU_REVISI
+  catatan_pengawas  String?  @db.Text
+  uploaded_by       String?
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  Siklus PkksSiklus @relation(fields: [siklus_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id, siklus_id, kategori])
+  @@map("pkks_bukti_dukung")
+}
+
+model PkksVisitasiCatatan {
+  id               String   @id @default(uuid())
+  tenant_id        String
+  siklus_id        String
+  nama_pengawas    String   @db.VarChar(150)
+  jabatan_pengawas String?  @db.VarChar(120)
+  tahap            String   @default("UMUM") @db.VarChar(30) // BASELINE | MIDLINE | ENDLINE | UMUM
+  isi_catatan      String   @db.Text
+  rekomendasi      String?  @db.Text
+  created_at       DateTime @default(now())
+
+  Siklus PkksSiklus @relation(fields: [siklus_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id, siklus_id, created_at])
+  @@map("pkks_visitasi_catatan")
 }

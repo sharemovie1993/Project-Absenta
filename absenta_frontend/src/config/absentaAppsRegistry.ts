@@ -197,6 +197,25 @@ export const ABSENTA_APPS_REGISTRY: AbsentaApp[] = [
     category: 'LAYANAN',
   },
 
+  // 6c. Portofolio & Siklus PKKS Kemendikdasmen
+  {
+    id: 'pkks',
+    name: 'Portofolio PKKS',
+    description: 'Siklus Pengelolaan Kinerja Kepala Sekolah (D3 Ruang GTK), bukti dukung SSOT & visitasi pengawas',
+    icon: Award,
+    iconName: 'Award',
+    color: {
+      bg: 'bg-emerald-500/10 dark:bg-emerald-500/20',
+      text: 'text-emerald-600 dark:text-emerald-400',
+      badge: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200',
+      hover: 'hover:border-emerald-300 dark:hover:border-emerald-700 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20',
+      gradient: 'from-emerald-600 to-teal-600',
+    },
+    defaultPath: '/pkks',
+    pathPrefixes: ['/pkks'],
+    category: 'MANAJEMEN',
+  },
+
   // 7. WhatsApp
   {
     id: 'whatsapp',
@@ -416,6 +435,9 @@ export function getVisibleApps(
 
       case 'kotak-saran':
         return true;
+
+      case 'pkks':
+        return hasPos('KEPALA_SEKOLAH', 'KURIKULUM', 'WAKA_KURIKULUM', 'TU_KEPALA', 'KEPALA_TU', 'HUMAS', 'HUBIN');
 
       // WhatsApp Gateway
       case 'whatsapp':

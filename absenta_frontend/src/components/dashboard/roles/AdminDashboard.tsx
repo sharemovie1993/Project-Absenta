@@ -41,6 +41,7 @@ import {
   MessageSquare,
   CreditCard,
   MapPin,
+  ClipboardCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
@@ -102,6 +103,9 @@ const PpidManagementView = lazy(() =>
 const KotakSaranView = lazy(() =>
   import('@/components/saran/KotakSaranView').then((m) => ({ default: m.KotakSaranView }))
 );
+const PkksPortfolioView = lazy(() =>
+  import('@/components/pkks/PkksPortfolioView').then((m) => ({ default: m.PkksPortfolioView }))
+);
 
 export interface AdminDashboardProps {
   user?: {
@@ -153,6 +157,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
     'wa_gateway',
     'whatsapp',
     'ppid',
+    'kotak_saran',
+    'pkks',
     'pengaturan',
   ];
 
@@ -368,6 +374,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
         category: 'kontrol',
         icon: MessageCircle,
         badge: 'PKKS',
+      },
+      {
+        id: 'pkks',
+        label: 'Portofolio PKKS',
+        shortLabel: 'PKKS',
+        category: 'kontrol',
+        icon: ClipboardCheck,
+        badge: 'GTK',
       },
 
       // ⚙️ KATEGORI 2: DATA MASTER AKADEMIK (PERSIS MODUL AKADEMIK)
@@ -1425,6 +1439,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
                 }
               >
                 <KotakSaranView hideLayout defaultMode="kelola" />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: PORTOFOLIO & SIKLUS PKKS KEMENDIKDASMEN */}
+          {visitedTabs.has('pkks') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'pkks'}
+              className={cn('w-full min-w-0', activeTab === 'pkks' ? 'block' : 'hidden')}
+            >
+              <Suspense
+                fallback={
+                  <div className="py-20 flex flex-col items-center justify-center gap-3">
+                    <Loader size="default" />
+                    <span className="text-xs text-slate-500 font-medium">Memuat Portofolio PKKS...</span>
+                  </div>
+                }
+              >
+                <PkksPortfolioView
+                  hideLayout
+                  tahunPelajaranId={academicFilter.values.tahunPelajaranId || undefined}
+                  semesterId={academicFilter.values.semesterId || undefined}
+                />
               </Suspense>
             </div>
           )}

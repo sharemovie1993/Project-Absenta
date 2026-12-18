@@ -22,6 +22,7 @@ import {
   Monitor,
   Scale,
   MessageCircle,
+  ClipboardCheck,
 } from 'lucide-react';
 import { useTvStore } from '@/store/tvStore';
 import { Loader } from '@/components/ui';
@@ -94,6 +95,11 @@ const KotakSaranView = lazy(() =>
     default: m.KotakSaranView,
   }))
 );
+const PkksPortfolioView = lazy(() =>
+  import('@/components/pkks/PkksPortfolioView').then((m) => ({
+    default: m.PkksPortfolioView,
+  }))
+);
 
 export interface KepalaSekolahDashboardProps {
   user?: {
@@ -112,7 +118,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
   // Zustand Global Store: 0ms Synchronous Mobile & Desktop Synchronization
   const { currentPillar, setPillar } = useExecutivePillarStore();
 
-  const validTabs: KepsekTabId[] = ['ringkasan', 'analitik', 'kbm', 'kesiswaan', 'ketarunaan', 'ekologi', 'bk', 'sarpras', 'hubin', 'tu', 'ppid', 'pleno', 'aturan_absensi'];
+  const validTabs: KepsekTabId[] = ['ringkasan', 'analitik', 'kbm', 'kesiswaan', 'ketarunaan', 'ekologi', 'bk', 'sarpras', 'hubin', 'tu', 'ppid', 'kotak_saran', 'pkks', 'pleno', 'aturan_absensi'];
   const subtabParam = searchParams.get('subtab') as KepsekTabId | null;
 
   // Mobile Filter Collapsible & Refresh State
@@ -415,6 +421,14 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
         badgeColor: 'bg-indigo-600 text-white',
       },
       {
+        id: 'pkks',
+        label: 'Portofolio PKKS',
+        shortLabel: 'PKKS',
+        icon: ClipboardCheck,
+        badge: 'D3 • GTK',
+        badgeColor: 'bg-emerald-600 text-white',
+      },
+      {
         id: 'pleno',
         label: 'Sidang Pleno',
         shortLabel: 'Pleno',
@@ -480,6 +494,9 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
       case 'sarpras': return 'Pengawasan Sarpras';
       case 'hubin': return 'Pengawasan Kemitraan';
       case 'tu': return 'Pengawasan Tata Usaha';
+      case 'ppid': return 'Layanan PPID (Atasan)';
+      case 'kotak_saran': return 'Kotak Saran Digital (PKKS)';
+      case 'pkks': return 'Portofolio & Siklus PKKS';
       case 'pleno': return 'Sidang Pleno Kenaikan';
       case 'aturan_absensi': return 'Aturan Presensi';
       default: return 'Kepala Sekolah';
@@ -611,7 +628,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
 
           {/* Desktop Vertical Nav Menu (Mendukung Parent-Child Collapsible Group) */}
           <nav className="p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1">
-            {navTabs.map((tab) => {
+            {navTabs?.map((tab) => {
               const Icon = tab.icon;
               if (tab.children && tab.children.length > 0) {
                 const isExpanded = expandedGroups.has(tab.id);
@@ -656,7 +673,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
 
                     {isExpanded && (
                       <div className="ml-3.5 pl-2.5 border-l-2 border-slate-200/80 dark:border-slate-700/80 space-y-0.5">
-                        {tab.children.map((child) => {
+                        {tab.children?.map((child) => {
                           const ChildIcon = child.icon;
                           const isChildActive = activeTab === child.id;
                           return (
@@ -893,6 +910,30 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
                 }
               >
                 <KotakSaranView hideLayout defaultMode="kelola" />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: PORTOFOLIO & SIKLUS PKKS KEMENDIKDASMEN */}
+          {visitedTabs.has('pkks') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'pkks'}
+              className={cn('w-full min-w-0', activeTab === 'pkks' ? 'block' : 'hidden')}
+            >
+              <Suspense
+                fallback={
+                  <div className="py-20 flex flex-col items-center justify-center gap-3">
+                    <Loader size="default" />
+                    <span className="text-xs text-slate-500 font-medium">Memuat Portofolio PKKS...</span>
+                  </div>
+                }
+              >
+                <PkksPortfolioView
+                  hideLayout
+                  tahunPelajaranId={academicFilter.values.tahunPelajaranId || undefined}
+                  semesterId={academicFilter.values.semesterId || undefined}
+                />
               </Suspense>
             </div>
           )}

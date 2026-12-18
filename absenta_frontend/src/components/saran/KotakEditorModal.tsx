@@ -24,6 +24,7 @@ import {
   type SaranKotakAdmin,
   type SaranModeAnonim,
   type SaranPetugasOption,
+  type SaranPkksPresetItem,
 } from '@/api/saran.api';
 
 export interface KotakEditorModalProps {
@@ -107,6 +108,37 @@ export const KotakEditorModal: React.FC<KotakEditorModalProps> = ({
   const [petugasUserIds, setPetugasUserIds] = useState<string[]>([]);
   const [notifWa, setNotifWa] = useState(false);
   const [templateNotif, setTemplateNotif] = useState('');
+  const [presets, setPresets] = useState<SaranPkksPresetItem[]>([]);
+
+  useEffect(() => {
+    if (!isOpen || kotakId) return;
+    saranApi
+      .listPkksPresets()
+      .then((list) => setPresets(list))
+      .catch(() => setPresets([]));
+  }, [isOpen, kotakId]);
+
+  const applyPreset = (code: string) => {
+    const found = presets.find((p) => p.kode === code);
+    if (!found) return;
+    setNama(found.preset_saran.nama);
+    setSlug(found.preset_saran.slug_base);
+    setDeskripsi(found.preset_saran.deskripsi);
+    setWarna(found.preset_saran.warna);
+    setAudiens(found.preset_saran.audiens);
+    setModeAnonim(found.preset_saran.mode_anonim);
+    setFormSchema(found.preset_saran.form_schema);
+    setKategoriList(
+      found.preset_saran.kategori?.map((k, idx) => ({
+        id: `draft-preset-${idx}`,
+        nama: k.nama,
+        unit_tujuan: k.unit_tujuan,
+        urutan: idx,
+        is_active: true,
+      })) || []
+    );
+    toast.success(`Preset ${found.kode.replace('_', '.')} dimuat ke formulir.`);
+  };
 
   useEffect(() => {
     if (!isOpen) return;
@@ -391,6 +423,27 @@ export const KotakEditorModal: React.FC<KotakEditorModalProps> = ({
             <>
               {tab === 'umum' && (
                 <div className="space-y-4">
+                  {!kotakId && presets.length > 0 && (
+                    <div className="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="text-[11px] font-bold text-indigo-900 dark:text-indigo-200">
+                        Muat Cepat dari Preset Survei Refleksi D3 PKKS:
+                      </div>
+                      <select
+                        defaultValue=""
+                        onChange={(e) => {
+                          if (e.target.value) applyPreset(e.target.value);
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-900 text-xs"
+                      >
+                        <option value="">-- Pilih Sub-Indikator D3 --</option>
+                        {presets?.map((p) => (
+                          <option key={p.kode} value={p.kode}>
+                            {p.kode.replace('_', '.')} — {p.judul}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">

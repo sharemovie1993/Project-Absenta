@@ -2,6 +2,11 @@ import crypto from 'crypto';
 import { prisma } from '@/utils/prisma';
 import { getRedisConnection } from '@/queue/redis';
 import { waGatewayService } from '@/services/wa-gateway.service';
+import {
+  PKKS_D3_MAP,
+  PKKS_D3_SUB_INDIKATORS,
+  type PkksSubIndikatorCode,
+} from '@/modules/pkks/constants/pkks-d3-indicators';
 
 /**
  * Kotak Saran Digital (PKKS) — dinamis & dapat dikelola admin.
@@ -647,17 +652,66 @@ export async function addTanggapan(tenantId: string, actor: SaranActor, id: stri
 export async function getStats(tenantId: string, actor: SaranActor, kotakId?: string) {
   const scope = await buildInboxScope(tenantId, actor);
   const where: any = { ...scope, ...(kotakId ? { kotak_id: kotakId } : {}) };
-  const [total, byStatus, byKategori, byKotak, selesai] = await Promise.all([
+  const [total, byStatus, byKategori, byKotak, selesai, jawabanRows] = await Promise.all([
     prisma.saranMasuk.count({ where }),
     prisma.saranMasuk.groupBy({ by: ['status'], where, _count: { _all: true } }),
     prisma.saranMasuk.groupBy({ by: ['kategori_id'], where, _count: { _all: true } }),
     prisma.saranMasuk.groupBy({ by: ['kotak_id'], where, _count: { _all: true } }),
     prisma.saranMasuk.findMany({ where: { ...where, status: 'SELESAI', selesai_at: { not: null } }, select: { created_at: true, selesai_at: true }, take: 2000 }),
+    prisma.saranMasuk.findMany({
+      where: { ...where, jawaban: { not: undefined } },
+      select: { kotak_id: true, jawaban: true },
+      take: 2000,
+    }),
   ]);
   const kategoriNama = await prisma.saranKategori.findMany({ where: { tenant_id: tenantId }, select: { id: true, nama: true } });
-  const kotakNama = await prisma.saranKotak.findMany({ where: { tenant_id: tenantId }, select: { id: true, nama: true } });
+  const kotakMeta = await prisma.saranKotak.findMany({ where: { tenant_id: tenantId }, select: { id: true, nama: true, form_schema: true } });
   const kMap = new Map(kategoriNama.map((k) => [k.id, k.nama]));
-  const ktMap = new Map(kotakNama.map((k) => [k.id, k.nama]));
+  const ktMap = new Map(kotakMeta.map((k) => [k.id, k.nama]));
+  const schemaByKotak = new Map<string, Map<string, { label: string; type: string }>>();
+  kotakMeta.forEach((k) => {
+    const fMap = new Map<string, { label: string; type: string }>();
+    const list = Array.isArray(k.form_schema) ? (k.form_schema as unknown as SaranFormField[]) : [];
+    list.forEach((f) => {
+      if (f?.key) fMap.set(f.key, { label: f.label || f.key, type: f.type });
+    });
+    schemaByKotak.set(k.id, fMap);
+  });
+
+  const ratingAcc = new Map<string, { key: string; label: string; sum: number; count: number }>();
+  jawabanRows.forEach((row) => {
+    if (!row.jawaban || typeof row.jawaban !== 'object' || Array.isArray(row.jawaban)) return;
+    const fMap = schemaByKotak.get(row.kotak_id);
+    const ans = row.jawaban as Record<string, unknown>;
+    Object.entries(ans).forEach(([fieldKey, val]) => {
+      const meta = fMap?.get(fieldKey);
+      if (meta?.type !== 'RATING') return;
+      const num = Number(val);
+      if (!Number.isFinite(num) || num < 1 || num > 5) return;
+      const bucketId = kotakId ? fieldKey : `${row.kotak_id}:${fieldKey}`;
+      const existing = ratingAcc.get(bucketId) || {
+        key: fieldKey,
+        label: meta.label,
+        sum: 0,
+        count: 0,
+      };
+      existing.sum += num;
+      existing.count += 1;
+      ratingAcc.set(bucketId, existing);
+    });
+  });
+
+  const rataRatingPerField = Array.from(ratingAcc.values()).map((r) => ({
+    key: r.key,
+    label: r.label,
+    rata_rata: Math.round((r.sum / r.count) * 100) / 100,
+    jumlah_responden: r.count,
+  }));
+  const totalRatingSum = Array.from(ratingAcc.values()).reduce((acc, r) => acc + r.sum, 0);
+  const totalRatingCount = Array.from(ratingAcc.values()).reduce((acc, r) => acc + r.count, 0);
+  const indeksRataRata =
+    totalRatingCount > 0 ? Math.round((totalRatingSum / totalRatingCount) * 100) / 100 : null;
+
   const totalJam = selesai.reduce((acc, s) => acc + ((s.selesai_at as Date).getTime() - s.created_at.getTime()) / 36e5, 0);
   const selesaiCount = byStatus.find((s) => s.status === 'SELESAI')?._count._all ?? 0;
   return {
@@ -665,6 +719,8 @@ export async function getStats(tenantId: string, actor: SaranActor, kotakId?: st
     selesai: selesaiCount,
     persen_selesai: total > 0 ? Math.round((selesaiCount / total) * 1000) / 10 : 0,
     rata_rata_jam_tindak_lanjut: selesai.length > 0 ? Math.round((totalJam / selesai.length) * 10) / 10 : null,
+    indeks_rata_rata: indeksRataRata,
+    rata_rating_per_field: rataRatingPerField,
     per_status: byStatus.map((s) => ({ status: s.status, jumlah: s._count._all })),
     per_kategori: byKategori
       .map((k) => ({ kategori: k.kategori_id ? kMap.get(k.kategori_id) || 'Tanpa kategori' : 'Tanpa kategori', jumlah: k._count._all }))
@@ -871,4 +927,82 @@ async function notifyPengirim(tenantId: string, saranId: string, pesan: string) 
   } catch {
     // Non-blocking
   }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PRESET SURVEI REFLEKSI 8 SUB-INDIKATOR D3 PKKS KEMENDIKDASMEN
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function listPkksSaranPresets(tenantId: string) {
+  const existingKotaks = await prisma.saranKotak.findMany({
+    where: {
+      tenant_id: tenantId,
+      slug: { startsWith: 'refleksi-pkks-' },
+    },
+    select: { id: true, slug: true, nama: true, is_active: true },
+  });
+
+  return PKKS_D3_SUB_INDIKATORS.map((ind) => {
+    const matched = existingKotaks.find((k) => k.slug.startsWith(ind.preset_saran.slug_base));
+    return {
+      kode: ind.kode,
+      nomor: ind.nomor,
+      judul: ind.judul,
+      deskripsi: ind.deskripsi,
+      fokus_perilaku: ind.fokus_perilaku,
+      preset_saran: ind.preset_saran,
+      existing_kotak_id: matched?.id ?? null,
+      existing_slug: matched?.slug ?? null,
+      existing_active: matched?.is_active ?? false,
+    };
+  });
+}
+
+export async function instantiatePkksSaranPreset(
+  tenantId: string,
+  actor: SaranActor,
+  code: string,
+  opts?: { fase?: 'MIDLINE' | 'ENDLINE' | 'UMUM' }
+) {
+  const normalizedCode = String(code || '').toUpperCase().trim() as PkksSubIndikatorCode;
+  const ind = PKKS_D3_MAP.get(normalizedCode);
+  if (!ind) {
+    throw new SaranError(`Preset indikator PKKS "${code}" tidak ditemukan.`, 404);
+  }
+
+  const fase = opts?.fase && ['MIDLINE', 'ENDLINE', 'UMUM'].includes(opts.fase) ? opts.fase : 'UMUM';
+  const faseSuffix = fase === 'UMUM' ? '' : `-${fase.toLowerCase()}`;
+  const targetSlug = `${ind.preset_saran.slug_base}${faseSuffix}`;
+  const faseTitleBadge = fase === 'UMUM' ? '' : ` [${fase}]`;
+
+  const existing = await prisma.saranKotak.findFirst({
+    where: { tenant_id: tenantId, slug: targetSlug },
+    include: { Kategori: true },
+  });
+
+  if (existing) {
+    if (!existing.is_active) {
+      return prisma.saranKotak.update({
+        where: { id: existing.id },
+        data: { is_active: true },
+        include: { Kategori: true },
+      });
+    }
+    return existing;
+  }
+
+  return createKotak(tenantId, actor, {
+    slug: targetSlug,
+    nama: `${ind.preset_saran.nama}${faseTitleBadge}`,
+    deskripsi: ind.preset_saran.deskripsi,
+    warna: ind.preset_saran.warna,
+    is_active: true,
+    audiens: ind.preset_saran.audiens,
+    mode_anonim: ind.preset_saran.mode_anonim,
+    izinkan_lampiran: false,
+    boleh_tayang_portal: false,
+    form_schema: ind.preset_saran.form_schema,
+    kategori: ind.preset_saran.kategori,
+    urutan: 10 + ind.nomor,
+  });
 }

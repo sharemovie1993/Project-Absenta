@@ -25,6 +25,8 @@ import {
   getKotakBySlugForAudiens,
   submitSaran,
   mySaran,
+  listPkksSaranPresets,
+  instantiatePkksSaranPreset,
 } from '../services/saran.service';
 
 const saranUploadService = new UploadService();
@@ -126,6 +128,12 @@ export async function saranRoutes(fastify: any) {
   ));
   fastify.put('/manage/kotak/:id/petugas', pre, managerOnly(async (req, tenantId) =>
     setPetugas(tenantId, String(req.params.id), (req.body || {}).petugas || [])
+  ));
+  fastify.get('/manage/pkks-presets', pre, managerOnly(async (_req, tenantId) => listPkksSaranPresets(tenantId)));
+  fastify.post('/manage/pkks-presets/:code/instantiate', pre, managerOnly(async (req, tenantId, actor) =>
+    instantiatePkksSaranPreset(tenantId, actor, String(req.params.code), {
+      fase: (req.body as any)?.fase,
+    })
   ));
 
   // ── Inbox & tindak lanjut (pengelola atau petugas yang ditugaskan) ──────────

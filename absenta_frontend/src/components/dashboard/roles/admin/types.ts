@@ -31,6 +31,7 @@ export type AdminTabId =
   | 'whatsapp'
   | 'ppid'
   | 'kotak_saran'
+  | 'pkks'
   | 'pengaturan';
 
 export type AdminCategory = 'kontrol' | 'master' | 'keamanan' | 'sistem';

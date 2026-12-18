@@ -49,11 +49,11 @@ export const SaranPkksPrintModal: React.FC<SaranPkksPrintModalProps> = ({
     if (!sheetRef.current) return;
     setExporting(true);
     try {
-      await downloadPrintSheetsAsPdf(
-        sheetRef.current,
-        `Laporan_Kotak_Saran_PKKS_${new Date().toISOString().slice(0, 10)}.pdf`,
-        { orientation: 'portrait', format: 'a4' }
-      );
+      await downloadPrintSheetsAsPdf({
+        containerEl: sheetRef.current,
+        fileName: `Laporan_Kotak_Saran_PKKS_${new Date().toISOString().slice(0, 10)}.pdf`,
+        orientation: 'portrait',
+      });
       toast.success('Laporan PDF PKKS berhasil diunduh!');
     } catch {
       toast.error('Gagal mengekspor laporan PDF.');
@@ -72,7 +72,7 @@ export const SaranPkksPrintModal: React.FC<SaranPkksPrintModalProps> = ({
       allowOrientationToggle={false}
       onPrint={() => window.print()}
       onDownloadPdf={handleDownloadPdf}
-      isExportingPdf={exporting}
+      downloadPdfText={exporting ? 'Mengekspor PDF...' : 'Unduh PDF'}
       size="5xl"
     >
       <div ref={sheetRef} className="flex flex-col items-center gap-6 py-4 print:py-0 print:gap-0">
@@ -84,6 +84,7 @@ export const SaranPkksPrintModal: React.FC<SaranPkksPrintModalProps> = ({
               key={`saran-pkks-page-${pIdx}`}
               orientation="portrait"
               className="bg-white text-black font-sans shadow-xl print:shadow-none"
+              style={{ letterSpacing: 'normal' }}
             >
               <div className="w-full h-full flex flex-col justify-between text-[9.5pt]">
                 <div>
@@ -114,13 +115,43 @@ export const SaranPkksPrintModal: React.FC<SaranPkksPrintModalProps> = ({
                             <div className="text-[12pt] font-bold">{stats.persen_selesai}%</div>
                           </div>
                           <div className="border border-black p-1.5">
-                            <div className="text-[8pt] text-slate-600">Rata-rata Respon</div>
-                            <div className="text-[12pt] font-bold">
-                              {stats.rata_rata_jam_tindak_lanjut !== null
-                                ? `${stats.rata_rata_jam_tindak_lanjut} jam`
-                                : '-'}
+                            <div className="text-[8pt] text-slate-600">Rata-rata Respon / Skor</div>
+                            <div className="text-[11pt] font-bold">
+                              {stats.indeks_rata_rata !== null && stats.indeks_rata_rata !== undefined
+                                ? `${stats.indeks_rata_rata}/5`
+                                : stats.rata_rata_jam_tindak_lanjut !== null
+                                  ? `${stats.rata_rata_jam_tindak_lanjut} jam`
+                                  : '-'}
                             </div>
                           </div>
+                        </div>
+                      )}
+
+                      {stats?.rata_rating_per_field && stats.rata_rating_per_field.length > 0 && (
+                        <div className="mb-3">
+                          <div className="text-[8.5pt] font-bold mb-1">
+                            Rekap Indeks Refleksi Perilaku Warga Sekolah (Skala 1–5)
+                          </div>
+                          <table className="w-full border-collapse border border-black text-[8pt]">
+                            <thead>
+                              <tr className="bg-slate-100 font-bold text-center">
+                                <th className="border border-black px-1.5 py-1 w-8">No</th>
+                                <th className="border border-black px-2 py-1 text-left">Aspek / Fokus Perilaku</th>
+                                <th className="border border-black px-1.5 py-1 w-24">Responden</th>
+                                <th className="border border-black px-1.5 py-1 w-24">Rata-rata</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {stats.rata_rating_per_field?.map((rf, rfIdx) => (
+                                <tr key={`${rf.key}-${rfIdx}`}>
+                                  <td className="border border-black px-1.5 py-1 text-center">{rfIdx + 1}</td>
+                                  <td className="border border-black px-2 py-1">{rf.label}</td>
+                                  <td className="border border-black px-1.5 py-1 text-center">{rf.jumlah_responden}</td>
+                                  <td className="border border-black px-1.5 py-1 text-center font-bold">{rf.rata_rata} / 5</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
                         </div>
                       )}
                     </>
