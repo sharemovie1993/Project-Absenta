@@ -234,7 +234,7 @@ export const SertifikatPklClassicExtendedBackSheet: React.FC<SertifikatModernRen
     );
 
     const picNama =
-      certData.mitra.instruktur_nama || certData.mitra.penanggung_jawab_nama || '';
+      certData.mitra.penanggung_jawab_nama || certData.mitra.instruktur_nama || '';
     const totalTableRows =
       2 +
       1 +
@@ -494,7 +494,7 @@ export const SertifikatPklClassicExtendedBackSheet: React.FC<SertifikatModernRen
                     {certData.mitra.nama}
                   </div>
                 )}
-                <div className={isDenseBack ? 'h-[26px]' : hasSectionC ? 'h-[30px]' : 'h-[40px]'} />
+                <div className={isDenseBack ? 'h-[48px]' : hasSectionC ? 'h-[52px]' : 'h-[60px]'} />
                 {settings.showPicName && picNama ? (
                   <div className="font-bold underline decoration-black underline-offset-2">
                     {picNama}

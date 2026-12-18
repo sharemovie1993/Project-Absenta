@@ -1263,7 +1263,7 @@ export const renderSertifikatBack = (
     const extPicNama =
       options?.picNama !== undefined
         ? options.picNama
-        : mitra.instruktur_nama || mitra.penanggung_jawab_nama || '';
+        : mitra.penanggung_jawab_nama || mitra.instruktur_nama || '';
     const extPicJabatan =
       options?.picJabatan || 'Penanggung jawab perusahaan/Instansi/Dunia Usaha,';
     const sigRightX = 204;
@@ -1275,7 +1275,7 @@ export const renderSertifikatBack = (
       doc.setFontSize(8);
       doc.text(mitra.nama.toUpperCase(), sigRightX, extFooterY + 6, { align: 'center' });
     }
-    const sigLineY = Math.min(196, extFooterY + (isDenseBack ? 20 : 23));
+    const sigLineY = Math.min(197, extFooterY + (isDenseBack ? 25 : 29));
     if (showPicName && extPicNama && extPicNama.trim().length > 0) {
       doc.setFont('Helvetica', 'bold');
       doc.setFontSize(8.5);
@@ -1735,9 +1735,9 @@ export const renderSertifikatBack = (
     return;
   }
 
-  const picNama = options?.picNama !== undefined ? options.picNama : (mitra.instruktur_nama || mitra.penanggung_jawab_nama || '');
-  const picJabatan = options?.picJabatan || (mitra.instruktur_nama ? 'Instruktur / Pembimbing Lapangan' : (mitra.penanggung_jawab_jabatan || 'Pimpinan Perusahaan'));
-  const headerTtd = mitra.instruktur_nama ? 'Instruktur Lapangan,' : 'Penanggung Jawab Perusahaan / Instansi,';
+  const picNama = options?.picNama !== undefined ? options.picNama : (mitra.penanggung_jawab_nama || mitra.instruktur_nama || '');
+  const picJabatan = options?.picJabatan || (mitra.penanggung_jawab_nama ? (mitra.penanggung_jawab_jabatan || 'Pimpinan Perusahaan') : 'Instruktur / Pembimbing Lapangan');
+  const headerTtd = mitra.penanggung_jawab_nama ? 'Penanggung Jawab Perusahaan / Instansi,' : 'Instruktur Lapangan,';
 
   // TTD Tunggal: Instruktur Lapangan / Penanggung Jawab Perusahaan (Area TTD lega, tidak terpotong)
   const picSigX = 230;

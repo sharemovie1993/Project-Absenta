@@ -239,24 +239,39 @@ export function buildBackPresetPklSigners(
   const blankPlaceholder = '( .................................... )';
   const showMitraLine = options?.showDudiName !== false && Boolean(certData?.mitra?.nama);
 
-  const hasInstruktur = Boolean(certData?.mitra?.instruktur_nama && certData.mitra.instruktur_nama.trim() !== '-' && certData.mitra.instruktur_nama.trim() !== '');
+  const hasPimpinan = Boolean(
+    certData?.mitra?.penanggung_jawab_nama &&
+      certData.mitra.penanggung_jawab_nama.trim() !== '-' &&
+      certData.mitra.penanggung_jawab_nama.trim() !== ''
+  );
+  const hasInstruktur = Boolean(
+    certData?.mitra?.instruktur_nama &&
+      certData.mitra.instruktur_nama.trim() !== '-' &&
+      certData.mitra.instruktur_nama.trim() !== ''
+  );
   const dudiRoleBase =
     options?.overrideJabatan ||
-    (hasInstruktur
+    (hasPimpinan
+      ? `${certData?.mitra?.penanggung_jawab_jabatan || 'Pimpinan Perusahaan'},`
+      : hasInstruktur
       ? 'Instruktur / Pembimbing Lapangan,'
-      : `${certData?.mitra?.penanggung_jawab_jabatan || 'Pimpinan Perusahaan'},`);
+      : 'Pimpinan Perusahaan,');
 
   const singleDudiSlot: PklCustomSignerSlot = {
     id: 'dudi-nilai',
-    headerPrefix: hasInstruktur ? 'Instruktur Lapangan,' : 'Penanggung Jawab Perusahaan / Instansi,',
+    headerPrefix: hasPimpinan
+      ? 'Penanggung Jawab Perusahaan / Instansi,'
+      : hasInstruktur
+      ? 'Instruktur Lapangan,'
+      : 'Penanggung Jawab Perusahaan / Instansi,',
     roleTitle:
       showMitraLine
         ? `${certData!.mitra!.nama}\n${dudiRoleBase}`
         : dudiRoleBase,
     personName: maskPic
       ? blankPlaceholder
-      : certData?.mitra?.instruktur_nama ||
-        certData?.mitra?.penanggung_jawab_nama ||
+      : certData?.mitra?.penanggung_jawab_nama ||
+        certData?.mitra?.instruktur_nama ||
         blankPlaceholder,
     nip: '',
     showTitimangsa: true,
@@ -432,7 +447,7 @@ export const PklSignaturesBlock: React.FC<PklSignaturesBlockProps> = ({
             <div className="text-slate-700">{slot.headerPrefix}</div>
           )}
           <div className="text-slate-800 whitespace-pre-line mt-0.5">{slot.roleTitle}</div>
-          <div className={dense ? (isCompact ? 'h-9' : 'h-11') : isCompact ? 'h-12' : 'h-15'} />
+          <div className={dense ? (isCompact ? 'h-12' : 'h-14') : isCompact ? 'h-14' : 'h-16'} />
           <div
             className={`font-bold text-slate-950 ${variant === 'classic' ? 'underline underline-offset-2' : ''}`}
             style={{
