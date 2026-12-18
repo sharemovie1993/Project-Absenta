@@ -1,5 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Award,
@@ -47,6 +46,64 @@ import {
 } from '@/constants/pkksD3Indicators';
 import { PkksPortfolioPrintModal } from './PkksPortfolioPrintModal';
 import { PkksVisitasiShareModal } from './PkksVisitasiShareModal';
+import { Modal, Loader } from '@/components/ui';
+
+// Lazy-load seluruh Universal Role-Ready View sumber SSOT (Zero Network Leak pada Initial Load)
+const KospBuilderView = lazy(() =>
+  import('@/components/kurikulum/kosp/KospBuilderView').then((m) => ({ default: m.KospBuilderView }))
+);
+const GuruMonitoringView = lazy(() =>
+  import('@/components/attendance/monitoring/GuruMonitoringView').then((m) => ({
+    default: m.GuruMonitoringView,
+  }))
+);
+const SupervisiAkademikView = lazy(() =>
+  import('@/components/kurikulum/supervisi/SupervisiAkademikView').then((m) => ({
+    default: m.SupervisiAkademikView,
+  }))
+);
+const PerangkatAjarView = lazy(() =>
+  import('@/components/kurikulum/perangkat-ajar/PerangkatAjarView').then((m) => ({
+    default: m.PerangkatAjarView,
+  }))
+);
+const RapatManagementView = lazy(() =>
+  import('@/components/management/rapat/RapatManagementView').then((m) => ({
+    default: m.RapatManagementView,
+  }))
+);
+const PpidManagementView = lazy(() =>
+  import('@/components/ppid/PpidManagementView').then((m) => ({ default: m.PpidManagementView }))
+);
+const SuratKeluarView = lazy(() =>
+  import('@/components/correspondence/surat-keluar/SuratKeluarView').then((m) => ({
+    default: m.SuratKeluarView,
+  }))
+);
+const KotakSaranView = lazy(() =>
+  import('@/components/saran/KotakSaranView').then((m) => ({ default: m.KotakSaranView }))
+);
+
+type PkksSourceModalKey =
+  | 'kosp'
+  | 'kehadiran'
+  | 'supervisi'
+  | 'perangkat'
+  | 'rapat'
+  | 'ppid'
+  | 'persuratan'
+  | 'saran';
+
+const SOURCE_MODAL_TITLES: Record<PkksSourceModalKey, string> = {
+  kosp: 'KOSP Satuan Pendidikan (KOSP Builder)',
+  kehadiran: 'Monitoring Kehadiran & Mengajar Guru',
+  supervisi: 'Supervisi Akademik Guru',
+  perangkat: 'Perangkat Ajar Kurikulum',
+  rapat: 'Rapat & Komunitas Belajar Sekolah',
+  ppid: 'PPID — Daftar Informasi Publik Sekolah',
+  persuratan: 'Persuratan — Arsip Surat Keluar Sekolah',
+  saran: 'Kotak Saran Digital & Refleksi Warga (PKKS)',
+};
 
 export interface UniversalPkksPortfolioViewProps {
   tahunPelajaranId?: string;
@@ -90,8 +147,8 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
     readOnly = false,
     onClose,
   }) => {
-    const navigate = useNavigate();
     const queryClient = useQueryClient();
+    const [activeSourceModal, setActiveSourceModal] = useState<PkksSourceModalKey | null>(null);
     const internalAcademic = useAcademicFilter({
       enableTp: true,
       enableSemester: true,
@@ -584,11 +641,11 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
               <div
                 role="button"
                 tabIndex={0}
-                onClick={() => navigate('/kurikulum/kosp-builder')}
+                onClick={() => setActiveSourceModal('kosp')}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    navigate('/kurikulum/kosp-builder');
+                    setActiveSourceModal('kosp');
                   }
                 }}
                 className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500 hover:shadow-sm transition-all space-y-2 cursor-pointer text-left"
@@ -622,11 +679,11 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
               <div
                 role="button"
                 tabIndex={0}
-                onClick={() => navigate('/attendance/guru-monitoring')}
+                onClick={() => setActiveSourceModal('kehadiran')}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    navigate('/attendance/guru-monitoring');
+                    setActiveSourceModal('kehadiran');
                   }
                 }}
                 className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500 hover:shadow-sm transition-all space-y-2 cursor-pointer text-left"
@@ -656,11 +713,11 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
               <div
                 role="button"
                 tabIndex={0}
-                onClick={() => navigate('/kurikulum/supervisi')}
+                onClick={() => setActiveSourceModal('supervisi')}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    navigate('/kurikulum/supervisi');
+                    setActiveSourceModal('supervisi');
                   }
                 }}
                 className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-400 dark:hover:border-emerald-500 hover:shadow-sm transition-all space-y-2 cursor-pointer text-left"
@@ -684,7 +741,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        navigate('/kurikulum/perangkat-ajar');
+                        setActiveSourceModal('perangkat');
                       }}
                       className="font-bold text-slate-500 hover:text-emerald-600 underline underline-offset-2 cursor-pointer"
                     >
@@ -701,11 +758,11 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
               <div
                 role="button"
                 tabIndex={0}
-                onClick={() => navigate('/management/platform-compliance?tab=SOSIALISASI')}
+                onClick={() => setActiveSourceModal('rapat')}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    navigate('/management/platform-compliance?tab=SOSIALISASI');
+                    setActiveSourceModal('rapat');
                   }
                 }}
                 className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-amber-400 dark:hover:border-amber-500 hover:shadow-sm transition-all space-y-2 cursor-pointer text-left"
@@ -733,11 +790,11 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
               <div
                 role="button"
                 tabIndex={0}
-                onClick={() => navigate('/dashboard?tab=ppid')}
+                onClick={() => setActiveSourceModal('ppid')}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    navigate('/dashboard?tab=ppid');
+                    setActiveSourceModal('ppid');
                   }
                 }}
                 className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-teal-400 dark:hover:border-teal-500 hover:shadow-sm transition-all space-y-2 cursor-pointer text-left"
@@ -758,7 +815,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        navigate('/correspondence/surat-keluar');
+                        setActiveSourceModal('persuratan');
                       }}
                       className="font-bold text-slate-500 hover:text-teal-600 underline underline-offset-2 cursor-pointer"
                     >
@@ -775,11 +832,11 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
               <div
                 role="button"
                 tabIndex={0}
-                onClick={() => navigate('/kotak-saran')}
+                onClick={() => setActiveSourceModal('saran')}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    navigate('/kotak-saran');
+                    setActiveSourceModal('saran');
                   }
                 }}
                 className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-pink-400 dark:hover:border-pink-500 hover:shadow-sm transition-all space-y-2 cursor-pointer text-left"
@@ -1712,6 +1769,105 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
             siklus={siklus}
             onUpdated={() => void refetch()}
           />
+        )}
+
+        {/* Quick-Access Universal Role-Ready Modal untuk 6 Kartu Radar SSOT */}
+        {activeSourceModal && (
+          <Modal
+            isOpen={Boolean(activeSourceModal)}
+            onClose={() => {
+              setActiveSourceModal(null);
+              void refetch();
+            }}
+            title={SOURCE_MODAL_TITLES[activeSourceModal]}
+            size="full"
+            className="w-[98vw] max-w-[98vw] 2xl:max-w-[1720px]"
+          >
+            <div className="max-h-[82vh] overflow-y-auto p-1 sm:p-2">
+              <Suspense
+                fallback={
+                  <div className="py-16 flex items-center justify-center">
+                    <Loader text={`Memuat ${SOURCE_MODAL_TITLES[activeSourceModal]}...`} />
+                  </div>
+                }
+              >
+                {activeSourceModal === 'kosp' && (
+                  <KospBuilderView
+                    isModal={true}
+                    hideLayout={true}
+                    readOnly={readOnly}
+                    tahunPelajaranId={effectiveTpId}
+                    onClose={() => {
+                      setActiveSourceModal(null);
+                      void refetch();
+                    }}
+                  />
+                )}
+                {activeSourceModal === 'kehadiran' && (
+                  <GuruMonitoringView
+                    isModal={true}
+                    hideLayout={true}
+                    readOnly={readOnly}
+                    onClose={() => {
+                      setActiveSourceModal(null);
+                      void refetch();
+                    }}
+                  />
+                )}
+                {activeSourceModal === 'supervisi' && (
+                  <SupervisiAkademikView
+                    isModal={true}
+                    hideLayout={true}
+                    readOnly={readOnly}
+                    tahunPelajaranId={effectiveTpId}
+                    semesterId={effectiveSemId}
+                    onClose={() => {
+                      setActiveSourceModal(null);
+                      void refetch();
+                    }}
+                  />
+                )}
+                {activeSourceModal === 'perangkat' && (
+                  <PerangkatAjarView
+                    isModal={true}
+                    hideLayout={true}
+                    readOnly={readOnly}
+                    tahunPelajaranId={effectiveTpId}
+                    semesterId={effectiveSemId}
+                    onClose={() => {
+                      setActiveSourceModal(null);
+                      void refetch();
+                    }}
+                  />
+                )}
+                {activeSourceModal === 'rapat' && <RapatManagementView />}
+                {activeSourceModal === 'ppid' && <PpidManagementView roleContext="KEPSEK" />}
+                {activeSourceModal === 'persuratan' && (
+                  <SuratKeluarView
+                    isModal={true}
+                    hideLayout={true}
+                    readOnly={readOnly}
+                    onClose={() => {
+                      setActiveSourceModal(null);
+                      void refetch();
+                    }}
+                  />
+                )}
+                {activeSourceModal === 'saran' && (
+                  <KotakSaranView
+                    isModal={true}
+                    hideLayout={true}
+                    readOnly={readOnly}
+                    defaultMode="kelola"
+                    onClose={() => {
+                      setActiveSourceModal(null);
+                      void refetch();
+                    }}
+                  />
+                )}
+              </Suspense>
+            </div>
+          </Modal>
         )}
       </div>
     );
