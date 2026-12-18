@@ -1200,7 +1200,7 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
                             : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                         }`}
                       >
-                        {f === 'UMUM' ? 'Umum' : f}
+                        {f === 'UMUM' ? 'Umum' : f === 'MIDLINE' ? 'Pelaksanaan' : 'Refleksi'}
                       </button>
                     ))}
                   </div>

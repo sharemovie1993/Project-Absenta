@@ -88,7 +88,18 @@ export const PkksPortfolioPrintModal: React.FC<PkksPortfolioPrintModalProps> = (
                   PORTOFOLIO PENGELOLAAN KINERJA KEPALA SEKOLAH (PKKS)
                 </h1>
                 <p className="text-[8.5pt] text-slate-700 mt-1">
-                  {siklus.judul_periode} • Status Siklus: <strong>{siklus.status_siklus}</strong>
+                  {siklus.judul_periode} • Status Siklus:{' '}
+              <strong>
+                {siklus.status_siklus === 'BASELINE'
+                  ? 'PERSIAPAN'
+                  : siklus.status_siklus === 'MIDLINE'
+                    ? 'PELAKSANAAN'
+                    : siklus.status_siklus === 'ENDLINE'
+                      ? 'REFLEKSI'
+                      : siklus.status_siklus === 'PENILAIAN_SELESAI'
+                        ? 'PENILAIAN'
+                        : siklus.status_siklus}
+              </strong>
                 </p>
               </div>
 
@@ -202,10 +213,10 @@ export const PkksPortfolioPrintModal: React.FC<PkksPortfolioPrintModalProps> = (
                       <td className="border border-black px-2 py-1">
                         {liveRadar.refleksi_warga.total_saran_masuk} masukan ({liveRadar.refleksi_warga.selesai_ditindaklanjuti} tuntas)
                         {liveRadar.refleksi_warga.midline?.indeks_rata_rata
-                          ? ` • Indeks Midline: ${liveRadar.refleksi_warga.midline.indeks_rata_rata}/5`
+                          ? ` • Indeks Pelaksanaan: ${liveRadar.refleksi_warga.midline.indeks_rata_rata}/5`
                           : ''}
                         {liveRadar.refleksi_warga.endline?.indeks_rata_rata
-                          ? ` • Indeks Endline: ${liveRadar.refleksi_warga.endline.indeks_rata_rata}/5`
+                          ? ` • Indeks Refleksi: ${liveRadar.refleksi_warga.endline.indeks_rata_rata}/5`
                           : ''}
                       </td>
                     </tr>
@@ -226,7 +237,7 @@ export const PkksPortfolioPrintModal: React.FC<PkksPortfolioPrintModalProps> = (
           <div className="w-full h-full flex flex-col justify-between text-[9pt]">
             <div className="space-y-3">
               <div className="text-[9.5pt] font-bold uppercase border-b border-black pb-1">
-                D. Rekam Jejak Siklus Peningkatan Kinerja (Baseline – Midline – Endline)
+                D. Rekam Jejak Siklus Peningkatan Kinerja (Persiapan – Pelaksanaan – Refleksi)
               </div>
 
               <table className="w-full border-collapse border border-black text-[8.2pt]">
@@ -239,7 +250,7 @@ export const PkksPortfolioPrintModal: React.FC<PkksPortfolioPrintModalProps> = (
                 </thead>
                 <tbody>
                   <tr>
-                    <td className="border border-black px-2 py-1.5 font-bold align-top">1. Baseline</td>
+                    <td className="border border-black px-2 py-1.5 font-bold align-top">1. Persiapan</td>
                     <td className="border border-black px-2 py-1.5 text-center align-top">
                       <div>{fmtDate(siklus.baseline_tanggal)}</div>
                       <div className="font-bold mt-0.5">{siklus.baseline_status}</div>
@@ -250,7 +261,7 @@ export const PkksPortfolioPrintModal: React.FC<PkksPortfolioPrintModalProps> = (
                     </td>
                   </tr>
                   <tr>
-                    <td className="border border-black px-2 py-1.5 font-bold align-top">2. Midline</td>
+                    <td className="border border-black px-2 py-1.5 font-bold align-top">2. Pelaksanaan</td>
                     <td className="border border-black px-2 py-1.5 text-center align-top">
                       <div>{fmtDate(siklus.midline_tanggal)}</div>
                       <div className="font-bold mt-0.5">{siklus.midline_status}</div>
@@ -269,7 +280,7 @@ export const PkksPortfolioPrintModal: React.FC<PkksPortfolioPrintModalProps> = (
                     </td>
                   </tr>
                   <tr>
-                    <td className="border border-black px-2 py-1.5 font-bold align-top">3. Endline</td>
+                    <td className="border border-black px-2 py-1.5 font-bold align-top">3. Refleksi</td>
                     <td className="border border-black px-2 py-1.5 text-center align-top">
                       <div>{fmtDate(siklus.endline_tanggal)}</div>
                       <div className="font-bold mt-0.5">{siklus.endline_status}</div>

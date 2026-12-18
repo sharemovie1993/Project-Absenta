@@ -118,11 +118,19 @@ type PkksTab = 'ringkasan' | 'perencanaan' | 'siklus' | 'bukti' | 'penilaian';
 
 const STATUS_SIKLUS_OPTIONS: Array<{ id: PkksSiklusStatus; label: string }> = [
   { id: 'PERENCANAAN', label: '1. Perencanaan' },
-  { id: 'BASELINE', label: '2. Baseline' },
-  { id: 'MIDLINE', label: '3. Midline' },
-  { id: 'ENDLINE', label: '4. Endline' },
-  { id: 'PENILAIAN_SELESAI', label: '5. Selesai / Dinilai' },
+  { id: 'BASELINE', label: '2. Persiapan' },
+  { id: 'MIDLINE', label: '3. Pelaksanaan' },
+  { id: 'ENDLINE', label: '4. Refleksi' },
+  { id: 'PENILAIAN_SELESAI', label: '5. Penilaian' },
 ];
+
+const STATUS_SIKLUS_BADGE_LABEL: Record<PkksSiklusStatus, string> = {
+  PERENCANAAN: 'PERENCANAAN',
+  BASELINE: 'PERSIAPAN',
+  MIDLINE: 'PELAKSANAAN',
+  ENDLINE: 'REFLEKSI',
+  PENILAIAN_SELESAI: 'PENILAIAN',
+};
 
 const VERIF_BADGE: Record<PkksBuktiVerifikasiStatus, string> = {
   DRAFT: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
@@ -500,7 +508,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
     const navItems: Array<{ id: PkksTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
       { id: 'ringkasan', label: 'Ringkasan & Radar SSOT', icon: Sparkles },
       { id: 'perencanaan', label: '1. Perencanaan (D3 & BerAKHLAK)', icon: BookOpen },
-      { id: 'siklus', label: '2. Siklus (Baseline–Midline–Endline)', icon: Calendar },
+      { id: 'siklus', label: '2. Siklus (Persiapan–Pelaksanaan–Refleksi)', icon: Calendar },
       { id: 'bukti', label: '3. Dokumen Akuntabilitas & Bukti', icon: FolderOpen },
       { id: 'penilaian', label: '4. Visitasi & Penilaian', icon: Award },
     ];
@@ -551,7 +559,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                 Ruang GTK Ready • Indikator D3
               </span>
               <span className="px-2.5 py-0.5 rounded-full bg-white/15 text-white text-[10px] font-bold">
-                {siklus.status_siklus}
+                {STATUS_SIKLUS_BADGE_LABEL[siklus.status_siklus] || siklus.status_siklus}
               </span>
               <span className="text-xs text-indigo-200">
                 Progres Portofolio: <strong>{progressCount}/5 pilar</strong>
@@ -1138,7 +1146,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                 <div>
                   <span className="text-[10px] font-black uppercase text-indigo-600">Tahap 1</span>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Baseline — Diskusi Persiapan &amp; Observasi Praktik Kinerja
+                    Persiapan — Diskusi Persiapan &amp; Observasi Praktik Kinerja
                   </h3>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1177,7 +1185,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                    Catatan Observasi Awal (Baseline)
+                    Catatan Observasi Awal (Persiapan)
                   </label>
                   <textarea
                     rows={3}
@@ -1197,7 +1205,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                 <div>
                   <span className="text-[10px] font-black uppercase text-amber-600">Tahap 2</span>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Midline — Rencana &amp; Pelaksanaan Tindak Lanjut + Survei Refleksi Warga
+                    Pelaksanaan — Rencana &amp; Pelaksanaan Tindak Lanjut + Survei Refleksi Warga
                   </h3>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1252,7 +1260,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
               <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-800/50 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-bold text-amber-900 dark:text-amber-200">
-                    Survei Refleksi Warga Sekolah (Midline)
+                    Survei Refleksi Warga Sekolah (Pelaksanaan)
                   </div>
                   {canEdit && (
                     <button
@@ -1266,7 +1274,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                       ) : (
                         <Sparkles className="w-3 h-3" />
                       )}
-                      <span>Buat &amp; Tautkan Survei D3 Midline</span>
+                      <span>Buat &amp; Tautkan Survei D3 Pelaksanaan</span>
                     </button>
                   )}
                 </div>
@@ -1300,7 +1308,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                 <div>
                   <span className="text-[10px] font-black uppercase text-emerald-600">Tahap 3</span>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Endline — Refleksi &amp; Evaluasi Tindak Lanjut
+                    Refleksi — Evaluasi Capaian &amp; Keberlanjutan Tindak Lanjut
                   </h3>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1368,7 +1376,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
               <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/50 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
-                    Survei Refleksi Warga Sekolah (Endline)
+                    Survei Refleksi Warga Sekolah (Refleksi)
                   </div>
                   {canEdit && (
                     <button
@@ -1382,7 +1390,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                       ) : (
                         <Sparkles className="w-3 h-3" />
                       )}
-                      <span>Buat &amp; Tautkan Survei D3 Endline</span>
+                      <span>Buat &amp; Tautkan Survei D3 Refleksi</span>
                     </button>
                   )}
                 </div>

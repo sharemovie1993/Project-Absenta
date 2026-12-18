@@ -227,7 +227,7 @@ export const PublicPkksVisitasiPage: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-indigo-600">1. Baseline</span>
+              <span className="text-xs font-bold text-indigo-600">1. Persiapan</span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100">{siklus.baseline_status}</span>
             </div>
             <p className="text-xs text-slate-700 dark:text-slate-300">
@@ -239,7 +239,7 @@ export const PublicPkksVisitasiPage: React.FC = () => {
           </div>
           <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-amber-600">2. Midline</span>
+              <span className="text-xs font-bold text-amber-600">2. Pelaksanaan</span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100">{siklus.midline_status}</span>
             </div>
             <p className="text-xs text-slate-700 dark:text-slate-300">
@@ -251,7 +251,7 @@ export const PublicPkksVisitasiPage: React.FC = () => {
           </div>
           <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-emerald-600">3. Endline</span>
+              <span className="text-xs font-bold text-emerald-600">3. Refleksi</span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100">{siklus.endline_status}</span>
             </div>
             <p className="text-xs text-slate-700 dark:text-slate-300">
@@ -338,9 +338,9 @@ export const PublicPkksVisitasiPage: React.FC = () => {
                 className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
               >
                 <option value="UMUM">Tahap: Umum / Visitasi</option>
-                <option value="BASELINE">Tahap: Baseline</option>
-                <option value="MIDLINE">Tahap: Midline</option>
-                <option value="ENDLINE">Tahap: Endline</option>
+                <option value="BASELINE">Tahap: Persiapan</option>
+                <option value="MIDLINE">Tahap: Pelaksanaan</option>
+                <option value="ENDLINE">Tahap: Refleksi</option>
               </select>
             </div>
             <textarea

@@ -473,19 +473,19 @@ export function evaluateSiklusProgression(siklus: {
   const reqBaseline: PkksStageRequirement[] = [
     {
       key: 'baseline_tanggal',
-      label: 'Tanggal Pelaksanaan Baseline terisi',
+      label: 'Tanggal Persiapan terisi',
       met: Boolean(siklus.baseline_tanggal),
       target_tab: 'siklus',
     },
     {
       key: 'baseline_catatan',
-      label: 'Fokus Diskusi & Catatan Observasi Baseline terisi',
+      label: 'Fokus Diskusi & Catatan Observasi Persiapan terisi',
       met: hasText(siklus.baseline_fokus_diskusi) && hasText(siklus.baseline_catatan_observasi),
       target_tab: 'siklus',
     },
     {
       key: 'baseline_selesai',
-      label: 'Status Tahap Baseline ditandai SELESAI',
+      label: 'Status Tahap Persiapan ditandai SELESAI',
       met: String(siklus.baseline_status || '').toUpperCase() === 'SELESAI',
       target_tab: 'siklus',
     },
@@ -495,13 +495,13 @@ export function evaluateSiklusProgression(siklus: {
   const reqMidline: PkksStageRequirement[] = [
     {
       key: 'midline_tanggal',
-      label: 'Tanggal Evaluasi Midline terisi',
+      label: 'Tanggal Pelaksanaan terisi',
       met: Boolean(siklus.midline_tanggal),
       target_tab: 'siklus',
     },
     {
       key: 'midline_catatan',
-      label: 'Rencana Tindak Lanjut & Catatan Pelaksanaan Midline terisi',
+      label: 'Rencana Tindak Lanjut & Catatan Pelaksanaan terisi',
       met:
         hasText(siklus.midline_rencana_tindak_lanjut) &&
         hasText(siklus.midline_pelaksanaan_catatan),
@@ -509,7 +509,7 @@ export function evaluateSiklusProgression(siklus: {
     },
     {
       key: 'midline_selesai',
-      label: 'Status Tahap Midline ditandai SELESAI',
+      label: 'Status Tahap Pelaksanaan ditandai SELESAI',
       met: String(siklus.midline_status || '').toUpperCase() === 'SELESAI',
       target_tab: 'siklus',
     },
@@ -519,13 +519,13 @@ export function evaluateSiklusProgression(siklus: {
   const reqEndline: PkksStageRequirement[] = [
     {
       key: 'endline_tanggal_refleksi',
-      label: 'Tanggal Endline & Refleksi Capaian terisi',
+      label: 'Tanggal Refleksi & Capaian Tindak Lanjut terisi',
       met: Boolean(siklus.endline_tanggal) && hasText(siklus.endline_refleksi_capaian),
       target_tab: 'siklus',
     },
     {
       key: 'endline_selesai',
-      label: 'Status Tahap Endline ditandai SELESAI',
+      label: 'Status Tahap Refleksi ditandai SELESAI',
       met: String(siklus.endline_status || '').toUpperCase() === 'SELESAI',
       target_tab: 'siklus',
     },
@@ -561,7 +561,7 @@ export function evaluateSiklusProgression(siklus: {
     },
     {
       id: 'BASELINE',
-      label: '2. Baseline',
+      label: '2. Persiapan',
       completed: baselineDone,
       is_current: computed_status === 'BASELINE',
       target_tab: 'siklus',
@@ -569,7 +569,7 @@ export function evaluateSiklusProgression(siklus: {
     },
     {
       id: 'MIDLINE',
-      label: '3. Midline',
+      label: '3. Pelaksanaan',
       completed: midlineDone,
       is_current: computed_status === 'MIDLINE',
       target_tab: 'siklus',
@@ -577,7 +577,7 @@ export function evaluateSiklusProgression(siklus: {
     },
     {
       id: 'ENDLINE',
-      label: '4. Endline',
+      label: '4. Refleksi',
       completed: endlineDone,
       is_current: computed_status === 'ENDLINE',
       target_tab: 'siklus',
@@ -585,7 +585,7 @@ export function evaluateSiklusProgression(siklus: {
     },
     {
       id: 'PENILAIAN_SELESAI',
-      label: '5. Selesai / Dinilai',
+      label: '5. Penilaian',
       completed: endlineDone,
       is_current: computed_status === 'PENILAIAN_SELESAI',
       target_tab: 'penilaian',
