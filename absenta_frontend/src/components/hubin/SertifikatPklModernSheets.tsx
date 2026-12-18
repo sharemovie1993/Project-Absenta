@@ -748,9 +748,17 @@ export async function exportSertifikatDomToPdf(containerEl: HTMLElement): Promis
     (containerEl.closest('#print-desk-canvas-area') as HTMLElement | null) ||
     (document.getElementById('print-desk-canvas-area') as HTMLElement | null);
   const prevZoom = zoomHost ? zoomHost.style.zoom : '';
+  const prevTransform = zoomHost ? zoomHost.style.transform : '';
   if (zoomHost) {
     zoomHost.style.zoom = '1';
+    zoomHost.style.transform = 'none';
+    void zoomHost.offsetHeight;
   }
+
+  if (document.fonts && document.fonts.ready) {
+    await document.fonts.ready;
+  }
+  await new Promise<void>((resolve) => setTimeout(resolve, 120));
 
   const doc = new jsPDF({
     orientation: 'landscape',
@@ -768,6 +776,13 @@ export async function exportSertifikatDomToPdf(containerEl: HTMLElement): Promis
         allowTaint: true,
         backgroundColor: '#ffffff',
         logging: false,
+        onclone: (clonedDoc) => {
+          const clonedHost = clonedDoc.getElementById('print-desk-canvas-area');
+          if (clonedHost) {
+            clonedHost.style.zoom = '1';
+            clonedHost.style.transform = 'none';
+          }
+        },
       });
       const imgData = canvas.toDataURL('image/jpeg', 0.94);
       doc.addImage(imgData, 'JPEG', 0, 0, 297, 210, undefined, 'FAST');
@@ -775,6 +790,7 @@ export async function exportSertifikatDomToPdf(containerEl: HTMLElement): Promis
   } finally {
     if (zoomHost) {
       zoomHost.style.zoom = prevZoom;
+      zoomHost.style.transform = prevTransform;
     }
   }
 

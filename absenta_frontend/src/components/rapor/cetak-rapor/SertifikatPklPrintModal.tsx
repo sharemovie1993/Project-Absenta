@@ -28,6 +28,10 @@ import {
   exportSertifikatDomToPdf,
 } from '@/components/hubin/SertifikatPklModernSheets';
 import {
+  SertifikatPklClassicExtendedFrontSheet,
+  SertifikatPklClassicExtendedBackSheet,
+} from '@/components/hubin/SertifikatPklClassicExtendedSheets';
+import {
   PklSignaturesBlock,
   resolveActivePklSigners,
   resolveActiveBackPklSigners,
@@ -280,6 +284,8 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
       nomor_sertifikat: nomorSertifikat,
       durasi_jp: durasiJp,
       tanggal_terbit: tglTerbit,
+      tanggal_mulai: placement?.tanggal_mulai || certDetail?.tanggal_mulai || null,
+      tanggal_selesai: placement?.tanggal_selesai || certDetail?.tanggal_selesai || null,
       assessment_mode: assessmentMode,
       weight_dudi: certDetail?.weight_dudi ?? 70,
       weight_laporan: certDetail?.weight_laporan ?? 15,
@@ -331,6 +337,10 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
         predikat_pkl: certDetail?.predikat_pkl || placement?.predikat_pkl || null,
         nilai_laporan: certDetail?.nilai_laporan ?? null,
         nilai_sidang: certDetail?.nilai_sidang ?? null,
+        sidang_materi: (certDetail as unknown as { sidang_materi?: number | null })?.sidang_materi ?? (placement as unknown as { nilai_json?: { sidang_materi?: number | null } })?.nilai_json?.sidang_materi ?? null,
+        sidang_komunikasi: (certDetail as unknown as { sidang_komunikasi?: number | null })?.sidang_komunikasi ?? (placement as unknown as { nilai_json?: { sidang_komunikasi?: number | null } })?.nilai_json?.sidang_komunikasi ?? null,
+        sidang_portofolio: (certDetail as unknown as { sidang_portofolio?: number | null })?.sidang_portofolio ?? (placement as unknown as { nilai_json?: { sidang_portofolio?: number | null } })?.nilai_json?.sidang_portofolio ?? null,
+        sidang_sikap: (certDetail as unknown as { sidang_sikap?: number | null })?.sidang_sikap ?? (placement as unknown as { nilai_json?: { sidang_sikap?: number | null } })?.nilai_json?.sidang_sikap ?? null,
       },
     };
   }, [selectedStudent, placement, certDetail, detailSiswa, rawSekolah, tenantInfo]);
@@ -347,6 +357,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
   }, [certDetail?.template_config, previewTemplateOverride, settingsRevision, showLogoDaerah, showLogoSekolah]);
 
   const isCustomLayout = effectiveSettings.templateVariant === 'CUSTOM_LAYOUT';
+  const isClassicExtended = effectiveSettings.templateVariant === 'CLASSIC_EXTENDED';
   const isModernOrCustom =
     effectiveSettings.templateVariant === 'MODERN_NAVY_GOLD' ||
     effectiveSettings.templateVariant === 'CUSTOM_BLANKO' ||
@@ -388,7 +399,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
       else setIsExportingPdf(true);
 
       try {
-        if (isModernOrCustom && modernContainerRef.current) {
+        if ((isModernOrCustom || isClassicExtended) && modernContainerRef.current) {
           const doc = await exportSertifikatDomToPdf(modernContainerRef.current);
           const customFilename = `Sertifikat_PKL_${certData.siswa.nama_siswa.replace(/\s+/g, '_')}.pdf`;
           const blobUrl = URL.createObjectURL(doc.output('blob'));
@@ -434,7 +445,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
         else setIsExportingPdf(false);
       }
     },
-    [certData, isLockedOrBlocked, isModernOrCustom, showLogoDaerah, showLogoSekolah, logoDaerahBase64, logoSekolahBase64, isExportingPdf, isPrintingPdf, effectiveSettings, orgSigners]
+    [certData, isLockedOrBlocked, isModernOrCustom, isClassicExtended, showLogoDaerah, showLogoSekolah, logoDaerahBase64, logoSekolahBase64, isExportingPdf, isPrintingPdf, effectiveSettings, orgSigners]
   );
 
   const handleDownloadPdf = useCallback(() => executeSingleSertifikatPdf('download'), [executeSingleSertifikatPdf]);
@@ -475,6 +486,8 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
             ...(certData || {}),
             nomor_sertifikat: pl?.nomor_sertifikat || certData?.nomor_sertifikat || '-',
             tanggal_terbit: certData?.tanggal_terbit || formatTanggalIndonesia(new Date()),
+            tanggal_mulai: pl?.tanggal_mulai || null,
+            tanggal_selesai: pl?.tanggal_selesai || null,
             siswa: {
               ...(certData?.siswa || {}),
               id: idNorm.id,
@@ -512,6 +525,10 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
               predikat_pkl: pl?.predikat_pkl || null,
               nilai_laporan: pl?.nilai_json?.nilai_laporan ?? pl?.nilai_laporan ?? null,
               nilai_sidang: pl?.nilai_json?.nilai_sidang ?? pl?.nilai_sidang ?? null,
+              sidang_materi: pl?.nilai_json?.sidang_materi ?? null,
+              sidang_komunikasi: pl?.nilai_json?.sidang_komunikasi ?? null,
+              sidang_portofolio: pl?.nilai_json?.sidang_portofolio ?? null,
+              sidang_sikap: pl?.nilai_json?.sidang_sikap ?? null,
             },
           } as SertifikatPklPrintData;
         })
@@ -533,6 +550,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
           showDudiName: effectiveSettings.showDudiName,
           showPicName: effectiveSettings.showPicName,
           picJabatan: effectiveSettings.overrideJabatan || undefined,
+          templateVariant: isClassicExtended ? 'CLASSIC_EXTENDED' : 'CLASSIC_FORMAL',
           resolveBackSigners: (item) =>
             resolveActiveBackPklSigners(
               effectiveSettings.backSigPreset,
@@ -564,7 +582,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
       setIsBatchExporting(false);
       setBatchProgressText('');
     }
-  }, [eligibleStudents, selectedKelas, certData, showLogoDaerah, showLogoSekolah, logoDaerahBase64, logoSekolahBase64, isBatchExporting, effectiveSettings, orgSigners]);
+  }, [eligibleStudents, selectedKelas, certData, showLogoDaerah, showLogoSekolah, logoDaerahBase64, logoSekolahBase64, isBatchExporting, effectiveSettings, orgSigners, isClassicExtended]);
 
   if (!isOpen || !selectedStudent) return null;
 
@@ -623,6 +641,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
       templateLabel="Template:"
       templateOptions={[
         { id: 'CLASSIC_FORMAL', label: 'Klasik Formal' },
+        { id: 'CLASSIC_EXTENDED', label: 'Klasik Lengkap' },
         { id: 'MODERN_NAVY_GOLD', label: 'Modern Navy-Gold' },
         { id: 'CUSTOM_BLANKO', label: 'Blanko Kustom' },
         { id: 'CUSTOM_LAYOUT', label: 'Desain Bebas (Editor)' },
@@ -727,6 +746,38 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
                 certData={certData}
                 tenantInfo={sharedTenantInfo}
                 settings={effectiveSettings}
+                orgSigners={orgSigners}
+                periodeMulai={rawMulai}
+                periodeSelesai={rawSelesai}
+              />
+            </PrintDocumentSheet>
+          </div>
+        ) : isClassicExtended && certData ? (
+          <div ref={modernContainerRef} className="flex flex-col gap-10 items-center w-full print:gap-0">
+            <PrintDocumentSheet
+              orientation="landscape"
+              style={{ padding: 0 }}
+              className="bg-white border-none shadow-2xl print:shadow-none print:m-0 flex items-center justify-center overflow-hidden"
+            >
+              <SertifikatPklClassicExtendedFrontSheet
+                certData={certData}
+                settings={effectiveSettings}
+                tenantInfo={sharedTenantInfo}
+                orgSigners={orgSigners}
+                periodeMulai={rawMulai}
+                periodeSelesai={rawSelesai}
+              />
+            </PrintDocumentSheet>
+
+            <PrintDocumentSheet
+              orientation="landscape"
+              style={{ padding: 0 }}
+              className="bg-white border-none shadow-2xl print:shadow-none print:m-0 flex items-center justify-center overflow-hidden"
+            >
+              <SertifikatPklClassicExtendedBackSheet
+                certData={certData}
+                settings={effectiveSettings}
+                tenantInfo={sharedTenantInfo}
                 orgSigners={orgSigners}
                 periodeMulai={rawMulai}
                 periodeSelesai={rawSelesai}

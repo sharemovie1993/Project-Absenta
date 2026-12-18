@@ -35,6 +35,7 @@ import { resolveProfilePhotoUrl } from '../../lib/utils';
 import { 
   PengaturanCetakSertifikatModal, 
   SertifikatPklPrintSettings, 
+  type SertifikatTemplateVariant,
   getStoredSertifikatSettings, 
   mergeSertifikatSettings,
   saveStoredSertifikatSettings 
@@ -44,6 +45,10 @@ import {
   SertifikatPklModernBackSheet,
   exportSertifikatDomToPdf,
 } from './SertifikatPklModernSheets';
+import {
+  SertifikatPklClassicExtendedFrontSheet,
+  SertifikatPklClassicExtendedBackSheet,
+} from './SertifikatPklClassicExtendedSheets';
 import {
   PklSignaturesBlock,
   resolveActiveBackPklSigners,
@@ -74,6 +79,7 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
   const modernPreviewRef = useRef<HTMLDivElement>(null);
 
   const isCustomLayout = settings.templateVariant === 'CUSTOM_LAYOUT';
+  const isClassicExtended = settings.templateVariant === 'CLASSIC_EXTENDED';
   const isModernOrCustom =
     settings.templateVariant === 'MODERN_NAVY_GOLD' ||
     settings.templateVariant === 'CUSTOM_BLANKO' ||
@@ -199,6 +205,8 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
       nomor_sertifikat: nomorResmi,
       durasi_jp: durasiResmi,
       tanggal_terbit: tanggalResmi,
+      tanggal_mulai: pklData?.tanggal_mulai || defaultData?.tanggal_mulai || null,
+      tanggal_selesai: pklData?.tanggal_selesai || defaultData?.tanggal_selesai || null,
       // Adaptive assessment config
       assessment_mode: (pklData?.assessment_mode || 'DUDI_ONLY') as 'DUDI_ONLY' | 'DUDI_SIDANG' | 'COMPOSITE',
       weight_dudi: pklData?.weight_dudi ?? 70,
@@ -374,7 +382,7 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
   };
 
   const buildSertifikatDoc = async () => {
-    if (isModernOrCustom && modernPreviewRef.current) {
+    if ((isModernOrCustom || isClassicExtended) && modernPreviewRef.current) {
       return exportSertifikatDomToPdf(modernPreviewRef.current);
     }
     const pdfMode = activeTab === 'FRONT' ? 'front_only' : activeTab === 'BACK' ? 'back_only' : 'all';
@@ -390,6 +398,7 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
       showPicName,
       picJabatan: settings.overrideJabatan || certData.mitra.penanggung_jawab_jabatan,
       backSigners,
+      templateVariant: isClassicExtended ? 'CLASSIC_EXTENDED' : 'CLASSIC_FORMAL',
     });
   };
 
@@ -472,6 +481,23 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
 
         {/* Actions */}
         <div className="flex items-center gap-2 sm:gap-2.5">
+          {/* Quick Template Switcher */}
+          <select
+            value={settings.templateVariant}
+            onChange={(e) => {
+              const nextVariant = e.target.value as SertifikatTemplateVariant;
+              updateSettings({ ...settings, templateVariant: nextVariant });
+            }}
+            aria-label="Pilih Varian Template Sertifikat"
+            className="hidden sm:block px-2.5 py-1.5 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer"
+          >
+            <option value="CLASSIC_FORMAL">Klasik Dinas</option>
+            <option value="CLASSIC_EXTENDED">Klasik Lengkap</option>
+            <option value="MODERN_NAVY_GOLD">Modern Elegan</option>
+            <option value="CUSTOM_BLANKO">Blangko Custom</option>
+            <option value="CUSTOM_LAYOUT">Desain Bebas</option>
+          </select>
+
           {/* Tombol Buka Visual Template Editor */}
           <button
             type="button"
@@ -654,6 +680,40 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
                     periodeSelesai={pklData?.tanggal_selesai || defaultData?.tanggal_selesai}
                   />
                 </div>
+              </div>
+            )}
+          </div>
+        ) : isClassicExtended ? (
+          <div ref={modernPreviewRef} className="flex flex-col items-center gap-8">
+            {(activeTab === 'ALL' || activeTab === 'FRONT') && (
+              <div className="flex flex-col items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Halaman 1: Depan (Klasik Lengkap)
+                </span>
+                <SertifikatPklClassicExtendedFrontSheet
+                  certData={certData}
+                  settings={settings}
+                  tenantInfo={tenantInfoForKop}
+                  orgSigners={orgSigners}
+                  periodeMulai={pklData?.tanggal_mulai || defaultData?.tanggal_mulai}
+                  periodeSelesai={pklData?.tanggal_selesai || defaultData?.tanggal_selesai}
+                />
+              </div>
+            )}
+
+            {(activeTab === 'ALL' || activeTab === 'BACK') && (
+              <div className="flex flex-col items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Halaman 2: Belakang (Daftar Nilai Praktik Kerja Lapangan)
+                </span>
+                <SertifikatPklClassicExtendedBackSheet
+                  certData={certData}
+                  settings={settings}
+                  tenantInfo={tenantInfoForKop}
+                  orgSigners={orgSigners}
+                  periodeMulai={pklData?.tanggal_mulai || defaultData?.tanggal_mulai}
+                  periodeSelesai={pklData?.tanggal_selesai || defaultData?.tanggal_selesai}
+                />
               </div>
             )}
           </div>
@@ -1097,6 +1157,33 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
                     certData={certData}
                     tenantInfo={tenantInfoForKop}
                     settings={settings}
+                    periodeMulai={pklData?.tanggal_mulai || defaultData?.tanggal_mulai}
+                    periodeSelesai={pklData?.tanggal_selesai || defaultData?.tanggal_selesai}
+                  />
+                </div>
+              )}
+            </>
+          ) : isClassicExtended ? (
+            <>
+              {(activeTab === 'ALL' || activeTab === 'FRONT') && (
+                <div className="sertifikat-print-page w-[297mm] h-[210mm] overflow-hidden flex items-center justify-center bg-white">
+                  <SertifikatPklClassicExtendedFrontSheet
+                    certData={certData}
+                    settings={settings}
+                    tenantInfo={tenantInfoForKop}
+                    orgSigners={orgSigners}
+                    periodeMulai={pklData?.tanggal_mulai || defaultData?.tanggal_mulai}
+                    periodeSelesai={pklData?.tanggal_selesai || defaultData?.tanggal_selesai}
+                  />
+                </div>
+              )}
+              {(activeTab === 'ALL' || activeTab === 'BACK') && (
+                <div className="sertifikat-print-page w-[297mm] h-[210mm] overflow-hidden flex items-center justify-center bg-white">
+                  <SertifikatPklClassicExtendedBackSheet
+                    certData={certData}
+                    settings={settings}
+                    tenantInfo={tenantInfoForKop}
+                    orgSigners={orgSigners}
                     periodeMulai={pklData?.tanggal_mulai || defaultData?.tanggal_mulai}
                     periodeSelesai={pklData?.tanggal_selesai || defaultData?.tanggal_selesai}
                   />

@@ -29,6 +29,7 @@ export type { PklSigPresetId, PklBackSigPresetId, PklCustomSignerSlot };
 
 export type SertifikatTemplateVariant =
   | 'CLASSIC_FORMAL'
+  | 'CLASSIC_EXTENDED'
   | 'MODERN_NAVY_GOLD'
   | 'CUSTOM_BLANKO'
   | 'CUSTOM_LAYOUT';
@@ -639,9 +640,10 @@ export const PengaturanCetakSertifikatModal: React.FC<PengaturanCetakSertifikatM
                 <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Varian Template
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {[
                     { id: 'CLASSIC_FORMAL' as const, title: 'Klasik Dinas', desc: 'Hitam-putih resmi' },
+                    { id: 'CLASSIC_EXTENDED' as const, title: 'Klasik Lengkap', desc: 'Redaksi lengkap, NISN & Waktu PKL' },
                     { id: 'MODERN_NAVY_GOLD' as const, title: 'Modern Elegan', desc: 'Bingkai & tabel modern' },
                     { id: 'CUSTOM_BLANKO' as const, title: 'Blangko Custom', desc: 'Unggah desain sendiri' },
                     { id: 'CUSTOM_LAYOUT' as const, title: 'Desain Bebas', desc: 'Editor tata letak A4' },
