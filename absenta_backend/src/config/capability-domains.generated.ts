@@ -463,5 +463,10 @@ export const CAPABILITY_DOMAIN_MAP: Record<string, string> = {
   "academic.pleno.": "TENANT",
   "Absenta.id": "UNCLASSIFIED",
   "core.menu.view.list": "SHARED",
-  "superadmin.security.roles.view": "PLATFORM"
+  "superadmin.security.roles.view": "PLATFORM",
+  "perencanaan.view": "TENANT",
+  "perencanaan.manage": "TENANT",
+  "dashboard.view.bendahara": "ORGANIZATIONAL",
+  "bendahara.bku.view": "TENANT",
+  "bendahara.bku.manage": "TENANT"
 };

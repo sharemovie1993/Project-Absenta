@@ -34,6 +34,8 @@ export const STRUKTUR_CODES = {
   BKK: 'BKK',
   KABENG: 'KABENG',
   PEMBINA_ESKUL: 'PEMBINA_ESKUL',
+  BENDAHARA_BOS: 'BENDAHARA_BOS',                   // Bendahara Dana BOS (Reguler & Kinerja) — langsung di bawah Kepala Sekolah
+  BENDAHARA_BOPD: 'BENDAHARA_BOPD',                 // Bendahara Dana BOPD Provinsi — langsung di bawah Kepala Sekolah
   BENDAHARA_KOPERASI: 'BENDAHARA_KOPERASI',
   KETUA_KOPERASI: 'KETUA_KOPERASI',
   SEKRETARIS_KOPERASI: 'SEKRETARIS_KOPERASI',
@@ -87,6 +89,22 @@ export const DEFAULT_STRUKTUR_ORGANISASI: StrukturOrganisasiDef[] = [
     scope: 'facility', 
     scope_type: 'global',
     deskripsi: 'Mengelola sarana prasarana sekolah secara global',
+    order: 13
+  },
+  {
+    kode: STRUKTUR_CODES.BENDAHARA_BOS,
+    nama: 'Bendahara BOS',
+    scope: 'admin',
+    scope_type: 'global',
+    deskripsi: 'Pengelola RKAS, Buku Kas Umum (BKU), Pajak, & SPJ Dana BOS (Reguler & Kinerja) langsung di bawah Kepala Sekolah',
+    order: 13
+  },
+  {
+    kode: STRUKTUR_CODES.BENDAHARA_BOPD,
+    nama: 'Bendahara BOPD',
+    scope: 'admin',
+    scope_type: 'global',
+    deskripsi: 'Pengelola RKAS, Buku Kas Umum (BKU), Pajak, & SPJ Dana BOPD Provinsi langsung di bawah Kepala Sekolah',
     order: 13
   },
   { 

@@ -171,6 +171,14 @@ export function useCapabilities() {
       isKoperasiAuditor ||
       hasCoopManagementCap;
 
+    // Bendahara Dana BOS & BOPD (langsung di bawah Kepala Sekolah)
+    const isBendaharaBos = userPositions.includes('BENDAHARA_BOS');
+    const isBendaharaBopd = userPositions.includes('BENDAHARA_BOPD');
+    const isBendahara =
+      isBendaharaBos ||
+      isBendaharaBopd ||
+      can('dashboard.view.bendahara');
+
     // ═══════════════════════════════════════════════════════════════════
     // LEVEL 3: KOORDINATOR UNIT & PEMBINA
     // ═══════════════════════════════════════════════════════════════════
@@ -296,6 +304,9 @@ export function useCapabilities() {
       isTUKepala,
       isTuHead: isTUKepala,      // canonical alias
       isKoperasi,
+      isBendaharaBos,
+      isBendaharaBopd,
+      isBendahara,
 
       // Level 3
       isWaliKelas,

@@ -67,6 +67,9 @@ export function useUserRoleDashboards() {
     isKetarunaan,
     isPembinaDhuha,
     isKoperasi,
+    isBendaharaBos,
+    isBendaharaBopd,
+    isBendahara,
     isGerbang,
     isPiketGuru,
     isKepsek,
@@ -386,6 +389,29 @@ export function useUserRoleDashboards() {
         targetPath: '/cooperative/pos',
         color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400',
         roleEcosystem: 'koperasi',
+        category: 'kontrol',
+      });
+    }
+
+    // 14b. Bendahara BOS / BOPD (Langsung di bawah Kepala Sekolah)
+    if (isBendahara || isBendaharaBos || isBendaharaBopd || isAdminRole || isKepsek || can('dashboard.view.bendahara')) {
+      const bendaharaLabel =
+        isBendaharaBos && !isBendaharaBopd && !isAdminRole && !isKepsek
+          ? 'Dashboard Bendahara BOS'
+          : isBendaharaBopd && !isBendaharaBos && !isAdminRole && !isKepsek
+            ? 'Dashboard Bendahara BOPD'
+            : 'Dashboard Bendahara BOS/BOPD';
+      list.push({
+        id: 'dash-bendahara',
+        code: isBendaharaBopd && !isBendaharaBos ? 'BENDAHARA_BOPD' : 'BENDAHARA_BOS',
+        tabKey: 'bendahara',
+        label: bendaharaLabel,
+        shortLabel: 'Bendahara',
+        description: 'RKAS, Buku Kas Umum (BKU), Pajak & SPJ Dana BOS/BOPD',
+        icon: FileText,
+        targetPath: '/dashboard?tab=bendahara',
+        color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400',
+        roleEcosystem: 'portal',
         category: 'kontrol',
       });
     }

@@ -105,6 +105,7 @@ const SarprasDashboard = React.lazy(() => import('./SarprasDashboard').then(m =>
 const HubinDashboard = React.lazy(() => import('./HubinDashboard').then(m => ({ default: m.HubinDashboard })));
 // Koperasi Dashboard — clean role-patterned architecture
 const KoperasiDashboard = React.lazy(() => import('./KoperasiDashboard').then(m => ({ default: m.KoperasiDashboard })));
+const BendaharaDashboard = React.lazy(() => import('./BendaharaDashboard').then(m => ({ default: m.BendaharaDashboard })));
 // Koperasi Member View — universal role-ready view untuk anggota koperasi (Guru / Staf)
 const UniversalCoopMemberView = React.lazy(() => import('@/components/cooperative/dashboard/UniversalCoopMemberView').then(m => ({ default: m.UniversalCoopMemberView })));
 // BPBK Dashboard — clean role-patterned architecture
@@ -203,6 +204,9 @@ export const UnifiedStaffDashboard: React.FC = () => {
     isKoperasiSecretary,
     isKoperasiStore,
     isKoperasiAuditor,
+    isBendaharaBos,
+    isBendaharaBopd,
+    isBendahara,
     isPembimbingPkl: isPembimbingPklFromCaps,
     isFasilitatorP5,
     fasilitatorP5Count,
@@ -864,6 +868,8 @@ export const UnifiedStaffDashboard: React.FC = () => {
     if (isPembimbingPkl && !parts.includes('Pembimbing PKL')) parts.push('Pembimbing PKL');
 
     // Koperasi
+    if (isBendaharaBos) parts.push('Bendahara BOS');
+    if (isBendaharaBopd) parts.push('Bendahara BOPD');
     if (isKoperasiHead) parts.push('Ketua Koperasi');
     else if (isKoperasiFinance) parts.push('Bendahara Koperasi');
     else if (isKoperasiSecretary) parts.push('Sekretaris Koperasi');
@@ -1221,6 +1227,21 @@ export const UnifiedStaffDashboard: React.FC = () => {
       });
     }
 
+    // 4.6b Bendahara BOS / BOPD (Langsung di bawah Kepala Sekolah)
+    if (isBendahara || isBendaharaBos || isBendaharaBopd || (isAdminRole && !isKepsek) || can('dashboard.view.bendahara')) {
+      const bendaharaTabLabel =
+        isBendaharaBos && !isBendaharaBopd && !isAdminRole
+          ? 'Bendahara BOS'
+          : isBendaharaBopd && !isBendaharaBos && !isAdminRole
+            ? 'Bendahara BOPD'
+            : 'Bendahara BOS/BOPD';
+      list.push({
+        id: 'bendahara',
+        label: bendaharaTabLabel,
+        icon: Wallet,
+      });
+    }
+
     // 4.7 Konseling / BPBK (Khusus Guru BK / Konselor / Admin)
     if ((isBpbk || (isAdminRole && !isKepsek) || can('bpbk.view') || can('bpbk.manage')) && !isKepsek) {
       list.push({ 
@@ -1448,6 +1469,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
     if (activeTab === 'toolman' && (isToolman || isKabeng || isAdminRole || can('sarpras.view') || can('sarpras.manage'))) return;
     if (activeTab === 'ekskul' && (isPembinaEskul || isPelatihEskul || isKesiswaan || isAdminRole || can('kesiswaan.view') || can('kesiswaan.manage'))) return;
     if (activeTab === 'koperasi' && (isKoperasi || isDelegatedChairman || isAdminRole || can('coop.pos.access') || can('coop.manage'))) return;
+    if (activeTab === 'bendahara' && (isBendahara || isBendaharaBos || isBendaharaBopd || isAdminRole || isKepsek || can('dashboard.view.bendahara'))) return;
     if (activeTab === 'satpam' && (hasGerbangDuty || isGerbang || isPureGerbangStaff || isAdminRole || can('attendance.gate.scan'))) return;
 
     // Tunggu sampai tabs siap sebelum melakukan fallback
@@ -2238,6 +2260,29 @@ export const UnifiedStaffDashboard: React.FC = () => {
             </Suspense>
           </div>
           </EcosystemProvider>
+        )}
+
+        {/* 🏛️ TAB BENDAHARA BOS / BOPD: WORKSPACE PENATAUSAHAAN KEUANGAN */}
+        {visitedTabs.has('bendahara') && (
+          <div
+            key="tab-bendahara"
+            role="tabpanel"
+            aria-hidden={activeTab !== 'bendahara'}
+            className={cn("w-full min-w-0", activeTab === 'bendahara' ? "block" : "hidden")}
+          >
+            <Suspense fallback={
+              <div className="w-full space-y-4 py-4">
+                <div className="h-24 bg-slate-100 dark:bg-slate-800 rounded-2xl animate-pulse" />
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {[1, 2, 3, 4]?.map(i => (
+                    <div key={i} className="h-24 bg-slate-100 dark:bg-slate-800 rounded-2xl animate-pulse" />
+                  ))}
+                </div>
+              </div>
+            }>
+              <BendaharaDashboard />
+            </Suspense>
+          </div>
         )}
 
         {/* 🛍️ TAB KOPERASI SAYA: PORTAL ANGGOTA KOPERASI (GURU & STAF) */}

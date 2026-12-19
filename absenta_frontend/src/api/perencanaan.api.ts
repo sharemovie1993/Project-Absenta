@@ -180,4 +180,78 @@ export const perencanaanApi = {
     const res = await api.delete(`/perencanaan/rkas/${id}`);
     return res.data.data;
   },
+
+  // BKU & Realisasi Belanja (Bendahara BOS / BOPD)
+  getBkuWorkspace: async (params?: {
+    tahunPelajaranId?: string;
+    sumberDana?: string;
+    triwulan?: number;
+  }): Promise<BkuWorkspaceResponse> => {
+    const res = await api.get<{ success: boolean; data: BkuWorkspaceResponse }>(
+      '/perencanaan/bku',
+      { params }
+    );
+    return res.data.data;
+  },
+  createBku: async (payload: Partial<BkuTransaksiItem>) => {
+    const res = await api.post('/perencanaan/bku', payload);
+    return res.data.data;
+  },
+  deleteBku: async (id: string) => {
+    const res = await api.delete(`/perencanaan/bku/${id}`);
+    return res.data.data;
+  },
 };
+
+export interface BkuTransaksiItem {
+  id: string;
+  tahun_pelajaran_id: string;
+  rkas_anggaran_id?: string | null;
+  sumber_dana: SumberDanaCode;
+  jenis: 'PENERIMAAN' | 'PENGELUARAN';
+  metode: 'BANK' | 'TUNAI';
+  tanggal: string;
+  triwulan: number;
+  nomor_bukti?: string | null;
+  uraian: string;
+  nominal: number;
+  pajak_ppn: number;
+  pajak_pph: number;
+  ntpn_pajak?: string | null;
+  bukti_url?: string | null;
+  catatan?: string | null;
+  saldo_berjalan?: number;
+  RkasAnggaran?: {
+    id: string;
+    uraian: string;
+    sumber_dana: SumberDanaCode;
+    total_anggaran: number;
+    realisasi: number;
+  } | null;
+}
+
+export interface BkuWorkspaceResponse {
+  tahun_pelajaran: { id: string; tahun: string } | null;
+  can_manage: boolean;
+  summary: {
+    total_penerimaan: number;
+    total_pengeluaran: number;
+    saldo_akhir: number;
+    total_pajak_ppn: number;
+    total_pajak_pph: number;
+    total_pagu_rkas: number;
+    total_realisasi_rkas: number;
+    persen_serapan: number;
+    total_transaksi: number;
+  };
+  transactions: BkuTransaksiItem[];
+  rkas_options: Array<{
+    id: string;
+    uraian: string;
+    sumber_dana: SumberDanaCode;
+    total_anggaran: number;
+    realisasi: number;
+    status: string;
+    RktKegiatan?: { nama_kegiatan: string; kode_snp: SnpCode } | null;
+  }>;
+}

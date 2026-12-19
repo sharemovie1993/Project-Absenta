@@ -548,3 +548,9 @@ Source: seed_policies.ts + capabilities.ts + seed.ts
 
 - perencanaan.view
 - perencanaan.manage
+
+## bendahara
+
+- dashboard.view.bendahara
+- bendahara.bku.view
+- bendahara.bku.manage

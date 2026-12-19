@@ -24,6 +24,8 @@ const MANAGER_POSITIONS = new Set([
   'TU',
   'TU_KEPALA',
   'TU_KEUANGAN',
+  'BENDAHARA_BOS',
+  'BENDAHARA_BOPD',
   'SARPRAS',
   'KESISWAAN',
   'HUBIN',
@@ -427,4 +429,224 @@ export async function deleteRkas(tenantId: string, id: string) {
   if (!existing) throw new PerencanaanError('Rincian RKAS tidak ditemukan.', 404);
   await prisma.rkasAnggaran.delete({ where: { id } });
   return { deleted: true };
+}
+
+// ── BKU & REALISASI BELANJA (BENDAHARA BOS / BOPD) ──
+const bkuSchema = z.object({
+  tahun_pelajaran_id: z.string().trim().min(1, 'Tahun pelajaran wajib dipilih'),
+  rkas_anggaran_id: z.string().trim().optional().nullable(),
+  sumber_dana: z.enum(SUMBER_DANA_OPTIONS).default('BOS_REGULER'),
+  jenis: z.enum(['PENERIMAAN', 'PENGELUARAN']).default('PENGELUARAN'),
+  metode: z.enum(['BANK', 'TUNAI']).default('BANK'),
+  tanggal: z.string().trim().min(1, 'Tanggal transaksi wajib diisi'),
+  triwulan: z.coerce.number().int().min(1).max(4).optional(),
+  nomor_bukti: z.string().trim().max(80).optional().nullable(),
+  uraian: z.string().trim().min(3, 'Uraian transaksi minimal 3 karakter').max(300),
+  nominal: z.coerce.number().min(1, 'Nominal harus lebih dari 0'),
+  pajak_ppn: z.coerce.number().min(0).optional().default(0),
+  pajak_pph: z.coerce.number().min(0).optional().default(0),
+  ntpn_pajak: z.string().trim().max(60).optional().nullable(),
+  bukti_url: z.string().trim().max(2000).optional().nullable(),
+  catatan: z.string().trim().max(1000).optional().nullable(),
+});
+
+function inferTriwulanFromDate(d: Date): number {
+  const m = d.getMonth() + 1;
+  if (m <= 3) return 1;
+  if (m <= 6) return 2;
+  if (m <= 9) return 3;
+  return 4;
+}
+
+export async function getBkuWorkspace(
+  tenantId: string,
+  params: { tahunPelajaranId?: string; sumberDana?: string; triwulan?: number }
+) {
+  const tp = await resolveActiveTahunPelajaranId(tenantId, params.tahunPelajaranId);
+  const tpId = tp?.id || '';
+
+  const sumberFilter =
+    params.sumberDana === 'BOS'
+      ? { in: ['BOS_REGULER', 'BOS_KINERJA'] }
+      : params.sumberDana && params.sumberDana !== 'ALL'
+        ? params.sumberDana
+        : undefined;
+
+  const [transactions, rkasItems] = await Promise.all([
+    tpId
+      ? prisma.bkuTransaksi.findMany({
+          where: {
+            tenant_id: tenantId,
+            tahun_pelajaran_id: tpId,
+            ...(sumberFilter ? { sumber_dana: sumberFilter } : {}),
+            ...(params.triwulan ? { triwulan: params.triwulan } : {}),
+          },
+          orderBy: [{ tanggal: 'asc' }, { created_at: 'asc' }],
+          include: {
+            RkasAnggaran: {
+              select: { id: true, uraian: true, sumber_dana: true, total_anggaran: true, realisasi: true },
+            },
+          },
+        })
+      : Promise.resolve([]),
+    tpId
+      ? prisma.rkasAnggaran.findMany({
+          where: {
+            tenant_id: tenantId,
+            tahun_pelajaran_id: tpId,
+            ...(sumberFilter ? { sumber_dana: sumberFilter } : {}),
+          },
+          orderBy: [{ sumber_dana: 'asc' }, { created_at: 'desc' }],
+          select: {
+            id: true,
+            uraian: true,
+            sumber_dana: true,
+            total_anggaran: true,
+            realisasi: true,
+            status: true,
+            RktKegiatan: { select: { nama_kegiatan: true, kode_snp: true } },
+          },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  // Compute running balance (saldo berjalan) & totals
+  let runningSaldo = 0;
+  let totalPenerimaan = 0;
+  let totalPengeluaran = 0;
+  let totalPpn = 0;
+  let totalPph = 0;
+
+  const ledger = transactions.map((tx) => {
+    if (tx.jenis === 'PENERIMAAN') {
+      totalPenerimaan += tx.nominal || 0;
+      runningSaldo += tx.nominal || 0;
+    } else {
+      totalPengeluaran += tx.nominal || 0;
+      runningSaldo -= tx.nominal || 0;
+    }
+    totalPpn += tx.pajak_ppn || 0;
+    totalPph += tx.pajak_pph || 0;
+    return {
+      ...tx,
+      saldo_berjalan: runningSaldo,
+    };
+  });
+
+  const totalPaguRkas = rkasItems.reduce((acc, r) => acc + (r.total_anggaran || 0), 0);
+  const totalRealisasiRkas = rkasItems.reduce((acc, r) => acc + (r.realisasi || 0), 0);
+
+  return {
+    tahun_pelajaran: tp,
+    summary: {
+      total_penerimaan: totalPenerimaan,
+      total_pengeluaran: totalPengeluaran,
+      saldo_akhir: runningSaldo,
+      total_pajak_ppn: totalPpn,
+      total_pajak_pph: totalPph,
+      total_pagu_rkas: totalPaguRkas,
+      total_realisasi_rkas: totalRealisasiRkas,
+      persen_serapan: totalPaguRkas > 0 ? Math.round((totalRealisasiRkas / totalPaguRkas) * 1000) / 10 : 0,
+      total_transaksi: ledger.length,
+    },
+    transactions: ledger,
+    rkas_options: rkasItems,
+  };
+}
+
+export async function createBkuTransaksi(tenantId: string, rawBody: unknown, actor: PerencanaanActor) {
+  const parsed = bkuSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    throw new PerencanaanError(parsed.error.issues[0]?.message || 'Data transaksi BKU tidak valid.', 400);
+  }
+  const d = parsed.data;
+  const txDate = new Date(d.tanggal);
+  if (Number.isNaN(txDate.getTime())) {
+    throw new PerencanaanError('Format tanggal transaksi tidak valid.', 400);
+  }
+
+  return prisma.$transaction(async (tx) => {
+    let resolvedSumberDana = d.sumber_dana;
+    if (d.rkas_anggaran_id) {
+      const rkas = await tx.rkasAnggaran.findFirst({
+        where: { id: d.rkas_anggaran_id, tenant_id: tenantId },
+      });
+      if (!rkas) throw new PerencanaanError('Item RKAS tujuan tidak ditemukan.', 404);
+      resolvedSumberDana = rkas.sumber_dana as (typeof SUMBER_DANA_OPTIONS)[number];
+    }
+
+    const created = await tx.bkuTransaksi.create({
+      data: {
+        tenant_id: tenantId,
+        tahun_pelajaran_id: d.tahun_pelajaran_id,
+        rkas_anggaran_id: d.rkas_anggaran_id || null,
+        sumber_dana: resolvedSumberDana,
+        jenis: d.jenis,
+        metode: d.metode,
+        tanggal: txDate,
+        triwulan: d.triwulan || inferTriwulanFromDate(txDate),
+        nomor_bukti: d.nomor_bukti || null,
+        uraian: d.uraian,
+        nominal: d.nominal,
+        pajak_ppn: d.pajak_ppn,
+        pajak_pph: d.pajak_pph,
+        ntpn_pajak: d.ntpn_pajak || null,
+        bukti_url: d.bukti_url || null,
+        catatan: d.catatan || null,
+        created_by: actor.userId || null,
+      },
+    });
+
+    // ACID SSOT Sync: recalculate RkasAnggaran.realisasi if linked
+    if (created.rkas_anggaran_id) {
+      const sumAgg = await tx.bkuTransaksi.aggregate({
+        where: {
+          tenant_id: tenantId,
+          rkas_anggaran_id: created.rkas_anggaran_id,
+          jenis: 'PENGELUARAN',
+        },
+        _sum: { nominal: true },
+      });
+      const newRealisasi = sumAgg._sum.nominal || 0;
+      await tx.rkasAnggaran.update({
+        where: { id: created.rkas_anggaran_id },
+        data: {
+          realisasi: newRealisasi,
+          status: newRealisasi > 0 ? 'TEREALISASI' : 'DISETUJUI',
+        },
+      });
+    }
+
+    return created;
+  });
+}
+
+export async function deleteBkuTransaksi(tenantId: string, id: string) {
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.bkuTransaksi.findFirst({ where: { id, tenant_id: tenantId } });
+    if (!existing) throw new PerencanaanError('Transaksi BKU tidak ditemukan.', 404);
+
+    await tx.bkuTransaksi.delete({ where: { id } });
+
+    if (existing.rkas_anggaran_id) {
+      const sumAgg = await tx.bkuTransaksi.aggregate({
+        where: {
+          tenant_id: tenantId,
+          rkas_anggaran_id: existing.rkas_anggaran_id,
+          jenis: 'PENGELUARAN',
+        },
+        _sum: { nominal: true },
+      });
+      const newRealisasi = sumAgg._sum.nominal || 0;
+      await tx.rkasAnggaran.update({
+        where: { id: existing.rkas_anggaran_id },
+        data: {
+          realisasi: newRealisasi,
+          status: newRealisasi > 0 ? 'TEREALISASI' : 'RENCANA',
+        },
+      });
+    }
+
+    return { deleted: true };
+  });
 }

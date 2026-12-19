@@ -1457,5 +1457,31 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'attendance.student.view.stats',
     'attendance.events.view.list',
   ],
+
+  // Bendahara BOS (Reguler & Kinerja) — langsung di bawah Kepala Sekolah
+  [STRUKTUR_CODES.BENDAHARA_BOS]: [
+    'organization.scope.tenant_wide',
+    'dashboard.view.bendahara',
+    'perencanaan.view',
+    'perencanaan.manage',
+    'bendahara.bku.view',
+    'bendahara.bku.manage',
+    'core.sekolah.view.profile',
+    'academic.years.view.list',
+    'academic.semesters.view.list',
+  ],
+
+  // Bendahara BOPD (Provinsi) — langsung di bawah Kepala Sekolah
+  [STRUKTUR_CODES.BENDAHARA_BOPD]: [
+    'organization.scope.tenant_wide',
+    'dashboard.view.bendahara',
+    'perencanaan.view',
+    'perencanaan.manage',
+    'bendahara.bku.view',
+    'bendahara.bku.manage',
+    'core.sekolah.view.profile',
+    'academic.years.view.list',
+    'academic.semesters.view.list',
+  ],
 };
 

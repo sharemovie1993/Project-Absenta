@@ -14,6 +14,9 @@ import {
   createRkas,
   updateRkas,
   deleteRkas,
+  getBkuWorkspace,
+  createBkuTransaksi,
+  deleteBkuTransaksi,
 } from '../services/perencanaan.service';
 
 function getTenantId(request: any): string | undefined {
@@ -103,4 +106,28 @@ export async function perencanaanRoutes(fastify: any) {
   fastify.post('/rkas', pre, manageGuard(async (req, tenantId, actor) => createRkas(tenantId, req.body, actor)));
   fastify.put('/rkas/:id', pre, manageGuard(async (req, tenantId) => updateRkas(tenantId, String(req.params.id), req.body)));
   fastify.delete('/rkas/:id', pre, manageGuard(async (req, tenantId) => deleteRkas(tenantId, String(req.params.id))));
+
+  // BKU & Realisasi Belanja (Bendahara BOS / BOPD)
+  fastify.get(
+    '/bku',
+    pre,
+    viewGuard(async (req, tenantId, actor) => {
+      const q = (req.query || {}) as {
+        tahunPelajaranId?: string;
+        sumberDana?: string;
+        triwulan?: string;
+      };
+      const [bku, canManage] = await Promise.all([
+        getBkuWorkspace(tenantId, {
+          tahunPelajaranId: q.tahunPelajaranId,
+          sumberDana: q.sumberDana,
+          triwulan: q.triwulan ? Number(q.triwulan) : undefined,
+        }),
+        canManagePerencanaan(tenantId, actor),
+      ]);
+      return { ...bku, can_manage: canManage };
+    })
+  );
+  fastify.post('/bku', pre, manageGuard(async (req, tenantId, actor) => createBkuTransaksi(tenantId, req.body, actor)));
+  fastify.delete('/bku/:id', pre, manageGuard(async (req, tenantId) => deleteBkuTransaksi(tenantId, String(req.params.id))));
 }

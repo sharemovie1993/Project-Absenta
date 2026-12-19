@@ -319,6 +319,9 @@ function buildRoleBaselines(allPermissionIds: string[]): Record<string, string[]
     'academic.manage.academic',
     'perencanaan.view',
     'perencanaan.manage',
+    'dashboard.view.bendahara',
+    'bendahara.bku.view',
+    'bendahara.bku.manage',
     'academic.students.view.list',
     'academic.students.view.detail',
     'academic.students.view.history',
@@ -603,7 +606,7 @@ function buildRoleBaselines(allPermissionIds: string[]): Record<string, string[]
         id === 'sarpras.denah.view' ||
         id === 'academic.activities.grades.view' ||
         id === 'academic.structures.flags.view' ||
-        // Cooperative member capabilities â€” GURU anggota koperasi membutuhkan akses
+        // Cooperative member capabilities Ã¢â‚¬â€ GURU anggota koperasi membutuhkan akses
         // ke fitur ini namun capabilities-nya berdomain ORGANIZATIONAL sehingga
         // perlu di-whitelist di sini agar seed tidak gagal.
         id === 'cooperative.savings.view.list' ||
@@ -759,11 +762,11 @@ async function parseActionCatalog(): Promise<{ id: string; group: string; descri
 }
 
 export async function seedPolicies() {
-  console.log('ðŸš€ Starting Policy Engine Seeding (Consolidated)...');
+  console.log('Ã°Å¸Å¡â‚¬ Starting Policy Engine Seeding (Consolidated)...');
 
   // 1. Seed Permissions from Canonical Action Catalog
   const permissions = await parseActionCatalog();
-  console.log(`ðŸ“‹ Found ${permissions.length} actions in catalog.`);
+  console.log(`Ã°Å¸â€œâ€¹ Found ${permissions.length} actions in catalog.`);
 
   let seededCount = 0;
   for (const p of permissions) {
@@ -778,7 +781,7 @@ export async function seedPolicies() {
     });
     seededCount++;
   }
-  console.log(`âœ… Seeded ${seededCount} permissions to database.`);
+  console.log(`Ã¢Å“â€¦ Seeded ${seededCount} permissions to database.`);
 
   // Clean up obsolete/junk permissions in DB that are no longer in catalog
   const catalogIds = permissions.map(p => p.id);
@@ -789,11 +792,11 @@ export async function seedPolicies() {
     where: { id: { notIn: catalogIds } }
   });
   if (deleteOldPerms.count > 0) {
-    console.log(`ðŸ§¹ Cleaned up ${deleteOldPerms.count} obsolete permissions from DB.`);
+    console.log(`Ã°Å¸Â§Â¹ Cleaned up ${deleteOldPerms.count} obsolete permissions from DB.`);
   }
 
   // 2. Seed System Roles + RolePermissions (Strict, Canonical Only)
-  console.log('ðŸ”„ Processing Roles (Strict Canonical Baselines)...');
+  console.log('Ã°Å¸â€â€ž Processing Roles (Strict Canonical Baselines)...');
 
   const allDbPermissions = (await prisma.permission.findMany({ select: { id: true } })).map((p) => p.id);
   const validDbIds = new Set(allDbPermissions);
@@ -850,17 +853,17 @@ export async function seedPolicies() {
     await ensureTenantBaseRoles(tenant.id, prisma);
   }
 
-  console.log('âœ… RolePermissions seeded (strict canonical).');
+  console.log('Ã¢Å“â€¦ RolePermissions seeded (strict canonical).');
   
   // 3. Seed OrganizationalCapabilities from STRUKTUR_CAPABILITIES (Canonical)
-  console.log('ðŸ”„ Seeding OrganizationalCapabilities from src/config/position-capabilities via Service...');
+  console.log('Ã°Å¸â€â€ž Seeding OrganizationalCapabilities from src/config/position-capabilities via Service...');
   
   // Using the service ensures code reuse and single source of logic
   await strukturOrganisasiService.seedAllCapabilities();
 
-  console.log('âœ… OrganizationalCapabilities seeded.');
+  console.log('Ã¢Å“â€¦ OrganizationalCapabilities seeded.');
 
-  console.log('ðŸ Policy Engine Seeding Completed.');
+  console.log('Ã°Å¸ÂÂ Policy Engine Seeding Completed.');
 
 }
 
