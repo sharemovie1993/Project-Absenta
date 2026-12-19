@@ -10,6 +10,7 @@ import {
   type PkksSubIndikatorCode,
 } from '../constants/pkks-d3-indicators';
 import { instantiatePkksSaranPreset } from '@/modules/saran/services/saran.service';
+import { getPerencanaanPkksSummary } from '@/modules/perencanaan/services/perencanaan.service';
 
 export class PkksError extends Error {
   status: number;
@@ -842,7 +843,10 @@ export async function syncAutoBuktiDukung(tenantId: string, siklusId: string, ac
   const siklus = await prisma.pkksSiklus.findFirst({ where: { id: siklusId, tenant_id: tenantId } });
   if (!siklus) throw new PkksError('Siklus PKKS tidak ditemukan.', 404);
 
-  const radar = await buildLiveSsotRadar(tenantId, siklus.tahun_pelajaran_id, siklus.semester_id, siklus);
+  const [radar, perencanaanSummary] = await Promise.all([
+    buildLiveSsotRadar(tenantId, siklus.tahun_pelajaran_id, siklus.semester_id, siklus),
+    getPerencanaanPkksSummary(tenantId, siklus.tahun_pelajaran_id),
+  ]);
 
   const autoSpecs: Array<{
     kategori: PkksBuktiKategoriCode;
@@ -861,6 +865,16 @@ export async function syncAutoBuktiDukung(tenantId: string, siklusId: string, ac
         : 'Data KOSP pada Tahun Pelajaran aktif belum diisi di modul KOSP Builder.',
       referensi_data: radar.kosp,
       siap: radar.kosp.tersedia,
+    },
+    {
+      kategori: 'PERENCANAAN_SEKOLAH',
+      sumber_modul: 'PERENCANAAN_SEKOLAH',
+      judul: 'Dokumen Perencanaan Satuan Pendidikan (RKJM, RKT & RKAS)',
+      deskripsi: perencanaanSummary.tersedia
+        ? `Tercatat ${perencanaanSummary.total_rkjm} program RKJM, ${perencanaanSummary.total_rkt} kegiatan RKT (${perencanaanSummary.rkt_terlaksana} terlaksana), serta ${perencanaanSummary.total_rkas_items} rincian RKAS (Total Rp ${Math.round(perencanaanSummary.total_anggaran).toLocaleString('id-ID')}).`
+        : 'Data RKJM, RKT, dan RKAS pada Tahun Pelajaran aktif belum diisi di modul Perencanaan Sekolah.',
+      referensi_data: perencanaanSummary,
+      siap: perencanaanSummary.tersedia,
     },
     {
       kategori: 'KEHADIRAN_GURU',

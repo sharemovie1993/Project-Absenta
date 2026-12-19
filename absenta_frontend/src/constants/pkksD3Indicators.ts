@@ -142,7 +142,7 @@ export const PKKS_DOKUMEN_AKUNTABILITAS_META: Array<{
     kategori: 'PERENCANAAN_SEKOLAH',
     label: 'Perencanaan Satuan Pendidikan (RKJM / RKT / RKAS)',
     deskripsi: 'Rencana kerja jangka menengah, rencana kerja tahunan, dan rencana anggaran sekolah.',
-    sumber_absenta: 'Katalog PPID & Arsip Dokumen Sekolah',
+    sumber_absenta: 'Perencanaan Sekolah (RKJM/RKT/RKAS) & PPID',
   },
   {
     kategori: 'LAPORAN_SEKOLAH',

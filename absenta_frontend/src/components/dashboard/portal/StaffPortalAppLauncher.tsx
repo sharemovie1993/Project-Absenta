@@ -278,6 +278,14 @@ export const StaffPortalAppLauncher: React.FC<StaffPortalAppLauncherProps> = ({
               bgLightClass: 'bg-emerald-50 dark:bg-emerald-950/60',
               path: '/pkks',
             },
+            {
+              id: 'b2-perencanaan-sekolah',
+              title: 'RKJM / RKT / RKAS',
+              iconComp: FileText,
+              colorClass: 'text-sky-600 dark:text-sky-400',
+              bgLightClass: 'bg-sky-50 dark:bg-sky-950/60',
+              path: '/perencanaan-sekolah',
+            },
           ]
         : []),
       {

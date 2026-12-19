@@ -7915,3 +7915,91 @@ model PkksVisitasiCatatan {
   @@index([tenant_id, siklus_id, created_at])
   @@map("pkks_visitasi_catatan")
 }
+
+// =============================================================================
+// MODUL PERENCANAAN SATUAN PENDIDIKAN (RKJM, RKT & RKAS — SSOT PILAR 2 PKKS)
+// =============================================================================
+
+model RkjmProgram {
+  id                String   @id @default(uuid())
+  tenant_id         String
+  periode_mulai     Int
+  periode_selesai   Int
+  kode_snp          String   @db.VarChar(40) // ISI | PROSES | SKL | PTK | SARPRAS | PENGELOLAAN | PEMBIAYAAN | PENILAIAN
+  indikator_pbd     String?  @db.VarChar(40) // A1 | A2 | A3 | D1 | D2 | D3 | D4 | D6 | D8 | E1
+  nama_program      String   @db.VarChar(220)
+  sasaran           String?  @db.Text
+  indikator_kinerja String?  @db.Text
+  penanggung_jawab  String?  @db.VarChar(80)
+  target_tahun_1    Boolean  @default(true)
+  target_tahun_2    Boolean  @default(true)
+  target_tahun_3    Boolean  @default(true)
+  target_tahun_4    Boolean  @default(true)
+  status            String   @default("AKTIF") @db.VarChar(20) // AKTIF | SELESAI | ARSIP
+  created_by        String?
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  RktKegiatan RktKegiatan[]
+
+  @@index([tenant_id, periode_mulai, periode_selesai])
+  @@index([tenant_id, kode_snp])
+  @@map("rkjm_program")
+}
+
+model RktKegiatan {
+  id                     String   @id @default(uuid())
+  tenant_id              String
+  tahun_pelajaran_id     String
+  rkjm_program_id        String?
+  kode_snp               String   @db.VarChar(40)
+  indikator_pbd          String?  @db.VarChar(40)
+  nama_kegiatan          String   @db.VarChar(220)
+  tujuan                 String?  @db.Text
+  indikator_keberhasilan String?  @db.Text
+  penanggung_jawab       String?  @db.VarChar(80)
+  bulan_pelaksanaan      Json? // Array<number> 1..12
+  status                 String   @default("RENCANA") @db.VarChar(20) // RENCANA | BERJALAN | TERLAKSANA | DITUNDA
+  created_by             String?
+  created_at             DateTime @default(now())
+  updated_at             DateTime @updatedAt
+
+  RkjmProgram  RkjmProgram?   @relation(fields: [rkjm_program_id], references: [id], onDelete: SetNull)
+  RkasAnggaran RkasAnggaran[]
+
+  @@index([tenant_id, tahun_pelajaran_id])
+  @@index([tenant_id, kode_snp])
+  @@index([rkjm_program_id])
+  @@map("rkt_kegiatan")
+}
+
+model RkasAnggaran {
+  id                 String   @id @default(uuid())
+  tenant_id          String
+  tahun_pelajaran_id String
+  rkt_kegiatan_id    String
+  kode_rekening      String?  @db.VarChar(50)
+  uraian             String   @db.VarChar(250)
+  sumber_dana        String   @default("BOS_REGULER") @db.VarChar(30) // BOS_REGULER | BOS_KINERJA | BOPD | KOMITE | LAINNYA
+  volume             Float    @default(1)
+  satuan             String   @default("Paket") @db.VarChar(40)
+  harga_satuan       Float    @default(0)
+  total_anggaran     Float    @default(0)
+  tw1                Float    @default(0)
+  tw2                Float    @default(0)
+  tw3                Float    @default(0)
+  tw4                Float    @default(0)
+  realisasi          Float    @default(0)
+  status             String   @default("RENCANA") @db.VarChar(20) // RENCANA | DISETUJUI | TEREALISASI
+  catatan            String?  @db.Text
+  created_by         String?
+  created_at         DateTime @default(now())
+  updated_at         DateTime @updatedAt
+
+  RktKegiatan RktKegiatan @relation(fields: [rkt_kegiatan_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id, tahun_pelajaran_id])
+  @@index([tenant_id, sumber_dana])
+  @@index([rkt_kegiatan_id])
+  @@map("rkas_anggaran")
+}

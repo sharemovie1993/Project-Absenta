@@ -216,6 +216,25 @@ export const ABSENTA_APPS_REGISTRY: AbsentaApp[] = [
     category: 'MANAJEMEN',
   },
 
+  // 6d. Perencanaan Sekolah (RKJM, RKT & RKAS — SSOT Pilar 2 PKKS)
+  {
+    id: 'perencanaan-sekolah',
+    name: 'RKJM / RKT / RKAS',
+    description: 'Perencanaan strategis 4 tahunan, rencana kerja tahunan, dan anggaran sekolah berbasis 8 SNP & Rapor Pendidikan',
+    icon: FileText,
+    iconName: 'FileSpreadsheet',
+    color: {
+      bg: 'bg-sky-500/10 dark:bg-sky-500/20',
+      text: 'text-sky-600 dark:text-sky-400',
+      badge: 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200',
+      hover: 'hover:border-sky-300 dark:hover:border-sky-700 hover:bg-sky-50/50 dark:hover:bg-sky-950/20',
+      gradient: 'from-sky-600 to-indigo-600',
+    },
+    defaultPath: '/perencanaan-sekolah',
+    pathPrefixes: ['/perencanaan-sekolah'],
+    category: 'MANAJEMEN',
+  },
+
   // 7. WhatsApp
   {
     id: 'whatsapp',

@@ -83,9 +83,15 @@ const SuratKeluarView = lazy(() =>
 const KotakSaranView = lazy(() =>
   import('@/components/saran/KotakSaranView').then((m) => ({ default: m.KotakSaranView }))
 );
+const PerencanaanSekolahView = lazy(() =>
+  import('@/components/perencanaan/PerencanaanSekolahView').then((m) => ({
+    default: m.PerencanaanSekolahView,
+  }))
+);
 
 type PkksSourceModalKey =
   | 'kosp'
+  | 'perencanaan'
   | 'kehadiran'
   | 'supervisi'
   | 'perangkat'
@@ -96,13 +102,14 @@ type PkksSourceModalKey =
 
 const SOURCE_MODAL_TITLES: Record<PkksSourceModalKey, string> = {
   kosp: 'KOSP Satuan Pendidikan (KOSP Builder)',
+  perencanaan: 'Perencanaan Sekolah (RKJM • RKT • RKAS)',
   kehadiran: 'Monitoring Kehadiran & Mengajar Guru',
   supervisi: 'Supervisi Akademik Guru',
   perangkat: 'Perangkat Ajar Kurikulum',
   rapat: 'Rapat & Komunitas Belajar Sekolah',
   ppid: 'PPID — Daftar Informasi Publik Sekolah',
   persuratan: 'Persuratan — Arsip Surat Keluar Sekolah',
-  saran: 'Kotak Saran Digital & Refleksi Warga (PKKS)',
+  saran: 'Kotak Saran Digital & Refleksi Warga',
 };
 
 export interface UniversalPkksPortfolioViewProps {
@@ -149,6 +156,8 @@ const resolveBuktiSourceModal = (b: PkksBuktiDukungItem): PkksSourceModalKey | n
   switch (b.sumber_modul) {
     case 'KOSP_BUILDER':
       return 'kosp';
+    case 'PERENCANAAN_SEKOLAH':
+      return 'perencanaan';
     case 'REKAP_KEHADIRAN':
       return 'kehadiran';
     case 'SUPERVISI_GURU':
@@ -1914,6 +1923,9 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                                     if (b.sumber_modul === 'KOSP_BUILDER') {
                                       setKospAutoOpenPrint(true);
                                       setActiveSourceModal('kosp');
+                                    } else if (b.sumber_modul === 'PERENCANAAN_SEKOLAH') {
+                                      setKospAutoOpenPrint(true);
+                                      setActiveSourceModal('perencanaan');
                                     } else if (b.file_url) {
                                       window.open(resolveProfilePhotoUrl(b.file_url), '_blank', 'noopener,noreferrer');
                                     } else {
@@ -2287,6 +2299,20 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
               >
                 {activeSourceModal === 'kosp' && (
                   <KospBuilderView
+                    isModal={true}
+                    hideLayout={true}
+                    readOnly={readOnly}
+                    tahunPelajaranId={effectiveTpId}
+                    autoOpenPrint={kospAutoOpenPrint}
+                    onClose={() => {
+                      setActiveSourceModal(null);
+                      setKospAutoOpenPrint(false);
+                      void refetch();
+                    }}
+                  />
+                )}
+                {activeSourceModal === 'perencanaan' && (
+                  <PerencanaanSekolahView
                     isModal={true}
                     hideLayout={true}
                     readOnly={readOnly}

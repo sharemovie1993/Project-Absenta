@@ -141,6 +141,7 @@ export function useBottomNavTabs(): UseBottomNavTabsReturn {
           { id: 'ppid', label: 'Layanan PPID', icon: Scale, targetPath: `/dashboard?tab=${kepsekBaseTab}&subtab=ppid`, color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400' },
           { id: 'kotak_saran', label: 'Kotak Saran', icon: MessageSquare, targetPath: `/dashboard?tab=${kepsekBaseTab}&subtab=kotak_saran`, color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
           { id: 'pkks', label: 'Portofolio PKKS', icon: ClipboardCheck, targetPath: `/dashboard?tab=${kepsekBaseTab}&subtab=pkks`, color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
+          { id: 'perencanaan', label: 'RKJM / RKT / RKAS', icon: FileText, targetPath: '/perencanaan-sekolah', color: 'bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400' },
         ],
       },
       {
@@ -326,6 +327,13 @@ export function useBottomNavTabs(): UseBottomNavTabsReturn {
                   icon: ClipboardCheck,
                   targetPath: '/pkks',
                   color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400',
+                },
+                {
+                  id: 'perencanaan',
+                  label: 'RKJM / RKT / RKAS',
+                  icon: FileText,
+                  targetPath: '/perencanaan-sekolah',
+                  color: 'bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400',
                 },
               ]
             : []),

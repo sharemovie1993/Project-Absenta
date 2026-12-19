@@ -59,6 +59,7 @@ const PublicKotakSaranPage = lazy(() => import('./pages/public/PublicKotakSaranP
 const KotakSaranPage = lazy(() => import('./pages/saran/KotakSaranPage'));
 const PublicPkksVisitasiPage = lazy(() => import('./pages/public/PublicPkksVisitasiPage'));
 const PkksPortfolioPage = lazy(() => import('./pages/pkks/PkksPortfolioPage'));
+const PerencanaanSekolahPage = lazy(() => import('./pages/perencanaan/PerencanaanSekolahPage'));
 const PublicDenahRaporPage = lazy(() => import('./pages/public/PublicDenahRaporPage'));
 const PublicArticleDetailPage = lazy(() => import('./pages/public/portal/PublicArticleDetailPage').then(m => ({ default: m.PublicArticleDetailPage })));
 const PublicKaihPage = lazy(() => import('./pages/public/portal/programs/PublicKaihPage'));
@@ -649,6 +650,7 @@ function App() {
                     <Route path="/onboarding" element={<OnboardingDashboard />} />
                     <Route path="/kotak-saran" element={<KotakSaranPage />} />
                     <Route path="/pkks" element={<PkksPortfolioPage />} />
+                    <Route path="/perencanaan-sekolah" element={<PerencanaanSekolahPage />} />
                     <Route path="/dashboard" element={
                       <RoleSwitch
                         superadmin={<Navigate to="/tenants" replace />}

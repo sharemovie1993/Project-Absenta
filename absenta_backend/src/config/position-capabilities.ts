@@ -118,6 +118,8 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'organization.scope.tenant_wide',
     'dashboard.view.tu',
     'core.tenants.view.detail',
+    'perencanaan.view',
+    'perencanaan.manage',
 
     // Surat Masuk & Disposisi
     'correspondence.inbox.view',
@@ -140,6 +142,8 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'organization.scope.tenant_wide',
     'dashboard.view.tu',
     'core.tenants.view.detail',
+    'perencanaan.view',
+    'perencanaan.manage',
 
     // Referensi Data Siswa & Guru
     'academic.students.view.list',
@@ -162,6 +166,8 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'organization.scope.tenant_wide',
     'dashboard.view.tu',
     'core.tenants.view.detail',
+    'perencanaan.view',
+    'perencanaan.manage',
 
     // Master Data Induk Siswa & Dapodik
     'academic.students.view.list',
@@ -243,6 +249,8 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'organization.scope.tenant_wide',
     'dashboard.view.tu',
     'core.tenants.view.detail',
+    'perencanaan.view',
+    'perencanaan.manage',
 
     // Administrasi Logistik & Labeling Aset (KIB) & Denah
     'sarpras.inventory.view.list',
@@ -264,6 +272,8 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'organization.scope.tenant_wide',
     'dashboard.view.tu',
     'core.tenants.view.detail',
+    'perencanaan.view',
+    'perencanaan.manage',
 
     // Master Data Induk Siswa, Buku Induk, Mutasi, Transisi & Kartu Pelajar
     'academic.students.view.list',
@@ -295,6 +305,8 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'organization.scope.tenant_wide',
     'dashboard.view.tu',
     'core.tenants.view.detail',
+    'perencanaan.view',
+    'perencanaan.manage',
 
     // Referensi Siswa, PTK & Struktur
     'academic.students.view.list',
@@ -321,6 +333,8 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'organization.scope.tenant_wide',
     'dashboard.view.tu',
     'core.tenants.view.detail',
+    'perencanaan.view',
+    'perencanaan.manage',
     'academic.students.view.list',
     'academic.students.view.detail',
     'academic.teachers.view.list',
@@ -342,6 +356,8 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'organization.scope.tenant_wide',
     'dashboard.view.tu',
     'core.tenants.view.detail',
+    'perencanaan.view',
+    'perencanaan.manage',
     'academic.students.view.list',
     'academic.teachers.view.list',
     'academic.structures.view.list',
@@ -358,6 +374,8 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'organization.scope.tenant_wide',
     'dashboard.view.tu',
     'core.tenants.view.detail',
+    'perencanaan.view',
+    'perencanaan.manage',
     'academic.students.view.list',
     'academic.teachers.view.list',
     'academic.structures.view.list',
@@ -375,6 +393,8 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'organization.scope.tenant_wide',
     'dashboard.view.tu',
     'core.tenants.view.detail',
+    'perencanaan.view',
+    'perencanaan.manage',
     'tu.support.tasks.view',
   ],
 
@@ -673,6 +693,8 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'organization.scope.tenant_wide',
     'dashboard.view.kurikulum',
     'academic.manage.academic',
+    'perencanaan.view',
+    'perencanaan.manage',
     'academic.activities.view.grouped',
     'academic.activities.types.view',
     'academic.activities.types.manage',
@@ -893,6 +915,8 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'organization.scope.tenant_wide',
     'dashboard.view.tu',
     'core.tenants.view.detail',
+    'perencanaan.view',
+    'perencanaan.manage',
 
     // Supervisi Staf TU
     'tu.staff.view.list',

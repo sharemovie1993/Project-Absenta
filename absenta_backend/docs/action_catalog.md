@@ -543,3 +543,8 @@ Source: seed_policies.ts + capabilities.ts + seed.ts
 - whatsapp.manage.config
 - whatsapp.send.test
 
+
+## perencanaan
+
+- perencanaan.view
+- perencanaan.manage

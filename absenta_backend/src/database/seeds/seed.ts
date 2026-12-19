@@ -276,6 +276,7 @@ async function main() {
         { label: 'Perangkat Ajar', icon: 'FileText', path: '/kurikulum/perangkat', required_capability: 'academic.teaching.view, academic.manage.academic' },
         { label: 'Rekap KBM', icon: 'BarChart2', path: '/kurikulum/rekap-kbm', required_capability: 'academic.teaching.rekap, academic.manage.academic' },
         { label: 'Dokumen KOSP', icon: 'Sparkles', path: '/kurikulum/kosp-builder', required_capability: 'academic.manage.academic, academic.structures.view.list' },
+        { label: 'RKJM / RKT / RKAS', icon: 'FileSpreadsheet', path: '/perencanaan-sekolah', required_capability: 'perencanaan.view, perencanaan.manage, academic.manage.academic' },
         // Divider 3
         { label: 'divider', icon: null, path: null },
         // Klaster 4: Supervisi & Evaluasi
