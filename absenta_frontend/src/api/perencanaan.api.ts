@@ -217,10 +217,10 @@ export const perencanaanApi = {
     return String(url);
   },
   applyPreset: async (payload: {
-    mode: 'RKJM_ONLY' | 'FULL_BUNDLE';
+    mode: 'RKJM_ONLY' | 'RKT_ONLY' | 'FULL_BUNDLE';
     tahun_pelajaran_id?: string;
   }): Promise<{
-    mode: 'RKJM_ONLY' | 'FULL_BUNDLE';
+    mode: 'RKJM_ONLY' | 'RKT_ONLY' | 'FULL_BUNDLE';
     jenjang: string;
     periode: string;
     created_rkjm: number;

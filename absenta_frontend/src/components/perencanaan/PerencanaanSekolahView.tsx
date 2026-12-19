@@ -109,7 +109,7 @@ export const PerencanaanSekolahView: React.FC<UniversalPerencanaanSekolahViewPro
     };
 
     const applyPresetMut = useMutation({
-      mutationFn: (mode: 'RKJM_ONLY' | 'FULL_BUNDLE') =>
+      mutationFn: (mode: 'RKJM_ONLY' | 'RKT_ONLY' | 'FULL_BUNDLE') =>
         perencanaanApi.applyPreset({
           mode,
           tahun_pelajaran_id: effectiveTpId,
@@ -394,7 +394,7 @@ export const PerencanaanSekolahView: React.FC<UniversalPerencanaanSekolahViewPro
           isOpen={canEdit && presetModalOpen}
           onClose={() => !applyPresetMut.isPending && setPresetModalOpen(false)}
           title="Terapkan Preset Perencanaan Sekolah (8 SNP)"
-          size="lg"
+          size="2xl"
         >
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800">
@@ -409,17 +409,17 @@ export const PerencanaanSekolahView: React.FC<UniversalPerencanaanSekolahViewPro
               Pilih paket template standar nasional (8 SNP &amp; PBD) yang otomatis menyesuaikan karakteristik jenjang <strong>{jenjang.toUpperCase()}</strong> (redaksi kurikulum, program unggulan, penanggung jawab, hingga sumber dana). Aman dijalankan berulang kali karena sistem <strong>anti-duplikat</strong>, dan seluruh isian tetap bebas diedit atau dihapus.
             </p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/60 flex flex-col justify-between gap-3">
                 <div className="space-y-1.5">
                   <span className="inline-block px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-[10px] font-black uppercase">
-                    Ringkas • 8 Program
+                    4 Tahunan • 8 Program
                   </span>
                   <h3 className="text-sm font-black text-slate-900 dark:text-white">
                     Preset RKJM Saja
                   </h3>
                   <p className="text-[11px] text-slate-500 leading-relaxed">
-                    Mengisi 8 Program Strategis 4 Tahunan lengkap (Standar Isi, Proses, SKL, PTK, Sarpras, Pengelolaan, Pembiayaan, Penilaian). Cocok bila ingin menyusun RKT &amp; RKAS sendiri.
+                    Mengisi 8 Program Strategis 4 Tahunan lengkap mencakup seluruh 8 SNP. Cocok bila ingin menyusun RKT &amp; RKAS sendiri.
                   </p>
                 </div>
                 <Button
@@ -433,7 +433,34 @@ export const PerencanaanSekolahView: React.FC<UniversalPerencanaanSekolahViewPro
                   ) : (
                     <Sparkles className="w-3.5 h-3.5" />
                   )}
-                  <span>Terapkan 8 Program RKJM</span>
+                  <span>Terapkan RKJM</span>
+                </Button>
+              </div>
+
+              <div className="p-4 rounded-2xl border border-sky-200 dark:border-sky-800 bg-sky-50/50 dark:bg-sky-950/20 flex flex-col justify-between gap-3">
+                <div className="space-y-1.5">
+                  <span className="inline-block px-2 py-0.5 rounded-md bg-sky-100 dark:bg-sky-900 text-sky-800 dark:text-sky-200 text-[10px] font-black uppercase">
+                    Tahunan • 8 Kegiatan
+                  </span>
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                    Preset RKT Saja
+                  </h3>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Mengisi 8 Kegiatan RKT TP {tpNama} lengkap dengan jadwal bulan pelaksanaan dan otomatis tertaut ke Program RKJM per SNP.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  disabled={applyPresetMut.isPending}
+                  onClick={() => applyPresetMut.mutate('RKT_ONLY')}
+                  className="w-full rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                >
+                  {applyPresetMut.isPending ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5" />
+                  )}
+                  <span>Terapkan RKT</span>
                 </Button>
               </div>
 
@@ -443,10 +470,10 @@ export const PerencanaanSekolahView: React.FC<UniversalPerencanaanSekolahViewPro
                     Siap Pakai Lengkap
                   </span>
                   <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                    Paket RKJM + RKT + RKAS
+                    RKJM + RKT + RKAS
                   </h3>
                   <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Mengisi 8 Program RKJM, 8 Kegiatan RKT TP {tpNama}, dan 9 Template Pos Belanja RKAS (BOS &amp; BOPD) lengkap dengan kode rekening &amp; jadwal triwulan. Tinggal sesuaikan pagu riil.
+                    Mengisi 8 RKJM, 8 RKT TP {tpNama}, dan 9 Template Pos Belanja RKAS lengkap dengan kode rekening &amp; jadwal triwulan.
                   </p>
                 </div>
                 <Button
@@ -460,7 +487,7 @@ export const PerencanaanSekolahView: React.FC<UniversalPerencanaanSekolahViewPro
                   ) : (
                     <Sparkles className="w-3.5 h-3.5" />
                   )}
-                  <span>Terapkan Paket Lengkap</span>
+                  <span>Terapkan Lengkap</span>
                 </Button>
               </div>
             </div>

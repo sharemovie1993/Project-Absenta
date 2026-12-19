@@ -774,7 +774,7 @@ export async function deleteBkuTransaksi(tenantId: string, id: string) {
 
 // ── PRESET RKJM / RKT / RKAS SIAP PAKAI (8 SNP, JENJANG-AWARE, ANTI-DUPLIKAT) ──
 const presetSchema = z.object({
-  mode: z.enum(['RKJM_ONLY', 'FULL_BUNDLE']).default('RKJM_ONLY'),
+  mode: z.enum(['RKJM_ONLY', 'RKT_ONLY', 'FULL_BUNDLE']).default('RKJM_ONLY'),
   tahun_pelajaran_id: z.string().trim().optional(),
 });
 
@@ -1401,8 +1401,8 @@ export async function applyPerencanaanPreset(
     resolveActiveTahunPelajaranId(tenantId, tahun_pelajaran_id),
   ]);
 
-  if (mode === 'FULL_BUNDLE' && !tp?.id) {
-    throw new PerencanaanError('Tahun pelajaran aktif belum ditemukan untuk menerapkan RKT & RKAS.', 400);
+  if ((mode === 'RKT_ONLY' || mode === 'FULL_BUNDLE') && !tp?.id) {
+    throw new PerencanaanError('Tahun pelajaran aktif belum ditemukan untuk menerapkan RKT / RKAS.', 400);
   }
 
   // Infer periode 4 tahunan dari tahun pelajaran aktif (misal "2026/2027" -> 2026..2030)
@@ -1421,6 +1421,10 @@ export async function applyPerencanaanPreset(
     const rkjmByName = new Map(
       existingRkjms.map((p) => [p.nama_program.trim().toLowerCase(), p.id])
     );
+    const rkjmBySnp = new Map<string, string>();
+    for (const p of existingRkjms) {
+      if (!rkjmBySnp.has(p.kode_snp)) rkjmBySnp.set(p.kode_snp, p.id);
+    }
 
     const existingRkts = tp?.id
       ? await tx.rktKegiatan.findMany({
@@ -1449,36 +1453,39 @@ export async function applyPerencanaanPreset(
 
     for (const prog of catalog) {
       const rkjmKey = prog.nama_program.trim().toLowerCase();
-      let rkjmId = rkjmByName.get(rkjmKey);
+      let rkjmId = rkjmByName.get(rkjmKey) || (mode === 'RKT_ONLY' ? rkjmBySnp.get(prog.kode_snp) : undefined);
 
-      if (!rkjmId) {
-        const created = await tx.rkjmProgram.create({
-          data: {
-            tenant_id: tenantId,
-            periode_mulai: startYear,
-            periode_selesai: endYear,
-            kode_snp: prog.kode_snp,
-            indikator_pbd: prog.indikator_pbd,
-            nama_program: prog.nama_program,
-            sasaran: prog.sasaran,
-            indikator_kinerja: prog.indikator_kinerja,
-            penanggung_jawab: prog.penanggung_jawab,
-            target_tahun_1: true,
-            target_tahun_2: true,
-            target_tahun_3: true,
-            target_tahun_4: true,
-            status: 'AKTIF',
-            created_by: actor.userId || null,
-          },
-        });
-        rkjmId = created.id;
-        rkjmByName.set(rkjmKey, rkjmId);
-        createdRkjm += 1;
-      } else {
-        skipped += 1;
+      if (mode !== 'RKT_ONLY') {
+        if (!rkjmId) {
+          const created = await tx.rkjmProgram.create({
+            data: {
+              tenant_id: tenantId,
+              periode_mulai: startYear,
+              periode_selesai: endYear,
+              kode_snp: prog.kode_snp,
+              indikator_pbd: prog.indikator_pbd,
+              nama_program: prog.nama_program,
+              sasaran: prog.sasaran,
+              indikator_kinerja: prog.indikator_kinerja,
+              penanggung_jawab: prog.penanggung_jawab,
+              target_tahun_1: true,
+              target_tahun_2: true,
+              target_tahun_3: true,
+              target_tahun_4: true,
+              status: 'AKTIF',
+              created_by: actor.userId || null,
+            },
+          });
+          rkjmId = created.id;
+          rkjmByName.set(rkjmKey, rkjmId);
+          if (!rkjmBySnp.has(prog.kode_snp)) rkjmBySnp.set(prog.kode_snp, rkjmId);
+          createdRkjm += 1;
+        } else {
+          skipped += 1;
+        }
       }
 
-      if (mode === 'FULL_BUNDLE' && tp?.id) {
+      if ((mode === 'RKT_ONLY' || mode === 'FULL_BUNDLE') && tp?.id) {
         for (const rktDef of prog.rkts) {
           const rktKey = rktDef.nama_kegiatan.trim().toLowerCase();
           let rktId = rktByName.get(rktKey);
@@ -1488,7 +1495,7 @@ export async function applyPerencanaanPreset(
               data: {
                 tenant_id: tenantId,
                 tahun_pelajaran_id: tp.id,
-                rkjm_program_id: rkjmId,
+                rkjm_program_id: rkjmId || null,
                 kode_snp: prog.kode_snp,
                 indikator_pbd: prog.indikator_pbd,
                 nama_kegiatan: rktDef.nama_kegiatan,
@@ -1507,38 +1514,40 @@ export async function applyPerencanaanPreset(
             skipped += 1;
           }
 
-          for (const rkasDef of rktDef.rkas) {
-            const rkasKey = `${rktId}::${rkasDef.uraian.trim().toLowerCase()}`;
-            if (rkasKeySet.has(rkasKey)) {
-              skipped += 1;
-              continue;
+          if (mode === 'FULL_BUNDLE') {
+            for (const rkasDef of rktDef.rkas) {
+              const rkasKey = `${rktId}::${rkasDef.uraian.trim().toLowerCase()}`;
+              if (rkasKeySet.has(rkasKey)) {
+                skipped += 1;
+                continue;
+              }
+              const totalAnggaran = Math.round(rkasDef.volume * rkasDef.harga_satuan);
+              const [tw1, tw2, tw3, tw4] = rkasDef.tw_split || [totalAnggaran, 0, 0, 0];
+              await tx.rkasAnggaran.create({
+                data: {
+                  tenant_id: tenantId,
+                  tahun_pelajaran_id: tp.id,
+                  rkt_kegiatan_id: rktId,
+                  kode_rekening: rkasDef.kode_rekening,
+                  uraian: rkasDef.uraian,
+                  sumber_dana: rkasDef.sumber_dana,
+                  volume: rkasDef.volume,
+                  satuan: rkasDef.satuan,
+                  harga_satuan: rkasDef.harga_satuan,
+                  total_anggaran: totalAnggaran,
+                  tw1,
+                  tw2,
+                  tw3,
+                  tw4,
+                  realisasi: 0,
+                  status: 'RENCANA',
+                  catatan: 'Template preset standar — silakan sesuaikan volume & harga satuan sesuai pagu sekolah.',
+                  created_by: actor.userId || null,
+                },
+              });
+              rkasKeySet.add(rkasKey);
+              createdRkas += 1;
             }
-            const totalAnggaran = Math.round(rkasDef.volume * rkasDef.harga_satuan);
-            const [tw1, tw2, tw3, tw4] = rkasDef.tw_split || [totalAnggaran, 0, 0, 0];
-            await tx.rkasAnggaran.create({
-              data: {
-                tenant_id: tenantId,
-                tahun_pelajaran_id: tp.id,
-                rkt_kegiatan_id: rktId,
-                kode_rekening: rkasDef.kode_rekening,
-                uraian: rkasDef.uraian,
-                sumber_dana: rkasDef.sumber_dana,
-                volume: rkasDef.volume,
-                satuan: rkasDef.satuan,
-                harga_satuan: rkasDef.harga_satuan,
-                total_anggaran: totalAnggaran,
-                tw1,
-                tw2,
-                tw3,
-                tw4,
-                realisasi: 0,
-                status: 'RENCANA',
-                catatan: 'Template preset standar — silakan sesuaikan volume & harga satuan sesuai pagu sekolah.',
-                created_by: actor.userId || null,
-              },
-            });
-            rkasKeySet.add(rkasKey);
-            createdRkas += 1;
           }
         }
       }
