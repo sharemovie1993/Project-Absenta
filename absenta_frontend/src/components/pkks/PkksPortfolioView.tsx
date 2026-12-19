@@ -205,6 +205,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
     const effectiveSemId = semesterId || internalAcademic.values.semesterId || undefined;
 
     const [activeTab, setActiveTab] = useState<PkksTab>('ringkasan');
+    const [activeSlotPhase, setActiveSlotPhase] = useState<'perencanaan' | 'pilar' | 'siklus' | 'finalisasi'>('perencanaan');
     const [printOpen, setPrintOpen] = useState(false);
     const [shareOpen, setShareOpen] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -572,6 +573,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
       done: boolean;
       actionLabel: string;
       onAction: () => void;
+      secondaryActions?: Array<{ label: string; onClick: () => void }>;
     }
 
     const guidedSlots = useMemo<GuidedPkksSlot[]>(() => {
@@ -661,7 +663,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
           phase: 'pilar',
           title: 'Pilar 2 — RKJM / RKT / RKAS',
           summary: radar.perencanaan_sekolah?.tersedia
-            ? `${radar.perencanaan_sekolah.total_rkjm} RKJM • ${radar.perencanaan_sekolah.total_rkt} RKT • ${radar.perencanaan_sekolah.total_rkas} RKAS`
+            ? `${radar.perencanaan_sekolah.total_rkjm ?? 0} RKJM • ${radar.perencanaan_sekolah.total_rkt ?? 0} RKT • ${radar.perencanaan_sekolah.total_rkas_items ?? 0} RKAS (Rp ${Math.round(radar.perencanaan_sekolah.total_anggaran ?? 0).toLocaleString('id-ID')})`
             : 'Belum ada RKJM/RKT/RKAS (tersedia Preset 8 SNP)',
           done: Boolean(radar.perencanaan_sekolah?.tersedia),
           actionLabel: radar.perencanaan_sekolah?.tersedia ? 'Buka RKAS' : 'Susun / Preset',
@@ -674,19 +676,28 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
           id: 'slot-pilar-laporan',
           phase: 'pilar',
           title: 'Pilar 3 — Rapat, Kotak Saran & PPID',
-          summary: `${radar.rapat_kombel.total_rapat} rapat • ${radar.refleksi_warga.total_saran_masuk} saran • ${radar.ppid_persuratan.total_ppid_published} DIP`,
+          summary: `${radar.rapat_kombel.total_rapat} agenda rapat • ${radar.refleksi_warga.total_saran_masuk} masukan saran • ${radar.ppid_persuratan.total_ppid_published} DIP publik • ${radar.ppid_persuratan.total_surat_keluar} surat keluar`,
           done:
             radar.rapat_kombel.total_rapat > 0 &&
             (radar.refleksi_warga.total_saran_masuk > 0 || radar.ppid_persuratan.total_ppid_published > 0),
           actionLabel: 'Buka Rapat',
           onAction: () => setActiveSourceModal('rapat'),
+          secondaryActions: [
+            { label: 'Kotak Saran', onClick: () => setActiveSourceModal('saran') },
+            { label: 'PPID', onClick: () => setActiveSourceModal('ppid') },
+            { label: 'Persuratan', onClick: () => setActiveSourceModal('persuratan') },
+          ],
         },
         {
           id: 'slot-pilar-kehadiran',
           phase: 'pilar',
           title: 'Pilar 4 — Rangkuman Kehadiran Guru',
-          summary: `${radar.kehadiran_guru.persentase_keterlaksanaan}% KBM (${radar.kehadiran_guru.total_sesi_kbm} sesi)`,
-          done: radar.kehadiran_guru.total_sesi_kbm > 0 || radar.kehadiran_guru.total_log_absen_guru > 0,
+          summary: `${
+            radar.kehadiran_guru.persen_kehadiran !== null
+              ? `${radar.kehadiran_guru.persen_kehadiran}% kehadiran`
+              : `${radar.kehadiran_guru.total_guru} guru`
+          } • ${radar.kehadiran_guru.total_sesi_kbm} sesi KBM • ${radar.kehadiran_guru.total_catatan} log absen`,
+          done: radar.kehadiran_guru.total_sesi_kbm > 0 || radar.kehadiran_guru.total_catatan > 0,
           actionLabel: 'Lihat Rekap',
           onAction: () => setActiveSourceModal('kehadiran'),
         },
@@ -694,10 +705,13 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
           id: 'slot-pilar-supervisi',
           phase: 'pilar',
           title: 'Pilar 5 — Supervisi & Perangkat Ajar',
-          summary: `${radar.supervisi.selesai}/${radar.supervisi.total_jadwal} supervisi • ${radar.supervisi.total_perangkat_ajar} perangkat`,
+          summary: `${radar.supervisi.selesai}/${radar.supervisi.total_jadwal} supervisi selesai • ${radar.supervisi.total_perangkat_ajar} perangkat ajar`,
           done: radar.supervisi.selesai > 0 && radar.supervisi.total_perangkat_ajar > 0,
           actionLabel: 'Buka Supervisi',
           onAction: () => setActiveSourceModal('supervisi'),
+          secondaryActions: [
+            { label: 'Perangkat Ajar', onClick: () => setActiveSourceModal('perangkat') },
+          ],
         },
 
         // TAHAP 3: SIKLUS BERJALAN SEMESTER (3 SLOT)
@@ -1041,394 +1055,136 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
               )}
             </div>
 
-            {/* PAPAN 14 SLOT PANDUAN PENYUSUNAN PKKS (ALA SLOT STRUKTUR ORGANISASI) */}
-            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
+            {/* PANDUAN SLOT PENYUSUNAN PKKS (RAMPING — FOKUS 1 TAHAP PER LAYAR, TANPA DUPLIKASI) */}
+            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                      Papan Slot Penyusunan {term.code} ({guidedDoneCount}/{guidedSlots.length} Terpenuhi)
+                      Panduan Penyusunan {term.code}
                     </h3>
-                    <span className="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-black">
-                      {guidedSlots.length > 0 ? Math.round((guidedDoneCount / guidedSlots.length) * 100) : 0}%
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
+                      {guidedDoneCount}/{guidedSlots.length} Terpenuhi
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 mt-0.5">
-                    Lengkapi setiap slot bergaris putus-putus di bawah ini secara bertahap agar portofolio PKKS siap visitasi Pengawas.
+                    Pilih tahap di bawah untuk melihat dan melengkapi slot yang masih kosong.
                   </p>
                 </div>
                 {nextIncompleteSlot && (
                   <button
                     type="button"
                     onClick={nextIncompleteSlot.onAction}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer shrink-0 shadow-xs"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer shrink-0"
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Lanjut: {nextIncompleteSlot.title} →</span>
+                    <span>Lanjut: {nextIncompleteSlot.actionLabel} →</span>
                   </button>
                 )}
               </div>
 
-              <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                <div
-                  className="h-full bg-emerald-500 rounded-full transition-all duration-300"
-                  style={{
-                    width: `${guidedSlots.length > 0 ? Math.round((guidedDoneCount / guidedSlots.length) * 100) : 0}%`,
-                  }}
-                />
-              </div>
-
-              <div className="space-y-4">
+              {/* 4 Pill Tahap (Fokus 1 Tahap Sekaligus agar Tidak Ramai) */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
                 {(
                   [
-                    { id: 'perencanaan' as const, label: 'Tahap 1 • Slot Perencanaan Awal (4 Slot)' },
-                    { id: 'pilar' as const, label: 'Tahap 2 • Slot 5 Pilar Bukti SSOT (5 Slot)' },
-                    { id: 'siklus' as const, label: 'Tahap 3 • Slot Siklus Semester (3 Slot)' },
-                    { id: 'finalisasi' as const, label: 'Tahap 4 • Slot Finalisasi & Visitasi (2 Slot)' },
+                    { id: 'perencanaan' as const, label: '1. Perencanaan' },
+                    { id: 'pilar' as const, label: '2. Bukti SSOT' },
+                    { id: 'siklus' as const, label: '3. Siklus' },
+                    { id: 'finalisasi' as const, label: '4. Finalisasi' },
                   ]
                 )?.map((group) => {
                   const items = guidedSlots.filter((s) => s.phase === group.id);
-                  const doneInGroup = items.filter((s) => s.done).length;
+                  const doneCount = items.filter((s) => s.done).length;
+                  const isSelected = activeSlotPhase === group.id;
+                  const allDone = items.length > 0 && doneCount === items.length;
                   return (
-                    <div key={group.id} className="space-y-2">
-                      <div className="flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        <span>{group.label}</span>
-                        <span
-                          className={cn(
-                            'px-2 py-0.5 rounded-full text-[10px]',
-                            doneInGroup === items.length
-                              ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                          )}
-                        >
-                          {doneInGroup}/{items.length} Selesai
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
-                        {items?.map((slot) => (
-                          <button
-                            key={slot.id}
-                            type="button"
-                            onClick={slot.onAction}
-                            className={cn(
-                              'group text-left p-3 rounded-xl transition-all cursor-pointer flex flex-col justify-between gap-2',
-                              slot.done
-                                ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800 hover:border-emerald-400'
-                                : 'bg-white dark:bg-slate-900 border-2 border-dashed border-amber-300 dark:border-amber-700/80 hover:border-indigo-500 hover:bg-indigo-50/30 dark:hover:bg-indigo-950/20'
-                            )}
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
-                                {slot.title}
-                              </div>
-                              <span
-                                className={cn(
-                                  'shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black',
-                                  slot.done
-                                    ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300'
-                                    : 'bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300'
-                                )}
-                              >
-                                {slot.done ? (
-                                  <>
-                                    <CheckCircle2 className="w-3 h-3" /> Terpenuhi
-                                  </>
-                                ) : (
-                                  'Belum Diisi'
-                                )}
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-2 text-[11px]">
-                              <span className="text-slate-500 dark:text-slate-400 line-clamp-1">
-                                {slot.summary}
-                              </span>
-                              <span
-                                className={cn(
-                                  'font-bold shrink-0',
-                                  slot.done
-                                    ? 'text-emerald-700 dark:text-emerald-400'
-                                    : 'text-indigo-600 dark:text-indigo-400 group-hover:underline'
-                                )}
-                              >
-                                {slot.actionLabel} →
-                              </span>
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                    <button
+                      key={group.id}
+                      type="button"
+                      onClick={() => setActiveSlotPhase(group.id)}
+                      className={cn(
+                        'px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer flex items-center justify-between gap-2',
+                        isSelected
+                          ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
+                          : 'bg-slate-50/70 dark:bg-slate-950/40 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-indigo-300'
+                      )}
+                    >
+                      <span className="text-xs font-bold truncate">{group.label}</span>
+                      <span
+                        className={cn(
+                          'px-1.5 py-0.5 rounded-md text-[10px] font-black shrink-0',
+                          isSelected
+                            ? 'bg-white/20 text-white'
+                            : allDone
+                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                              : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                        )}
+                      >
+                        {doneCount}/{items.length}
+                      </span>
+                    </button>
                   );
                 })}
               </div>
-            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              {/* 1. KOSP Satuan Pendidikan */}
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={() => setActiveSourceModal('kosp')}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setActiveSourceModal('kosp');
-                  }
-                }}
-                className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500 hover:shadow-sm transition-all space-y-2 cursor-pointer text-left"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-500 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                    KOSP Satuan Pendidikan
-                  </span>
-                  <span
-                    className={cn(
-                      'px-2 py-0.5 rounded-full text-[10px] font-bold',
-                      radar.kosp.tersedia ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
-                    )}
-                  >
-                    {radar.kosp.tersedia ? 'TERSEDIA' : 'BELUM LENGKAP'}
-                  </span>
-                </div>
-                <div className="text-sm font-bold text-slate-900 dark:text-white">
-                  Visi/Misi: {radar.kosp.has_visi_misi ? 'Lengkap' : 'Kosong'} • Karakteristik:{' '}
-                  {radar.kosp.has_karakteristik ? 'Ada' : 'Belum'}
-                </div>
-                <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-500">
-                  <span>Sumber: KOSP Builder</span>
-                  <span className="inline-flex items-center gap-1 font-bold text-indigo-600 dark:text-indigo-400 opacity-80 group-hover:opacity-100">
-                    Buka <ExternalLink className="w-3 h-3" />
-                  </span>
-                </div>
-              </div>
-
-              {/* 1b. Perencanaan Sekolah (RKJM / RKT / RKAS — Pilar 2 SSOT) */}
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={() => {
-                  setKospAutoOpenPrint(false);
-                  setActiveSourceModal('perencanaan');
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setKospAutoOpenPrint(false);
-                    setActiveSourceModal('perencanaan');
-                  }
-                }}
-                className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-sky-400 dark:hover:border-sky-500 hover:shadow-sm transition-all space-y-2 cursor-pointer text-left"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-500 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
-                    Perencanaan (RKJM • RKT • RKAS)
-                  </span>
-                  <span
-                    className={cn(
-                      'px-2 py-0.5 rounded-full text-[10px] font-bold',
-                      radar.perencanaan_sekolah?.tersedia
-                        ? 'bg-emerald-100 text-emerald-700'
-                        : 'bg-amber-100 text-amber-700'
-                    )}
-                  >
-                    {radar.perencanaan_sekolah?.tersedia ? 'TERSEDIA' : 'BELUM DIISI'}
-                  </span>
-                </div>
-                <div className="text-sm font-bold text-slate-900 dark:text-white">
-                  {radar.perencanaan_sekolah?.total_rkjm ?? 0} RKJM •{' '}
-                  {radar.perencanaan_sekolah?.total_rkt ?? 0} RKT •{' '}
-                  {radar.perencanaan_sekolah?.total_rkas_items ?? 0} RKAS
-                </div>
-                <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-500">
-                  <span>
-                    Anggaran: Rp {Math.round(radar.perencanaan_sekolah?.total_anggaran ?? 0).toLocaleString('id-ID')}
-                  </span>
-                  <span className="inline-flex items-center gap-1 font-bold text-sky-600 dark:text-sky-400 opacity-80 group-hover:opacity-100 shrink-0">
-                    Buka <ExternalLink className="w-3 h-3" />
-                  </span>
-                </div>
-              </div>
-
-              {/* 2. Rangkuman Kehadiran Guru */}
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={() => setActiveSourceModal('kehadiran')}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setActiveSourceModal('kehadiran');
-                  }
-                }}
-                className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500 hover:shadow-sm transition-all space-y-2 cursor-pointer text-left"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-500 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                    Rangkuman Kehadiran Guru
-                  </span>
-                  <Users className="w-4 h-4 text-indigo-600" />
-                </div>
-                <div className="text-xl font-black text-slate-900 dark:text-white">
-                  {radar.kehadiran_guru.persen_kehadiran !== null
-                    ? `${radar.kehadiran_guru.persen_kehadiran}%`
-                    : `${radar.kehadiran_guru.total_guru} Guru`}
-                </div>
-                <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-500">
-                  <span>
-                    {radar.kehadiran_guru.total_sesi_kbm} sesi KBM • {radar.kehadiran_guru.total_catatan} log absen guru
-                  </span>
-                  <span className="inline-flex items-center gap-1 font-bold text-indigo-600 dark:text-indigo-400 opacity-80 group-hover:opacity-100 shrink-0">
-                    Buka <ExternalLink className="w-3 h-3" />
-                  </span>
-                </div>
-              </div>
-
-              {/* 3. Supervisi & Perangkat Ajar */}
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={() => setActiveSourceModal('supervisi')}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setActiveSourceModal('supervisi');
-                  }
-                }}
-                className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-400 dark:hover:border-emerald-500 hover:shadow-sm transition-all space-y-2 cursor-pointer text-left"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-500 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                    Supervisi &amp; Perangkat Ajar
-                  </span>
-                  <FileCheck2 className="w-4 h-4 text-emerald-600" />
-                </div>
-                <div className="text-xl font-black text-slate-900 dark:text-white">
-                  {radar.supervisi.selesai}/{radar.supervisi.total_jadwal} Selesai
-                </div>
-                <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-500">
-                  <span>
-                    {radar.supervisi.rata_nilai !== null ? `Rata-rata nilai ${radar.supervisi.rata_nilai} • ` : ''}
-                    {radar.supervisi.total_perangkat_ajar} perangkat ajar
-                  </span>
-                  <div className="inline-flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveSourceModal('perangkat');
-                      }}
-                      className="font-bold text-slate-500 hover:text-emerald-600 underline underline-offset-2 cursor-pointer"
+              {/* Daftar Baris Slot Ramping untuk Tahap Terpilih */}
+              <div className="divide-y divide-slate-100 dark:divide-slate-800/80 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                {guidedSlots
+                  .filter((s) => s.phase === activeSlotPhase)
+                  ?.map((slot) => (
+                    <div
+                      key={slot.id}
+                      className={cn(
+                        'px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors',
+                        slot.done
+                          ? 'bg-white dark:bg-slate-900'
+                          : 'bg-slate-50/50 dark:bg-slate-900/60 hover:bg-indigo-50/30 dark:hover:bg-indigo-950/20'
+                      )}
                     >
-                      Perangkat
-                    </button>
-                    <span className="inline-flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400 opacity-80 group-hover:opacity-100">
-                      Supervisi <ExternalLink className="w-3 h-3" />
-                    </span>
-                  </div>
-                </div>
-              </div>
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <div className="mt-0.5 shrink-0">
+                          {slot.done ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                          ) : (
+                            <span className="block w-4 h-4 rounded-full border-2 border-dashed border-slate-400 dark:border-slate-600" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-900 dark:text-white">
+                            {slot.title}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            {slot.summary}
+                          </div>
+                        </div>
+                      </div>
 
-              {/* 4. Rapat & Komunitas Belajar */}
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={() => setActiveSourceModal('rapat')}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setActiveSourceModal('rapat');
-                  }
-                }}
-                className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-amber-400 dark:hover:border-amber-500 hover:shadow-sm transition-all space-y-2 cursor-pointer text-left"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-500 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
-                    Rapat &amp; Komunitas Belajar
-                  </span>
-                  <Calendar className="w-4 h-4 text-amber-600" />
-                </div>
-                <div className="text-xl font-black text-slate-900 dark:text-white">
-                  {radar.rapat_kombel.total_rapat} Agenda
-                </div>
-                <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-500">
-                  <span>
-                    {radar.rapat_kombel.selesai} selesai • {radar.rapat_kombel.dengan_notulen} ber-notulen
-                  </span>
-                  <span className="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-400 opacity-80 group-hover:opacity-100 shrink-0">
-                    Buka <ExternalLink className="w-3 h-3" />
-                  </span>
-                </div>
-              </div>
-
-              {/* 5. PPID & Persuratan */}
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={() => setActiveSourceModal('ppid')}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setActiveSourceModal('ppid');
-                  }
-                }}
-                className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-teal-400 dark:hover:border-teal-500 hover:shadow-sm transition-all space-y-2 cursor-pointer text-left"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-500 group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors">
-                    PPID &amp; Persuratan
-                  </span>
-                  <FileText className="w-4 h-4 text-teal-600" />
-                </div>
-                <div className="text-xl font-black text-slate-900 dark:text-white">
-                  {radar.ppid_persuratan.total_ppid_published} DIP Publik
-                </div>
-                <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-500">
-                  <span>{radar.ppid_persuratan.total_surat_keluar} arsip surat keluar sekolah</span>
-                  <div className="inline-flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveSourceModal('persuratan');
-                      }}
-                      className="font-bold text-slate-500 hover:text-teal-600 underline underline-offset-2 cursor-pointer"
-                    >
-                      Persuratan
-                    </button>
-                    <span className="inline-flex items-center gap-1 font-bold text-teal-600 dark:text-teal-400 opacity-80 group-hover:opacity-100">
-                      PPID <ExternalLink className="w-3 h-3" />
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* 6. Refleksi Warga (Kotak Saran) */}
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={() => setActiveSourceModal('saran')}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setActiveSourceModal('saran');
-                  }
-                }}
-                className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-pink-400 dark:hover:border-pink-500 hover:shadow-sm transition-all space-y-2 cursor-pointer text-left"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-500 group-hover:text-pink-600 dark:group-hover:text-pink-400 transition-colors">
-                    Refleksi Warga (Kotak Saran)
-                  </span>
-                  <MessageSquareHeart className="w-4 h-4 text-pink-600" />
-                </div>
-                <div className="text-xl font-black text-slate-900 dark:text-white">
-                  {radar.refleksi_warga.total_saran_masuk} Masukan
-                </div>
-                <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-500">
-                  <span>{radar.refleksi_warga.selesai_ditindaklanjuti} tuntas ditindaklanjuti</span>
-                  <span className="inline-flex items-center gap-1 font-bold text-pink-600 dark:text-pink-400 opacity-80 group-hover:opacity-100 shrink-0">
-                    Buka <ExternalLink className="w-3 h-3" />
-                  </span>
-                </div>
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0 pl-6 sm:pl-0">
+                        {slot.secondaryActions?.map((sec) => (
+                          <button
+                            key={sec.label}
+                            type="button"
+                            onClick={sec.onClick}
+                            className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:border-indigo-300 hover:text-indigo-600 cursor-pointer"
+                          >
+                            {sec.label}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={slot.onAction}
+                          className={cn(
+                            'inline-flex items-center gap-1 px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors',
+                            slot.done
+                              ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100'
+                              : 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100'
+                          )}
+                        >
+                          <span>{slot.actionLabel}</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
               </div>
             </div>
           </div>
