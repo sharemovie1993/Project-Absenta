@@ -34,13 +34,34 @@ const LEGACY_KOP_DIV_REGEX = /<div[^>]*id=["']kop-surat-shared["'][^>]*>[\s\S]*?
 
 function sanitizeKospSheetHtml(rawHtml: string, stripLegacyKop: boolean): string {
   let cleaned = (rawHtml || '').trim();
-  cleaned = cleaned
-    .replace(/^<div[^>]*class="[^"]*kosp-document-page-block[^"]*"[^>]*>/gi, '')
-    .replace(/<\/div>$/gi, '')
-    .trim();
-
-  if (stripLegacyKop) {
-    cleaned = cleaned.replace(LEGACY_KOP_DIV_REGEX, '').trim();
+  if (typeof window !== 'undefined' && typeof DOMParser !== 'undefined') {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(cleaned, 'text/html');
+    let blocks = doc.querySelectorAll('.kosp-document-page-block');
+    let guard = 0;
+    while (blocks.length > 0 && guard < 20) {
+      blocks.forEach((el) => {
+        const parent = el.parentNode;
+        if (!parent) return;
+        while (el.firstChild) {
+          parent.insertBefore(el.firstChild, el);
+        }
+        parent.removeChild(el);
+      });
+      blocks = doc.querySelectorAll('.kosp-document-page-block');
+      guard++;
+    }
+    if (stripLegacyKop) {
+      doc.querySelectorAll('#kop-surat-shared').forEach((el) => el.remove());
+    }
+    cleaned = doc.body.innerHTML.trim();
+  } else {
+    cleaned = cleaned
+      .replace(/<div[^>]*class="[^"]*kosp-document-page-block[^"]*"[^>]*>/gi, '')
+      .trim();
+    if (stripLegacyKop) {
+      cleaned = cleaned.replace(LEGACY_KOP_DIV_REGEX, '').trim();
+    }
   }
   return cleaned;
 }

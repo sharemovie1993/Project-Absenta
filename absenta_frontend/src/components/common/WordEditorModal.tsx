@@ -82,6 +82,33 @@ const buildKopHtml = (tenantInfo: any, includeLogoKanan: boolean = true): string
 
 const PAGEBREAK_REGEX = /(?:<p[^>]*>.*?<!--\s*pagebreak\s*-->.*?<\/p>|<img[^>]*class="[^"]*mce-pagebreak[^"]*"[^>]*\/?>|<div[^>]*class="[^"]*mce-pagebreak[^"]*"[^>]*>.*?<\/div>|<!--\s*pagebreak\s*-->)/gi;
 
+// Recursively unwrap all nested .kosp-document-page-block containers so sheets never cascade/overlap
+const unwrapPageBlocks = (rawHtml: string): string => {
+  if (!rawHtml) return '';
+  if (typeof window === 'undefined' || typeof DOMParser === 'undefined') {
+    return rawHtml
+      .replace(/<div[^>]*class="[^"]*kosp-document-page-block[^"]*"[^>]*>/gi, '')
+      .trim();
+  }
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(rawHtml, 'text/html');
+  let blocks = doc.querySelectorAll('.kosp-document-page-block');
+  let guard = 0;
+  while (blocks.length > 0 && guard < 20) {
+    blocks.forEach((el) => {
+      const parent = el.parentNode;
+      if (!parent) return;
+      while (el.firstChild) {
+        parent.insertBefore(el.firstChild, el);
+      }
+      parent.removeChild(el);
+    });
+    blocks = doc.querySelectorAll('.kosp-document-page-block');
+    guard++;
+  }
+  return doc.body.innerHTML.trim();
+};
+
 // Merge multi-pages array into single continuous HTML with Page Breaks
 const combinePagesToSingleHtml = (pagesList: WordEditorPage[]): string => {
   if (!pagesList || pagesList.length === 0) return '<p>Mulai mengetik...</p>';
@@ -89,7 +116,7 @@ const combinePagesToSingleHtml = (pagesList: WordEditorPage[]): string => {
   const flattenedBlocks: { id?: string; html: string }[] = [];
 
   pagesList.forEach((p, idx) => {
-    let rawHtml = p.html || '';
+    const rawHtml = p.html || '';
 
     // Split by explicit pagebreak comment/tag
     const subParts = rawHtml.split(PAGEBREAK_REGEX);
@@ -97,13 +124,7 @@ const combinePagesToSingleHtml = (pagesList: WordEditorPage[]): string => {
     let subIdxCount = 0;
 
     subParts.forEach((part) => {
-      let trimmed = part.trim();
-
-      // Unwrap any pre-existing top-level kosp-document-page-block div wrappers to prevent double nesting
-      trimmed = trimmed
-        .replace(/^<div[^>]*class="[^"]*kosp-document-page-block[^"]*"[^>]*>/gi, '')
-        .replace(/<\/div>$/gi, '')
-        .trim();
+      const trimmed = unwrapPageBlocks(part);
 
       if (trimmed) {
         flattenedBlocks.push({
@@ -211,7 +232,9 @@ export const WordEditorModal: React.FC<WordEditorModalProps> = ({
         const activeMargin = initialConfig?.margin || margin;
         const body = editorRef.current.getBody();
         if (body) {
-          body.style.padding = `${activeMargin.top}mm ${activeMargin.right}mm ${activeMargin.bottom}mm ${activeMargin.left}mm`;
+          body.querySelectorAll('.kosp-document-page-block').forEach((el: Element) => {
+            (el as HTMLElement).style.padding = `${activeMargin.top}mm ${activeMargin.right}mm ${activeMargin.bottom}mm ${activeMargin.left}mm`;
+          });
         }
       }
     }
@@ -276,14 +299,17 @@ export const WordEditorModal: React.FC<WordEditorModalProps> = ({
   // Helper to split documentHtml back to array if onSave expects array
   const getPagesArray = (): WordEditorPage[] => {
     const html = editorRef.current ? editorRef.current.getContent() : documentHtml;
-    // Split by pagebreak if present
-    const parts = html.split(PAGEBREAK_REGEX).filter((p: string) => Boolean(p && p.trim()));
+    // Split by pagebreak if present and strip all editor page-block wrappers before saving
+    const parts = html
+      .split(PAGEBREAK_REGEX)
+      .map((p: string) => unwrapPageBlocks(p))
+      .filter((p: string) => Boolean(p && p.trim()));
     if (parts.length <= 1) {
-      return [{ label: 'Dokumen', html }];
+      return [{ label: initialPages[0]?.label || 'Dokumen', html: parts[0] || unwrapPageBlocks(html) }];
     }
     return parts.map((part: string, idx: number) => ({
-      label: `Halaman ${idx + 1}`,
-      html: part.trim(),
+      label: initialPages[idx]?.label || `Halaman ${idx + 1}`,
+      html: part,
     }));
   };
 
@@ -376,7 +402,9 @@ export const WordEditorModal: React.FC<WordEditorModalProps> = ({
     if (editorRef.current) {
       const body = editorRef.current.getBody();
       if (body) {
-        body.style.padding = `${newMargin.top}mm ${newMargin.right}mm ${newMargin.bottom}mm ${newMargin.left}mm`;
+        body.querySelectorAll('.kosp-document-page-block').forEach((el: Element) => {
+          (el as HTMLElement).style.padding = `${newMargin.top}mm ${newMargin.right}mm ${newMargin.bottom}mm ${newMargin.left}mm`;
+        });
       }
     }
   };
@@ -384,7 +412,7 @@ export const WordEditorModal: React.FC<WordEditorModalProps> = ({
   const canvasW = orientation === 'landscape' ? paper.heightMm : paper.widthMm;
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={title} size="full">
+    <Modal isOpen={isOpen} onClose={onClose} title={title} size="full" className="w-[96vw] max-w-[96vw]">
       <div className={`flex flex-col bg-slate-100 dark:bg-slate-950 overflow-hidden transition-all duration-200 ${isFullScreen ? 'h-[96vh]' : 'h-[90vh]'}`}>
         
         {/* ULTRA-COMPACT SINGLE RIBBON TOOLBAR (Gaya Microsoft Word Modern) */}
@@ -637,12 +665,6 @@ export const WordEditorModal: React.FC<WordEditorModalProps> = ({
             tinymceScriptSrc="https://cdnjs.cloudflare.com/ajax/libs/tinymce/6.8.2/tinymce.min.js"
             onInit={(evt, editor) => {
               editorRef.current = editor;
-              if (editor) {
-                const body = editor.getBody();
-                if (body) {
-                  body.style.padding = `${margin.top}mm ${margin.right}mm ${margin.bottom}mm ${margin.left}mm`;
-                }
-              }
             }}
             value={documentHtml}
             onEditorChange={(content) => setDocumentHtml(content)}
@@ -722,6 +744,7 @@ export const WordEditorModal: React.FC<WordEditorModalProps> = ({
                 }
                 .kosp-document-page-block {
                   width: ${canvasW}mm;
+                  max-width: calc(100% - 32px);
                   min-height: ${paper.heightMm}mm;
                   background: #ffffff !important;
                   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
@@ -733,6 +756,18 @@ export const WordEditorModal: React.FC<WordEditorModalProps> = ({
                   page-break-after: always;
                   break-after: page;
                   page-break-inside: avoid;
+                }
+                .kosp-document-page-block .kosp-document-page-block {
+                  width: auto !important;
+                  max-width: none !important;
+                  min-height: 0 !important;
+                  padding: 0 !important;
+                  margin: 0 !important;
+                  box-shadow: none !important;
+                  border-radius: 0 !important;
+                  background: transparent !important;
+                  page-break-after: auto !important;
+                  break-after: auto !important;
                 }
                 .mce-pagebreak, div.mce-pagebreak, p.mce-pagebreak, img.mce-pagebreak {
                   display: none !important;
