@@ -45,6 +45,7 @@ import {
   getPklPembimbingTabs,
   getSatpamTabs,
   getKoperasiTabs,
+  getBendaharaTabs,
   getPiketTabs,
   getAdminTabs,
   getSiswaTabs,
@@ -199,6 +200,7 @@ export function useBottomNavTabs(): UseBottomNavTabsReturn {
       if (currentTab === 'pembimbing_pkl') return 'pembimbing_pkl';
       if (currentTab === 'satpam' || currentTab === 'gerbang') return 'satpam';
       if (currentTab === 'koperasi' || currentTab === 'koperasi-saya') return 'koperasi';
+      if (currentTab === 'bendahara') return 'bendahara';
       if (currentTab === 'kelola' || currentTab === 'piket') return 'piket';
       if (currentTab === 'admin') return 'admin';
       if (currentTab === 'kepsek') return 'kepsek';
@@ -246,6 +248,8 @@ export function useBottomNavTabs(): UseBottomNavTabsReturn {
           currentTab === 'koperasi-saya' || isSiswa,
           isSiswa ? 'koperasi' : 'koperasi-saya'
         );
+      case 'bendahara':
+        return getBendaharaTabs(currentSubtab);
       case 'piket':
         return getPiketTabs();
       case 'admin':

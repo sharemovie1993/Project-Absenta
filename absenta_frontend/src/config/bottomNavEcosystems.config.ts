@@ -108,6 +108,7 @@ export type EcosystemType =
   | 'pembimbing_pkl'
   | 'satpam'
   | 'koperasi' 
+  | 'bendahara'
   | 'piket' 
   | 'admin' 
   | 'kepsek'
@@ -146,6 +147,7 @@ export function getEcosystemLabel(ecosystem: EcosystemType): string {
     case 'sarpras': return 'Sarpras';
     case 'toolman': return 'Sarpras • Toolman';
     case 'koperasi': return 'Koperasi';
+    case 'bendahara': return 'Bendahara BOS/BOPD';
     case 'admin': return 'Administrator';
     case 'kepsek': return 'Kepala Sekolah';
     case 'siswa': return 'Siswa';
@@ -178,6 +180,7 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
   switch (ecosystem) {
     case 'kurikulum':
     case 'dhuha':
+    case 'bendahara':
     case 'ekologi':
       return {
         primaryColor: 'emerald-600',
@@ -454,6 +457,7 @@ export function getRoleEcosystemFromDashId(dashId: string): EcosystemType | null
     case 'dash-ekskul': return 'ekskul';
     case 'dash-pembimbing-pkl': return 'pembimbing_pkl';
     case 'dash-koperasi': return 'koperasi';
+    case 'dash-bendahara': return 'bendahara';
     case 'dash-satpam': return 'satpam';
     case 'dash-piket': return 'piket';
     default: return null;
@@ -494,6 +498,7 @@ export function getRoleEcosystemStyles(ecosystem: EcosystemType): RoleEcosystemS
       };
     case 'kurikulum':
     case 'dhuha':
+    case 'bendahara':
     case 'ekologi':
       return {
         pillBg: 'bg-emerald-100 dark:bg-emerald-900/60',
@@ -681,6 +686,7 @@ export function getEcosystemTheme(
     // 🟩 WAKA KURIKULUM (Akademik, KBM, Penjadwalan & CBT)
     case 'kurikulum':
     case 'dhuha':
+    case 'bendahara':
     case 'ekologi':
       return {
         isLayer2: true,
@@ -1727,6 +1733,53 @@ export function getPiketTabs(): MobileBottomTabItem[] {
       icon: FileCheck2,
       targetPath: '/attendance/dispensasi',
       isActive: (p) => p.startsWith('/attendance/dispensasi'),
+    },
+  ];
+}
+
+export function getBendaharaTabs(currentSubtab: string | null): MobileBottomTabItem[] {
+  const isOnBendahara = (p: string, t: string | null) =>
+    (p === '/dashboard' || p === '/dashboard/') && t === 'bendahara';
+  return [
+    {
+      id: 'portal_back',
+      label: 'Kembali ke Portal',
+      shortLabel: 'Kembali',
+      icon: ArrowLeft,
+      targetPath: '/dashboard?tab=ringkasan',
+      isActive: () => false,
+    },
+    {
+      id: 'bendahara_bku',
+      label: 'Buku Kas Umum (BKU)',
+      shortLabel: 'BKU',
+      icon: FileText,
+      targetPath: '/dashboard?tab=bendahara&subtab=bku',
+      isActive: (p, t) => isOnBendahara(p, t) && currentSubtab === 'bku',
+    },
+    {
+      id: 'bendahara_menu',
+      label: 'Menu Bendahara',
+      shortLabel: 'Menu',
+      icon: LayoutGrid,
+      targetPath: '/dashboard?tab=bendahara',
+      isActive: (p, t) => isOnBendahara(p, t) && (!currentSubtab || currentSubtab === 'ringkasan'),
+    },
+    {
+      id: 'bendahara_pajak',
+      label: 'Buku Pajak (NTPN)',
+      shortLabel: 'Pajak',
+      icon: ShieldCheck,
+      targetPath: '/dashboard?tab=bendahara&subtab=pajak',
+      isActive: (p, t) => isOnBendahara(p, t) && currentSubtab === 'pajak',
+    },
+    {
+      id: 'bendahara_rkas',
+      label: 'RKJM / RKT / RKAS',
+      shortLabel: 'RKAS',
+      icon: FileSpreadsheet,
+      targetPath: '/dashboard?tab=bendahara&subtab=rkas',
+      isActive: (p, t) => isOnBendahara(p, t) && currentSubtab === 'rkas',
     },
   ];
 }

@@ -19,6 +19,8 @@ import {
   getRoleEcosystemFromDashId,
   getEcosystemGradientClass,
 } from '@/config/bottomNavEcosystems.config';
+import { useAdaptiveNavHeatmap } from './useAdaptiveNavHeatmap';
+
 const ConfirmModal = React.lazy(() => import('@/components/ui/Modal').then(m => ({ default: m.ConfirmModal })));
 
 export {
@@ -209,14 +211,17 @@ export const UniversalMobileSubtabSidebar: React.FC<UniversalMobileSubtabSidebar
     return groups;
   }, [categories, tabs]);
 
+  const navHeatmap = useAdaptiveNavHeatmap(effectiveScope || 'portal');
+
   const handleSelect = useCallback(
     (tabId: string, disabled?: boolean) => {
       if (disabled) return;
+      navHeatmap.trackClick(tabId);
       onSelectTab(tabId);
       onClose();
       useMobileSubtabSidebarStore.getState().close();
     },
-    [onSelectTab, onClose]
+    [navHeatmap, onSelectTab, onClose]
   );
 
   const showRoleBadge = useMemo(() => {
@@ -361,19 +366,22 @@ export const UniversalMobileSubtabSidebar: React.FC<UniversalMobileSubtabSidebar
                           const roleStyle = roleEco ? getRoleEcosystemStyles(roleEco) : null;
                           const isRoleLauncher = Boolean(roleStyle && isJabatan && !isActive);
 
+                          const heatDot = !isActive && !isRoleLauncher ? navHeatmap.getHeatDotClassName(tab.id) : null;
+
                           return (
                             <button
                               key={tab.id ? `tab-${tab.id}` : `tab-idx-${gIdx}-${idx}`}
                               type="button"
                               disabled={tab.disabled}
                               onClick={() => handleSelect(tab.id, tab.disabled)}
+                              title={navHeatmap.getHeatTitle(tab.id, tab.label)}
                               className={cn(
                                 'w-full flex items-center justify-between min-h-[40px] px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all text-left cursor-pointer group relative',
                                 isActive
                                   ? cn(ecosystemTokens.activeButton, ecosystemTokens.shadowClass, 'shadow-xs font-bold')
                                   : isRoleLauncher && roleStyle
                                     ? 'bg-slate-50/70 hover:bg-slate-100/90 dark:bg-slate-800/40 dark:hover:bg-slate-800/80 border border-slate-100/90 dark:border-slate-800/60 active:scale-[0.99]'
-                                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 active:scale-[0.99]',
+                                    : cn(navHeatmap.getHeatClassName(tab.id), 'active:scale-[0.99]'),
                                 tab.disabled && 'opacity-40 cursor-not-allowed'
                               )}
                             >
@@ -431,6 +439,12 @@ export const UniversalMobileSubtabSidebar: React.FC<UniversalMobileSubtabSidebar
 
                               {/* Badge atau Indikator Panah Sesuai Warna Jabatan */}
                               <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                                {heatDot && (
+                                  <span
+                                    className={cn('w-1.5 h-1.5 rounded-full shrink-0', heatDot)}
+                                    aria-hidden="true"
+                                  />
+                                )}
                                 {tab.badge !== undefined && (
                                   <span
                                     className={cn(
