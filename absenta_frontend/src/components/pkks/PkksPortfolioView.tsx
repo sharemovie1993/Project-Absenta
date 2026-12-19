@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { cn, resolveProfilePhotoUrl } from '@/lib/utils';
+import { useJenjang } from '@/hooks/useJenjang';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
 import {
   pkksApi,
@@ -38,6 +39,7 @@ import {
   type PkksTargetPerilakuItem,
 } from '@/api/pkks.api';
 import {
+  getPkksJenjangTerminology,
   PKKS_BUKTI_KATEGORI_LABELS,
   PKKS_D3_INDICATORS,
   PKKS_DOKUMEN_AKUNTABILITAS_META,
@@ -190,6 +192,8 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
     onClose,
   }) => {
     const queryClient = useQueryClient();
+    const { jenjang } = useJenjang();
+    const term = useMemo(() => getPkksJenjangTerminology(jenjang), [jenjang]);
     const [activeSourceModal, setActiveSourceModal] = useState<PkksSourceModalKey | null>(null);
     const [kospAutoOpenPrint, setKospAutoOpenPrint] = useState(false);
     const internalAcademic = useAcademicFilter({
@@ -814,10 +818,10 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
             <div>
               <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
                 <ClipboardCheck className="w-6 h-6 text-indigo-600" />
-                <span>Portofolio &amp; Siklus PKKS Kemendikdasmen</span>
+                <span>Portofolio &amp; Siklus {term.code} {term.instansiLabel}</span>
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                Pengelolaan Kinerja Kepala Sekolah (Indikator D3 Kepemimpinan Pembelajaran) terhubung langsung ke data Absenta.
+                {term.fullName} (Indikator D3 Kepemimpinan Pembelajaran) terhubung langsung ke data Absenta.
               </p>
             </div>
             {isModal && onClose && (
@@ -841,7 +845,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] font-bold">
-                Ruang GTK Ready • Indikator D3
+                {term.platformLabel} • {term.jenjangCode}
               </span>
               <span className="px-2.5 py-0.5 rounded-full bg-white/15 text-white text-[10px] font-bold">
                 {STATUS_SIKLUS_BADGE_LABEL[siklus.status_siklus] || siklus.status_siklus}
@@ -1043,7 +1047,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                      Papan Slot Penyusunan PKKS ({guidedDoneCount}/{guidedSlots.length} Terpenuhi)
+                      Papan Slot Penyusunan {term.code} ({guidedDoneCount}/{guidedSlots.length} Terpenuhi)
                     </h3>
                     <span className="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-black">
                       {guidedSlots.length > 0 ? Math.round((guidedDoneCount / guidedSlots.length) * 100) : 0}%
@@ -2457,7 +2461,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">Identitas Aktor Penilaian</h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5">
-                  <div className="text-xs font-bold text-indigo-700 dark:text-indigo-300">Kepala Sekolah</div>
+                  <div className="text-xs font-bold text-indigo-700 dark:text-indigo-300">{term.kepalaTitle}</div>
                   <div>
                     <label className="block text-[10px] font-bold text-slate-500 mb-1">Nama</label>
                     <input
@@ -2465,7 +2469,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                       disabled={!canEdit}
                       value={kepsekNama}
                       onChange={(e) => setKepsekNama(e.target.value)}
-                      placeholder="Nama Kepala Sekolah"
+                      placeholder={`Nama ${term.kepalaTitle}`}
                       className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                     />
                   </div>
@@ -2476,7 +2480,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                       disabled={!canEdit}
                       value={kepsekNip}
                       onChange={(e) => setKepsekNip(e.target.value)}
-                      placeholder="NIP Kepala Sekolah"
+                      placeholder={`NIP ${term.kepalaTitle}`}
                       className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                     />
                   </div>
@@ -2485,7 +2489,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                     <input
                       type="text"
                       disabled
-                      value="Kepala Sekolah"
+                      value={term.kepalaTitle}
                       className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200/70 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900 text-xs text-slate-500"
                     />
                   </div>
@@ -2493,7 +2497,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
 
                 <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5">
                   <div className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                    Tim Kinerja (Pengawas Sekolah)
+                    Tim Kinerja ({term.pengawasTitle})
                   </div>
                   <div>
                     <label className="block text-[10px] font-bold text-slate-500 mb-1">Nama</label>
@@ -2502,7 +2506,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                       disabled={!canEdit}
                       value={pengawasNama}
                       onChange={(e) => setPengawasNama(e.target.value)}
-                      placeholder="Nama Pengawas Sekolah"
+                      placeholder={`Nama ${term.pengawasTitle}`}
                       className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                     />
                   </div>
@@ -2524,7 +2528,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                       disabled={!canEdit}
                       value={pengawasJabatan}
                       onChange={(e) => setPengawasJabatan(e.target.value)}
-                      placeholder="Misal: Pengawas Pembina"
+                      placeholder={`Misal: ${term.pengawasTitle} Pembina`}
                       className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                     />
                   </div>
@@ -2532,7 +2536,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
 
                 <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5">
                   <div className="text-xs font-bold text-amber-700 dark:text-amber-300">
-                    Pejabat Penilai (Kepala Dinas)
+                    Pejabat Penilai ({term.penilaiTitle})
                   </div>
                   <div>
                     <label className="block text-[10px] font-bold text-slate-500 mb-1">Nama</label>
@@ -2541,7 +2545,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                       disabled={!canEdit}
                       value={penilaiNama}
                       onChange={(e) => setPenilaiNama(e.target.value)}
-                      placeholder="Nama Kepala Dinas / KCD"
+                      placeholder={`Nama ${term.penilaiTitle}`}
                       className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                     />
                   </div>
@@ -2563,7 +2567,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                       disabled={!canEdit}
                       value={penilaiJabatan}
                       onChange={(e) => setPenilaiJabatan(e.target.value)}
-                      placeholder="Misal: Kepala KCD Wilayah IV"
+                      placeholder={term.penilaiPlaceholder}
                       className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                     />
                   </div>

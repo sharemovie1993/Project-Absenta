@@ -175,3 +175,57 @@ export const PKKS_BUKTI_KATEGORI_LABELS: Record<string, string> = {
   ENDLINE: 'Bukti Tahap Endline (Refleksi & Evaluasi)',
   PENGEMBANGAN_KOMPETENSI: 'Sertifikat / Pengembangan Kompetensi',
 };
+
+export interface PkksJenjangTerminology {
+  jenjangCode: string;
+  isMadrasah: boolean;
+  code: 'PKKM' | 'PKKS';
+  fullName: string;
+  kepalaTitle: string;
+  pengawasTitle: string;
+  penilaiTitle: string;
+  penilaiPlaceholder: string;
+  kurikulumShort: 'KOM' | 'KOSP';
+  instansiLabel: 'Kemenag' | 'Kemendikdasmen';
+  platformLabel: string;
+}
+
+export function getPkksJenjangTerminology(jenjang?: string): PkksJenjangTerminology {
+  const j = (jenjang || 'SMK').trim().toUpperCase();
+  const isMadrasah = j === 'MI' || j === 'MTS' || j === 'MA' || j === 'MAK';
+  const isDasarMenengahPertama = j === 'SD' || j === 'SMP';
+
+  if (isMadrasah) {
+    return {
+      jenjangCode: j,
+      isMadrasah: true,
+      code: 'PKKM',
+      fullName: 'Penilaian Kinerja Kepala Madrasah (PKKM)',
+      kepalaTitle: 'Kepala Madrasah',
+      pengawasTitle: 'Pengawas Madrasah',
+      penilaiTitle: 'Kepala Kankemenag',
+      penilaiPlaceholder: 'Misal: Kepala Kankemenag Kab/Kota',
+      kurikulumShort: 'KOM',
+      instansiLabel: 'Kemenag',
+      platformLabel: 'Standar Kemenag • Indikator D3',
+    };
+  }
+
+  return {
+    jenjangCode: j,
+    isMadrasah: false,
+    code: 'PKKS',
+    fullName: 'Pengelolaan Kinerja Kepala Sekolah (PKKS)',
+    kepalaTitle: 'Kepala Sekolah',
+    pengawasTitle: 'Pengawas Sekolah',
+    penilaiTitle: isDasarMenengahPertama
+      ? 'Kepala Dinas Pendidikan Kab/Kota'
+      : 'Kepala Dinas / KCD Provinsi',
+    penilaiPlaceholder: isDasarMenengahPertama
+      ? 'Misal: Kepala Dinas Pendidikan Kab/Kota'
+      : 'Misal: Kepala KCD Wilayah IV',
+    kurikulumShort: 'KOSP',
+    instansiLabel: 'Kemendikdasmen',
+    platformLabel: 'Ruang GTK Ready • Indikator D3',
+  };
+}

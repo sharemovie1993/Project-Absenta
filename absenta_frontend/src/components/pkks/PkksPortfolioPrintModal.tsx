@@ -7,7 +7,12 @@ import {
   formatNip,
 } from '@/components/ui/PrintHeader';
 import { downloadPrintSheetsAsPdf } from '@/utils/print/capturePrintSheetsToPdf';
-import { PKKS_BUKTI_KATEGORI_LABELS, PKKS_D3_INDICATORS } from '@/constants/pkksD3Indicators';
+import { useJenjang } from '@/hooks/useJenjang';
+import {
+  getPkksJenjangTerminology,
+  PKKS_BUKTI_KATEGORI_LABELS,
+  PKKS_D3_INDICATORS,
+} from '@/constants/pkksD3Indicators';
 import type { PkksLiveRadar, PkksSiklusData } from '@/api/pkks.api';
 import { toast } from 'react-hot-toast';
 
@@ -33,6 +38,8 @@ export const PkksPortfolioPrintModal: React.FC<PkksPortfolioPrintModalProps> = (
 }) => {
   const sheetRef = useRef<HTMLDivElement>(null);
   const [exporting, setExporting] = useState(false);
+  const { jenjang } = useJenjang();
+  const term = getPkksJenjangTerminology(jenjang);
 
   if (!isOpen) return null;
 
@@ -49,10 +56,10 @@ export const PkksPortfolioPrintModal: React.FC<PkksPortfolioPrintModalProps> = (
     try {
       await downloadPrintSheetsAsPdf({
         containerEl: sheetRef.current,
-        fileName: `Portofolio_PKKS_${siklus.TahunPelajaran?.tahun || 'Aktif'}_${siklus.Semester?.nama_semester || ''}.pdf`,
+        fileName: `Portofolio_${term.code}_${siklus.TahunPelajaran?.tahun || 'Aktif'}_${siklus.Semester?.nama_semester || ''}.pdf`,
         orientation: 'portrait',
       });
-      toast.success('Portofolio PDF PKKS berhasil diunduh!');
+      toast.success(`Portofolio PDF ${term.code} berhasil diunduh!`);
     } catch {
       toast.error('Gagal mengekspor dokumen PDF.');
     } finally {
@@ -64,7 +71,7 @@ export const PkksPortfolioPrintModal: React.FC<PkksPortfolioPrintModalProps> = (
     <UniversalDocumentModal
       isOpen={isOpen}
       onClose={onClose}
-      title="Portofolio Pengelolaan Kinerja Kepala Sekolah (PKKS)"
+      title={`Portofolio ${term.fullName}`}
       subtitle={siklus.judul_periode}
       orientation="portrait"
       allowOrientationToggle={false}
@@ -85,7 +92,7 @@ export const PkksPortfolioPrintModal: React.FC<PkksPortfolioPrintModalProps> = (
               <PrintHeader variant="portrait" className="mb-1" />
               <div className="text-center">
                 <h1 className="text-[11.5pt] font-bold uppercase underline underline-offset-4">
-                  PORTOFOLIO PENGELOLAAN KINERJA KEPALA SEKOLAH (PKKS)
+                  PORTOFOLIO {term.fullName.toUpperCase()}
                 </h1>
                 <p className="text-[8.5pt] text-slate-700 mt-1">
                   {siklus.judul_periode} • Status Siklus:{' '}
@@ -109,7 +116,7 @@ export const PkksPortfolioPrintModal: React.FC<PkksPortfolioPrintModalProps> = (
                 <table className="w-full border-collapse border border-black text-[8.5pt]">
                   <tbody>
                     <tr>
-                      <td className="border border-black px-2 py-1 font-semibold w-44 bg-slate-50">Kepala Sekolah</td>
+                      <td className="border border-black px-2 py-1 font-semibold w-44 bg-slate-50">{term.kepalaTitle}</td>
                       <td className="border border-black px-2 py-1">
                         <strong>{siklus.kepsek_nama || '-'}</strong>
                         {formatNip(siklus.kepsek_nip) ? ` (${formatNip(siklus.kepsek_nip)})` : ''}
