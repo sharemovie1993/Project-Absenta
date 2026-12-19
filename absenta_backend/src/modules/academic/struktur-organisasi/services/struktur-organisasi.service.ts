@@ -6,6 +6,33 @@ import { CacheService } from '@/utils/cache.service';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { CACHE_KEYS } from '@/constants/cache-keys';
 
+// SSOT daftar jabatan yang mendukung multi-personel (1 Leader + banyak Staf/Operator)
+const MULTI_STAFF_POSITION_CODES = new Set<string>([
+  'KURIKULUM',
+  'KESISWAAN',
+  'HUBIN',
+  'SARPRAS',
+  'BKK',
+  'BENDAHARA_BOS',
+  'BENDAHARA_BOPD',
+  'BPBK',
+  'GERBANG',
+  'PETUGAS_ABSENSI',
+  'PEMBINA_ESKUL',
+  'TU_PERSURATAN',
+  'TU_KEUANGAN',
+  'TU_KEPEGAWAIAN',
+  'TU_SARPRAS',
+  'TU_KESISWAAN',
+  'TU_PERPUSTAKAAN',
+  'TU_KURIKULUM',
+  'TU_HUMAS',
+  'TU_IT',
+  'TU_LAYANAN_KHUSUS',
+  'KETUA_PEMBINA_TARUNA',
+  'PEMBINA_TARUNA',
+]);
+
 export interface CreateStrukturInput {
   kode: string;
   nama: string;
@@ -325,8 +352,8 @@ export class StrukturOrganisasiService {
           });
         }
       } else {
-        // Regular positions (Kepsek, Waka, etc.)
-        const isMultiStaffRole = ['KURIKULUM', 'KESISWAAN', 'HUBIN', 'SARPRAS', 'BPBK', 'GERBANG', 'PETUGAS_ABSENSI', 'PEMBINA_ESKUL', 'TU_PERSURATAN', 'TU_KEUANGAN', 'TU_KEPEGAWAIAN', 'TU_SARPRAS', 'TU_KESISWAAN', 'TU_PERPUSTAKAAN', 'TU_KURIKULUM', 'TU_HUMAS', 'TU_IT', 'TU_LAYANAN_KHUSUS'].includes(pos.code);
+        // Regular positions (Kepsek, Waka, Bendahara, etc.)
+        const isMultiStaffRole = MULTI_STAFF_POSITION_CODES.has(pos.code);
         let finalMembers = members;
         // For single-holder roles (like KEPALA_SEKOLAH), if there's an assignment for target TP, filter out legacy null assignments
         if (!isMultiStaffRole && targetTpId && members.some((m: any) => m.tahun_pelajaran_id === targetTpId)) {
@@ -623,7 +650,7 @@ export class StrukturOrganisasiService {
           select: { id: true },
         });
 
-    const isMultiStaffRole = ['KURIKULUM', 'KESISWAAN', 'HUBIN', 'SARPRAS', 'BPBK', 'GERBANG', 'PETUGAS_ABSENSI', 'PEMBINA_ESKUL', 'TU_PERSURATAN', 'TU_KEUANGAN', 'TU_KEPEGAWAIAN', 'TU_SARPRAS', 'TU_KESISWAAN', 'TU_PERPUSTAKAAN', 'TU_KURIKULUM', 'TU_HUMAS', 'TU_IT', 'TU_LAYANAN_KHUSUS', 'KETUA_PEMBINA_TARUNA', 'PEMBINA_TARUNA'].includes(position.code);
+    const isMultiStaffRole = MULTI_STAFF_POSITION_CODES.has(position.code);
 
     const kelasId = input.kelas_id ? String(input.kelas_id) : null;
     const unitId = input.unit_id ? String(input.unit_id) : null;
