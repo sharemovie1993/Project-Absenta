@@ -347,7 +347,7 @@ export async function buildLiveSsotRadar(
   ).length;
   const rapatDenganNotulen = rapatList.filter((r) => Boolean(r.notulen_hasil && r.notulen_hasil.trim())).length;
 
-  const perencanaanSummary = await getPerencanaanPkksSummary(tenantId, tahunPelajaranId);
+  const perencanaanSummary = await getPerencanaanPkksSummary(tenantId, tpId);
 
   return {
     kosp: {
