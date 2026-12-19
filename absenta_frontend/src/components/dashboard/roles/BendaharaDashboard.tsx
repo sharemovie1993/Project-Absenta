@@ -422,7 +422,7 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
       {/* Desktop 2-Column Layout (Identik dengan Kaprog / Kurikulum / Admin) */}
       <div className="grid grid-cols-1 lg:grid-cols-[230px_minmax(0,1fr)] gap-6 items-start">
         {/* Left Sidebar Controls */}
-        <aside className="hidden lg:block sticky top-20 max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain role-dashboard-sidebar-scroll pr-1.5 space-y-3 pb-12">
+        <aside className="hidden lg:block self-start space-y-3 pb-12">
           {/* Identity Card */}
           <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-700 via-teal-700 to-slate-800 text-white shadow-xs space-y-2.5 border border-emerald-600/40">
             <div className="flex items-center gap-2.5">

@@ -613,7 +613,7 @@ export const SiswaDashboard: React.FC = () => {
       )}>
         {/* Left Column: Sidebar Controls (Desktop sticky & independent scroll with elegant sleek scrollbar) */}
         <aside className={cn(
-          "hidden sticky top-20 max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain role-dashboard-sidebar-scroll pr-1.5 space-y-3 pb-12",
+          "hidden self-start space-y-3 pb-12",
           activeTab !== 'koperasi' ? "lg:block" : "lg:hidden"
         )}>
           {/* Identity Mini Card */}

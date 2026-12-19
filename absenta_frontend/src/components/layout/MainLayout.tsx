@@ -287,21 +287,8 @@ function MainLayoutContent() {
           </div>
         </div>
 
-        <footer className="px-4 md:px-10 py-6 mb-16 lg:mb-0 border-t border-slate-100 dark:border-slate-800/50 bg-white/50 dark:bg-[#020617]/50 backdrop-blur-sm min-h-[64px]">
-          <div className="w-full">
-              <div className="text-[9px] font-black uppercase tracking-[0.3em] text-slate-500 dark:text-slate-500">
-                {!systemConfig ? (
-                  <div className="h-2 w-32 bg-slate-200 dark:bg-slate-800 animate-pulse rounded" />
-                ) : (
-                  systemConfig?.app_name ? (
-                    systemConfig?.footer_text ? `${systemConfig.app_name} — ${systemConfig.footer_text}` : systemConfig.app_name
-                  ) : (
-                    systemConfig?.footer_text || 'Absenta.id'
-                  )
-                )}
-              </div>
-          </div>
-        </footer>
+        {/* Spacer ringan agar konten paling bawah tidak tertutup BottomNavigation di mobile */}
+        <div className="h-16 lg:h-4" aria-hidden="true" />
       </div>
 
       {/* Navigasi Bawah Seluler Terpadu (Mobile Fixed Bottom Navigation) */}

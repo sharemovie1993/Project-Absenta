@@ -584,7 +584,7 @@ export const UniversalCoopMemberView: React.FC<UniversalCoopMemberViewProps> = R
       {/* 2. Desktop 2-Column Layout (Identik dengan KaprogDashboard, KesiswaanDashboard & KoperasiDashboard) */}
       <div className="grid grid-cols-1 lg:grid-cols-[230px_minmax(0,1fr)] gap-6 items-start">
         {/* Left Column: Sidebar Controls (Desktop sticky & independent scroll) */}
-        <aside className="hidden lg:block sticky top-20 max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain role-dashboard-sidebar-scroll pr-1.5 space-y-3 pb-12">
+        <aside className="hidden lg:block self-start space-y-3 pb-12">
           {/* Tombol Kembali (Jika diakses dari SiswaDashboard agar tetap 1 sidebar bersih) */}
           {onBack && (
             <button

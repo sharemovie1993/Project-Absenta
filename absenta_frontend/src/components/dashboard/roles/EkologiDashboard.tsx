@@ -225,7 +225,7 @@ export const EkologiDashboard: React.FC<EkologiDashboardProps> = React.memo(() =
         {/* 2. Desktop 2-Column Sticky Sidebar Layout (>= lg, standar WaliKelas / Kaprog) */}
         <div className="grid grid-cols-1 lg:grid-cols-[230px_minmax(0,1fr)] gap-5 items-start">
           {/* Left Sticky Sidebar */}
-          <aside className="hidden lg:block sticky top-20 max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain role-dashboard-sidebar-scroll pr-1.5 space-y-2.5 pb-12">
+          <aside className="hidden lg:block self-start space-y-2.5 pb-12">
             {/* Compact Emerald Identity Mini Card */}
             <div className="p-3 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-600 to-teal-700 text-white shadow-xs space-y-2 border border-emerald-500/40 relative overflow-hidden">
               <div
