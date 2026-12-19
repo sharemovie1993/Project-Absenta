@@ -2,7 +2,7 @@ import React, { useState, useCallback, useMemo, useRef, Suspense, lazy, useEffec
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import useConfirm from '../../../hooks/useConfirm';
-import { Search, RefreshCw, Plus, Edit, Download, Trash2, Users, Eye, History, FileSpreadsheet, Upload, UserPlus, UserCheck, MoreHorizontal, Key, AlertTriangle, X, KeyRound, LogOut, LogIn, GraduationCap, CheckSquare, CheckCircle2, AlertCircle, Sparkles, Check, Edit2, Zap, Camera, Wrench, Copy, ExternalLink, MessageSquare, SlidersHorizontal, StickyNote } from 'lucide-react';
+import { Search, RefreshCw, Plus, Edit, Download, Trash2, Users, Eye, History, FileSpreadsheet, Upload, UserPlus, UserCheck, MoreHorizontal, Key, AlertTriangle, X, KeyRound, LogOut, LogIn, GraduationCap, CheckSquare, CheckCircle2, AlertCircle, Sparkles, Check, Edit2, Zap, Camera, Wrench, Copy, ExternalLink, MessageSquare, SlidersHorizontal, StickyNote, Columns3 } from 'lucide-react';
 import { 
   Button, 
   Input, 
@@ -143,6 +143,77 @@ const SiswaList: React.FC<SiswaListProps> = React.memo(({
   const [isBulkPasswordOpen, setIsBulkPasswordOpen] = useState(false);
   const [isExcelCompareOpen, setIsExcelCompareOpen] = useState(false);
   const [isDuplicateAuditOpen, setIsDuplicateAuditOpen] = useState(false);
+  const [showDesktopFilters, setShowDesktopFilters] = useState(false);
+
+  // Column visibility picker (persisted di localStorage agar Admin bebas atur kolom tampil)
+  type OptionalSiswaColumnKey = 'nis' | 'nisn' | 'jenis_kelamin' | 'Kelas' | 'status' | 'catatan' | 'no_rfid' | 'app_telemetry';
+  const SISWA_COLS_STORAGE_KEY = 'absenta:siswa-list:visible-cols:v1';
+  const DEFAULT_SISWA_VISIBLE_COLS: Record<OptionalSiswaColumnKey, boolean> = {
+    nis: false,
+    nisn: false,
+    jenis_kelamin: false,
+    Kelas: true,
+    status: true,
+    catatan: false,
+    no_rfid: false,
+    app_telemetry: false,
+  };
+  const OPTIONAL_SISWA_COLUMN_DEFS: Array<{ key: OptionalSiswaColumnKey; label: string }> = [
+    { key: 'nis', label: 'NIS (Kolom Terpisah)' },
+    { key: 'nisn', label: 'NISN (Kolom Terpisah)' },
+    { key: 'jenis_kelamin', label: 'Jenis Kelamin (JK)' },
+    { key: 'Kelas', label: 'Kelas' },
+    { key: 'status', label: 'Status Siswa' },
+    { key: 'catatan', label: 'Catatan' },
+    { key: 'no_rfid', label: 'No. RFID' },
+    { key: 'app_telemetry', label: 'Aplikasi Mobile' },
+  ];
+
+  const [visibleCols, setVisibleCols] = useState<Record<OptionalSiswaColumnKey, boolean>>(() => {
+    try {
+      const saved = window.localStorage.getItem(SISWA_COLS_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          return { ...DEFAULT_SISWA_VISIBLE_COLS, ...parsed };
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_SISWA_VISIBLE_COLS;
+  });
+  const [isColumnMenuOpen, setIsColumnMenuOpen] = useState(false);
+
+  const toggleColumnVisibility = useCallback((key: OptionalSiswaColumnKey) => {
+    setVisibleCols((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try {
+        window.localStorage.setItem(SISWA_COLS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const setAllColumnsPreset = useCallback((mode: 'compact' | 'all') => {
+    const next: Record<OptionalSiswaColumnKey, boolean> =
+      mode === 'all'
+        ? { nis: true, nisn: true, jenis_kelamin: true, Kelas: true, status: true, catatan: true, no_rfid: true, app_telemetry: true }
+        : { nis: false, nisn: false, jenis_kelamin: false, Kelas: true, status: true, catatan: false, no_rfid: false, app_telemetry: false };
+    setVisibleCols(next);
+    try {
+      window.localStorage.setItem(SISWA_COLS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const activeOptionalColumnCount = useMemo(
+    () => Object.values(visibleCols).filter(Boolean).length,
+    [visibleCols]
+  );
 
   // State Modal Copy-Paste Magic Token & Link Akses Ortu
   const [parentAccessModalData, setParentAccessModalData] = useState<{
@@ -1089,39 +1160,45 @@ Terima kasih.
             </div>
           }
           subtitleSlot={
-            <QuickEditCell
-              value={siswa.User?.email || ''}
-              placeholder="Tambah Email"
-              type="email"
-              canEdit={canManage}
-              isMonospace={false}
-              inputClassName="w-56 text-[11px]"
-              textClassName="text-[10px] text-slate-500 dark:text-slate-400"
-              className="p-0 -ml-1 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
-              onSave={async (newVal) => {
-                const cleanEmail = newVal ? newVal.trim().toLowerCase() : '';
-                if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-                  toast.error('Format email tidak valid (harus sesuai format nama@domain.com)');
-                  throw new Error('Format email tidak valid');
-                }
-                const res = await updateSiswa(siswa.id, { email: cleanEmail || undefined });
-                if (res.success) {
-                  toast.success(`Email ${siswa.nama_siswa} berhasil diperbarui`);
-                  invalidateSiswaCache();
-                  refetch();
-                  onRefresh?.();
-                } else {
-                  toast.error(res.message || 'Gagal memperbarui email');
-                  throw new Error(res.message);
-                }
-              }}
-            />
+            !visibleCols.nis && !visibleCols.nisn && (siswa.nis || siswa.nisn) ? (
+              <span className="text-[10.5px] font-mono text-slate-500 dark:text-slate-400">
+                {[siswa.nis ? `NIS ${siswa.nis}` : '', siswa.nisn ? `NISN ${siswa.nisn}` : ''].filter(Boolean).join(' • ')}
+              </span>
+            ) : (
+              <QuickEditCell
+                value={siswa.User?.email || ''}
+                placeholder="Tambah Email"
+                type="email"
+                canEdit={canManage}
+                isMonospace={false}
+                inputClassName="w-56 text-[11px]"
+                textClassName="text-[10px] text-slate-500 dark:text-slate-400"
+                className="p-0 -ml-1 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
+                onSave={async (newVal) => {
+                  const cleanEmail = newVal ? newVal.trim().toLowerCase() : '';
+                  if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+                    toast.error('Format email tidak valid (harus sesuai format nama@domain.com)');
+                    throw new Error('Format email tidak valid');
+                  }
+                  const res = await updateSiswa(siswa.id, { email: cleanEmail || undefined });
+                  if (res.success) {
+                    toast.success(`Email ${siswa.nama_siswa} berhasil diperbarui`);
+                    invalidateSiswaCache();
+                    refetch();
+                    onRefresh?.();
+                  } else {
+                    toast.error(res.message || 'Gagal memperbarui email');
+                    throw new Error(res.message);
+                  }
+                }}
+              />
+            )
           }
           className="bg-transparent border-0 shadow-none p-0"
         />
       )
     },
-    { 
+    visibleCols.nis && { 
       key: 'nis', 
       label: 'NIS',
       sortable: true,
@@ -1146,7 +1223,7 @@ Terima kasih.
         />
       )
     },
-    { 
+    visibleCols.nisn && { 
       key: 'nisn', 
       label: 'NISN',
       sortable: true,
@@ -1171,12 +1248,12 @@ Terima kasih.
         />
       )
     },
-    { 
+    visibleCols.jenis_kelamin && { 
       key: 'jenis_kelamin', 
       label: 'JK',
       render: (value: 'L' | 'P') => value || '-'
     },
-    { 
+    visibleCols.Kelas && { 
       key: 'Kelas', 
       label: 'Kelas',
       sortable: true,
@@ -1189,7 +1266,7 @@ Terima kasih.
         </div>
       )
     },
-    { 
+    visibleCols.status && { 
       key: 'status', 
       label: 'Status',
       render: (value: string, siswa: Siswa) => {
@@ -1212,7 +1289,7 @@ Terima kasih.
         return getStatusBadge(value);
       }
     },
-    {
+    visibleCols.catatan && {
       key: 'catatan',
       label: 'Catatan',
       sortable: false,
@@ -1240,7 +1317,7 @@ Terima kasih.
         </div>
       )
     },
-    {
+    visibleCols.no_rfid && {
       key: 'no_rfid',
       label: 'No. RFID',
       sortable: true,
@@ -1267,7 +1344,7 @@ Terima kasih.
         />
       )
     },
-    {
+    visibleCols.app_telemetry && {
       key: 'app_telemetry',
       label: 'Aplikasi Mobile',
       sortable: false,
@@ -1310,9 +1387,27 @@ Terima kasih.
     },
     { 
       key: 'actions', 
-      label: 'Aksi', 
+      label: 'Aksi',
+      className: 'sticky right-0 z-10 bg-white dark:bg-slate-900 shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.18)]',
       render: (_: unknown, siswa: Siswa) => (
-        <div className="flex items-center gap-1">
+        <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+          {canImpersonate && (
+            <button
+              type="button"
+              onClick={() => handleImpersonate(siswa)}
+              aria-label={`Login sebagai ${siswa.nama_siswa}`}
+              title={`Login sebagai ${siswa.nama_siswa} (Khusus Administrator)`}
+              disabled={impersonatingId === siswa.id}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-600 dark:hover:text-white border border-indigo-200/80 dark:border-indigo-800 text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+            >
+              {impersonatingId === siswa.id ? (
+                <Loader size="sm" className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>Login As</span>
+            </button>
+          )}
           {canView && (
             <Button
               size="sm"
@@ -1342,23 +1437,6 @@ Terima kasih.
               }`}
             >
               <StickyNote className="w-4 h-4" />
-            </Button>
-          )}
-          {canImpersonate && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => handleImpersonate(siswa)}
-              aria-label={`Login sebagai ${siswa.nama_siswa}`}
-              title={`Login sebagai ${siswa.nama_siswa} (Khusus Administrator)`}
-              disabled={impersonatingId === siswa.id}
-              className="h-8 w-8 p-0 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/20"
-            >
-              {impersonatingId === siswa.id ? (
-                <Loader size="sm" className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <LogIn className="w-4 h-4" aria-hidden="true" />
-              )}
             </Button>
           )}
           {canSendAccess && (
@@ -1425,6 +1503,7 @@ Terima kasih.
       )
     },
   ].filter(Boolean) as any, [
+    visibleCols,
     canManage, 
     canView, 
     canImpersonate,
@@ -1911,33 +1990,33 @@ Terima kasih.
                     </div>
                   )}
 
-                  {/* Row 1: Search & Filters */}
-                  <div className="flex flex-col md:flex-row gap-4 items-center">
-                    <div className="relative flex-1 w-full">
-                      <Input
-                        type="text"
-                        placeholder="Cari siswa (NIS, Nama, RFID)..."
-                        aria-label="Cari siswa"
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        leftIcon={<Search className="h-4 w-4 text-gray-400" />}
-                        className="h-10 rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 shadow-sm pr-9"
-                      />
-                      {searchTerm && (
-                        <button
-                          type="button"
-                          onClick={() => setSearchTerm('')}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
-                          title="Hapus pencarian"
-                          aria-label="Hapus kata kunci pencarian"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                    
-                    <div className="flex flex-col md:flex-row gap-3 w-full md:w-auto">
-                      <div className="w-full md:w-48">
+                  {/* Row 1: Search Dominan + Filter Utama + Toggle Filter Sekunder */}
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap lg:flex-nowrap gap-2.5 items-center">
+                      <div className="relative flex-1 min-w-[240px]">
+                        <Input
+                          type="text"
+                          placeholder="Cari siswa (Nama, NIS, NISN, RFID)..."
+                          aria-label="Cari siswa"
+                          value={searchTerm}
+                          onChange={(e) => setSearchTerm(e.target.value)}
+                          leftIcon={<Search className="h-4 w-4 text-gray-400" />}
+                          className="h-10 rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 shadow-sm pr-9"
+                        />
+                        {searchTerm && (
+                          <button
+                            type="button"
+                            onClick={() => setSearchTerm('')}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                            title="Hapus pencarian"
+                            aria-label="Hapus kata kunci pencarian"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="w-44 shrink-0">
                         <SearchableSelect
                           value={filterTahunPelajaran}
                           onValueChange={handleTahunPelajaranChange}
@@ -1949,22 +2028,7 @@ Terima kasih.
                         />
                       </div>
 
-                      <div className="w-full md:w-44">
-                        <SearchableSelect
-                          value={filterTingkat}
-                          onValueChange={setFilterTingkat}
-                          options={[
-                            { label: 'Semua Tingkat', value: '' },
-                            ...tingkatList.map(t => ({ label: `Tingkat ${t}`, value: String(t) }))
-                          ]}
-                          placeholder="Semua Tingkat"
-                          searchPlaceholder="Cari Tingkat..."
-                          className="w-full"
-                          triggerClassName="h-10 rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800"
-                        />
-                      </div>
-
-                      <div className="w-full md:w-48">
+                      <div className="w-44 shrink-0">
                         <SearchableSelect
                           value={filterKelas}
                           onValueChange={setFilterKelas}
@@ -1977,7 +2041,48 @@ Terima kasih.
                         />
                       </div>
 
-                      <div className="w-full md:w-44">
+                      {(() => {
+                        const secondaryCount =
+                          (filterTingkat ? 1 : 0) +
+                          (filterStatus && filterStatus !== 'AKTIF' ? 1 : 0) +
+                          (filterGender ? 1 : 0) +
+                          (filterAppInstalled && filterAppInstalled !== 'ALL' ? 1 : 0);
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => setShowDesktopFilters((v) => !v)}
+                            className={`h-10 px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 ${
+                              showDesktopFilters || secondaryCount > 0
+                                ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300'
+                                : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-300'
+                            }`}
+                          >
+                            <SlidersHorizontal className="w-3.5 h-3.5" />
+                            <span>Filter</span>
+                            {secondaryCount > 0 && (
+                              <span className="px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black leading-none">
+                                {secondaryCount}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })()}
+                    </div>
+
+                    {showDesktopFilters && (
+                      <div className="p-3 rounded-2xl bg-slate-50/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                        <SearchableSelect
+                          value={filterTingkat}
+                          onValueChange={setFilterTingkat}
+                          options={[
+                            { label: 'Semua Tingkat', value: '' },
+                            ...(tingkatList?.map((t) => ({ label: `Tingkat ${t}`, value: String(t) })) || [])
+                          ]}
+                          placeholder="Semua Tingkat"
+                          searchPlaceholder="Cari Tingkat..."
+                          className="w-full"
+                          triggerClassName="h-9 text-xs rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800"
+                        />
                         <SearchableSelect
                           value={filterStatus}
                           onValueChange={handleStatusChange}
@@ -1992,11 +2097,8 @@ Terima kasih.
                           placeholder="Semua Status"
                           searchPlaceholder="Cari Status..."
                           className="w-full"
-                          triggerClassName="h-10 rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800"
+                          triggerClassName="h-9 text-xs rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800"
                         />
-                      </div>
-
-                      <div className="w-full md:w-40">
                         <SearchableSelect
                           value={filterGender}
                           onValueChange={setFilterGender}
@@ -2008,11 +2110,8 @@ Terima kasih.
                           placeholder="Semua Gender"
                           searchPlaceholder="Cari Gender..."
                           className="w-full"
-                          triggerClassName="h-10 rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800"
+                          triggerClassName="h-9 text-xs rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800"
                         />
-                      </div>
-
-                      <div className="w-full md:w-44">
                         <SearchableSelect
                           value={filterAppInstalled}
                           onValueChange={setFilterAppInstalled}
@@ -2024,10 +2123,10 @@ Terima kasih.
                           placeholder="Aplikasi Mobile"
                           searchPlaceholder="Filter Aplikasi..."
                           className="w-full"
-                          triggerClassName="h-10 rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800"
+                          triggerClassName="h-9 text-xs rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800"
                         />
                       </div>
-                    </div>
+                    )}
                   </div>
 
                   {/* Row 2: Secondary Actions */}
@@ -2195,6 +2294,78 @@ Terima kasih.
                         </Button>
                       </>
                     )}
+
+                    {/* Tombol Atur Kolom Tabel (Tersimpan di Browser) */}
+                    <div className="relative ml-auto">
+                      <Button
+                        type="button"
+                        variant="toolbarOutline"
+                        size="toolbar"
+                        onClick={() => setIsColumnMenuOpen((v) => !v)}
+                        className={`rounded-xl ${
+                          isColumnMenuOpen
+                            ? 'border-indigo-400 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300'
+                            : ''
+                        }`}
+                      >
+                        <Columns3 className="w-3.5 h-3.5 mr-1.5" />
+                        <span>Kolom ({activeOptionalColumnCount}/{OPTIONAL_SISWA_COLUMN_DEFS.length})</span>
+                      </Button>
+
+                      {isColumnMenuOpen && (
+                        <>
+                          <div
+                            className="fixed inset-0 z-30"
+                            onClick={() => setIsColumnMenuOpen(false)}
+                          />
+                          <div className="absolute right-0 mt-2 w-60 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl z-40 p-3 space-y-2.5">
+                            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
+                              <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                                Atur Kolom Tabel
+                              </span>
+                              <div className="flex items-center gap-1.5 text-[10px] font-bold">
+                                <button
+                                  type="button"
+                                  onClick={() => setAllColumnsPreset('compact')}
+                                  className="text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                                >
+                                  Ringkas
+                                </button>
+                                <span className="text-slate-300">|</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setAllColumnsPreset('all')}
+                                  className="text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:underline cursor-pointer"
+                                >
+                                  Semua
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="space-y-1">
+                              {OPTIONAL_SISWA_COLUMN_DEFS?.map((col) => (
+                                <label
+                                  key={col.key}
+                                  className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer text-xs text-slate-700 dark:text-slate-200"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(visibleCols[col.key])}
+                                    onChange={() => toggleColumnVisibility(col.key)}
+                                    className="w-3.5 h-3.5 rounded text-indigo-600 cursor-pointer"
+                                  />
+                                  <span className="font-medium">{col.label}</span>
+                                </label>
+                              ))}
+                            </div>
+
+                            <p className="text-[10px] text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800">
+                              Nama Siswa &amp; Aksi (Login As) selalu tampil dan menempel di layar.
+                            </p>
+                          </div>
+                        </>
+                      )}
+                    </div>
                   </div>
                 </div>
               }
