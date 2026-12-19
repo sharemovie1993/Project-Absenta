@@ -397,6 +397,8 @@ const TreeNode: React.FC<TreeNodeProps> = React.memo(({
                                   'TU_KEPALA',
                                   'TU',
                                   'BKK',
+                                  'BENDAHARA_BOS',
+                                  'BENDAHARA_BOPD',
                                   'BPBK',
                                   'GERBANG',
                                   'KETUA_PEMBINA_TARUNA',
@@ -444,6 +446,8 @@ const TreeNode: React.FC<TreeNodeProps> = React.memo(({
                     'TU_KEPALA',
                     'TU',
                     'BKK',
+                    'BENDAHARA_BOS',
+                    'BENDAHARA_BOPD',
                     'BPBK',
                     'GERBANG',
                     'KETUA_PEMBINA_TARUNA'

@@ -190,11 +190,28 @@ export const transformManagementToTree = (
 
         } else {
           // Fallback jalur non-flags — slot pimpinan tetap terpisah dari staf (tidak ada auto-promosi idx === 0)
+          const isBendaharaBos = kode === 'BENDAHARA_BOS';
+          const isBendaharaBopd = kode === 'BENDAHARA_BOPD';
+          const defaultNonFlagLeader = isKoordinatorTu
+            ? 'Koordinator TU'
+            : isBendaharaBos
+              ? 'Bendahara BOS'
+              : isBendaharaBopd
+                ? 'Bendahara BOPD'
+                : `WAKA ${area}`;
+          const defaultNonFlagStaff = isKoordinatorTu
+            ? 'Staf TU'
+            : isBendaharaBos
+              ? 'Operator BOS'
+              : isBendaharaBopd
+                ? 'Operator BOPD'
+                : `STAF ${area}`;
+
           const hasExplicitLeader = members.some((m: any) => m.is_leader === true);
           if (!hasExplicitLeader) {
             memberSlots.push({
               id: `slot-empty-leader-${kode}-${n.id}`,
-              label: shortenPosition(isKoordinatorTu ? 'Koordinator TU' : `WAKA ${area}`),
+              label: shortenPosition(defaultNonFlagLeader),
               subLabel: 'Belum Ditugaskan',
               type: 'STRUCT' as any,
               data: {
@@ -207,9 +224,15 @@ export const transformManagementToTree = (
               }
             });
           }
-          members.forEach((m: any) => {
+          // Pastikan Leader (Bendahara/Waka) selalu di paling atas, diikuti Anggota/Operator di bawahnya
+          const orderedMembers = [...members].sort((a: any, b: any) => {
+            const aBoss = a.is_leader === true ? 0 : 1;
+            const bBoss = b.is_leader === true ? 0 : 1;
+            return aBoss - bBoss;
+          });
+          orderedMembers.forEach((m: any) => {
             const isBoss = m.is_leader === true;
-            const rawLabel = m.custom_title || (isKoordinatorTu ? (isBoss ? 'Koordinator TU' : 'Staf TU') : (isBoss ? `WAKA ${area}` : `STAF ${area}`));
+            const rawLabel = m.custom_title || (isBoss ? defaultNonFlagLeader : defaultNonFlagStaff);
             memberSlots.push({
               id: isBoss ? `boss-${kode}-${n.id}-${m.id}` : `staff-${kode}-${n.id}-${m.id}`,
               label: shortenPosition(rawLabel),
@@ -231,9 +254,16 @@ export const transformManagementToTree = (
         }
 
         if (flags.length === 0) {
+          const categoryLabel = isKoordinatorTu
+            ? 'BIDANG TU'
+            : kode === 'BENDAHARA_BOS'
+              ? 'DANA BOS'
+              : kode === 'BENDAHARA_BOPD'
+                ? 'DANA BOPD'
+                : `BIDANG ${area.replace(/& STAF/gi, '').trim()}`;
           children.push({
             id: uniqueId,
-            label: isKoordinatorTu ? 'BIDANG TU' : `BIDANG ${area.replace(/& STAF/gi, '').trim()}`, 
+            label: categoryLabel,
             subLabel: '',
             type: 'CATEGORY' as any,
             data: { roleCode: kode, realStrukturId: n.id, unit_id: n.unit_id, forceVertical: true },
