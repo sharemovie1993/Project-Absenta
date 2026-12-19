@@ -24,7 +24,32 @@ import {
 } from '../../utils/kurikulum/kospDataHelper';
 import { WordEditorPage, WordEditorConfig } from '../../components/common/WordEditorModal';
 import type { KospMetaConfigData } from '../../components/kurikulum/kosp/KospMetaConfigModal';
+import type { KospNarrativeData } from '../../components/kurikulum/kosp/KospNarrativeFormModal';
 import type { Jurusan, StrukturKurikulum } from '../../types/academic';
+
+function formatPlainTextToHtml(raw?: string, asList: boolean = false): string {
+  if (!raw || !raw.trim()) return '';
+  if (/<[a-z][\s\S]*>/i.test(raw)) return raw;
+  const lines = raw
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return '';
+  if (asList) {
+    const items = lines
+      .map((line) => line.replace(/^\d+[.)]\s*|^[-•*]\s*/, '').trim())
+      .filter(Boolean)
+      .map((line) => `<li style="margin-bottom:4px;">${line}</li>`)
+      .join('');
+    return `<ol style="padding-left:20px; margin:6px 0; font-size:11pt; line-height:1.6;">${items}</ol>`;
+  }
+  return lines
+    .map(
+      (line) =>
+        `<p style="text-align:justify; font-size:11pt; line-height:1.6; margin:0 0 8px 0;">${line}</p>`
+    )
+    .join('');
+}
 
 export const useKospBuilderState = () => {
   const queryClient = useQueryClient();
@@ -127,6 +152,19 @@ export const useKospBuilderState = () => {
     return parsedConfigObj?.meta || {};
   }, [parsedConfigObj]);
 
+  const narrativeData: KospNarrativeData = useMemo(() => {
+    const savedNarr = (parsedConfigObj?.narratives || {}) as Partial<KospNarrativeData>;
+    return {
+      karakteristik: kospDbConfig?.karakteristik || '',
+      visi: kospDbConfig?.visi || '',
+      misi: kospDbConfig?.misi || '',
+      tujuan: savedNarr.tujuan || '',
+      catatan_bab3: savedNarr.catatan_bab3 || '',
+      catatan_bab4: savedNarr.catatan_bab4 || '',
+      catatan_bab5: savedNarr.catatan_bab5 || '',
+    };
+  }, [kospDbConfig, parsedConfigObj]);
+
   const selectedTahunObj = useMemo(() => {
     return tahunList.find(y => y.id === selectedTahunId) || activeYear || null;
   }, [tahunList, selectedTahunId, activeYear]);
@@ -204,11 +242,9 @@ export const useKospBuilderState = () => {
     `;
   }, [jurusanList]);
 
-  // ── 7. COMPILED WORD PAGES WITH LIVE SUBSTITUTIONS ──
+  // ── 7. COMPILED LIVE PAGES (ALWAYS LIVE FROM STRUCTURED DATA & DB — NO STALE FROZEN HTML) ──
   const compiledPages = useMemo<WordEditorPage[]>(() => {
-    const basePages: WordEditorPage[] = kospDbConfig?.halaman_html
-      ? (typeof kospDbConfig.halaman_html === 'string' ? JSON.parse(kospDbConfig.halaman_html) : kospDbConfig.halaman_html)
-      : getDefaultKospMasterPages();
+    const basePages: WordEditorPage[] = getDefaultKospMasterPages();
 
     const tglPengesahanFormatted = metaConfigData.tanggal_sk
       ? new Date(metaConfigData.tanggal_sk).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -225,8 +261,14 @@ export const useKospBuilderState = () => {
       if (val && val.trim() && val !== '-' && val !== 'Kepala Sekolah' && val !== 'Wakasek Kurikulum') {
         return safeString(val);
       }
-      return `<span style="color:#dc2626; font-style:italic; font-weight:bold;">[⚠️ ${fieldLabel}: Ketik langsung di sini ATAU atur via Pengaturan SK]</span>`;
+      return `<span style="color:#dc2626; font-style:italic; font-weight:bold;">[${fieldLabel} — atur via Pengaturan SK]</span>`;
     };
+
+    const karakteristikHtml = formatPlainTextToHtml(narrativeData.karakteristik, false);
+    const visiHtml = narrativeData.visi.trim()
+      ? formatPlainTextToHtml(narrativeData.visi, false)
+      : '';
+    const misiHtml = formatPlainTextToHtml(narrativeData.misi, true);
 
     const replacements: Record<string, string> = {
       '{{NAMASEKOLAH}}': safeString(sekolahInfo?.nama || '[NAMA SEKOLAH BELUM DIISI]'),
@@ -241,14 +283,19 @@ export const useKospBuilderState = () => {
       '{{NIPKEPALASEKOLAH}}': safeString(nipKepalaSekolah !== '-' ? nipKepalaSekolah : '[NIP KEPALA SEKOLAH]'),
       '{{NAMAKEPAKACABDIN}}': renderFieldOrWarning(metaConfigData?.kcd_nama, 'NAMA KEPALA CABDIN'),
       '{{NIPKEPAKACABDIN}}': safeString(metaConfigData?.kcd_nip || '[NIP KEPALA CABDIN]'),
-      '{{KARAKTERISTIK_SEKOLAH}}': safeString(kospDbConfig?.karakteristik || `
-        <p style="text-align:justify; font-size:11pt; line-height:1.6; color:#475569;">
-          <em><span style="color:#dc2626; font-weight:bold;">[⚠️ KARAKTERISTIK SEKOLAH: Ketik langsung di sini ATAU atur via Database]</span> Deskripsi Karakteristik Satuan Pendidikan belum diisi. Anda dapat langsung mengetikkan paragraf gambaran umum sekolah Anda di sini persis seperti di Word.</em>
-        </p>
-      `),
+      '{{KARAKTERISTIK_SEKOLAH}}': safeString(
+        karakteristikHtml ||
+          `<p style="text-align:justify; font-size:11pt; line-height:1.6; color:#64748b; font-style:italic;">Deskripsi Karakteristik Satuan Pendidikan belum diisi. Lengkapi melalui tombol "Edit Narasi KOSP".</p>`
+      ),
       '{{DAFTAR_JURUSAN_SUMMARY}}': safeString(daftarJurusanSummaryHtml),
-      '{{VISI_SEKOLAH}}': safeString(kospDbConfig?.visi || '<span style="color:#dc2626; font-style:italic; font-weight:bold;">[⚠️ VISI SEKOLAH: Ketik langsung teks visi sekolah Anda di sini ATAU atur via Database KOSP]</span>'),
-      '{{MISI_SEKOLAH}}': safeString(kospDbConfig?.misi || '<p style="color:#dc2626; font-style:italic; font-weight:bold;">[⚠️ MISI SEKOLAH: Ketik langsung poin-poin misi sekolah Anda di sini ATAU atur via Database KOSP]</p>'),
+      '{{VISI_SEKOLAH}}': safeString(
+        visiHtml ||
+          '<span style="color:#64748b; font-style:italic;">Visi sekolah belum diisi. Lengkapi melalui tombol "Edit Narasi KOSP".</span>'
+      ),
+      '{{MISI_SEKOLAH}}': safeString(
+        misiHtml ||
+          '<p style="color:#64748b; font-style:italic;">Misi sekolah belum diisi. Lengkapi melalui tombol "Edit Narasi KOSP".</p>'
+      ),
       '{{TABEL_STRUKTUR_KURIKULUM_SEMUA_JURUSAN}}': safeString(tabelStrukturSemuaJurusanHtml),
       '{{TABEL_KALENDER_PENDIDIKAN}}': safeString(tabelKalenderPendidikanHtml),
       '{{TABEL_JAM_KBM}}': safeString(tabelJamKbmHtml),
@@ -265,19 +312,23 @@ export const useKospBuilderState = () => {
     return basePages.map((page, idx) => {
       let html = safeString(page.html);
 
-      // Auto-inject pagebreak before BAB V if combined in existing DB saved data
-      if (/BAB V:/i.test(html) && !/<p[^>]*>.*?<!--\s*pagebreak\s*-->.*?<\/p>/i.test(html)) {
-        html = html.replace(/(<h[1-6][^>]*>[\s\S]*?BAB V:)/gi, '<p class="mce-pagebreak" style="page-break-before: always;"><!-- pagebreak --></p>\n$1');
-      }
-
-      // Auto-inject pagebreak before DAFTAR ISI if combined in existing DB saved data
-      if (/DAFTAR ISI/i.test(html) && /KATA PENGANTAR/i.test(html) && !/<p[^>]*>.*?<!--\s*pagebreak\s*-->.*?<\/p>/i.test(html)) {
-        html = html.replace(/(<h[1-6][^>]*>[\s\S]*?DAFTAR ISI)/gi, '<p class="mce-pagebreak" style="page-break-before: always;"><!-- pagebreak --></p>\n$1');
-      }
-
       Object.entries(replacements).forEach(([key, val]) => {
         html = html.replaceAll(key, val);
       });
+
+      // Append optional structured notes for Tujuan (Bab II) & Bab III-V
+      if (idx === 5 && narrativeData.tujuan?.trim()) {
+        html += `<div style="margin-top:12px;"><h4 style="font-size:11pt; font-weight:bold; margin:0 0 6px 0;">Tujuan Khusus Satuan Pendidikan</h4>${formatPlainTextToHtml(narrativeData.tujuan, true)}</div>`;
+      }
+      if (idx === 6 && narrativeData.catatan_bab3?.trim()) {
+        html += `<div style="margin-top:12px;"><h4 style="font-size:11pt; font-weight:bold; margin:0 0 6px 0;">Catatan Kebijakan Sekolah</h4>${formatPlainTextToHtml(narrativeData.catatan_bab3, false)}</div>`;
+      }
+      if (idx === 7 && narrativeData.catatan_bab4?.trim()) {
+        html += `<div style="margin-top:12px;"><h4 style="font-size:11pt; font-weight:bold; margin:0 0 6px 0;">Catatan Kebijakan Asesmen Sekolah</h4>${formatPlainTextToHtml(narrativeData.catatan_bab4, false)}</div>`;
+      }
+      if (idx === 8 && narrativeData.catatan_bab5?.trim()) {
+        html += `<div style="margin-top:12px;"><h4 style="font-size:11pt; font-weight:bold; margin:0 0 6px 0;">Catatan Program Pendampingan Sekolah</h4>${formatPlainTextToHtml(narrativeData.catatan_bab5, false)}</div>`;
+      }
 
       const label = (page.label && !/^Halaman\s+\d+$/i.test(page.label.trim()))
         ? page.label
@@ -286,7 +337,7 @@ export const useKospBuilderState = () => {
       return { ...page, label, html };
     });
   }, [
-    kospDbConfig,
+    narrativeData,
     sekolahInfo,
     selectedTahunNama,
     namaKepalaSekolah,
@@ -297,7 +348,7 @@ export const useKospBuilderState = () => {
     tabelEskulHtml,
     daftarJurusanSummaryHtml,
     tabelStrukturSemuaJurusanHtml,
-    tabelKalenderPendidikanHtml, // sudah derive dari kalenderRes — tidak perlu kalenderRes lagi
+    tabelKalenderPendidikanHtml,
     tabelJamKbmHtml,
     tabelDudiMitraHtml,
     metaConfigData,
@@ -314,21 +365,49 @@ export const useKospBuilderState = () => {
 
   // ── 9. MUTATION FOR UPSERT ──
   const upsertMutation = useMutation({
-    mutationFn: (payload: { halaman_html?: string; config?: string }) => {
+    mutationFn: (payload: {
+      visi?: string;
+      misi?: string;
+      karakteristik?: string;
+      halaman_html?: string;
+      config?: string;
+    }) => {
       return kospApi.upsertConfig({
         tahun_pelajaran_id: selectedTahunId,
+        visi: payload.visi,
+        misi: payload.misi,
+        karakteristik: payload.karakteristik,
         halaman_html: payload.halaman_html,
-        config: payload.config
+        config: payload.config,
       });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['kosp-config', selectedTahunId] });
+      queryClient.invalidateQueries({ queryKey: ['pkks-workspace'] });
       toast.success(`Pengaturan KOSP TP ${selectedTahunNama} berhasil disimpan ke database!`);
     },
     onError: () => {
       toast.error('Gagal menyimpan pengaturan KOSP');
     }
   });
+
+  const handleSaveNarasi = useCallback(async (data: KospNarrativeData) => {
+    const updatedConfigObj = {
+      ...parsedConfigObj,
+      narratives: {
+        tujuan: data.tujuan || '',
+        catatan_bab3: data.catatan_bab3 || '',
+        catatan_bab4: data.catatan_bab4 || '',
+        catatan_bab5: data.catatan_bab5 || '',
+      },
+    };
+    await upsertMutation.mutateAsync({
+      karakteristik: data.karakteristik,
+      visi: data.visi,
+      misi: data.misi,
+      config: JSON.stringify(updatedConfigObj),
+    });
+  }, [parsedConfigObj, upsertMutation]);
 
   const handleSaveKospPages = useCallback(async (pages: WordEditorPage[], config?: WordEditorConfig) => {
     const updatedConfigObj = {
@@ -372,15 +451,20 @@ export const useKospBuilderState = () => {
     isMetaModalOpen,
     setIsMetaModalOpen,
     metaConfigData,
+    narrativeData,
     compiledPages,
     initialConfig,
     isLoading: isLoadingTahun || isLoadingJurusan || isLoadingKospConfig || isLoadingMapping || isLoadingDudi,
     isSaving: upsertMutation.isPending,
+    handleSaveNarasi,
     handleSaveKospPages,
     handleSaveMetaConfig,
     handleResetToMasterTemplate,
     namaKepalaSekolah,
+    nipKepalaSekolah,
     wakasekKurikulum,
+    nipWakasekKurikulum,
+    mappingAllData,
     mappingAllDataCount: mappingAllData.length,
     treeData, // expose untuk KospMetaConfigModal agar Tim Penyusun bisa di-populate dari data org live
   };

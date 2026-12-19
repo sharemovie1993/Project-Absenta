@@ -53,6 +53,7 @@ export interface StrukturKurikulumDocumentSheetProps {
   tahunPelajaranId?: string;
   jenjang?: string;
   tenantInfo?: PrintHeaderTenantInfo;
+  showKop?: boolean;
   showLogoDaerah?: boolean;
   showLogoSekolah?: boolean;
   wakaKurikulumNama?: string;
@@ -89,6 +90,7 @@ export const StrukturKurikulumDocumentSheet: React.FC<StrukturKurikulumDocumentS
   tahunPelajaranId,
   jenjang = 'SMK',
   tenantInfo,
+  showKop = true,
   showLogoDaerah = true,
   showLogoSekolah = true,
   wakaKurikulumNama = 'Wakasek Bidang Kurikulum',
@@ -305,13 +307,15 @@ export const StrukturKurikulumDocumentSheet: React.FC<StrukturKurikulumDocumentS
       style={{ letterSpacing: 'normal', wordSpacing: 'normal' }}
     >
       {/* 1. KOP SURAT DINAS & SEKOLAH RESMI */}
-      <PrintHeader
-        variant="portrait"
-        showLogoDaerah={showLogoDaerah}
-        showLogoSekolah={showLogoSekolah}
-        tenantInfo={tenantInfo}
-        className="mb-2"
-      />
+      {showKop && (
+        <PrintHeader
+          variant="portrait"
+          showLogoDaerah={showLogoDaerah}
+          showLogoSekolah={showLogoSekolah}
+          tenantInfo={tenantInfo}
+          className="mb-2"
+        />
+      )}
 
       {/* 2. JUDUL DOKUMEN RESMI */}
       <div className="text-center mb-2.5" style={{ letterSpacing: 'normal' }}>

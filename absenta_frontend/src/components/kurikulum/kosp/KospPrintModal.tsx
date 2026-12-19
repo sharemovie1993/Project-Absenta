@@ -7,25 +7,48 @@ import {
   PrintHeader,
 } from '@/components/ui/PrintHeader';
 import { downloadPrintSheetsAsPdf } from '@/utils/print/capturePrintSheetsToPdf';
+import {
+  StrukturKurikulumDocumentSheet,
+  type StrukturKurikulumJurusanMeta,
+  type StrukturKurikulumRawItem,
+} from '@/components/kurikulum/struktur/StrukturKurikulumDocumentSheet';
 import type { WordEditorPage } from '@/components/common/WordEditorModal';
+import type { Jurusan, StrukturKurikulum } from '@/types/academic';
 
 export interface KospPrintModalProps {
   isOpen: boolean;
   onClose: () => void;
   documentTitle?: string;
+  tahunPelajaranId?: string;
   tahunPelajaranNama?: string;
   schoolName?: string;
+  kotaSekolah?: string;
+  jenjang?: string;
   pages: WordEditorPage[];
+  jurusanList?: Jurusan[];
+  mappingAllData?: StrukturKurikulum[];
+  namaKepalaSekolah?: string;
+  nipKepalaSekolah?: string;
+  wakasekKurikulum?: string;
+  nipWakasekKurikulum?: string;
   initialChapterIndex?: number | 'ALL';
 }
 
-interface FlattenedKospSheet {
-  chapterIndex: number;
-  chapterLabel: string;
-  subIndex: number;
-  isCover: boolean;
-  html: string;
-}
+type KospRenderItem =
+  | {
+      kind: 'html';
+      chapterIndex: number;
+      chapterLabel: string;
+      subIndex: number;
+      isCover: boolean;
+      html: string;
+    }
+  | {
+      kind: 'struktur_kurikulum';
+      chapterIndex: number;
+      chapterLabel: string;
+      jurusan: StrukturKurikulumJurusanMeta;
+    };
 
 const PAGEBREAK_REGEX =
   /(?:<p[^>]*>.*?<!--\s*pagebreak\s*-->.*?<\/p>|<img[^>]*class="[^"]*mce-pagebreak[^"]*"[^>]*\/?>|<div[^>]*class="[^"]*mce-pagebreak[^"]*"[^>]*>.*?<\/div>|<!--\s*pagebreak\s*-->)/gi;
@@ -71,9 +94,18 @@ export const KospPrintModal: React.FC<KospPrintModalProps> = React.memo(
     isOpen,
     onClose,
     documentTitle = 'Dokumen KOSP',
+    tahunPelajaranId,
     tahunPelajaranNama = '',
     schoolName = '',
+    kotaSekolah = 'Purwakarta',
+    jenjang = 'SMK',
     pages,
+    jurusanList = [],
+    mappingAllData = [],
+    namaKepalaSekolah = 'Kepala Sekolah',
+    nipKepalaSekolah = '-',
+    wakasekKurikulum = 'Wakasek Bidang Kurikulum',
+    nipWakasekKurikulum = '-',
     initialChapterIndex = 'ALL',
   }) => {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -86,11 +118,46 @@ export const KospPrintModal: React.FC<KospPrintModalProps> = React.memo(
     );
     const [isExporting, setIsExporting] = useState(false);
 
-    const allSheets = useMemo<FlattenedKospSheet[]>(() => {
-      const result: FlattenedKospSheet[] = [];
+    const normalizedJurusans = useMemo<StrukturKurikulumJurusanMeta[]>(() => {
+      return (jurusanList || [])?.map((j) => ({
+        id: j.id,
+        nama: j.nama,
+        kode: j.kode,
+        singkatan: j.singkatan,
+        program_keahlian: (j as unknown as { program_keahlian?: string | null }).program_keahlian ?? null,
+        bidang_keahlian: (j as unknown as { bidang_keahlian?: string | null }).bidang_keahlian ?? null,
+        ProgramKeahlian: (
+          j as unknown as {
+            ProgramKeahlian?: { nama?: string; bidang_keahlian?: string } | null;
+          }
+        ).ProgramKeahlian ?? null,
+      }));
+    }, [jurusanList]);
+
+    const normalizedMappingData = useMemo<StrukturKurikulumRawItem[]>(() => {
+      return (mappingAllData || []) as unknown as StrukturKurikulumRawItem[];
+    }, [mappingAllData]);
+
+    const allSheets = useMemo<KospRenderItem[]>(() => {
+      const result: KospRenderItem[] = [];
       (pages || []).forEach((page, chapterIdx) => {
-        const isCover =
-          chapterIdx === 0 || /sampul|cover/i.test(page.label || '');
+        const label = page.label || `Halaman ${chapterIdx + 1}`;
+        const isStrukturChapter = /struktur\s+kurikulum/i.test(label);
+
+        // Reuse komponen resmi StrukturKurikulumDocumentSheet (1 lembar per jurusan)
+        if (isStrukturChapter && normalizedJurusans.length > 0) {
+          normalizedJurusans.forEach((jurusan) => {
+            result.push({
+              kind: 'struktur_kurikulum',
+              chapterIndex: chapterIdx,
+              chapterLabel: label,
+              jurusan,
+            });
+          });
+          return;
+        }
+
+        const isCover = chapterIdx === 0 || /sampul|cover/i.test(label);
         const parts = (page.html || '').split(PAGEBREAK_REGEX);
         let subIdx = 0;
 
@@ -98,8 +165,9 @@ export const KospPrintModal: React.FC<KospPrintModalProps> = React.memo(
           const cleaned = sanitizeKospSheetHtml(part, true);
           if (cleaned) {
             result.push({
+              kind: 'html',
               chapterIndex: chapterIdx,
-              chapterLabel: page.label || `Halaman ${chapterIdx + 1}`,
+              chapterLabel: label,
               subIndex: subIdx,
               isCover: isCover && subIdx === 0,
               html: cleaned,
@@ -109,7 +177,7 @@ export const KospPrintModal: React.FC<KospPrintModalProps> = React.memo(
         });
       });
       return result;
-    }, [pages]);
+    }, [pages, normalizedJurusans]);
 
     const visibleSheets = useMemo(() => {
       if (selectedChapter === 'ALL') return allSheets;
@@ -274,6 +342,30 @@ export const KospPrintModal: React.FC<KospPrintModalProps> = React.memo(
 
         <div ref={containerRef} className="space-y-6">
           {visibleSheets?.map((sheet, idx) => {
+            if (sheet.kind === 'struktur_kurikulum') {
+              return (
+                <StrukturKurikulumDocumentSheet
+                  key={`struktur-${sheet.jurusan.id || sheet.jurusan.nama}-${idx}`}
+                  mappingData={normalizedMappingData}
+                  selectedJurusan={sheet.jurusan}
+                  allJurusans={normalizedJurusans}
+                  tahunPelajaranNama={tahunPelajaranNama}
+                  tahunPelajaranId={tahunPelajaranId}
+                  jenjang={jenjang}
+                  showKop={showKop}
+                  showLogoDaerah={showLogoDaerah}
+                  showLogoSekolah={showLogoSekolah}
+                  wakaKurikulumNama={wakasekKurikulum}
+                  wakaKurikulumNip={nipWakasekKurikulum}
+                  kepalaSekolahNama={namaKepalaSekolah}
+                  kepalaSekolahNip={nipKepalaSekolah}
+                  kotaTitimangsa={kotaSekolah}
+                  pageNumber={idx + 1}
+                  totalPages={visibleSheets.length}
+                />
+              );
+            }
+
             const shouldRenderKop = showKop && !(skipKopOnCover && sheet.isCover);
             return (
               <PrintDocumentSheet
@@ -282,9 +374,7 @@ export const KospPrintModal: React.FC<KospPrintModalProps> = React.memo(
                 pageNumber={idx + 1}
                 totalPages={visibleSheets.length}
                 footerText={
-                  sheet.isCover
-                    ? ''
-                    : `${documentTitle} • ${sheet.chapterLabel}`
+                  sheet.isCover ? '' : `${documentTitle} • ${sheet.chapterLabel}`
                 }
               >
                 <div style={{ letterSpacing: 'normal' }}>

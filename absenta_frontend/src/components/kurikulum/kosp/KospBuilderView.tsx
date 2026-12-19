@@ -10,7 +10,6 @@ import {
   ChevronRight,
   Settings2,
   Users,
-  RotateCcw,
   Printer,
 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
@@ -22,10 +21,9 @@ import { TahunPelajaranSelect } from '@/components/common';
 import { useKospBuilderState } from '@/hooks/kurikulum/useKospBuilderState';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { KospMetaConfigModal } from '@/components/kurikulum/kosp/KospMetaConfigModal';
-import useConfirm from '@/hooks/useConfirm';
+import { KospNarrativeFormModal } from '@/components/kurikulum/kosp/KospNarrativeFormModal';
 import { cn } from '@/lib/utils';
 
-const KospWordEditorModal = lazy(() => import('@/components/kurikulum/kosp/KospWordEditorModal'));
 const KospPrintModal = lazy(() => import('@/components/kurikulum/kosp/KospPrintModal'));
 
 export interface UniversalKospBuilderViewProps {
@@ -33,7 +31,6 @@ export interface UniversalKospBuilderViewProps {
   isModal?: boolean;
   hideLayout?: boolean;
   readOnly?: boolean;
-  autoOpenEditor?: boolean;
   autoOpenPrint?: boolean;
   onClose?: () => void;
 }
@@ -44,16 +41,14 @@ export const KospBuilderView: React.FC<UniversalKospBuilderViewProps> = React.me
     isModal = false,
     hideLayout = false,
     readOnly = false,
-    autoOpenEditor = false,
     autoOpenPrint = false,
   }) => {
     const { isKurikulum, isKepsek, isAdmin, can } = useCapabilities();
     const canManageKosp =
       !readOnly && (isAdmin || isKurikulum || isKepsek || can('academic.manage.academic'));
-    const [selectedPageIndex, setSelectedPageIndex] = React.useState<number>(0);
+    const [narrativeSection, setNarrativeSection] = React.useState<'bab1' | 'bab2' | 'bab35'>('bab1');
     const [isPrintModalOpen, setIsPrintModalOpen] = React.useState<boolean>(false);
     const [printChapterIndex, setPrintChapterIndex] = React.useState<number | 'ALL'>('ALL');
-    const confirm = useConfirm();
 
     const {
       selectedTahunId,
@@ -66,14 +61,16 @@ export const KospBuilderView: React.FC<UniversalKospBuilderViewProps> = React.me
       isMetaModalOpen,
       setIsMetaModalOpen,
       metaConfigData,
+      narrativeData,
       compiledPages,
-      initialConfig,
       isSaving,
-      handleSaveKospPages,
+      handleSaveNarasi,
       handleSaveMetaConfig,
-      handleResetToMasterTemplate,
       namaKepalaSekolah,
+      nipKepalaSekolah,
       wakasekKurikulum,
+      nipWakasekKurikulum,
+      mappingAllData,
       mappingAllDataCount,
       treeData,
     } = useKospBuilderState();
@@ -85,13 +82,6 @@ export const KospBuilderView: React.FC<UniversalKospBuilderViewProps> = React.me
     }, [tahunPelajaranId, selectedTahunId, setSelectedTahunId]);
 
     useEffect(() => {
-      if (autoOpenEditor && compiledPages.length > 0) {
-        setSelectedPageIndex(0);
-        setIsEditorOpen(true);
-      }
-    }, [autoOpenEditor, compiledPages.length, setIsEditorOpen]);
-
-    useEffect(() => {
       if (autoOpenPrint && compiledPages.length > 0) {
         setPrintChapterIndex('ALL');
         setIsPrintModalOpen(true);
@@ -100,22 +90,21 @@ export const KospBuilderView: React.FC<UniversalKospBuilderViewProps> = React.me
 
     const breadcrumbs = useMemo(() => [{ label: 'Kurikulum' }, { label: 'Generator KOSP' }], []);
 
-    const handleOpenEditorAtPage = (pageIndex: number = 0) => {
-      setSelectedPageIndex(pageIndex);
-      setIsEditorOpen(true);
-    };
-
-    const handleConfirmResetTemplate = async () => {
-      const isOk = await confirm({
-        title: `Reset KOSP TP ${selectedTahunNama} ke Template Master Baru`,
-        description: `Apakah Anda yakin ingin memuat ulang naskah dokumen KOSP TP ${selectedTahunNama} ke susunan Template Master resmi terbaru?\n\nCatatan: Suntingan manual sebelumnya pada draf dokumen ini akan digantikan dengan susunan bab master resmi terbaru (Bab IV, Bab V, Daftar Isi & Pemisah Halaman Per-Jurusan).`,
-        confirmText: 'Ya, Reset ke Template Master',
-        cancelText: 'Batal',
-        style: 'danger',
-      });
-
-      if (isOk) {
-        await handleResetToMasterTemplate();
+    const handleOpenChapterAction = (idx: number, label: string) => {
+      if (/bab\s*i\b/i.test(label) && !/bab\s*ii/i.test(label) && canManageKosp) {
+        setNarrativeSection('bab1');
+        setIsEditorOpen(true);
+      } else if (/bab\s*ii\b/i.test(label) && !/bab\s*iii/i.test(label) && canManageKosp) {
+        setNarrativeSection('bab2');
+        setIsEditorOpen(true);
+      } else if (/bab\s*(iii|iv|v)\b/i.test(label) && canManageKosp) {
+        setNarrativeSection('bab35');
+        setIsEditorOpen(true);
+      } else if (/sk\s+tim/i.test(label) && canManageKosp) {
+        setIsMetaModalOpen(true);
+      } else {
+        setPrintChapterIndex(idx);
+        setIsPrintModalOpen(true);
       }
     };
 
@@ -150,27 +139,14 @@ export const KospBuilderView: React.FC<UniversalKospBuilderViewProps> = React.me
             </div>
 
             {canManageKosp && (
-              <>
-                <Button
-                  variant="outline"
-                  onClick={() => setIsMetaModalOpen(true)}
-                  className="rounded-xl flex items-center gap-2 border-slate-300 dark:border-slate-700 text-xs font-bold h-11"
-                >
-                  <Settings2 size={16} className="text-blue-600 dark:text-blue-400" />
-                  Pengaturan SK &amp; Tim Penyusun
-                </Button>
-
-                <Button
-                  variant="outline"
-                  onClick={handleConfirmResetTemplate}
-                  disabled={isSaving}
-                  className="rounded-xl flex items-center gap-2 border-amber-300 hover:bg-amber-50 dark:border-amber-900/60 dark:hover:bg-amber-950/40 text-amber-700 dark:text-amber-400 text-xs font-bold h-11"
-                  title="Reset susunan dokumen ke Template Master Resmi Terbaru"
-                >
-                  <RotateCcw size={15} className="text-amber-600 dark:text-amber-400" />
-                  Reset ke Template Master Baru
-                </Button>
-              </>
+              <Button
+                variant="outline"
+                onClick={() => setIsMetaModalOpen(true)}
+                className="rounded-xl flex items-center gap-2 border-slate-300 dark:border-slate-700 text-xs font-bold h-11"
+              >
+                <Settings2 size={16} className="text-blue-600 dark:text-blue-400" />
+                Pengaturan SK &amp; Tim Penyusun
+              </Button>
             )}
 
             <Button
@@ -187,11 +163,14 @@ export const KospBuilderView: React.FC<UniversalKospBuilderViewProps> = React.me
 
             {canManageKosp && (
               <Button
-                onClick={() => handleOpenEditorAtPage(0)}
+                onClick={() => {
+                  setNarrativeSection('bab1');
+                  setIsEditorOpen(true);
+                }}
                 className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-sm flex items-center gap-2 px-4 h-11 text-xs"
               >
                 <Sparkles size={15} />
-                Edit Naskah KOSP
+                Edit Narasi KOSP
                 <ChevronRight size={15} />
               </Button>
             )}
@@ -222,7 +201,9 @@ export const KospBuilderView: React.FC<UniversalKospBuilderViewProps> = React.me
                   <strong>Wakasek Kurikulum:</strong> {wakasekKurikulum}
                 </p>
                 <p>
-                  <strong>Status Pengesahan:</strong> Siap Ditetapkan
+                  <strong>Visi/Misi:</strong>{' '}
+                  {narrativeData.visi.trim() && narrativeData.misi.trim() ? 'Lengkap' : 'Belum diisi'} •{' '}
+                  <strong>Karakteristik:</strong> {narrativeData.karakteristik.trim() ? 'Ada' : 'Belum diisi'}
                 </p>
               </div>
             </div>
@@ -296,7 +277,7 @@ export const KospBuilderView: React.FC<UniversalKospBuilderViewProps> = React.me
             {compiledPages?.map((page, idx) => (
               <div
                 key={page.label || `kosp-page-${idx}`}
-                onClick={() => handleOpenEditorAtPage(idx)}
+                onClick={() => handleOpenChapterAction(idx, page.label)}
                 className="group p-4 bg-white dark:bg-slate-900 rounded-xl border border-gray-200 dark:border-gray-800 hover:border-indigo-500 dark:hover:border-indigo-500 shadow-xs hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col justify-between h-40"
               >
                 <div>
@@ -346,32 +327,36 @@ export const KospBuilderView: React.FC<UniversalKospBuilderViewProps> = React.me
           isSaving={isSaving}
         />
 
-        {/* Modal Word Editor KOSP (Khusus Edit & Simpan) */}
-        {isEditorOpen && (
-          <Suspense fallback={<Loader text="Memuat Editor Naskah KOSP..." />}>
-            <KospWordEditorModal
-              isOpen={isEditorOpen}
-              onClose={() => setIsEditorOpen(false)}
-              documentTitle={`Dokumen KOSP ${sekolahInfo?.nama || ''} TP ${selectedTahunNama}`}
-              pages={compiledPages}
-              initialPageIndex={selectedPageIndex}
-              initialConfig={initialConfig}
-              onSavePages={handleSaveKospPages}
-              isSaving={isSaving}
-            />
-          </Suspense>
-        )}
+        {/* Modal Edit Narasi KOSP Terstruktur (Sinkron DB & Pilar 1 PKKS) */}
+        <KospNarrativeFormModal
+          isOpen={isEditorOpen}
+          onClose={() => setIsEditorOpen(false)}
+          tahunPelajaranNama={selectedTahunNama}
+          initialData={narrativeData}
+          initialSection={narrativeSection}
+          onSave={handleSaveNarasi}
+          isSaving={isSaving}
+        />
 
-        {/* Modal Cetak & Ekspor PDF KOSP (Universal Document Printing Engine) */}
+        {/* Modal Cetak & Ekspor PDF KOSP (Universal Document Printing Engine + Reuse StrukturKurikulumDocumentSheet) */}
         {isPrintModalOpen && (
           <Suspense fallback={<Loader text="Menyiapkan Pratinjau Cetak KOSP..." />}>
             <KospPrintModal
               isOpen={isPrintModalOpen}
               onClose={() => setIsPrintModalOpen(false)}
               documentTitle={`Dokumen KOSP ${sekolahInfo?.nama || ''} TP ${selectedTahunNama}`}
+              tahunPelajaranId={selectedTahunId}
               tahunPelajaranNama={selectedTahunNama}
               schoolName={sekolahInfo?.nama || ''}
+              kotaSekolah={sekolahInfo?.kota || sekolahInfo?.kecamatan || 'Purwakarta'}
+              jenjang={(sekolahInfo as { jenjang?: string } | null)?.jenjang || 'SMK'}
               pages={compiledPages}
+              jurusanList={jurusanList}
+              mappingAllData={mappingAllData}
+              namaKepalaSekolah={namaKepalaSekolah}
+              nipKepalaSekolah={nipKepalaSekolah}
+              wakasekKurikulum={wakasekKurikulum}
+              nipWakasekKurikulum={nipWakasekKurikulum}
               initialChapterIndex={printChapterIndex}
             />
           </Suspense>
