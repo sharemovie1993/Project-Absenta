@@ -46,6 +46,11 @@ const KotakSaranView = lazy(() =>
 const PkksPortfolioView = lazy(() =>
   import('@/components/pkks/PkksPortfolioView').then((m) => ({ default: m.PkksPortfolioView }))
 );
+const PerencanaanSekolahView = lazy(() =>
+  import('@/components/perencanaan/PerencanaanSekolahView').then((m) => ({
+    default: m.PerencanaanSekolahView,
+  }))
+);
 const SiswaView = lazy(() =>
   import('@/components/academic/siswa/SiswaView').then((m) => ({ default: m.SiswaView }))
 );
@@ -377,6 +382,7 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
       case 'ppid': return 'Layanan PPID';
       case 'kotak_saran': return 'Kotak Saran';
       case 'pkks': return 'Portofolio & Siklus PKKS';
+      case 'perencanaan': return 'Perencanaan Sekolah (RKJM • RKT • RKAS)';
       default: return 'Tata Usaha';
     }
   }, [activeTab]);
@@ -777,6 +783,17 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
                   hideLayout
                   tahunPelajaranId={activeTpId || undefined}
                   semesterId={activeSemesterId || undefined}
+                />
+              </Suspense>
+            </div>
+          )}
+
+          {allowedTabIds.has('perencanaan') && visitedTabs.has('perencanaan') && (
+            <div className={activeTab === 'perencanaan' ? 'block animate-in fade-in duration-100' : 'hidden'}>
+              <Suspense fallback={<div className="py-20 flex justify-center"><Loader /></div>}>
+                <PerencanaanSekolahView
+                  hideLayout
+                  tahunPelajaranId={activeTpId || undefined}
                 />
               </Suspense>
             </div>

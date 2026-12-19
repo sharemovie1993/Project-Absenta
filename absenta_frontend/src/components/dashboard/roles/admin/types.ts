@@ -32,6 +32,7 @@ export type AdminTabId =
   | 'ppid'
   | 'kotak_saran'
   | 'pkks'
+  | 'perencanaan'
   | 'pengaturan';
 
 export type AdminCategory = 'kontrol' | 'master' | 'keamanan' | 'sistem';

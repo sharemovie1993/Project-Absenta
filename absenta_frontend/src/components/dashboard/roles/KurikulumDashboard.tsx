@@ -68,6 +68,7 @@ const KurikulumBerandaTab = React.lazy(() => import('./kurikulum/tabs/KurikulumB
 const PpidManagementView = React.lazy(() => import('@/components/ppid/PpidManagementView').then((m) => ({ default: m.PpidManagementView })));
 const KotakSaranView = React.lazy(() => import('@/components/saran/KotakSaranView').then((m) => ({ default: m.KotakSaranView })));
 const PkksPortfolioView = React.lazy(() => import('@/components/pkks/PkksPortfolioView').then((m) => ({ default: m.PkksPortfolioView })));
+const PerencanaanSekolahView = React.lazy(() => import('@/components/perencanaan/PerencanaanSekolahView').then((m) => ({ default: m.PerencanaanSekolahView })));
 const KurikulumJadwalTab = React.lazy(() => import('./kurikulum/tabs/KurikulumJadwalTab').then((m) => ({ default: m.KurikulumJadwalTab })));
 const KurikulumGuruMapelTab = React.lazy(() => import('./kurikulum/tabs/KurikulumGuruMapelTab').then((m) => ({ default: m.KurikulumGuruMapelTab })));
 const KurikulumStrukturTab = React.lazy(() => import('./kurikulum/tabs/KurikulumStrukturTab').then((m) => ({ default: m.KurikulumStrukturTab })));
@@ -176,6 +177,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
     'ppid',
     'kotak_saran',
     'pkks',
+    'perencanaan',
   ];
 
   // Mobile Filter Collapsible State
@@ -513,6 +515,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
       case 'ppid': return 'Usulkan Dokumen PPID';
       case 'kotak_saran': return 'Kotak Saran';
       case 'pkks': return 'Portofolio & Siklus PKKS';
+      case 'perencanaan': return 'Perencanaan Sekolah (RKJM • RKT • RKAS)';
       case 'rekap_mapel': return 'Rekap Mapel';
       case 'settings': return 'Pengaturan';
       default: return 'Beranda';
@@ -1241,6 +1244,22 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
                   hideLayout
                   tahunPelajaranId={resolvedTahunPelajaranId || undefined}
                   semesterId={resolvedSemesterId || undefined}
+                />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: PERENCANAAN SEKOLAH (RKJM, RKT & RKAS) */}
+          {visitedTabs.has('perencanaan') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'perencanaan'}
+              className={cn('w-full min-w-0', activeTab === 'perencanaan' ? 'block' : 'hidden')}
+            >
+              <Suspense fallback={<TabFallback label="Memuat RKJM / RKT / RKAS..." />}>
+                <PerencanaanSekolahView
+                  hideLayout
+                  tahunPelajaranId={resolvedTahunPelajaranId || undefined}
                 />
               </Suspense>
             </div>

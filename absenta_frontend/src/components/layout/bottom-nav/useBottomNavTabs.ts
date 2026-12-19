@@ -132,7 +132,7 @@ export function useBottomNavTabs(): UseBottomNavTabsReturn {
         targetPath: `/dashboard?tab=${kepsekBaseTab}`,
         isActive: (pathname, tabParam) =>
           isOnKepsek(pathname, tabParam) &&
-          ['bk', 'sarpras', 'hubin', 'tu', 'ppid', 'kotak_saran', 'pkks'].includes(currentPillar),
+          ['bk', 'sarpras', 'hubin', 'tu', 'ppid', 'kotak_saran', 'pkks', 'perencanaan'].includes(currentPillar),
         children: [
           { id: 'bk', label: 'Bimbingan Konseling (EWS)', icon: HeartHandshake, targetPath: `/dashboard?tab=${kepsekBaseTab}&subtab=bk`, color: 'bg-rose-50 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400' },
           { id: 'sarpras', label: 'Sarpras & Fasilitas', icon: Building, targetPath: `/dashboard?tab=${kepsekBaseTab}&subtab=sarpras`, color: 'bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400' },
@@ -141,7 +141,7 @@ export function useBottomNavTabs(): UseBottomNavTabsReturn {
           { id: 'ppid', label: 'Layanan PPID', icon: Scale, targetPath: `/dashboard?tab=${kepsekBaseTab}&subtab=ppid`, color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400' },
           { id: 'kotak_saran', label: 'Kotak Saran', icon: MessageSquare, targetPath: `/dashboard?tab=${kepsekBaseTab}&subtab=kotak_saran`, color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
           { id: 'pkks', label: 'Portofolio PKKS', icon: ClipboardCheck, targetPath: `/dashboard?tab=${kepsekBaseTab}&subtab=pkks`, color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
-          { id: 'perencanaan', label: 'RKJM / RKT / RKAS', icon: FileText, targetPath: '/perencanaan-sekolah', color: 'bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400' },
+          { id: 'perencanaan', label: 'RKJM / RKT / RKAS', icon: FileText, targetPath: `/dashboard?tab=${kepsekBaseTab}&subtab=perencanaan`, color: 'bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400' },
         ],
       },
       {

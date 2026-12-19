@@ -1776,7 +1776,7 @@ export function getAdminTabs(teacherDashboards: MobileBottomSubItem[]): MobileBo
           id: 'admin-perencanaan',
           label: 'RKJM / RKT / RKAS',
           icon: FileText,
-          targetPath: '/perencanaan-sekolah',
+          targetPath: '/dashboard?tab=admin&subtab=perencanaan',
           color: 'bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400',
         },
       ],

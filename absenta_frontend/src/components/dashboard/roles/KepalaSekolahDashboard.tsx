@@ -100,6 +100,11 @@ const PkksPortfolioView = lazy(() =>
     default: m.PkksPortfolioView,
   }))
 );
+const PerencanaanSekolahView = lazy(() =>
+  import('@/components/perencanaan/PerencanaanSekolahView').then((m) => ({
+    default: m.PerencanaanSekolahView,
+  }))
+);
 
 export interface KepalaSekolahDashboardProps {
   user?: {
@@ -118,7 +123,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
   // Zustand Global Store: 0ms Synchronous Mobile & Desktop Synchronization
   const { currentPillar, setPillar } = useExecutivePillarStore();
 
-  const validTabs: KepsekTabId[] = ['ringkasan', 'analitik', 'kbm', 'kesiswaan', 'ketarunaan', 'ekologi', 'bk', 'sarpras', 'hubin', 'tu', 'ppid', 'kotak_saran', 'pkks', 'pleno', 'aturan_absensi'];
+  const validTabs: KepsekTabId[] = ['ringkasan', 'analitik', 'kbm', 'kesiswaan', 'ketarunaan', 'ekologi', 'bk', 'sarpras', 'hubin', 'tu', 'ppid', 'kotak_saran', 'pkks', 'perencanaan', 'pleno', 'aturan_absensi'];
   const subtabParam = searchParams.get('subtab') as KepsekTabId | null;
 
   // Mobile Filter Collapsible & Refresh State
@@ -427,6 +432,14 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
         badgeColor: 'bg-emerald-600 text-white',
       },
       {
+        id: 'perencanaan',
+        label: 'RKJM / RKT / RKAS',
+        shortLabel: 'RKJM/RKAS',
+        icon: FileText,
+        badge: 'SNP',
+        badgeColor: 'bg-sky-600 text-white',
+      },
+      {
         id: 'pleno',
         label: 'Sidang Pleno',
         shortLabel: 'Pleno',
@@ -495,6 +508,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
       case 'ppid': return 'Layanan PPID (Atasan)';
       case 'kotak_saran': return 'Kotak Saran';
       case 'pkks': return 'Portofolio & Siklus PKKS';
+      case 'perencanaan': return 'Perencanaan Sekolah (RKJM • RKT • RKAS)';
       case 'pleno': return 'Sidang Pleno Kenaikan';
       case 'aturan_absensi': return 'Aturan Presensi';
       default: return 'Kepala Sekolah';
@@ -931,6 +945,29 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
                   hideLayout
                   tahunPelajaranId={academicFilter.values.tahunPelajaranId || undefined}
                   semesterId={academicFilter.values.semesterId || undefined}
+                />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: PERENCANAAN SEKOLAH (RKJM, RKT & RKAS — SSOT PILAR 2 PKKS) */}
+          {visitedTabs.has('perencanaan') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'perencanaan'}
+              className={cn('w-full min-w-0', activeTab === 'perencanaan' ? 'block' : 'hidden')}
+            >
+              <Suspense
+                fallback={
+                  <div className="py-20 flex flex-col items-center justify-center gap-3">
+                    <Loader size="default" />
+                    <span className="text-xs text-slate-500 font-medium">Memuat RKJM / RKT / RKAS...</span>
+                  </div>
+                }
+              >
+                <PerencanaanSekolahView
+                  hideLayout
+                  tahunPelajaranId={academicFilter.values.tahunPelajaranId || undefined}
                 />
               </Suspense>
             </div>

@@ -135,6 +135,15 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400',
   },
   {
+    id: 'perencanaan',
+    label: 'RKJM / RKT / RKAS',
+    shortLabel: 'RKJM/RKAS',
+    category: 'keuangan',
+    icon: FileText,
+    targetPath: '/dashboard?tab=kepegawaian&subtab=perencanaan',
+    color: 'bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400',
+  },
+  {
     id: 'surat-keterangan',
     label: 'Keterangan',
     shortLabel: 'Keterangan',

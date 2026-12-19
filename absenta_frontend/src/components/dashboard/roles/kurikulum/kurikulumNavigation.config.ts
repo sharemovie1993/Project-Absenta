@@ -125,6 +125,7 @@ export const KURIKULUM_SUBTABS_BASE: KurikulumTabDefinition[] = [
   { id: 'ppid', label: 'Usulkan ke PPID', shortLabel: 'PPID', category: 'tata_kelola', icon: Scale, targetPath: '/dashboard?tab=kurikulum&subtab=ppid', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
   { id: 'kotak_saran', label: 'Kotak Saran', shortLabel: 'Kotak Saran', category: 'tata_kelola', icon: MessageCircle, targetPath: '/dashboard?tab=kurikulum&subtab=kotak_saran', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
   { id: 'pkks', label: 'Portofolio PKKS', shortLabel: 'PKKS', category: 'tata_kelola', icon: ClipboardCheck, targetPath: '/dashboard?tab=kurikulum&subtab=pkks', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
+  { id: 'perencanaan', label: 'RKJM / RKT / RKAS', shortLabel: 'RKJM/RKAS', category: 'tata_kelola', icon: FileText, targetPath: '/dashboard?tab=kurikulum&subtab=perencanaan', color: 'bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400' },
 ];
 
 export interface KurikulumTabBadges {

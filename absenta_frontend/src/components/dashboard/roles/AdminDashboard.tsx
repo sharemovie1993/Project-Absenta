@@ -106,6 +106,11 @@ const KotakSaranView = lazy(() =>
 const PkksPortfolioView = lazy(() =>
   import('@/components/pkks/PkksPortfolioView').then((m) => ({ default: m.PkksPortfolioView }))
 );
+const PerencanaanSekolahView = lazy(() =>
+  import('@/components/perencanaan/PerencanaanSekolahView').then((m) => ({
+    default: m.PerencanaanSekolahView,
+  }))
+);
 
 export interface AdminDashboardProps {
   user?: {
@@ -159,6 +164,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
     'ppid',
     'kotak_saran',
     'pkks',
+    'perencanaan',
     'pengaturan',
   ];
 
@@ -381,6 +387,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
         category: 'kontrol',
         icon: ClipboardCheck,
         badge: 'GTK',
+      },
+      {
+        id: 'perencanaan',
+        label: 'RKJM / RKT / RKAS',
+        shortLabel: 'RKJM/RKAS',
+        category: 'kontrol',
+        icon: FileText,
+        badge: 'SNP',
       },
 
       // ⚙️ KATEGORI 2: DATA MASTER AKADEMIK (PERSIS MODUL AKADEMIK)
@@ -1461,6 +1475,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
                   hideLayout
                   tahunPelajaranId={academicFilter.values.tahunPelajaranId || undefined}
                   semesterId={academicFilter.values.semesterId || undefined}
+                />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: PERENCANAAN SEKOLAH (RKJM, RKT & RKAS — SSOT PILAR 2 PKKS) */}
+          {visitedTabs.has('perencanaan') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'perencanaan'}
+              className={cn('w-full min-w-0', activeTab === 'perencanaan' ? 'block' : 'hidden')}
+            >
+              <Suspense
+                fallback={
+                  <div className="py-20 flex flex-col items-center justify-center gap-3">
+                    <Loader size="default" />
+                    <span className="text-xs text-slate-500 font-medium">Memuat RKJM / RKT / RKAS...</span>
+                  </div>
+                }
+              >
+                <PerencanaanSekolahView
+                  hideLayout
+                  tahunPelajaranId={academicFilter.values.tahunPelajaranId || undefined}
                 />
               </Suspense>
             </div>
