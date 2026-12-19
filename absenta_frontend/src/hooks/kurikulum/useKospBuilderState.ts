@@ -20,7 +20,9 @@ import {
   buildKospSkTimTableHtml,
   buildKospP5TableHtml,
   buildKospEskulTableHtml,
-  type TimPenyusunItem
+  type TimPenyusunItem,
+  type KospDudiItem,
+  type KospDudiSourceMode,
 } from '../../utils/kurikulum/kospDataHelper';
 import { WordEditorPage, WordEditorConfig } from '../../components/common/WordEditorModal';
 import type { KospMetaConfigData } from '../../components/kurikulum/kosp/KospMetaConfigModal';
@@ -133,8 +135,94 @@ export const useKospBuilderState = () => {
     staleTime: 10 * 60 * 1000,
   });
 
-  // ── 5. DERIVED DATA & USEMEMOS ──
+  // Lapisan 1: Filter Mitra DUDI dengan MoU Aktif (memiliki Nomor/Berkas MoU, status AKTIF, & belum kedaluwarsa)
   const dudiList = useMemo(() => dudiData || [], [dudiData]);
+  const activeMouDudiList = useMemo<KospDudiItem[]>(() => {
+    const now = new Date();
+    return dudiList
+      .filter((m) => {
+        const hasMou = Boolean((m.mou_nomor && m.mou_nomor.trim()) || (m.mou_url && m.mou_url.trim()));
+        const statusUpper = String(m.mou_status || '').toUpperCase();
+        const isStatusActive = statusUpper === 'AKTIF' || statusUpper === 'ACTIVE';
+        const notExpired = !m.mou_tanggal_berakhir || new Date(m.mou_tanggal_berakhir) >= now;
+        return hasMou && isStatusActive && notExpired;
+      })
+      .sort((a, b) => (a.nama || '').localeCompare(b.nama || '', 'id'));
+  }, [dudiList]);
+
+  // Lapisan 2 (Fallback): Ambil Ploting / Penempatan PKL periode berjalan hanya jika tidak ada MoU aktif
+  const { data: penempatanFallbackData } = useQuery({
+    queryKey: ['hubin-penempatan-kosp-fallback', selectedTahunId],
+    queryFn: async () => {
+      try {
+        const res = await hubinApi.getPenempatan({
+          tahun_pelajaran_id: selectedTahunId,
+          limit: 500,
+        });
+        const list = Array.isArray(res?.data)
+          ? res.data
+          : res?.data?.list || res?.data?.data || (Array.isArray(res) ? res : []);
+        return Array.isArray(list) ? list : [];
+      } catch {
+        return [];
+      }
+    },
+    enabled: Boolean(selectedTahunId) && !isLoadingDudi && activeMouDudiList.length === 0,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const resolvedKospDudi = useMemo<{ items: KospDudiItem[]; sourceMode: KospDudiSourceMode }>(() => {
+    if (activeMouDudiList.length > 0) {
+      return { items: activeMouDudiList, sourceMode: 'MOU_AKTIF' };
+    }
+
+    const placements = penempatanFallbackData || [];
+    if (placements.length === 0) {
+      return { items: [], sourceMode: 'EMPTY' };
+    }
+
+    const mitraMapById = new Map<string, MitraIndustri>();
+    dudiList.forEach((m) => {
+      if (m.id) mitraMapById.set(m.id, m);
+    });
+
+    const uniqueMap = new Map<string, KospDudiItem>();
+    placements.forEach((p: Record<string, unknown>) => {
+      const embedded = (p.MitraIndustri || p.mitra || {}) as Partial<MitraIndustri>;
+      const mitraId = String(p.mitra_id || embedded.id || '');
+      const catalogMitra = mitraId ? mitraMapById.get(mitraId) : undefined;
+      const nama =
+        catalogMitra?.nama ||
+        embedded.nama ||
+        String(p.nama_mitra || p.nama_perusahaan || '').trim();
+      if (!nama) return;
+
+      const key = mitraId || nama.toLowerCase();
+      const existing = uniqueMap.get(key);
+      if (existing) {
+        existing.jumlah_siswa_pkl = (existing.jumlah_siswa_pkl || 0) + 1;
+      } else {
+        uniqueMap.set(key, {
+          id: mitraId || undefined,
+          nama,
+          bidang_usaha: catalogMitra?.bidang_usaha || embedded.bidang_usaha || 'Industri / Jasa',
+          alamat: catalogMitra?.alamat || embedded.alamat || '-',
+          jumlah_siswa_pkl: 1,
+        });
+      }
+    });
+
+    const fallbackItems = Array.from(uniqueMap.values()).sort((a, b) =>
+      (a.nama || '').localeCompare(b.nama || '', 'id')
+    );
+
+    return {
+      items: fallbackItems,
+      sourceMode: fallbackItems.length > 0 ? 'PENEMPATAN_PKL' : 'EMPTY',
+    };
+  }, [activeMouDudiList, penempatanFallbackData, dudiList]);
+
+  // ── 5. DERIVED DATA & USEMEMOS ──
   const sekolahInfo = sekolahRes?.data || null;
   const kospDbConfig = kospConfigRes?.data || null;
 
@@ -207,8 +295,11 @@ export const useKospBuilderState = () => {
 
 
   const tabelDudiMitraHtml = useMemo(() => {
-    return buildKospDudiMitraHtml(dudiList || []);
-  }, [dudiList]);
+    return buildKospDudiMitraHtml(resolvedKospDudi.items, {
+      sourceMode: resolvedKospDudi.sourceMode,
+      tahunPelajaranNama: selectedTahunNama,
+    });
+  }, [resolvedKospDudi, selectedTahunNama]);
 
   const coverLogoHtml = useMemo(() => {
     return buildKospCoverLogoHtml(sekolahInfo?.logo_url, sekolahInfo?.nama || 'SMK');

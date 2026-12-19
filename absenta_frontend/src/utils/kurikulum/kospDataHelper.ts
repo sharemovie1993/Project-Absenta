@@ -397,48 +397,114 @@ export const buildKospJamKbmHtml = (jamKbmConfig: any): string => {
 /**
  * Generates Word-style HTML Table for Industri / DUDI Mitra PKL
  */
-export const buildKospDudiMitraHtml = (dudiItems: any[] = []): string => {
+export type KospDudiSourceMode = 'MOU_AKTIF' | 'PENEMPATAN_PKL' | 'EMPTY';
+
+export interface KospDudiItem {
+  id?: string;
+  nama?: string;
+  nama_mitra?: string;
+  nama_perusahaan?: string;
+  bidang_usaha?: string;
+  bidang?: string;
+  alamat?: string;
+  kota?: string;
+  mou_nomor?: string;
+  mou_status?: string;
+  mou_tanggal_mulai?: string;
+  mou_tanggal_berakhir?: string;
+  jumlah_siswa_pkl?: number;
+}
+
+export const buildKospDudiMitraHtml = (
+  dudiItems: KospDudiItem[] = [],
+  options?: {
+    sourceMode?: KospDudiSourceMode;
+    tahunPelajaranNama?: string;
+  }
+): string => {
+  const sourceMode: KospDudiSourceMode =
+    options?.sourceMode || (dudiItems.length > 0 ? 'MOU_AKTIF' : 'EMPTY');
+  const tpNama = options?.tahunPelajaranNama || '';
+
   if (!dudiItems || dudiItems.length === 0) {
     return `
-      <div style="padding:10px; border:1px solid #cbd5e1; border-radius:6px; background:#f8fafc; font-size:11px; text-align:center; color:#64748b;">
-        <em>Mitra Dunia Usaha / Dunia Kerja (DUDI) bekerja sama secara aktif dalam sinkronisasi kurikulum, pengujian kompetensi, dan pelaksanaan Praktik Kerja Lapangan (PKL).</em>
+      <div style="padding:12px; border:1px solid #cbd5e1; border-radius:6px; background:#f8fafc; font-size:11px; text-align:center; color:#64748b;">
+        <em>Belum terdapat Mitra DUDI ber-MoU aktif maupun penempatan PKL tercatat pada Tahun Pelajaran ${tpNama || 'berjalan'}. Silakan lengkapi data MoU atau Ploting PKL pada modul Hubin.</em>
       </div>
     `;
   }
 
-  const displayItems = dudiItems.slice(0, 15);
-  const isMoreThan15 = dudiItems.length > 15;
+  const formatShortDate = (raw?: string): string => {
+    if (!raw) return '';
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+  };
 
-  const rows = displayItems.map((item, idx) => `
-    <tr>
-      <td style="border:1px solid #94a3b8; padding:5px 8px; font-size:10.5px; text-align:center;">${idx + 1}</td>
-      <td style="border:1px solid #94a3b8; padding:5px 8px; font-size:10.5px; font-weight:bold;">${item.nama || item.nama_mitra || item.nama_perusahaan || '-'}</td>
-      <td style="border:1px solid #94a3b8; padding:5px 8px; font-size:10.5px;">${item.bidang_usaha || item.bidang || 'Industri / Jasa'}</td>
-      <td style="border:1px solid #94a3b8; padding:5px 8px; font-size:10.5px;">${item.alamat || item.kota || '-'}</td>
-      <td style="border:1px solid #94a3b8; padding:5px 8px; font-size:10.5px; text-align:center; color:#166534; font-weight:bold;">AKTIF (MoU)</td>
-    </tr>
-  `).join('');
+  const rows = dudiItems
+    .map((item, idx) => {
+      const nama = item.nama || item.nama_mitra || item.nama_perusahaan || '-';
+      const bidang = item.bidang_usaha || item.bidang || 'Industri / Jasa';
+      const alamat = item.alamat || item.kota || '-';
+
+      let statusHtml = '';
+      if (sourceMode === 'MOU_AKTIF') {
+        const tglAkhir = formatShortDate(item.mou_tanggal_berakhir);
+        const nomorLine = item.mou_nomor
+          ? `<div style="font-size:9px; font-weight:normal; color:#334155; margin-top:2px;">No: ${item.mou_nomor}</div>`
+          : '';
+        const berlakuLine = tglAkhir
+          ? `<div style="font-size:8.5px; font-weight:normal; color:#64748b;">s.d. ${tglAkhir}</div>`
+          : '';
+        statusHtml = `<span style="color:#166534; font-weight:bold;">MoU Aktif</span>${nomorLine}${berlakuLine}`;
+      } else {
+        const siswaCount = item.jumlah_siswa_pkl || 0;
+        const countLine =
+          siswaCount > 0
+            ? `<div style="font-size:9px; font-weight:normal; color:#334155; margin-top:2px;">${siswaCount} Siswa PKL</div>`
+            : '';
+        statusHtml = `<span style="color:#1d4ed8; font-weight:bold;">Mitra PKL Aktif</span>${countLine}`;
+      }
+
+      return `
+        <tr>
+          <td style="border:1px solid #94a3b8; padding:5px 8px; font-size:10.5px; text-align:center;">${idx + 1}</td>
+          <td style="border:1px solid #94a3b8; padding:5px 8px; font-size:10.5px; font-weight:bold;">${nama}</td>
+          <td style="border:1px solid #94a3b8; padding:5px 8px; font-size:10.5px;">${bidang}</td>
+          <td style="border:1px solid #94a3b8; padding:5px 8px; font-size:10.5px;">${alamat}</td>
+          <td style="border:1px solid #94a3b8; padding:5px 8px; font-size:10px; text-align:center;">${statusHtml}</td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  const sourceSubtitle =
+    sourceMode === 'MOU_AKTIF'
+      ? `Sumber: Mitra DUDI dengan MoU Aktif (${dudiItems.length} Mitra)`
+      : `Sumber: Ploting / Penempatan PKL Tahun Pelajaran ${tpNama || 'Berjalan'} (${dudiItems.length} Mitra)`;
 
   return `
     <div style="margin-top:12px; margin-bottom:20px;">
-      <h4 style="margin:0 0 6px 0; font-size:12px; font-weight:bold; color:#0f172a; text-transform:uppercase;">
+      <h4 style="margin:0 0 2px 0; font-size:12px; font-weight:bold; color:#0f172a; text-transform:uppercase;">
         Daftar Industri Pasangan / DUDI Mitra Pembelajaran
       </h4>
+      <p style="margin:0 0 8px 0; font-size:9.5px; color:#475569; font-style:italic;">
+        ${sourceSubtitle}
+      </p>
       <table style="width:100%; border-collapse:collapse; font-family:Arial, sans-serif;">
         <thead>
           <tr style="background-color:#e2e8f0; font-weight:bold; text-align:center;">
-            <th style="border:1px solid #94a3b8; padding:6px; font-size:11px; width:7%;">NO</th>
-            <th style="border:1px solid #94a3b8; padding:6px; font-size:11px; width:33%;">NAMA INDUSTRI / PERUSAHAAN</th>
-            <th style="border:1px solid #94a3b8; padding:6px; font-size:11px; width:22%;">BIDANG USAHA</th>
-            <th style="border:1px solid #94a3b8; padding:6px; font-size:11px; width:23%;">ALAMAT / KOTA</th>
-            <th style="border:1px solid #94a3b8; padding:6px; font-size:11px; width:15%;">STATUS KERJA SAMA</th>
+            <th style="border:1px solid #94a3b8; padding:6px; font-size:10.5px; width:6%;">NO</th>
+            <th style="border:1px solid #94a3b8; padding:6px; font-size:10.5px; width:30%;">NAMA INDUSTRI / PERUSAHAAN</th>
+            <th style="border:1px solid #94a3b8; padding:6px; font-size:10.5px; width:20%;">BIDANG USAHA</th>
+            <th style="border:1px solid #94a3b8; padding:6px; font-size:10.5px; width:24%;">ALAMAT / KOTA</th>
+            <th style="border:1px solid #94a3b8; padding:6px; font-size:10.5px; width:20%;">STATUS KERJA SAMA</th>
           </tr>
         </thead>
         <tbody>
           ${rows}
         </tbody>
       </table>
-      ${isMoreThan15 ? `<p style="font-size:10px; color:#64748b; margin-top:6px; font-style:italic;">* Menampilkan 15 dari ${dudiItems.length} total mitra DUDI. Data lengkap tersedia di modul Hubin.</p>` : ''}
     </div>
   `;
 };
