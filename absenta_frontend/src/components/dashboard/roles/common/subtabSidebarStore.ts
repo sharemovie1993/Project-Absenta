@@ -51,6 +51,7 @@ export function normalizeRoleToScope(roleBadge?: string, scope?: string): string
   if (clean.includes('pkl') || clean.includes('pembimbing')) return 'pembimbing_pkl';
   if (clean.includes('satpam') || clean.includes('gerbang')) return 'satpam';
   if (clean.includes('koperasi')) return 'koperasi';
+  if (clean.includes('bendahara')) return 'bendahara';
   if (clean.includes('tatausaha') || clean.includes('tu') || clean.includes('kepegawaian')) return 'tu';
   if (clean.includes('admin')) return 'admin';
   if (clean.includes('kepala') || clean.includes('kepsek')) return 'kepsek';
@@ -93,6 +94,8 @@ export function checkScopeMatchesUrlTab(scope: string, currentTab: string): bool
       return ['satpam', 'gerbang', 'ringkasan', 'kelola', 'scan', 'log', 'izin'].includes(currentTab);
     case 'koperasi':
       return currentTab === 'koperasi' || currentTab === 'koperasi-saya' || !currentTab;
+    case 'bendahara':
+      return currentTab === 'bendahara';
     case 'tu':
       return currentTab === 'tu' || currentTab === 'kepegawaian';
     case 'admin':

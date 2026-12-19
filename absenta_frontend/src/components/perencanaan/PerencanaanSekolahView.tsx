@@ -14,7 +14,7 @@ import {
 import { toast } from 'react-hot-toast';
 import { cn } from '@/lib/utils';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
-import { Loader } from '@/components/ui';
+import { Button, Loader, Modal } from '@/components/ui';
 import {
   perencanaanApi,
   SNP_LABELS,
@@ -277,13 +277,11 @@ export const PerencanaanSekolahView: React.FC<UniversalPerencanaanSekolahViewPro
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>
-                  {showForm
-                    ? 'Tutup Form'
-                    : activeTab === 'rkjm'
-                      ? 'Tambah RKJM'
-                      : activeTab === 'rkt'
-                        ? 'Tambah RKT'
-                        : 'Tambah RKAS'}
+                  {activeTab === 'rkjm'
+                    ? 'Tambah RKJM'
+                    : activeTab === 'rkt'
+                      ? 'Tambah RKT'
+                      : 'Tambah RKAS'}
                 </span>
               </button>
             )}
@@ -353,82 +351,87 @@ export const PerencanaanSekolahView: React.FC<UniversalPerencanaanSekolahViewPro
           })}
         </div>
 
-        {/* Collapsible Add Form */}
-        {canEdit && showForm && activeTab === 'rkjm' && (
-          <form
-            onSubmit={handleSubmitRkjm}
-            className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-indigo-200 dark:border-indigo-800 space-y-3"
-          >
-            <div className="text-xs font-black text-indigo-700 dark:text-indigo-300 uppercase">
-              Tambah Program Strategis RKJM (4 Tahunan)
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                  Standar (8 SNP)
-                </label>
-                <select
-                  value={rkjmSnp}
-                  onChange={(e) => setRkjmSnp(e.target.value as SnpCode)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
-                >
-                  {Object.entries(SNP_LABELS)?.map(([k, v]) => (
-                    <option key={k} value={k}>{v}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                  Indikator Rapor Pendidikan
-                </label>
-                <select
-                  value={rkjmPbd}
-                  onChange={(e) => setRkjmPbd(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
-                >
-                  <option value="">-- Opsional --</option>
-                  {PBD_INDIKATOR_OPTIONS?.map((o) => (
-                    <option key={o.kode} value={o.kode}>{o.label}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                  Tahun Mulai – Selesai
-                </label>
-                <div className="flex items-center gap-1.5">
+        {/* MODAL CRUD: TAMBAH RKJM / RKT / RKAS */}
+        <Modal
+          isOpen={canEdit && showForm}
+          onClose={() => setShowForm(false)}
+          title={
+            activeTab === 'rkjm'
+              ? 'Tambah Program Strategis RKJM (4 Tahunan)'
+              : activeTab === 'rkt'
+                ? `Tambah Kegiatan RKT (TP ${tpNama})`
+                : `Tambah Rincian Anggaran RKAS (TP ${tpNama})`
+          }
+          size="2xl"
+        >
+          {activeTab === 'rkjm' && (
+            <form onSubmit={handleSubmitRkjm} className="space-y-3.5 max-h-[80vh] overflow-y-auto pr-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Standar (8 SNP)
+                  </label>
+                  <select
+                    value={rkjmSnp}
+                    onChange={(e) => setRkjmSnp(e.target.value as SnpCode)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                  >
+                    {Object.entries(SNP_LABELS)?.map(([k, v]) => (
+                      <option key={k} value={k}>{v}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Indikator Rapor Pendidikan
+                  </label>
+                  <select
+                    value={rkjmPbd}
+                    onChange={(e) => setRkjmPbd(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                  >
+                    <option value="">-- Opsional --</option>
+                    {PBD_INDIKATOR_OPTIONS?.map((o) => (
+                      <option key={o.kode} value={o.kode}>{o.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Tahun Mulai – Selesai
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      value={rkjmMulai}
+                      onChange={(e) => {
+                        const y = Number(e.target.value) || currentYear;
+                        setRkjmMulai(y);
+                        setRkjmSelesai(y + 4);
+                      }}
+                      className="w-full px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                    />
+                    <span className="text-xs text-slate-400">–</span>
+                    <input
+                      type="number"
+                      value={rkjmSelesai}
+                      onChange={(e) => setRkjmSelesai(Number(e.target.value) || rkjmMulai + 4)}
+                      className="w-full px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Penanggung Jawab
+                  </label>
                   <input
-                    type="number"
-                    value={rkjmMulai}
-                    onChange={(e) => {
-                      const y = Number(e.target.value) || currentYear;
-                      setRkjmMulai(y);
-                      setRkjmSelesai(y + 4);
-                    }}
-                    className="w-full px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
-                  />
-                  <span className="text-xs text-slate-400">–</span>
-                  <input
-                    type="number"
-                    value={rkjmSelesai}
-                    onChange={(e) => setRkjmSelesai(Number(e.target.value) || rkjmMulai + 4)}
-                    className="w-full px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                    type="text"
+                    value={rkjmPj}
+                    onChange={(e) => setRkjmPj(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                   />
                 </div>
               </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                  Penanggung Jawab
-                </label>
-                <input
-                  type="text"
-                  value={rkjmPj}
-                  onChange={(e) => setRkjmPj(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
                   Nama Program Strategis
@@ -438,7 +441,7 @@ export const PerencanaanSekolahView: React.FC<UniversalPerencanaanSekolahViewPro
                   value={rkjmNama}
                   onChange={(e) => setRkjmNama(e.target.value)}
                   placeholder="Misal: Penguatan Pembelajaran Berbasis Proyek (TeFa) & Literasi Numerasi"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                 />
               </div>
               <div>
@@ -450,82 +453,77 @@ export const PerencanaanSekolahView: React.FC<UniversalPerencanaanSekolahViewPro
                   value={rkjmSasaran}
                   onChange={(e) => setRkjmSasaran(e.target.value)}
                   placeholder="Misal: 100% guru menerapkan pembelajaran terdiferensiasi & asesmen formatif"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                 />
               </div>
-            </div>
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={createRkjmMut.isPending}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
-              >
-                {createRkjmMut.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-                <span>Simpan Program RKJM</span>
-              </button>
-            </div>
-          </form>
-        )}
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+                <Button type="button" variant="outline" onClick={() => setShowForm(false)} className="rounded-xl text-xs font-bold">
+                  Batal
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={createRkjmMut.isPending}
+                  className="rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  {createRkjmMut.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                  <span>Simpan Program RKJM</span>
+                </Button>
+              </div>
+            </form>
+          )}
 
-        {canEdit && showForm && activeTab === 'rkt' && (
-          <form
-            onSubmit={handleSubmitRkt}
-            className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-indigo-200 dark:border-indigo-800 space-y-3"
-          >
-            <div className="text-xs font-black text-indigo-700 dark:text-indigo-300 uppercase">
-              Tambah Kegiatan RKT (TP {tpNama})
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                  Turunan Program RKJM (Opsional)
-                </label>
-                <select
-                  value={rktRkjmId}
-                  onChange={(e) => {
-                    const id = e.target.value;
-                    setRktRkjmId(id);
-                    const found = workspace.rkjm.find((r) => r.id === id);
-                    if (found) {
-                      setRktSnp(found.kode_snp);
-                      if (found.indikator_pbd) setRktPbd(found.indikator_pbd);
-                    }
-                  }}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
-                >
-                  <option value="">-- Kegiatan Mandiri / Prioritas --</option>
-                  {workspace.rkjm?.map((r) => (
-                    <option key={r.id} value={r.id}>{r.nama_program}</option>
-                  ))}
-                </select>
+          {activeTab === 'rkt' && (
+            <form onSubmit={handleSubmitRkt} className="space-y-3.5 max-h-[80vh] overflow-y-auto pr-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Turunan Program RKJM (Opsional)
+                  </label>
+                  <select
+                    value={rktRkjmId}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setRktRkjmId(id);
+                      const found = workspace.rkjm.find((r) => r.id === id);
+                      if (found) {
+                        setRktSnp(found.kode_snp);
+                        if (found.indikator_pbd) setRktPbd(found.indikator_pbd);
+                      }
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                  >
+                    <option value="">-- Kegiatan Mandiri / Prioritas --</option>
+                    {workspace.rkjm?.map((r) => (
+                      <option key={r.id} value={r.id}>{r.nama_program}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Standar (8 SNP)
+                  </label>
+                  <select
+                    value={rktSnp}
+                    onChange={(e) => setRktSnp(e.target.value as SnpCode)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                  >
+                    {Object.entries(SNP_LABELS)?.map(([k, v]) => (
+                      <option key={k} value={k}>{v}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Penanggung Jawab
+                  </label>
+                  <input
+                    type="text"
+                    value={rktPj}
+                    onChange={(e) => setRktPj(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                  Standar (8 SNP)
-                </label>
-                <select
-                  value={rktSnp}
-                  onChange={(e) => setRktSnp(e.target.value as SnpCode)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
-                >
-                  {Object.entries(SNP_LABELS)?.map(([k, v]) => (
-                    <option key={k} value={k}>{v}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                  Penanggung Jawab
-                </label>
-                <input
-                  type="text"
-                  value={rktPj}
-                  onChange={(e) => setRktPj(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
                   Nama Kegiatan Tahunan
@@ -535,7 +533,7 @@ export const PerencanaanSekolahView: React.FC<UniversalPerencanaanSekolahViewPro
                   value={rktNama}
                   onChange={(e) => setRktNama(e.target.value)}
                   placeholder="Misal: In-House Training Penyusunan Modul Ajar & Asesmen Kurikulum Merdeka"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                 />
               </div>
               <div>
@@ -547,64 +545,59 @@ export const PerencanaanSekolahView: React.FC<UniversalPerencanaanSekolahViewPro
                   value={rktIndikator}
                   onChange={(e) => setRktIndikator(e.target.value)}
                   placeholder="Misal: Tersusunnya modul ajar lengkap seluruh mapel sebelum awal semester"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                 />
               </div>
-            </div>
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={createRktMut.isPending}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
-              >
-                {createRktMut.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-                <span>Simpan Kegiatan RKT</span>
-              </button>
-            </div>
-          </form>
-        )}
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+                <Button type="button" variant="outline" onClick={() => setShowForm(false)} className="rounded-xl text-xs font-bold">
+                  Batal
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={createRktMut.isPending}
+                  className="rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  {createRktMut.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                  <span>Simpan Kegiatan RKT</span>
+                </Button>
+              </div>
+            </form>
+          )}
 
-        {canEdit && showForm && activeTab === 'rkas' && (
-          <form
-            onSubmit={handleSubmitRkas}
-            className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-emerald-200 dark:border-emerald-800 space-y-3"
-          >
-            <div className="text-xs font-black text-emerald-700 dark:text-emerald-300 uppercase">
-              Tambah Rincian Anggaran RKAS (TP {tpNama})
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                  Kegiatan RKT Induk
-                </label>
-                <select
-                  value={rkasRktId}
-                  onChange={(e) => setRkasRktId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
-                >
-                  <option value="">-- Pilih Kegiatan RKT --</option>
-                  {workspace.rkt?.map((k) => (
-                    <option key={k.id} value={k.id}>{k.nama_kegiatan}</option>
-                  ))}
-                </select>
+          {activeTab === 'rkas' && (
+            <form onSubmit={handleSubmitRkas} className="space-y-3.5 max-h-[80vh] overflow-y-auto pr-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Kegiatan RKT Induk
+                  </label>
+                  <select
+                    value={rkasRktId}
+                    onChange={(e) => setRkasRktId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                  >
+                    <option value="">-- Pilih Kegiatan RKT --</option>
+                    {workspace.rkt?.map((k) => (
+                      <option key={k.id} value={k.id}>{k.nama_kegiatan}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Sumber Dana
+                  </label>
+                  <select
+                    value={rkasSumber}
+                    onChange={(e) => setRkasSumber(e.target.value as SumberDanaCode)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                  >
+                    {Object.entries(SUMBER_DANA_LABELS)?.map(([k, v]) => (
+                      <option key={k} value={k}>{v}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                  Sumber Dana
-                </label>
-                <select
-                  value={rkasSumber}
-                  onChange={(e) => setRkasSumber(e.target.value as SumberDanaCode)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
-                >
-                  {Object.entries(SUMBER_DANA_LABELS)?.map(([k, v]) => (
-                    <option key={k} value={k}>{v}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="sm:col-span-2">
                 <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
                   Uraian Komponen Belanja
                 </label>
@@ -613,58 +606,65 @@ export const PerencanaanSekolahView: React.FC<UniversalPerencanaanSekolahViewPro
                   value={rkasUraian}
                   onChange={(e) => setRkasUraian(e.target.value)}
                   placeholder="Misal: Honor Narasumber & Konsumsi Workshop Kurikulum"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                 />
               </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                  Volume &amp; Satuan
-                </label>
-                <div className="flex gap-1.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Volume &amp; Satuan
+                  </label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="number"
+                      min={1}
+                      value={rkasVol}
+                      onChange={(e) => setRkasVol(Number(e.target.value) || 1)}
+                      className="w-20 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={rkasSatuan}
+                      onChange={(e) => setRkasSatuan(e.target.value)}
+                      placeholder="Paket/Org"
+                      className="flex-1 min-w-0 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Harga Satuan (Rp)
+                  </label>
                   <input
                     type="number"
-                    min={1}
-                    value={rkasVol}
-                    onChange={(e) => setRkasVol(Number(e.target.value) || 1)}
-                    className="w-20 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
-                  />
-                  <input
-                    type="text"
-                    value={rkasSatuan}
-                    onChange={(e) => setRkasSatuan(e.target.value)}
-                    placeholder="Paket/Org"
-                    className="flex-1 min-w-0 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                    min={0}
+                    value={rkasHarga}
+                    onChange={(e) => setRkasHarga(Number(e.target.value) || 0)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-bold"
                   />
                 </div>
               </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                  Harga Satuan (Rp)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={rkasHarga}
-                  onChange={(e) => setRkasHarga(Number(e.target.value) || 0)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
-                />
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+                <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                  Estimasi Total: {formatRupiah(rkasVol * rkasHarga)}
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button type="button" variant="outline" onClick={() => setShowForm(false)} className="rounded-xl text-xs font-bold">
+                    Batal
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={createRkasMut.isPending}
+                    className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                  >
+                    {createRkasMut.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                    <span>Simpan Rincian RKAS</span>
+                  </Button>
+                </div>
               </div>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                Estimasi Total: {formatRupiah(rkasVol * rkasHarga)}
-              </span>
-              <button
-                type="submit"
-                disabled={createRkasMut.isPending}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
-              >
-                {createRkasMut.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-                <span>Simpan Rincian RKAS</span>
-              </button>
-            </div>
-          </form>
-        )}
+            </form>
+          )}
+        </Modal>
 
         {/* TAB CONTENT LISTS */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
