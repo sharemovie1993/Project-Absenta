@@ -27,7 +27,9 @@ import {
   Camera,
   Wrench,
   LogIn,
-  MessageSquare
+  MessageSquare,
+  Columns3,
+  SlidersHorizontal
 } from 'lucide-react';
 import { 
   Button, 
@@ -104,6 +106,82 @@ const GuruList: React.FC<GuruListProps> = React.memo(({
   const [filterGender, setFilterGender] = useState<string>('ALL');
   const [filterJenisPtk, setFilterJenisPtk] = useState<string>('ALL');
   const [filterAppInstalled, setFilterAppInstalled] = useState<string>('ALL'); // 'ALL' | 'INSTALLED' | 'NOT_INSTALLED'
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+
+  // Column visibility picker (persisted di localStorage agar Admin bebas atur kolom tampil)
+  type OptionalGuruColumnKey = 'nip' | 'active_positions' | 'no_hp' | 'jenis_ptk' | 'status' | 'app_telemetry';
+  const GURU_COLS_STORAGE_KEY = 'absenta:guru-list:visible-cols:v1';
+  const DEFAULT_VISIBLE_COLS: Record<OptionalGuruColumnKey, boolean> = {
+    nip: false,
+    active_positions: true,
+    no_hp: false,
+    jenis_ptk: false,
+    status: true,
+    app_telemetry: false,
+  };
+  const OPTIONAL_COLUMN_DEFS: Array<{ key: OptionalGuruColumnKey; label: string }> = [
+    { key: 'nip', label: 'NIP (Kolom Terpisah)' },
+    { key: 'active_positions', label: 'Jabatan / Penugasan' },
+    { key: 'no_hp', label: 'No. HP / WhatsApp' },
+    { key: 'jenis_ptk', label: 'Jenis PTK (Guru / TU)' },
+    { key: 'status', label: 'Status Aktif' },
+    { key: 'app_telemetry', label: 'Aplikasi Mobile' },
+  ];
+
+  const [visibleCols, setVisibleCols] = useState<Record<OptionalGuruColumnKey, boolean>>(() => {
+    try {
+      const saved = window.localStorage.getItem(GURU_COLS_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          return { ...DEFAULT_VISIBLE_COLS, ...parsed };
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_VISIBLE_COLS;
+  });
+  const [isColumnMenuOpen, setIsColumnMenuOpen] = useState(false);
+
+  const toggleColumnVisibility = useCallback((key: OptionalGuruColumnKey) => {
+    setVisibleCols((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try {
+        window.localStorage.setItem(GURU_COLS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const setAllColumnsPreset = useCallback((mode: 'compact' | 'all') => {
+    const next: Record<OptionalGuruColumnKey, boolean> =
+      mode === 'all'
+        ? { nip: true, active_positions: true, no_hp: true, jenis_ptk: true, status: true, app_telemetry: true }
+        : { nip: false, active_positions: true, no_hp: false, jenis_ptk: false, status: true, app_telemetry: false };
+    setVisibleCols(next);
+    try {
+      window.localStorage.setItem(GURU_COLS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const activeSecondaryFilterCount = useMemo(() => {
+    let count = 0;
+    if (filterPosition !== 'ALL') count += 1;
+    if (filterJenisPtk !== 'ALL') count += 1;
+    if (filterGender !== 'ALL') count += 1;
+    if (filterAppInstalled !== 'ALL') count += 1;
+    return count;
+  }, [filterPosition, filterJenisPtk, filterGender, filterAppInstalled]);
+
+  const activeOptionalColumnCount = useMemo(
+    () => Object.values(visibleCols).filter(Boolean).length,
+    [visibleCols]
+  );
   const [currentPage, setCurrentPage] = useState(1);
   const [pageInput, setPageInput] = useState('1');
   const [togglingId, setTogglingId] = useState<string | null>(null);
@@ -568,40 +646,46 @@ Terima kasih atas kerja samanya.
             />
           }
           subtitleSlot={
-            <QuickEditCell
-              value={guru.User?.email || ''}
-              placeholder="Tambah Email"
-              type="email"
-              canEdit={canManage}
-              isMonospace={false}
-              inputClassName="w-56 text-[11px]"
-              textClassName="text-[10px] text-slate-500 dark:text-slate-400"
-              className="p-0 -ml-1 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
-              onSave={async (newVal) => {
-                const cleanEmail = newVal ? newVal.trim().toLowerCase() : '';
-                if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-                  toast.error('Format email tidak valid (harus sesuai format nama@domain.com)');
-                  throw new Error('Format email tidak valid');
-                }
-                const res = await updateGuru(guru.id, { email: cleanEmail || undefined });
-                if (res.success) {
-                  toast.success(`Email ${guru.nama_guru} berhasil diperbarui`);
-                  invalidateGuruCache();
-                  queryClient.invalidateQueries({ queryKey: guruQueryKeys.all });
-                  refetch();
-                  onRefresh?.();
-                } else {
-                  toast.error(res.message || 'Gagal memperbarui email');
-                  throw new Error(res.message);
-                }
-              }}
-            />
+            !visibleCols.nip && guru.nip ? (
+              <span className="text-[10.5px] font-mono text-slate-500 dark:text-slate-400">
+                NIP: {guru.nip}
+              </span>
+            ) : (
+              <QuickEditCell
+                value={guru.User?.email || ''}
+                placeholder="Tambah Email"
+                type="email"
+                canEdit={canManage}
+                isMonospace={false}
+                inputClassName="w-56 text-[11px]"
+                textClassName="text-[10px] text-slate-500 dark:text-slate-400"
+                className="p-0 -ml-1 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
+                onSave={async (newVal) => {
+                  const cleanEmail = newVal ? newVal.trim().toLowerCase() : '';
+                  if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+                    toast.error('Format email tidak valid (harus sesuai format nama@domain.com)');
+                    throw new Error('Format email tidak valid');
+                  }
+                  const res = await updateGuru(guru.id, { email: cleanEmail || undefined });
+                  if (res.success) {
+                    toast.success(`Email ${guru.nama_guru} berhasil diperbarui`);
+                    invalidateGuruCache();
+                    queryClient.invalidateQueries({ queryKey: guruQueryKeys.all });
+                    refetch();
+                    onRefresh?.();
+                  } else {
+                    toast.error(res.message || 'Gagal memperbarui email');
+                    throw new Error(res.message);
+                  }
+                }}
+              />
+            )
           }
           className="bg-transparent border-0 shadow-none p-0"
         />
       )
     },
-    { 
+    visibleCols.nip && { 
       key: 'nip', 
       label: 'NIP',
       sortable: true,
@@ -626,7 +710,7 @@ Terima kasih atas kerja samanya.
         />
       )
     },
-    { 
+    visibleCols.active_positions && { 
       key: 'active_positions', 
       label: 'Jabatan / Penugasan',
       render: (_: any, guru: Guru) => {
@@ -652,7 +736,7 @@ Terima kasih atas kerja samanya.
         );
       }
     },
-    { 
+    visibleCols.no_hp && { 
       key: 'no_hp', 
       label: 'No. HP',
       render: (value: string | null, guru: Guru) => (
@@ -677,7 +761,7 @@ Terima kasih atas kerja samanya.
         />
       )
     },
-    {
+    visibleCols.jenis_ptk && {
       key: 'jenis_ptk',
       label: 'Jenis PTK',
       render: (value: string | null, guru: Guru) => {
@@ -725,7 +809,7 @@ Terima kasih atas kerja samanya.
         );
       }
     },
-    {
+    visibleCols.status && {
       key: 'status',
       label: 'Status',
       render: (_: any, guru: Guru) => {
@@ -755,7 +839,7 @@ Terima kasih atas kerja samanya.
         );
       }
     },
-    {
+    visibleCols.app_telemetry && {
       key: 'app_telemetry',
       label: 'Aplikasi Mobile',
       sortable: false,
@@ -808,9 +892,27 @@ Terima kasih atas kerja samanya.
     },
     { 
       key: 'actions', 
-      label: 'Aksi', 
+      label: 'Aksi',
+      className: 'sticky right-0 z-10 bg-white dark:bg-slate-900 shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.18)]',
       render: (_: any, guru: Guru) => (
-        <div className="flex items-center gap-1">
+        <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+          {canImpersonate && (
+            <button
+              type="button"
+              onClick={() => handleImpersonate(guru)}
+              aria-label={`Login sebagai ${guru.nama_guru}`}
+              title={`Login sebagai ${guru.nama_guru}`}
+              disabled={impersonatingId === guru.id}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-600 dark:hover:text-white border border-indigo-200/80 dark:border-indigo-800 text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+            >
+              {impersonatingId === guru.id ? (
+                <Loader size="sm" className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>Login As</span>
+            </button>
+          )}
           <Button
             size="sm"
             variant="ghost"
@@ -821,23 +923,6 @@ Terima kasih atas kerja samanya.
           >
             <Eye className="w-4 h-4" aria-hidden="true" />
           </Button>
-          {canImpersonate && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => handleImpersonate(guru)}
-              aria-label={`Login sebagai ${guru.nama_guru}`}
-              title={`Login sebagai ${guru.nama_guru}`}
-              disabled={impersonatingId === guru.id}
-              className="h-8 w-8 p-0 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/20"
-            >
-              {impersonatingId === guru.id ? (
-                <Loader size="sm" className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <LogIn className="w-4 h-4" aria-hidden="true" />
-              )}
-            </Button>
-          )}
           {canManage && (
             <Button
               size="sm"
@@ -853,7 +938,7 @@ Terima kasih atas kerja samanya.
         </div>
       )
     },
-  ].filter(Boolean) as any, [canManage, canImpersonate, handleImpersonate, impersonatingId, onEdit, onView, selectedIds, gurus, allVisibleSelected, confirm, handleDelete, handleToggleJenisPtk, togglingJenisPtkId, invalidateGuruCache, queryClient, refetch, onRefresh, handleColekDownloadApk]);
+  ].filter(Boolean) as any, [visibleCols, canManage, canImpersonate, handleImpersonate, impersonatingId, onEdit, onView, selectedIds, gurus, allVisibleSelected, confirm, handleDelete, handleToggleJenisPtk, togglingJenisPtkId, invalidateGuruCache, queryClient, refetch, onRefresh, handleColekDownloadApk]);
 
   const handleBulkDelete = useCallback(async () => {
     if (selectedIds.size === 0) return;
@@ -1015,20 +1100,39 @@ Terima kasih atas kerja samanya.
         <AcademicFilterToolbar
           {...academicFilter.toolbarProps}
           variant="card"
-          searchPlaceholder="Cari guru (NIP, Nama, RFID)..."
+          searchPlaceholder="Cari guru (Nama, NIP, RFID)..."
           onReset={isFiltered ? handleResetFilter : undefined}
         >
-          <div className="w-full sm:w-60">
+          <button
+            type="button"
+            onClick={() => setShowAdvancedFilters((v) => !v)}
+            className={cn(
+              'h-10 px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0',
+              showAdvancedFilters || activeSecondaryFilterCount > 0
+                ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300'
+                : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-300'
+            )}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Filter</span>
+            {activeSecondaryFilterCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black leading-none">
+                {activeSecondaryFilterCount}
+              </span>
+            )}
+          </button>
+        </AcademicFilterToolbar>
+
+        {showAdvancedFilters && (
+          <div className="mt-2.5 p-3 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             <SearchableSelect
               value={filterPosition}
               onValueChange={setFilterPosition}
               options={positionOptions}
               placeholder="Filter Jabatan Organisasi"
               searchPlaceholder="Cari jabatan..."
-              triggerClassName="h-10 text-[13px] w-full rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 shadow-sm"
+              triggerClassName="h-9 text-xs w-full rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800"
             />
-          </div>
-          <div className="w-full sm:w-48">
             <SearchableSelect
               value={filterJenisPtk}
               onValueChange={setFilterJenisPtk}
@@ -1038,10 +1142,8 @@ Terima kasih atas kerja samanya.
                 { label: 'Tenaga Kependidikan', value: 'TENAGA_KEPENDIDIKAN' }
               ]}
               placeholder="Filter Jenis PTK"
-              triggerClassName="h-10 text-[13px] w-full rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 shadow-sm"
+              triggerClassName="h-9 text-xs w-full rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800"
             />
-          </div>
-          <div className="w-full sm:w-40">
             <SearchableSelect
               value={filterGender}
               onValueChange={setFilterGender}
@@ -1051,10 +1153,8 @@ Terima kasih atas kerja samanya.
                 { label: 'Perempuan', value: 'P' }
               ]}
               placeholder="Filter Gender"
-              triggerClassName="h-10 text-[13px] w-full rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 shadow-sm"
+              triggerClassName="h-9 text-xs w-full rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800"
             />
-          </div>
-          <div className="w-full sm:w-44">
             <SearchableSelect
               value={filterAppInstalled}
               onValueChange={setFilterAppInstalled}
@@ -1065,10 +1165,10 @@ Terima kasih atas kerja samanya.
               ]}
               placeholder="Aplikasi Mobile"
               searchPlaceholder="Filter Aplikasi..."
-              triggerClassName="h-10 text-[13px] w-full rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 shadow-sm"
+              triggerClassName="h-9 text-xs w-full rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800"
             />
           </div>
-        </AcademicFilterToolbar>
+        )}
       </div>
       
       {/* Guru List Content - Hybrid View */}
@@ -1244,27 +1344,99 @@ Terima kasih atas kerja samanya.
               </div>
             }
             toolbarRight={
-              selectedIds.size > 0 && canManage && (
-                 <Button
-                   variant="toolbarDanger"
-                   size="toolbar"
-                   onClick={async () => {
-                     const ok = await confirm({
-                       title: 'Hapus Guru Terpilih',
-                       description: `Anda yakin ingin menghapus ${selectedIds.size} guru terpilih?`,
-                       confirmText: 'Hapus',
-                       cancelText: 'Batal',
-                       style: 'danger',
-                       withProgress: true,
-                       progressLabel: `Menghapus ${selectedIds.size} guru...`,
-                     });
-                     if (ok) await handleBulkDelete();
-                   }}
-                 >
-                   <Trash2 className="w-3.5 h-3.5 mr-1.5" />
-                   Hapus Terpilih ({selectedIds.size})
-                 </Button>
-              )
+              <div className="flex items-center gap-2 relative">
+                {selectedIds.size > 0 && canManage && (
+                  <Button
+                    variant="toolbarDanger"
+                    size="toolbar"
+                    onClick={async () => {
+                      const ok = await confirm({
+                        title: 'Hapus Guru Terpilih',
+                        description: `Anda yakin ingin menghapus ${selectedIds.size} guru terpilih?`,
+                        confirmText: 'Hapus',
+                        cancelText: 'Batal',
+                        style: 'danger',
+                        withProgress: true,
+                        progressLabel: `Menghapus ${selectedIds.size} guru...`,
+                      });
+                      if (ok) await handleBulkDelete();
+                    }}
+                  >
+                    <Trash2 className="w-3.5 h-3.5 mr-1.5" />
+                    Hapus Terpilih ({selectedIds.size})
+                  </Button>
+                )}
+
+                <div className="relative">
+                  <Button
+                    type="button"
+                    variant="toolbarOutline"
+                    size="toolbar"
+                    onClick={() => setIsColumnMenuOpen((v) => !v)}
+                    className={cn(
+                      'rounded-xl',
+                      isColumnMenuOpen && 'border-indigo-400 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300'
+                    )}
+                  >
+                    <Columns3 className="w-3.5 h-3.5 mr-1.5" />
+                    <span>Kolom ({activeOptionalColumnCount}/{OPTIONAL_COLUMN_DEFS.length})</span>
+                  </Button>
+
+                  {isColumnMenuOpen && (
+                    <>
+                      <div
+                        className="fixed inset-0 z-30"
+                        onClick={() => setIsColumnMenuOpen(false)}
+                      />
+                      <div className="absolute right-0 mt-2 w-60 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl z-40 p-3 space-y-2.5">
+                        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
+                          <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                            Atur Kolom Tabel
+                          </span>
+                          <div className="flex items-center gap-1.5 text-[10px] font-bold">
+                            <button
+                              type="button"
+                              onClick={() => setAllColumnsPreset('compact')}
+                              className="text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                            >
+                              Ringkas
+                            </button>
+                            <span className="text-slate-300">|</span>
+                            <button
+                              type="button"
+                              onClick={() => setAllColumnsPreset('all')}
+                              className="text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:underline cursor-pointer"
+                            >
+                              Semua
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1">
+                          {OPTIONAL_COLUMN_DEFS?.map((col) => (
+                            <label
+                              key={col.key}
+                              className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer text-xs text-slate-700 dark:text-slate-200"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={Boolean(visibleCols[col.key])}
+                                onChange={() => toggleColumnVisibility(col.key)}
+                                className="w-3.5 h-3.5 rounded text-indigo-600 cursor-pointer"
+                              />
+                              <span className="font-medium">{col.label}</span>
+                            </label>
+                          ))}
+                        </div>
+
+                        <p className="text-[10px] text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800">
+                          Nama Guru &amp; Aksi (Login As) selalu tampil dan menempel di layar.
+                        </p>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
             }
               />
             </Suspense>
