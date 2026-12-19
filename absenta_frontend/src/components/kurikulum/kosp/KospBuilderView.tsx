@@ -72,6 +72,8 @@ export const KospBuilderView: React.FC<UniversalKospBuilderViewProps> = React.me
       nipWakasekKurikulum,
       mappingAllData,
       mappingAllDataCount,
+      kalenderEvents,
+      shiftJamPelajaran,
       treeData,
     } = useKospBuilderState();
 
@@ -353,6 +355,8 @@ export const KospBuilderView: React.FC<UniversalKospBuilderViewProps> = React.me
               pages={compiledPages}
               jurusanList={jurusanList}
               mappingAllData={mappingAllData}
+              kalenderEvents={kalenderEvents}
+              shiftJamPelajaran={shiftJamPelajaran}
               namaKepalaSekolah={namaKepalaSekolah}
               nipKepalaSekolah={nipKepalaSekolah}
               wakasekKurikulum={wakasekKurikulum}

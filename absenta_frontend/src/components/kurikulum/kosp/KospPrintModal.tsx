@@ -12,6 +12,13 @@ import {
   type StrukturKurikulumJurusanMeta,
   type StrukturKurikulumRawItem,
 } from '@/components/kurikulum/struktur/StrukturKurikulumDocumentSheet';
+import { KalenderAkademikDocumentSheet } from '@/components/kurikulum/kalender/KalenderAkademikDocumentSheet';
+import type { CalendarEvent } from '@/components/kurikulum/kalender/EventFormModal';
+import {
+  DistribusiJamPelajaranDocumentSheet,
+  resolveActiveShiftsForPrint,
+} from '@/components/kurikulum/jam-kbm/DistribusiJamPelajaranDocumentSheet';
+import type { ShiftConfig, ShiftItem } from '@/components/kurikulum/jam-kbm/JamKBMTypes';
 import type { WordEditorPage } from '@/components/common/WordEditorModal';
 import type { Jurusan, StrukturKurikulum } from '@/types/academic';
 
@@ -27,6 +34,8 @@ export interface KospPrintModalProps {
   pages: WordEditorPage[];
   jurusanList?: Jurusan[];
   mappingAllData?: StrukturKurikulum[];
+  kalenderEvents?: CalendarEvent[];
+  shiftJamPelajaran?: ShiftConfig | null;
   namaKepalaSekolah?: string;
   nipKepalaSekolah?: string;
   wakasekKurikulum?: string;
@@ -48,6 +57,19 @@ type KospRenderItem =
       chapterIndex: number;
       chapterLabel: string;
       jurusan: StrukturKurikulumJurusanMeta;
+    }
+  | {
+      kind: 'kalender_akademik';
+      chapterIndex: number;
+      chapterLabel: string;
+      semester: 'ganjil' | 'genap';
+    }
+  | {
+      kind: 'jam_kbm';
+      chapterIndex: number;
+      chapterLabel: string;
+      shift: ShiftItem;
+      isMultiShift: boolean;
     };
 
 const PAGEBREAK_REGEX =
@@ -102,6 +124,8 @@ export const KospPrintModal: React.FC<KospPrintModalProps> = React.memo(
     pages,
     jurusanList = [],
     mappingAllData = [],
+    kalenderEvents = [],
+    shiftJamPelajaran = null,
     namaKepalaSekolah = 'Kepala Sekolah',
     nipKepalaSekolah = '-',
     wakasekKurikulum = 'Wakasek Bidang Kurikulum',
@@ -138,11 +162,18 @@ export const KospPrintModal: React.FC<KospPrintModalProps> = React.memo(
       return (mappingAllData || []) as unknown as StrukturKurikulumRawItem[];
     }, [mappingAllData]);
 
+    const activeJamKbm = useMemo(
+      () => resolveActiveShiftsForPrint(shiftJamPelajaran),
+      [shiftJamPelajaran]
+    );
+
     const allSheets = useMemo<KospRenderItem[]>(() => {
       const result: KospRenderItem[] = [];
       (pages || []).forEach((page, chapterIdx) => {
         const label = page.label || `Halaman ${chapterIdx + 1}`;
         const isStrukturChapter = /struktur\s+kurikulum/i.test(label);
+        const isKalenderChapter = /kalender\s+pendidikan|kalender\s+akademik|kaldik/i.test(label);
+        const isJamKbmChapter = /alokasi\s+jam|jam\s+kbm|distribusi\s+jam/i.test(label);
 
         // Reuse komponen resmi StrukturKurikulumDocumentSheet (1 lembar per jurusan)
         if (isStrukturChapter && normalizedJurusans.length > 0) {
@@ -152,6 +183,37 @@ export const KospPrintModal: React.FC<KospPrintModalProps> = React.memo(
               chapterIndex: chapterIdx,
               chapterLabel: label,
               jurusan,
+            });
+          });
+          return;
+        }
+
+        // Reuse komponen resmi KalenderAkademikDocumentSheet (2 lembar: Ganjil & Genap)
+        if (isKalenderChapter) {
+          result.push({
+            kind: 'kalender_akademik',
+            chapterIndex: chapterIdx,
+            chapterLabel: label,
+            semester: 'ganjil',
+          });
+          result.push({
+            kind: 'kalender_akademik',
+            chapterIndex: chapterIdx,
+            chapterLabel: label,
+            semester: 'genap',
+          });
+          return;
+        }
+
+        // Reuse komponen resmi DistribusiJamPelajaranDocumentSheet (Dinamis: 1 lembar Single Shift / 2 lembar Multi Shift)
+        if (isJamKbmChapter) {
+          activeJamKbm.shifts.forEach((shift) => {
+            result.push({
+              kind: 'jam_kbm',
+              chapterIndex: chapterIdx,
+              chapterLabel: label,
+              shift,
+              isMultiShift: activeJamKbm.isMultiShift,
             });
           });
           return;
@@ -177,7 +239,7 @@ export const KospPrintModal: React.FC<KospPrintModalProps> = React.memo(
         });
       });
       return result;
-    }, [pages, normalizedJurusans]);
+    }, [pages, normalizedJurusans, activeJamKbm]);
 
     const visibleSheets = useMemo(() => {
       if (selectedChapter === 'ALL') return allSheets;
@@ -352,6 +414,50 @@ export const KospPrintModal: React.FC<KospPrintModalProps> = React.memo(
                   tahunPelajaranNama={tahunPelajaranNama}
                   tahunPelajaranId={tahunPelajaranId}
                   jenjang={jenjang}
+                  showKop={showKop}
+                  showLogoDaerah={showLogoDaerah}
+                  showLogoSekolah={showLogoSekolah}
+                  wakaKurikulumNama={wakasekKurikulum}
+                  wakaKurikulumNip={nipWakasekKurikulum}
+                  kepalaSekolahNama={namaKepalaSekolah}
+                  kepalaSekolahNip={nipKepalaSekolah}
+                  kotaTitimangsa={kotaSekolah}
+                  pageNumber={idx + 1}
+                  totalPages={visibleSheets.length}
+                />
+              );
+            }
+
+            if (sheet.kind === 'kalender_akademik') {
+              return (
+                <KalenderAkademikDocumentSheet
+                  key={`kaldik-${sheet.semester}-${idx}`}
+                  semester={sheet.semester}
+                  events={kalenderEvents}
+                  tahunPelajaranNama={tahunPelajaranNama}
+                  tahunPelajaranId={tahunPelajaranId}
+                  showKop={showKop}
+                  showLogoDaerah={showLogoDaerah}
+                  showLogoSekolah={showLogoSekolah}
+                  wakaKurikulumNama={wakasekKurikulum}
+                  wakaKurikulumNip={nipWakasekKurikulum}
+                  kepalaSekolahNama={namaKepalaSekolah}
+                  kepalaSekolahNip={nipKepalaSekolah}
+                  kotaTitimangsa={kotaSekolah}
+                  pageNumber={idx + 1}
+                  totalPages={visibleSheets.length}
+                />
+              );
+            }
+
+            if (sheet.kind === 'jam_kbm') {
+              return (
+                <DistribusiJamPelajaranDocumentSheet
+                  key={`jam-kbm-${sheet.shift.id || sheet.shift.name}-${idx}`}
+                  shift={sheet.shift}
+                  isMultiShift={sheet.isMultiShift}
+                  tahunPelajaranNama={tahunPelajaranNama}
+                  tahunPelajaranId={tahunPelajaranId}
                   showKop={showKop}
                   showLogoDaerah={showLogoDaerah}
                   showLogoSekolah={showLogoSekolah}

@@ -466,6 +466,8 @@ export const useKospBuilderState = () => {
     nipWakasekKurikulum,
     mappingAllData,
     mappingAllDataCount: mappingAllData.length,
+    kalenderEvents: Array.isArray(kalenderRes?.data) ? kalenderRes.data : [],
+    shiftJamPelajaran,
     treeData, // expose untuk KospMetaConfigModal agar Tim Penyusun bisa di-populate dari data org live
   };
 };
