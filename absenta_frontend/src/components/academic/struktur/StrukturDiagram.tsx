@@ -69,11 +69,11 @@ export const StrukturDiagram: React.FC<StrukturDiagramProps> = React.memo(({
   }, [rawJenjang]);
 
   const group2Codes = useMemo(() => {
-    if (['SD', 'MI'].includes(rawJenjang)) return ['TU_KEPALA']; // Hanya Ka.TU
+    if (['SD', 'MI'].includes(rawJenjang)) return ['TU_KEPALA', 'BENDAHARA_BOS']; // Ka.TU & Bendahara BOS
     if (!['SMK', 'MAK'].includes(rawJenjang)) {
-      return ['SARPRAS', 'TU_KEPALA']; // Tanpa BKK
+      return ['SARPRAS', 'TU_KEPALA', 'BENDAHARA_BOS', 'BENDAHARA_BOPD']; // Tanpa BKK
     }
-    return ['SARPRAS', 'TU_KEPALA', 'BKK'];
+    return ['SARPRAS', 'TU_KEPALA', 'BKK', 'BENDAHARA_BOS', 'BENDAHARA_BOPD'];
   }, [rawJenjang]);
 
   // Queries (skipped when initialTreeData / initialJurusans are provided in public read-only mode)

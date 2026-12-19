@@ -197,7 +197,7 @@ const TreeNode: React.FC<TreeNodeProps> = React.memo(({
 
   const showAddBranch =
     !isReadOnly &&
-    ((['KURIKULUM', 'KESISWAAN', 'HUBIN', 'SARPRAS', 'TU_KEPALA', 'TU', 'BKK'].includes(
+    ((['KURIKULUM', 'KESISWAAN', 'HUBIN', 'SARPRAS', 'TU_KEPALA', 'TU', 'BKK', 'BENDAHARA_BOS', 'BENDAHARA_BOPD'].includes(
       node.data?.roleCode
     ) &&
       node.type === 'CATEGORY') ||

@@ -40,7 +40,7 @@ export const getRoleIcon = (roleCode: string, size = 16, className = '') => {
   if (code === 'WALIKELAS') return <UserCheck size={size} className={className} />;
   if (code === 'PEMBINA_ESKUL') return <Sparkles size={size} className={className} />;
   if (['KAPROG', 'KABENG', 'TOOLMAN'].includes(code)) return <Wrench size={size} className={className} />;
-  if (code === 'KOPERASI' || code.includes('KOP')) return <Coins size={size} className={className} />;
+  if (code === 'KOPERASI' || code.includes('KOP') || code === 'BENDAHARA_BOS' || code === 'BENDAHARA_BOPD') return <Coins size={size} className={className} />;
   if (['PETUGAS_KELAS', 'PETUGAS_ABSENSI'].includes(code)) return <ClipboardCheck size={size} className={className} />;
   return null;
 };
@@ -72,6 +72,8 @@ const getRoleAccent = (
   if (role === 'HUBIN') return { bar: 'bg-cyan-500', iconColor: 'text-cyan-600 dark:text-cyan-400' };
   if (role === 'SARPRAS') return { bar: 'bg-indigo-500', iconColor: 'text-indigo-600 dark:text-indigo-400' };
   if (role === 'TU' || role === 'TU_KEPALA') return { bar: 'bg-blue-500', iconColor: 'text-blue-600 dark:text-blue-400' };
+  if (role === 'BENDAHARA_BOS') return { bar: 'bg-emerald-600', iconColor: 'text-emerald-600 dark:text-emerald-400' };
+  if (role === 'BENDAHARA_BOPD') return { bar: 'bg-teal-600', iconColor: 'text-teal-600 dark:text-teal-400' };
   if (role === 'BKK') return { bar: 'bg-violet-500', iconColor: 'text-violet-600 dark:text-violet-400' };
   return { bar: 'bg-indigo-500', iconColor: 'text-indigo-600 dark:text-indigo-400' };
 };
@@ -143,6 +145,10 @@ export const CategoryNode = React.memo<NodeDesignProps>(({ node }) => {
     categoryColor = 'bg-blue-600 dark:bg-blue-500';
   } else if (node.data?.roleCode === 'BKK') {
     categoryColor = 'bg-violet-600 dark:bg-violet-500';
+  } else if (node.data?.roleCode === 'BENDAHARA_BOS') {
+    categoryColor = 'bg-emerald-700 dark:bg-emerald-600';
+  } else if (node.data?.roleCode === 'BENDAHARA_BOPD') {
+    categoryColor = 'bg-teal-700 dark:bg-teal-600';
   }
 
   const icon = getRoleIcon(node.data?.roleCode, 18, 'text-white/90 mr-2 flex-shrink-0');

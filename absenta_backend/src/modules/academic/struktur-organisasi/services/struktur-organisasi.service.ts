@@ -88,7 +88,7 @@ export class StrukturOrganisasiService {
 
     const cacheKey = `${CACHE_KEYS.ACADEMIC.STRUKTUR_TREE(tenantId)}:${targetTpId || 'all'}`;
     const cached = await CacheService.getInstance().get<any>(cacheKey);
-    if (cached) return cached;
+    if (cached && cached['BENDAHARA_BOS'] && cached['BENDAHARA_BOPD']) return cached;
 
     let list = await prisma.organizationalPosition.findMany({
       where: { tenant_id: tenantId, is_active: true },
@@ -124,6 +124,8 @@ export class StrukturOrganisasiService {
 
     // Self-healing: pastikan posisi baru selalu ada di database tenant
     const selfHealingDefs = [
+      { code: 'BENDAHARA_BOS', name: 'Bendahara BOS', scope_type: 'global', unit_type: 'admin', order: 13 },
+      { code: 'BENDAHARA_BOPD', name: 'Bendahara BOPD', scope_type: 'global', unit_type: 'admin', order: 13 },
       { code: 'KETUA_PEMBINA_TARUNA', name: 'Ketua Pembina Taruna', scope_type: 'global', unit_type: 'student', order: 50 },
       { code: 'PEMBINA_TARUNA', name: 'Pembina Ketarunaan', scope_type: 'global', unit_type: 'student', order: 51 },
       { code: 'TU_KESISWAAN', name: 'Staf Adm. Kesiswaan', scope_type: 'global', unit_type: 'student', order: 19 },
