@@ -532,6 +532,253 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
       setNewKompJp(4);
     };
 
+    const handleFillPresetBerakhlak = () => {
+      const defaultsByAspek: Record<string, string> = {
+        'Berorientasi Pelayanan': 'Menindaklanjuti masukan warga sekolah melalui Kotak Saran Digital dan menjamin layanan PPID transparan.',
+        Akuntabel: 'Menyusun RKJM/RKT/RKAS serta pelaporan BKU BOS/BOPD tepat waktu dan bebas temuan audit.',
+        Kompeten: 'Aktif membimbing Komunitas Belajar (Kombel) guru dan melaksanakan supervisi akademik terjadwal.',
+        Harmonis: 'Membangun iklim sekolah aman, inklusif, bebas perundungan, dan menghargai keberagaman warga sekolah.',
+        Loyal: 'Menjaga integritas tata kelola pendidikan sesuai kebijakan Kemendikdasmen dan visi misi sekolah.',
+        Adaptif: 'Mendorong digitalisasi presensi, asesmen CBT, KOSP, dan pengelolaan kinerja berbasis data Rapor Pendidikan.',
+        Kolaboratif: 'Menggerakkan sinergi antara guru, tenaga kependidikan, orang tua, komite, DUDI, dan Pengawas Sekolah.',
+      };
+      let filledCount = 0;
+      setBerakhlak((prev) =>
+        prev?.map((item) => {
+          if (item.catatan && item.catatan.trim().length > 0) return item;
+          const presetText =
+            defaultsByAspek[item.aspek] ||
+            `Menerapkan nilai ${item.aspek} secara konsisten dalam kepemimpinan pembelajaran di satuan pendidikan.`;
+          filledCount += 1;
+          return { ...item, catatan: presetText };
+        }) || []
+      );
+      if (filledCount > 0) {
+        toast.success(`${filledCount} aspek BerAKHLAK diisi contoh siap edit. Jangan lupa klik Simpan Perubahan.`);
+      } else {
+        toast.success('Seluruh 7 aspek BerAKHLAK sudah terisi.');
+      }
+    };
+
+    interface GuidedPkksSlot {
+      id: string;
+      phase: 'perencanaan' | 'pilar' | 'siklus' | 'finalisasi';
+      title: string;
+      summary: string;
+      done: boolean;
+      actionLabel: string;
+      onAction: () => void;
+    }
+
+    const guidedSlots = useMemo<GuidedPkksSlot[]>(() => {
+      if (!siklus || !radar) return [];
+      const targetChecked = (siklus.target_perilaku || []).filter((t) => t.target_terpenuhi).length;
+      const kompCount = (siklus.rencana_kompetensi || []).length;
+      const berakhlakFilled = (siklus.perilaku_berakhlak || []).filter(
+        (b) => b.catatan && b.catatan.trim().length > 0
+      ).length;
+      const buktiReadyCount = (siklus.BuktiDukung || []).filter(
+        (b) => b.status_verifikasi !== 'DRAFT'
+      ).length;
+      const buktiCategoriesReady = new Set(
+        (siklus.BuktiDukung || [])
+          .filter((b) => b.status_verifikasi !== 'DRAFT')
+          ?.map((b) => b.kategori) || []
+      ).size;
+
+      return [
+        // TAHAP 1: PERENCANAAN AWAL (4 SLOT)
+        {
+          id: 'slot-d3',
+          phase: 'perencanaan',
+          title: 'Fokus Indikator D3 & Target Perilaku',
+          summary:
+            targetChecked > 0
+              ? `${selectedD3.kode.replace('_', '.')} • ${targetChecked} target perilaku dipilih`
+              : 'Belum ada target perilaku D3 yang dicentang',
+          done: Boolean(siklus.sub_indikator_d3) && targetChecked > 0,
+          actionLabel: targetChecked > 0 ? 'Ubah Fokus' : 'Pilih Fokus D3',
+          onAction: () => setActiveTab('perencanaan'),
+        },
+        {
+          id: 'slot-kompetensi',
+          phase: 'perencanaan',
+          title: 'Rencana Pengembangan Kompetensi',
+          summary:
+            kompCount > 0
+              ? `${kompCount} kegiatan pengembangan diri terjadwal`
+              : 'Belum ada kegiatan pengembangan kompetensi',
+          done: kompCount > 0,
+          actionLabel: kompCount > 0 ? 'Kelola' : 'Isi Rencana',
+          onAction: () => setActiveTab('perencanaan'),
+        },
+        {
+          id: 'slot-berakhlak',
+          phase: 'perencanaan',
+          title: '7 Perilaku Kerja ASN (BerAKHLAK)',
+          summary:
+            berakhlakFilled >= 7
+              ? '7/7 aspek BerAKHLAK lengkap terisi'
+              : `${berakhlakFilled}/7 aspek terisi (bisa pakai Preset)`,
+          done: berakhlakFilled >= 7,
+          actionLabel: berakhlakFilled >= 7 ? 'Lihat' : 'Lengkapi',
+          onAction: () => setActiveTab('perencanaan'),
+        },
+        {
+          id: 'slot-aktor',
+          phase: 'perencanaan',
+          title: 'Identitas Pengawas & Pejabat Penilai',
+          summary:
+            siklus.pengawas_nama && siklus.pejabat_penilai_nama
+              ? `Pengawas: ${siklus.pengawas_nama}`
+              : 'Nama Pengawas Sekolah / Kepala Dinas belum lengkap',
+          done: Boolean(siklus.pengawas_nama?.trim() && siklus.pejabat_penilai_nama?.trim()),
+          actionLabel: siklus.pengawas_nama ? 'Ubah Data' : 'Isi Pengawas',
+          onAction: () => setActiveTab('penilaian'),
+        },
+
+        // TAHAP 2: 5 PILAR BUKTI AKUNTABILITAS SSOT (5 SLOT)
+        {
+          id: 'slot-pilar-kosp',
+          phase: 'pilar',
+          title: 'Pilar 1 — KOSP Satuan Pendidikan',
+          summary: radar.kosp.tersedia
+            ? 'Visi/Misi & Karakteristik KOSP sudah tersedia'
+            : 'Dokumen KOSP belum lengkap di KOSP Builder',
+          done: Boolean(radar.kosp.tersedia),
+          actionLabel: radar.kosp.tersedia ? 'Buka KOSP' : 'Lengkapi KOSP',
+          onAction: () => {
+            setKospAutoOpenPrint(false);
+            setActiveSourceModal('kosp');
+          },
+        },
+        {
+          id: 'slot-pilar-perencanaan',
+          phase: 'pilar',
+          title: 'Pilar 2 — RKJM / RKT / RKAS',
+          summary: radar.perencanaan_sekolah?.tersedia
+            ? `${radar.perencanaan_sekolah.total_rkjm} RKJM • ${radar.perencanaan_sekolah.total_rkt} RKT • ${radar.perencanaan_sekolah.total_rkas} RKAS`
+            : 'Belum ada RKJM/RKT/RKAS (tersedia Preset 8 SNP)',
+          done: Boolean(radar.perencanaan_sekolah?.tersedia),
+          actionLabel: radar.perencanaan_sekolah?.tersedia ? 'Buka RKAS' : 'Susun / Preset',
+          onAction: () => {
+            setKospAutoOpenPrint(false);
+            setActiveSourceModal('perencanaan');
+          },
+        },
+        {
+          id: 'slot-pilar-laporan',
+          phase: 'pilar',
+          title: 'Pilar 3 — Rapat, Kotak Saran & PPID',
+          summary: `${radar.rapat_kombel.total_rapat} rapat • ${radar.refleksi_warga.total_saran_masuk} saran • ${radar.ppid_persuratan.total_ppid_published} DIP`,
+          done:
+            radar.rapat_kombel.total_rapat > 0 &&
+            (radar.refleksi_warga.total_saran_masuk > 0 || radar.ppid_persuratan.total_ppid_published > 0),
+          actionLabel: 'Buka Rapat',
+          onAction: () => setActiveSourceModal('rapat'),
+        },
+        {
+          id: 'slot-pilar-kehadiran',
+          phase: 'pilar',
+          title: 'Pilar 4 — Rangkuman Kehadiran Guru',
+          summary: `${radar.kehadiran_guru.persentase_keterlaksanaan}% KBM (${radar.kehadiran_guru.total_sesi_kbm} sesi)`,
+          done: radar.kehadiran_guru.total_sesi_kbm > 0 || radar.kehadiran_guru.total_log_absen_guru > 0,
+          actionLabel: 'Lihat Rekap',
+          onAction: () => setActiveSourceModal('kehadiran'),
+        },
+        {
+          id: 'slot-pilar-supervisi',
+          phase: 'pilar',
+          title: 'Pilar 5 — Supervisi & Perangkat Ajar',
+          summary: `${radar.supervisi.selesai}/${radar.supervisi.total_jadwal} supervisi • ${radar.supervisi.total_perangkat_ajar} perangkat`,
+          done: radar.supervisi.selesai > 0 && radar.supervisi.total_perangkat_ajar > 0,
+          actionLabel: 'Buka Supervisi',
+          onAction: () => setActiveSourceModal('supervisi'),
+        },
+
+        // TAHAP 3: SIKLUS BERJALAN SEMESTER (3 SLOT)
+        {
+          id: 'slot-persiapan',
+          phase: 'siklus',
+          title: 'Siklus 1 — Persiapan & Observasi Awal',
+          summary:
+            siklus.baseline_status === 'SELESAI'
+              ? 'Diskusi persiapan & observasi awal selesai'
+              : 'Belum ditandai SELESAI pada Tab Siklus',
+          done: siklus.baseline_status === 'SELESAI',
+          actionLabel: siklus.baseline_status === 'SELESAI' ? 'Lihat' : 'Isi Persiapan',
+          onAction: () => setActiveTab('siklus'),
+        },
+        {
+          id: 'slot-pelaksanaan',
+          phase: 'siklus',
+          title: 'Siklus 2 — Pelaksanaan & Survei Warga',
+          summary:
+            siklus.midline_status === 'SELESAI'
+              ? 'Tindak lanjut & refleksi warga terlaksana'
+              : 'Isi catatan tindak lanjut & tautkan Kotak Saran',
+          done: siklus.midline_status === 'SELESAI',
+          actionLabel: siklus.midline_status === 'SELESAI' ? 'Lihat' : 'Isi Pelaksanaan',
+          onAction: () => setActiveTab('siklus'),
+        },
+        {
+          id: 'slot-refleksi',
+          phase: 'siklus',
+          title: 'Siklus 3 — Refleksi & Perbaikan',
+          summary:
+            siklus.endline_status === 'SELESAI'
+              ? 'Evaluasi capaian & rencana berkelanjutan selesai'
+              : 'Isi refleksi akhir semester bersama Pengawas',
+          done: siklus.endline_status === 'SELESAI',
+          actionLabel: siklus.endline_status === 'SELESAI' ? 'Lihat' : 'Isi Refleksi',
+          onAction: () => setActiveTab('siklus'),
+        },
+
+        // TAHAP 4: FINALISASI & VISITASI (2 SLOT)
+        {
+          id: 'slot-sync-bukti',
+          phase: 'finalisasi',
+          title: 'Sinkronisasi & Verifikasi 5 Pilar Bukti',
+          summary:
+            buktiCategoriesReady >= 5
+              ? `5/5 pilar bukti siap (${buktiReadyCount} dokumen)`
+              : `${buktiCategoriesReady}/5 pilar siap — klik Sinkronkan SSOT`,
+          done: buktiCategoriesReady >= 5,
+          actionLabel: buktiCategoriesReady >= 5 ? 'Lihat Bukti' : 'Sinkronkan',
+          onAction: () => {
+            if (buktiCategoriesReady < 5 && canEdit) {
+              void handleSyncAuto();
+            } else {
+              setActiveTab('bukti');
+            }
+          },
+        },
+        {
+          id: 'slot-visitasi',
+          phase: 'finalisasi',
+          title: 'Visitasi Pengawas & Predikat Kinerja',
+          summary: siklus.predikat_kinerja
+            ? `Predikat akhir: ${siklus.predikat_kinerja}`
+            : 'Bagikan tautan visitasi Pengawas & rekap predikat',
+          done: Boolean(siklus.predikat_kinerja),
+          actionLabel: siklus.predikat_kinerja ? 'Cetak PDF' : 'Visitasi / Nilai',
+          onAction: () => {
+            if (siklus.predikat_kinerja) setPrintOpen(true);
+            else setActiveTab('penilaian');
+          },
+        },
+      ];
+    }, [siklus, radar, selectedD3, canEdit]);
+
+    const guidedDoneCount = useMemo(
+      () => guidedSlots.filter((s) => s.done).length,
+      [guidedSlots]
+    );
+    const nextIncompleteSlot = useMemo(
+      () => guidedSlots.find((s) => !s.done) || null,
+      [guidedSlots]
+    );
+
     const progressCount = useMemo(() => {
       if (!siklus) return 0;
       let done = 0;
@@ -788,6 +1035,127 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                   </div>
                 )
               )}
+            </div>
+
+            {/* PAPAN 14 SLOT PANDUAN PENYUSUNAN PKKS (ALA SLOT STRUKTUR ORGANISASI) */}
+            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                      Papan Slot Penyusunan PKKS ({guidedDoneCount}/{guidedSlots.length} Terpenuhi)
+                    </h3>
+                    <span className="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-black">
+                      {guidedSlots.length > 0 ? Math.round((guidedDoneCount / guidedSlots.length) * 100) : 0}%
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Lengkapi setiap slot bergaris putus-putus di bawah ini secara bertahap agar portofolio PKKS siap visitasi Pengawas.
+                  </p>
+                </div>
+                {nextIncompleteSlot && (
+                  <button
+                    type="button"
+                    onClick={nextIncompleteSlot.onAction}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer shrink-0 shadow-xs"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Lanjut: {nextIncompleteSlot.title} →</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-emerald-500 rounded-full transition-all duration-300"
+                  style={{
+                    width: `${guidedSlots.length > 0 ? Math.round((guidedDoneCount / guidedSlots.length) * 100) : 0}%`,
+                  }}
+                />
+              </div>
+
+              <div className="space-y-4">
+                {(
+                  [
+                    { id: 'perencanaan' as const, label: 'Tahap 1 • Slot Perencanaan Awal (4 Slot)' },
+                    { id: 'pilar' as const, label: 'Tahap 2 • Slot 5 Pilar Bukti SSOT (5 Slot)' },
+                    { id: 'siklus' as const, label: 'Tahap 3 • Slot Siklus Semester (3 Slot)' },
+                    { id: 'finalisasi' as const, label: 'Tahap 4 • Slot Finalisasi & Visitasi (2 Slot)' },
+                  ]
+                )?.map((group) => {
+                  const items = guidedSlots.filter((s) => s.phase === group.id);
+                  const doneInGroup = items.filter((s) => s.done).length;
+                  return (
+                    <div key={group.id} className="space-y-2">
+                      <div className="flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <span>{group.label}</span>
+                        <span
+                          className={cn(
+                            'px-2 py-0.5 rounded-full text-[10px]',
+                            doneInGroup === items.length
+                              ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                          )}
+                        >
+                          {doneInGroup}/{items.length} Selesai
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+                        {items?.map((slot) => (
+                          <button
+                            key={slot.id}
+                            type="button"
+                            onClick={slot.onAction}
+                            className={cn(
+                              'group text-left p-3 rounded-xl transition-all cursor-pointer flex flex-col justify-between gap-2',
+                              slot.done
+                                ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800 hover:border-emerald-400'
+                                : 'bg-white dark:bg-slate-900 border-2 border-dashed border-amber-300 dark:border-amber-700/80 hover:border-indigo-500 hover:bg-indigo-50/30 dark:hover:bg-indigo-950/20'
+                            )}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
+                                {slot.title}
+                              </div>
+                              <span
+                                className={cn(
+                                  'shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black',
+                                  slot.done
+                                    ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300'
+                                    : 'bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300'
+                                )}
+                              >
+                                {slot.done ? (
+                                  <>
+                                    <CheckCircle2 className="w-3 h-3" /> Terpenuhi
+                                  </>
+                                ) : (
+                                  'Belum Diisi'
+                                )}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 text-[11px]">
+                              <span className="text-slate-500 dark:text-slate-400 line-clamp-1">
+                                {slot.summary}
+                              </span>
+                              <span
+                                className={cn(
+                                  'font-bold shrink-0',
+                                  slot.done
+                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                    : 'text-indigo-600 dark:text-indigo-400 group-hover:underline'
+                                )}
+                              >
+                                {slot.actionLabel} →
+                              </span>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -1238,7 +1606,26 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
 
             {/* 7 Aspek Perilaku Kerja BerAKHLAK */}
             <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-              <div className="text-sm font-bold text-slate-900 dark:text-white">Perilaku Kerja ASN (7 Aspek BerAKHLAK)</div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-sm font-bold text-slate-900 dark:text-white">
+                    Perilaku Kerja ASN (7 Aspek BerAKHLAK)
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Isi praktik kepemimpinan nyata pada 7 aspek atau gunakan preset siap edit.
+                  </p>
+                </div>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={handleFillPresetBerakhlak}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-xs font-bold cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Isi Preset 7 BerAKHLAK</span>
+                  </button>
+                )}
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {berakhlak?.map((b, idx) => (
                   <div key={b.kode} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5">
