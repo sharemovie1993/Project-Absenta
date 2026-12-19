@@ -771,3 +771,484 @@ export async function deleteBkuTransaksi(tenantId: string, id: string) {
     return { deleted: true };
   });
 }
+
+// ── PRESET RKJM / RKT / RKAS SIAP PAKAI (8 SNP, JENJANG-AWARE, ANTI-DUPLIKAT) ──
+const presetSchema = z.object({
+  mode: z.enum(['RKJM_ONLY', 'FULL_BUNDLE']).default('RKJM_ONLY'),
+  tahun_pelajaran_id: z.string().trim().optional(),
+});
+
+interface PresetRkasDef {
+  kode_rekening: string;
+  uraian: string;
+  sumber_dana: (typeof SUMBER_DANA_OPTIONS)[number];
+  volume: number;
+  satuan: string;
+  harga_satuan: number;
+  tw_split?: [number, number, number, number];
+}
+
+interface PresetRktDef {
+  nama_kegiatan: string;
+  tujuan: string;
+  indikator_keberhasilan: string;
+  penanggung_jawab: string;
+  bulan_pelaksanaan: number[];
+  rkas: PresetRkasDef[];
+}
+
+interface PresetRkjmDef {
+  kode_snp: (typeof SNP_OPTIONS)[number];
+  indikator_pbd: string;
+  nama_program: string;
+  sasaran: string;
+  indikator_kinerja: string;
+  penanggung_jawab: string;
+  rkts: PresetRktDef[];
+}
+
+function buildPresetCatalog(jenjangRaw: string): PresetRkjmDef[] {
+  const j = jenjangRaw.toUpperCase();
+  const isSmk = j === 'SMK' || j === 'MAK';
+  const hasBopd = isSmk || j === 'SMA' || j === 'MA' || j === 'SLB';
+  const secondaryFund: (typeof SUMBER_DANA_OPTIONS)[number] = hasBopd ? 'BOPD' : 'BOS_REGULER';
+
+  return [
+    {
+      kode_snp: 'ISI',
+      indikator_pbd: 'D.1',
+      nama_program: isSmk
+        ? 'Pengembangan KOSP & Sinkronisasi Kurikulum DUDI'
+        : 'Pengembangan & Review Kurikulum Satuan Pendidikan (KOSP)',
+      sasaran: isSmk
+        ? 'Seluruh program keahlian memiliki KOSP, ATP, dan Modul Ajar selaras industri (DUDI).'
+        : 'Tersusunnya dokumen KOSP, ATP, dan Modul Ajar Kurikulum Merdeka yang kontekstual.',
+      indikator_kinerja: '100% dokumen KOSP disahkan setiap tahun ajaran dan perangkat ajar guru lengkap.',
+      penanggung_jawab: 'Waka Kurikulum',
+      rkts: [
+        {
+          nama_kegiatan: isSmk
+            ? 'Workshop Penyusunan KOSP & Sinkronisasi Kurikulum Industri'
+            : 'Workshop Review & Penyusunan Dokumen KOSP',
+          tujuan: 'Menyelaraskan struktur kurikulum, kalender akademik, dan perangkat ajar tahun berjalan.',
+          indikator_keberhasilan: 'Dokumen KOSP disahkan Kepala Sekolah & Dinas Pendidikan tepat waktu.',
+          penanggung_jawab: 'Waka Kurikulum',
+          bulan_pelaksanaan: [6, 7],
+          rkas: [
+            {
+              kode_rekening: '5.1.02.01.01.0052',
+              uraian: 'Konsumsi & ATK Workshop Penyusunan KOSP / Kurikulum',
+              sumber_dana: 'BOS_REGULER',
+              volume: 1,
+              satuan: 'Paket',
+              harga_satuan: 3500000,
+              tw_split: [0, 0, 3500000, 0],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      kode_snp: 'PROSES',
+      indikator_pbd: 'D.1',
+      nama_program: isSmk
+        ? 'Penguatan Pembelajaran Praktik, P5, PKL & Ekstrakurikuler'
+        : 'Penguatan Pembelajaran Aktif, P5 & Pembinaan Ekstrakurikuler',
+      sasaran: 'Seluruh peserta didik mengikuti KBM berdiferensiasi, projek P5, dan kegiatan pengembangan bakat.',
+      indikator_kinerja: isSmk
+        ? 'Keterlaksanaan KBM >= 95%, 100% siswa kelas XII/XI tuntas PKL, dan gelar karya P5 terlaksana.'
+        : 'Keterlaksanaan KBM >= 95%, projek P5 terlaksana setiap semester, dan ekstrakurikuler aktif.',
+      penanggung_jawab: isSmk ? 'Waka Kurikulum & Hubin' : 'Waka Kurikulum & Kesiswaan',
+      rkts: [
+        {
+          nama_kegiatan: isSmk
+            ? 'Pelaksanaan Praktik Kerja Lapangan (PKL) & Monitoring DUDI'
+            : 'Pelaksanaan Projek Penguatan Profil Pelajar Pancasila (P5) & Ekstrakurikuler',
+          tujuan: isSmk
+            ? 'Membekali kompetensi kerja nyata siswa di industri pasangan (DUDI).'
+            : 'Menguatkan karakter, kolaborasi, dan potensi minat bakat peserta didik.',
+          indikator_keberhasilan: isSmk
+            ? 'Seluruh peserta PKL mendapatkan sertifikat kompetensi dari DUDI.'
+            : 'Terlaksananya minimal 2 tema P5 dan kegiatan ekstrakurikuler rutin.',
+          penanggung_jawab: isSmk ? 'Waka Hubin' : 'Waka Kesiswaan',
+          bulan_pelaksanaan: [8, 9, 10, 11],
+          rkas: [
+            {
+              kode_rekening: '5.1.02.01.01.0024',
+              uraian: isSmk
+                ? 'Operasional Pembekalan, Jurnal & Monitoring PKL Siswa'
+                : 'Bahan Habis Pakai & Operasional Gelar Karya P5 / Ekstrakurikuler',
+              sumber_dana: 'BOS_REGULER',
+              volume: 2,
+              satuan: 'Semester',
+              harga_satuan: 4000000,
+              tw_split: [4000000, 0, 4000000, 0],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      kode_snp: 'SKL',
+      indikator_pbd: 'A.1',
+      nama_program: isSmk
+        ? 'Peningkatan Kompetensi Lulusan, UKK & Prestasi LKS/Keterserapan Kerja'
+        : 'Peningkatan Literasi-Numerasi, Mutu Lulusan & Prestasi Akademik/Non-Akademik',
+      sasaran: 'Peserta didik mencapai standar kompetensi lulusan dan berprestasi di tingkat kabupaten/provinsi.',
+      indikator_kinerja: isSmk
+        ? '100% lulusan bersertifikat UKK dan meningkatnya keterserapan kerja/kuliah/wirausaha (BMW).'
+        : 'Skor literasi & numerasi Rapor Pendidikan meningkat dan minimal 3 prestasi lomba per tahun.',
+      penanggung_jawab: 'Waka Kesiswaan & Kurikulum',
+      rkts: [
+        {
+          nama_kegiatan: isSmk
+            ? 'Penyelenggaraan Uji Kompetensi Keahlian (UKK) & Pembinaan LKS'
+            : 'Penguatan Literasi-Numerasi, ANBK & Pembinaan Lomba OSN/O2SN/FLS2N',
+          tujuan: 'Mengukur capaian kompetensi akhir peserta didik sesuai standar nasional/industri.',
+          indikator_keberhasilan: '100% peserta ujian lulus dengan predikat minimal kompeten.',
+          penanggung_jawab: isSmk ? 'Kaprog & Waka Kurikulum' : 'Waka Kurikulum',
+          bulan_pelaksanaan: [2, 3, 4],
+          rkas: [
+            {
+              kode_rekening: '5.1.02.01.01.0012',
+              uraian: isSmk
+                ? 'Bahan Praktik & Honor Penguji Eksternal Uji Kompetensi Keahlian (UKK)'
+                : 'Operasional Pelaksanaan ANBK & Pembinaan Lomba Prestasi Siswa',
+              sumber_dana: secondaryFund,
+              volume: 1,
+              satuan: 'Kegiatan',
+              harga_satuan: 7500000,
+              tw_split: [7500000, 0, 0, 0],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      kode_snp: 'PTK',
+      indikator_pbd: 'D.3',
+      nama_program: 'Peningkatan Kompetensi PTK, Komunitas Belajar (Kombel) & Supervisi Akademik',
+      sasaran: 'Seluruh guru dan tenaga kependidikan aktif meningkatkan kompetensi pedagogik dan profesional.',
+      indikator_kinerja: '100% guru disupervisi minimal 1x per semester dan Kombel aktif setiap bulan.',
+      penanggung_jawab: 'Kepala Sekolah & Waka Kurikulum',
+      rkts: [
+        {
+          nama_kegiatan: 'Kegiatan Komunitas Belajar (Kombel), IHT Guru & Supervisi Pembelajaran',
+          tujuan: 'Meningkatkan kualitas perencanaan, pelaksanaan pembelajaran, dan pemanfaatan PMM/Ruang GTK.',
+          indikator_keberhasilan: 'Terlaksananya IHT/Kombel rutin dan tuntasnya rekap supervisi guru.',
+          penanggung_jawab: 'Kepala Sekolah',
+          bulan_pelaksanaan: [1, 4, 8, 10],
+          rkas: [
+            {
+              kode_rekening: '5.1.02.02.01.0003',
+              uraian: 'Honor Narasumber & Konsumsi IHT / Komunitas Belajar Guru',
+              sumber_dana: 'BOS_REGULER',
+              volume: 2,
+              satuan: 'Kegiatan',
+              harga_satuan: 2500000,
+              tw_split: [2500000, 0, 2500000, 0],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      kode_snp: 'SARPRAS',
+      indikator_pbd: 'E.1',
+      nama_program: isSmk
+        ? 'Pemeliharaan Gedung, Bengkel/Lab & Pengadaan Bahan/Alat Praktik'
+        : 'Pemeliharaan Sarana Prasarana, Ruang Kelas, Perpustakaan & TIK',
+      sasaran: 'Seluruh ruang belajar, bengkel/laboratorium, dan fasilitas sanitasi dalam kondisi layak dan aman.',
+      indikator_kinerja: 'Tingkat kelayakan sarpras >= 90% dan kebutuhan bahan praktik/buku terpenuhi.',
+      penanggung_jawab: 'Waka Sarpras',
+      rkts: [
+        {
+          nama_kegiatan: isSmk
+            ? 'Pemeliharaan Ringan Gedung/Bengkel & Pengadaan Bahan Praktik Jurusan'
+            : 'Pemeliharaan Ringan Ruang Kelas, Perpustakaan & Perangkat TIK',
+          tujuan: 'Menjaga kelayakan fasilitas belajar agar proses KBM berjalan aman dan nyaman.',
+          indikator_keberhasilan: 'Seluruh kerusakan ringan tertangani dan alat/bahan praktik tersedia tepat waktu.',
+          penanggung_jawab: 'Waka Sarpras',
+          bulan_pelaksanaan: [2, 5, 8, 11],
+          rkas: [
+            {
+              kode_rekening: '5.1.02.03.03.0001',
+              uraian: isSmk
+                ? 'Pemeliharaan Ringan Ruang Kelas/Bengkel & Bahan Habis Pakai Praktik'
+                : 'Pemeliharaan Ringan Gedung, Kebersihan & Perawatan Perangkat TIK',
+              sumber_dana: 'BOS_REGULER',
+              volume: 4,
+              satuan: 'Triwulan',
+              harga_satuan: 3000000,
+              tw_split: [3000000, 3000000, 3000000, 3000000],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      kode_snp: 'PENGELOLAAN',
+      indikator_pbd: 'E.5',
+      nama_program: 'Penguatan Tata Kelola Sekolah, Digitalisasi, PPID & Akuntabilitas PKKS',
+      sasaran: 'Penyelenggaraan manajemen sekolah berbasis data yang transparan, partisipatif, dan akuntabel.',
+      indikator_kinerja: 'Portofolio PKKS 5 pilar terverifikasi, layanan PPID aktif, dan rapat kerja terjadwal.',
+      penanggung_jawab: 'Kepala Sekolah & Kepala TU',
+      rkts: [
+        {
+          nama_kegiatan: 'Rapat Kerja Sekolah, Pengelolaan Layanan PPID & Penyusunan Portofolio PKKS',
+          tujuan: 'Memastikan keterbukaan informasi publik dan kesiapan dokumen akuntabilitas kinerja sekolah.',
+          indikator_keberhasilan: 'Laporan evaluasi diri, DIP PPID, dan dokumen PKKS terbit setiap semester.',
+          penanggung_jawab: 'Kepala TU',
+          bulan_pelaksanaan: [1, 6, 7, 12],
+          rkas: [
+            {
+              kode_rekening: '5.1.02.01.01.0026',
+              uraian: 'Penggandaan Dokumen Manajemen, Rapat Kerja & Layanan Informasi Publik (PPID)',
+              sumber_dana: 'BOS_REGULER',
+              volume: 2,
+              satuan: 'Semester',
+              harga_satuan: 1500000,
+              tw_split: [0, 1500000, 0, 1500000],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      kode_snp: 'PEMBIAYAAN',
+      indikator_pbd: 'E.5',
+      nama_program: 'Pengelolaan Operasional Rutin Sekolah & Penatausahaan Keuangan BOS/BOPD',
+      sasaran: 'Terpenuhinya kebutuhan daya/jasa rutin sekolah serta tertib administrasi BKU, pajak, dan SPJ.',
+      indikator_kinerja: 'Tagihan rutin terbayar 100% tepat waktu dan laporan BKU/SPJ bebas temuan audit.',
+      penanggung_jawab: 'Bendahara Sekolah',
+      rkts: [
+        {
+          nama_kegiatan: 'Pembayaran Langganan Daya & Jasa (Listrik, Internet, Air) & ATK Operasional',
+          tujuan: 'Menjamin kelancaran operasional harian pembelajaran, jaringan internet, dan administrasi TU.',
+          indikator_keberhasilan: 'Layanan listrik, internet, air, dan ATK tersedia tanpa gangguan sepanjang tahun.',
+          penanggung_jawab: 'Bendahara BOS / BOPD',
+          bulan_pelaksanaan: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+          rkas: [
+            {
+              kode_rekening: '5.1.02.02.01.0061',
+              uraian: 'Langganan Listrik, Internet Sekolah & Layanan Digital',
+              sumber_dana: secondaryFund,
+              volume: 12,
+              satuan: 'Bulan',
+              harga_satuan: 1500000,
+              tw_split: [4500000, 4500000, 4500000, 4500000],
+            },
+            {
+              kode_rekening: '5.1.02.01.01.0024',
+              uraian: 'Belanja Alat Tulis Kantor (ATK) & Pemberkasan SPJ Bulanan',
+              sumber_dana: 'BOS_REGULER',
+              volume: 4,
+              satuan: 'Triwulan',
+              harga_satuan: 1500000,
+              tw_split: [1500000, 1500000, 1500000, 1500000],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      kode_snp: 'PENILAIAN',
+      indikator_pbd: 'D.1',
+      nama_program: 'Penyelenggaraan Asesmen Pembelajaran (STS, SAS/ASAT, CBT) & Pengolahan Rapor',
+      sasaran: 'Seluruh peserta didik mengikuti asesmen formatif dan sumatif secara objektif dan transparan.',
+      indikator_kinerja: '100% nilai asesmen dan rapor peserta didik terbit tepat waktu setiap semester.',
+      penanggung_jawab: 'Waka Kurikulum',
+      rkts: [
+        {
+          nama_kegiatan: 'Pelaksanaan Asesmen Sumatif Tengah/Akhir Semester (STS/SAS/CBT) & Cetak Rapor',
+          tujuan: 'Mengukur ketercapaian tujuan pembelajaran dan menyusun laporan hasil belajar peserta didik.',
+          indikator_keberhasilan: 'Pelaksanaan STS & SAS berjalan lancar dan 100% rapor dibagikan sesuai kaldik.',
+          penanggung_jawab: 'Waka Kurikulum',
+          bulan_pelaksanaan: [3, 6, 9, 12],
+          rkas: [
+            {
+              kode_rekening: '5.1.02.01.01.0026',
+              uraian: 'Operasional Pelaksanaan Asesmen (STS/SAS/CBT) & Pengolahan/Cetak Rapor',
+              sumber_dana: 'BOS_REGULER',
+              volume: 2,
+              satuan: 'Semester',
+              harga_satuan: 3000000,
+              tw_split: [0, 3000000, 0, 3000000],
+            },
+          ],
+        },
+      ],
+    },
+  ];
+}
+
+export async function applyPerencanaanPreset(
+  tenantId: string,
+  rawBody: unknown,
+  actor: PerencanaanActor
+) {
+  const parsed = presetSchema.safeParse(rawBody || {});
+  if (!parsed.success) {
+    throw new PerencanaanError('Parameter preset perencanaan tidak valid.', 400);
+  }
+  const { mode, tahun_pelajaran_id } = parsed.data;
+
+  const [sekolah, tp] = await Promise.all([
+    prisma.sekolah.findFirst({ where: { tenant_id: tenantId }, select: { jenjang: true } }),
+    resolveActiveTahunPelajaranId(tenantId, tahun_pelajaran_id),
+  ]);
+
+  if (mode === 'FULL_BUNDLE' && !tp?.id) {
+    throw new PerencanaanError('Tahun pelajaran aktif belum ditemukan untuk menerapkan RKT & RKAS.', 400);
+  }
+
+  // Infer periode 4 tahunan dari tahun pelajaran aktif (misal "2026/2027" -> 2026..2030)
+  const yearMatch = String(tp?.tahun || '').match(/(20\d{2})/);
+  const startYear = yearMatch ? Number(yearMatch[1]) : new Date().getFullYear();
+  const endYear = startYear + 4;
+  const jenjang = String(sekolah?.jenjang || 'SMK');
+
+  const catalog = buildPresetCatalog(jenjang);
+
+  return prisma.$transaction(async (tx) => {
+    const existingRkjms = await tx.rkjmProgram.findMany({
+      where: { tenant_id: tenantId },
+      select: { id: true, nama_program: true, kode_snp: true },
+    });
+    const rkjmByName = new Map(
+      existingRkjms.map((p) => [p.nama_program.trim().toLowerCase(), p.id])
+    );
+
+    const existingRkts = tp?.id
+      ? await tx.rktKegiatan.findMany({
+          where: { tenant_id: tenantId, tahun_pelajaran_id: tp.id },
+          select: { id: true, nama_kegiatan: true },
+        })
+      : [];
+    const rktByName = new Map(
+      existingRkts.map((k) => [k.nama_kegiatan.trim().toLowerCase(), k.id])
+    );
+
+    const existingRkas = tp?.id
+      ? await tx.rkasAnggaran.findMany({
+          where: { tenant_id: tenantId, tahun_pelajaran_id: tp.id },
+          select: { id: true, uraian: true, rkt_kegiatan_id: true },
+        })
+      : [];
+    const rkasKeySet = new Set(
+      existingRkas.map((r) => `${r.rkt_kegiatan_id}::${r.uraian.trim().toLowerCase()}`)
+    );
+
+    let createdRkjm = 0;
+    let createdRkt = 0;
+    let createdRkas = 0;
+    let skipped = 0;
+
+    for (const prog of catalog) {
+      const rkjmKey = prog.nama_program.trim().toLowerCase();
+      let rkjmId = rkjmByName.get(rkjmKey);
+
+      if (!rkjmId) {
+        const created = await tx.rkjmProgram.create({
+          data: {
+            tenant_id: tenantId,
+            periode_mulai: startYear,
+            periode_selesai: endYear,
+            kode_snp: prog.kode_snp,
+            indikator_pbd: prog.indikator_pbd,
+            nama_program: prog.nama_program,
+            sasaran: prog.sasaran,
+            indikator_kinerja: prog.indikator_kinerja,
+            penanggung_jawab: prog.penanggung_jawab,
+            target_tahun_1: true,
+            target_tahun_2: true,
+            target_tahun_3: true,
+            target_tahun_4: true,
+            status: 'AKTIF',
+            created_by: actor.userId || null,
+          },
+        });
+        rkjmId = created.id;
+        rkjmByName.set(rkjmKey, rkjmId);
+        createdRkjm += 1;
+      } else {
+        skipped += 1;
+      }
+
+      if (mode === 'FULL_BUNDLE' && tp?.id) {
+        for (const rktDef of prog.rkts) {
+          const rktKey = rktDef.nama_kegiatan.trim().toLowerCase();
+          let rktId = rktByName.get(rktKey);
+
+          if (!rktId) {
+            const createdKeg = await tx.rktKegiatan.create({
+              data: {
+                tenant_id: tenantId,
+                tahun_pelajaran_id: tp.id,
+                rkjm_program_id: rkjmId,
+                kode_snp: prog.kode_snp,
+                indikator_pbd: prog.indikator_pbd,
+                nama_kegiatan: rktDef.nama_kegiatan,
+                tujuan: rktDef.tujuan,
+                indikator_keberhasilan: rktDef.indikator_keberhasilan,
+                penanggung_jawab: rktDef.penanggung_jawab,
+                bulan_pelaksanaan: rktDef.bulan_pelaksanaan,
+                status: 'RENCANA',
+                created_by: actor.userId || null,
+              },
+            });
+            rktId = createdKeg.id;
+            rktByName.set(rktKey, rktId);
+            createdRkt += 1;
+          } else {
+            skipped += 1;
+          }
+
+          for (const rkasDef of rktDef.rkas) {
+            const rkasKey = `${rktId}::${rkasDef.uraian.trim().toLowerCase()}`;
+            if (rkasKeySet.has(rkasKey)) {
+              skipped += 1;
+              continue;
+            }
+            const totalAnggaran = Math.round(rkasDef.volume * rkasDef.harga_satuan);
+            const [tw1, tw2, tw3, tw4] = rkasDef.tw_split || [totalAnggaran, 0, 0, 0];
+            await tx.rkasAnggaran.create({
+              data: {
+                tenant_id: tenantId,
+                tahun_pelajaran_id: tp.id,
+                rkt_kegiatan_id: rktId,
+                kode_rekening: rkasDef.kode_rekening,
+                uraian: rkasDef.uraian,
+                sumber_dana: rkasDef.sumber_dana,
+                volume: rkasDef.volume,
+                satuan: rkasDef.satuan,
+                harga_satuan: rkasDef.harga_satuan,
+                total_anggaran: totalAnggaran,
+                tw1,
+                tw2,
+                tw3,
+                tw4,
+                realisasi: 0,
+                status: 'RENCANA',
+                catatan: 'Template preset standar — silakan sesuaikan volume & harga satuan sesuai pagu sekolah.',
+                created_by: actor.userId || null,
+              },
+            });
+            rkasKeySet.add(rkasKey);
+            createdRkas += 1;
+          }
+        }
+      }
+    }
+
+    return {
+      mode,
+      jenjang,
+      periode: `${startYear}-${endYear}`,
+      created_rkjm: createdRkjm,
+      created_rkt: createdRkt,
+      created_rkas: createdRkas,
+      skipped,
+    };
+  });
+}

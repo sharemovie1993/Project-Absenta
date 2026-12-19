@@ -9,6 +9,7 @@ import {
   Loader2,
   Plus,
   Printer,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
@@ -60,6 +61,7 @@ export const PerencanaanSekolahView: React.FC<UniversalPerencanaanSekolahViewPro
     const [activeTab, setActiveTab] = useState<ActiveSubTab>('rkjm');
     const [printOpen, setPrintOpen] = useState(false);
     const [showForm, setShowForm] = useState(false);
+    const [presetModalOpen, setPresetModalOpen] = useState(false);
 
     // Form states — RKJM
     const currentYear = new Date().getFullYear();
@@ -103,6 +105,30 @@ export const PerencanaanSekolahView: React.FC<UniversalPerencanaanSekolahViewPro
       void queryClient.invalidateQueries({ queryKey: ['perencanaan-workspace'] });
       void queryClient.invalidateQueries({ queryKey: ['pkks-workspace'] });
     };
+
+    const applyPresetMut = useMutation({
+      mutationFn: (mode: 'RKJM_ONLY' | 'FULL_BUNDLE') =>
+        perencanaanApi.applyPreset({
+          mode,
+          tahun_pelajaran_id: effectiveTpId,
+        }),
+      onSuccess: (res) => {
+        const parts: string[] = [];
+        if (res.created_rkjm > 0) parts.push(`${res.created_rkjm} RKJM`);
+        if (res.created_rkt > 0) parts.push(`${res.created_rkt} RKT`);
+        if (res.created_rkas > 0) parts.push(`${res.created_rkas} RKAS`);
+        if (parts.length > 0) {
+          toast.success(`Preset ${res.jenjang} (${res.periode}) diterapkan: +${parts.join(', ')}`);
+        } else {
+          toast.success('Seluruh item preset sudah tersedia (tidak ada duplikat dibuat)');
+        }
+        setPresetModalOpen(false);
+        void queryClient.invalidateQueries({ queryKey: ['perencanaan-workspace'] });
+        void queryClient.invalidateQueries({ queryKey: ['bendahara-bku-workspace'] });
+        void queryClient.invalidateQueries({ queryKey: ['pkks-workspace'] });
+      },
+      onError: () => toast.error('Gagal menerapkan preset perencanaan sekolah'),
+    });
 
     const createRkjmMut = useMutation({
       mutationFn: (payload: Partial<RkjmProgramItem>) => perencanaanApi.createRkjm(payload),
@@ -261,6 +287,16 @@ export const PerencanaanSekolahView: React.FC<UniversalPerencanaanSekolahViewPro
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => setPresetModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-xs font-bold cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Preset Siap Pakai</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setPrintOpen(true)}
@@ -350,6 +386,76 @@ export const PerencanaanSekolahView: React.FC<UniversalPerencanaanSekolahViewPro
             );
           })}
         </div>
+
+        {/* MODAL PRESET RKJM / RKT / RKAS SIAP PAKAI (8 SNP) */}
+        <Modal
+          isOpen={canEdit && presetModalOpen}
+          onClose={() => !applyPresetMut.isPending && setPresetModalOpen(false)}
+          title="Terapkan Preset Perencanaan Sekolah (8 SNP)"
+          size="lg"
+        >
+          <div className="space-y-4">
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              Pilih paket template standar nasional (8 SNP &amp; PBD) yang otomatis menyesuaikan jenjang sekolah Anda. Aman dijalankan berulang kali karena sistem <strong>anti-duplikat</strong>, dan seluruh isian tetap bebas diedit atau dihapus.
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/60 flex flex-col justify-between gap-3">
+                <div className="space-y-1.5">
+                  <span className="inline-block px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-[10px] font-black uppercase">
+                    Ringkas • 8 Program
+                  </span>
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                    Preset RKJM Saja
+                  </h3>
+                  <p className="text-[11px] text-slate-500 leading-relaxed">
+                    Mengisi 8 Program Strategis 4 Tahunan lengkap (Standar Isi, Proses, SKL, PTK, Sarpras, Pengelolaan, Pembiayaan, Penilaian). Cocok bila ingin menyusun RKT &amp; RKAS sendiri.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  disabled={applyPresetMut.isPending}
+                  onClick={() => applyPresetMut.mutate('RKJM_ONLY')}
+                  className="w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                >
+                  {applyPresetMut.isPending ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5" />
+                  )}
+                  <span>Terapkan 8 Program RKJM</span>
+                </Button>
+              </div>
+
+              <div className="p-4 rounded-2xl border-2 border-emerald-300 dark:border-emerald-700 bg-emerald-50/50 dark:bg-emerald-950/20 flex flex-col justify-between gap-3">
+                <div className="space-y-1.5">
+                  <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200 text-[10px] font-black uppercase">
+                    Siap Pakai Lengkap
+                  </span>
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                    Paket RKJM + RKT + RKAS
+                  </h3>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Mengisi 8 Program RKJM, 8 Kegiatan RKT TP {tpNama}, dan 9 Template Pos Belanja RKAS (BOS &amp; BOPD) lengkap dengan kode rekening &amp; jadwal triwulan. Tinggal sesuaikan pagu riil.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  disabled={applyPresetMut.isPending}
+                  onClick={() => applyPresetMut.mutate('FULL_BUNDLE')}
+                  className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                >
+                  {applyPresetMut.isPending ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5" />
+                  )}
+                  <span>Terapkan Paket Lengkap</span>
+                </Button>
+              </div>
+            </div>
+          </div>
+        </Modal>
 
         {/* MODAL CRUD: TAMBAH RKJM / RKT / RKAS */}
         <Modal

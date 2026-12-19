@@ -18,6 +18,7 @@ import {
   createBkuTransaksi,
   updateBkuTransaksi,
   deleteBkuTransaksi,
+  applyPerencanaanPreset,
 } from '../services/perencanaan.service';
 
 function getTenantId(request: any): string | undefined {
@@ -134,4 +135,7 @@ export async function perencanaanRoutes(fastify: any) {
   fastify.post('/bku', pre, manageGuard(async (req, tenantId, actor) => createBkuTransaksi(tenantId, req.body, actor)));
   fastify.put('/bku/:id', pre, manageGuard(async (req, tenantId) => updateBkuTransaksi(tenantId, String(req.params.id), req.body)));
   fastify.delete('/bku/:id', pre, manageGuard(async (req, tenantId) => deleteBkuTransaksi(tenantId, String(req.params.id))));
+
+  // Preset RKJM / RKT / RKAS Siap Pakai (8 SNP)
+  fastify.post('/preset', pre, manageGuard(async (req, tenantId, actor) => applyPerencanaanPreset(tenantId, req.body, actor)));
 }

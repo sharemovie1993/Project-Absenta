@@ -216,6 +216,21 @@ export const perencanaanApi = {
     if (!url) throw new Error('Gagal mendapatkan URL berkas nota/kuitansi.');
     return String(url);
   },
+  applyPreset: async (payload: {
+    mode: 'RKJM_ONLY' | 'FULL_BUNDLE';
+    tahun_pelajaran_id?: string;
+  }): Promise<{
+    mode: 'RKJM_ONLY' | 'FULL_BUNDLE';
+    jenjang: string;
+    periode: string;
+    created_rkjm: number;
+    created_rkt: number;
+    created_rkas: number;
+    skipped: number;
+  }> => {
+    const res = await api.post('/perencanaan/preset', payload);
+    return res.data.data;
+  },
 };
 
 export interface BkuTransaksiItem {
