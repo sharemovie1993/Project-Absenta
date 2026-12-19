@@ -33,10 +33,10 @@ async function getUserPositionCodes(tenantId: string, userId?: string): Promise<
   if (!userId) return [];
   const assignments = await prisma.organizationalAssignment.findMany({
     where: { tenant_id: tenantId, user_id: userId, is_active: true },
-    select: { Position: { select: { kode: true } } },
+    select: { Position: { select: { code: true } } },
   });
   return assignments
-    .map((a) => String(a.Position?.kode || '').toUpperCase())
+    .map((a) => String(a.Position?.code || '').toUpperCase())
     .filter(Boolean);
 }
 
