@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { cn } from '@/lib/utils';
+import { useJenjang } from '@/hooks/useJenjang';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
 import { Button, Loader, Modal } from '@/components/ui';
 import {
@@ -55,6 +56,7 @@ export const PerencanaanSekolahView: React.FC<UniversalPerencanaanSekolahViewPro
     autoOpenPrint = false,
   }) => {
     const queryClient = useQueryClient();
+    const { jenjang, config: jenjangConfig } = useJenjang();
     const filter = useAcademicFilter({ enableTp: true });
     const effectiveTpId = tahunPelajaranId || filter.values.tahunPelajaranId || undefined;
 
@@ -395,8 +397,16 @@ export const PerencanaanSekolahView: React.FC<UniversalPerencanaanSekolahViewPro
           size="lg"
         >
           <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800">
+              <span className="text-[11px] font-bold text-indigo-800 dark:text-indigo-200">
+                Jenjang Terdeteksi Otomatis: <strong>{jenjang.toUpperCase()}</strong> ({jenjangConfig.label})
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 text-[10px] font-black text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                Adaptif 8 SNP
+              </span>
+            </div>
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              Pilih paket template standar nasional (8 SNP &amp; PBD) yang otomatis menyesuaikan jenjang sekolah Anda. Aman dijalankan berulang kali karena sistem <strong>anti-duplikat</strong>, dan seluruh isian tetap bebas diedit atau dihapus.
+              Pilih paket template standar nasional (8 SNP &amp; PBD) yang otomatis menyesuaikan karakteristik jenjang <strong>{jenjang.toUpperCase()}</strong> (redaksi kurikulum, program unggulan, penanggung jawab, hingga sumber dana). Aman dijalankan berulang kali karena sistem <strong>anti-duplikat</strong>, dan seluruh isian tetap bebas diedit atau dihapus.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -807,278 +807,581 @@ interface PresetRkjmDef {
   rkts: PresetRktDef[];
 }
 
+type JenjangTier = 'SD' | 'SMP' | 'SMA' | 'SMK';
+
+function resolveJenjangProfile(jenjangRaw: string): {
+  code: string;
+  tier: JenjangTier;
+  isMadrasah: boolean;
+  label: string;
+  kepalaLabel: string;
+  kurikulumDoc: string;
+  p5Label: string;
+  secondaryFund: (typeof SUMBER_DANA_OPTIONS)[number];
+} {
+  const code = (jenjangRaw || 'SMK').trim().toUpperCase();
+  const isMadrasah = code === 'MI' || code === 'MTS' || code === 'MA' || code === 'MAK';
+
+  let tier: JenjangTier = 'SMK';
+  let label = 'Sekolah Menengah Kejuruan (SMK)';
+  if (code === 'SD' || code === 'MI') {
+    tier = 'SD';
+    label = code === 'MI' ? 'Madrasah Ibtidaiyah (MI)' : 'Sekolah Dasar (SD)';
+  } else if (code === 'SMP' || code === 'MTS') {
+    tier = 'SMP';
+    label = code === 'MTS' ? 'Madrasah Tsanawiyah (MTs)' : 'Sekolah Menengah Pertama (SMP)';
+  } else if (code === 'SMA' || code === 'MA') {
+    tier = 'SMA';
+    label = code === 'MA' ? 'Madrasah Aliyah (MA)' : 'Sekolah Menengah Atas (SMA)';
+  } else if (code === 'MAK') {
+    tier = 'SMK';
+    label = 'Madrasah Aliyah Kejuruan (MAK)';
+  }
+
+  // BOPD Provinsi berlaku untuk SMA/SMK/SLB di bawah Dinas Pendidikan Provinsi (bukan Madrasah Kemenag / SD / SMP)
+  const hasBopd = !isMadrasah && (tier === 'SMA' || tier === 'SMK' || code === 'SLB');
+
+  return {
+    code,
+    tier,
+    isMadrasah,
+    label,
+    kepalaLabel: isMadrasah ? 'Kepala Madrasah' : 'Kepala Sekolah',
+    kurikulumDoc: isMadrasah ? 'KOM (Kurikulum Operasional Madrasah)' : 'KOSP (Kurikulum Satuan Pendidikan)',
+    p5Label: isMadrasah ? 'P5RA' : 'P5',
+    secondaryFund: hasBopd ? 'BOPD' : 'BOS_REGULER',
+  };
+}
+
 function buildPresetCatalog(jenjangRaw: string): PresetRkjmDef[] {
-  const j = jenjangRaw.toUpperCase();
-  const isSmk = j === 'SMK' || j === 'MAK';
-  const hasBopd = isSmk || j === 'SMA' || j === 'MA' || j === 'SLB';
-  const secondaryFund: (typeof SUMBER_DANA_OPTIONS)[number] = hasBopd ? 'BOPD' : 'BOS_REGULER';
+  const p = resolveJenjangProfile(jenjangRaw);
+  const { tier, isMadrasah, kepalaLabel, kurikulumDoc, p5Label, secondaryFund } = p;
+  const pjKurikulum = tier === 'SD' ? `${kepalaLabel} & Koordinator Kurikulum` : 'Waka Kurikulum';
+  const pjKesiswaan = tier === 'SD' ? 'Guru Kelas & Pembina Ekskul' : 'Waka Kesiswaan';
+  const pjSarpras = tier === 'SD' ? `${kepalaLabel} & Pengurus Barang` : 'Waka Sarpras';
+  const pjTu = tier === 'SD' ? `${kepalaLabel} & Operator Sekolah` : `${kepalaLabel} & Kepala TU`;
+  const bendaharaLabel = secondaryFund === 'BOPD' ? 'Bendahara BOS / BOPD' : 'Bendahara BOS';
+
+  // 1. STANDAR ISI
+  const snpIsi: PresetRkjmDef =
+    tier === 'SMK'
+      ? {
+          kode_snp: 'ISI',
+          indikator_pbd: 'D.1',
+          nama_program: `Pengembangan ${kurikulumDoc} & Sinkronisasi Kurikulum DUDI`,
+          sasaran: 'Seluruh program keahlian memiliki kurikulum, ATP, dan Modul Ajar yang selaras kebutuhan industri (DUDI).',
+          indikator_kinerja: '100% dokumen kurikulum disahkan setiap tahun ajaran dan seluruh kompetensi keahlian tersinkronisasi DUDI.',
+          penanggung_jawab: pjKurikulum,
+          rkts: [
+            {
+              nama_kegiatan: `Workshop Penyusunan ${kurikulumDoc} & Sinkronisasi Kurikulum DUDI`,
+              tujuan: 'Menyelaraskan struktur kurikulum kejuruan, kalender akademik, dan perangkat ajar dengan mitra industri.',
+              indikator_keberhasilan: 'Dokumen kurikulum disahkan dan berita acara sinkronisasi DUDI terbit.',
+              penanggung_jawab: pjKurikulum,
+              bulan_pelaksanaan: [6, 7],
+              rkas: [
+                {
+                  kode_rekening: '5.1.02.01.01.0052',
+                  uraian: `Konsumsi & ATK Workshop Penyusunan ${kurikulumDoc} / Sinkronisasi DUDI`,
+                  sumber_dana: 'BOS_REGULER',
+                  volume: 1,
+                  satuan: 'Paket',
+                  harga_satuan: 3500000,
+                  tw_split: [0, 0, 3500000, 0],
+                },
+              ],
+            },
+          ],
+        }
+      : tier === 'SMA'
+        ? {
+            kode_snp: 'ISI',
+            indikator_pbd: 'D.1',
+            nama_program: `Pengembangan ${kurikulumDoc} & Pemetaan Mata Pelajaran Pilihan Fase F`,
+            sasaran: 'Tersusunnya kurikulum operasional, pemetaan mapel pilihan kelas XI–XII, serta perangkat ajar Kurikulum Merdeka.',
+            indikator_kinerja: '100% dokumen kurikulum disahkan dan pemetaan minat/bakat mapel pilihan terlaksana tepat waktu.',
+            penanggung_jawab: pjKurikulum,
+            rkts: [
+              {
+                nama_kegiatan: `Workshop Penyusunan ${kurikulumDoc} & Pemetaan Mapel Pilihan Fase F`,
+                tujuan: 'Menyelaraskan struktur kurikulum, mapel pilihan perguruan tinggi, dan perangkat ajar tahun berjalan.',
+                indikator_keberhasilan: 'Dokumen kurikulum disahkan dan 100% guru memiliki ATP & Modul Ajar lengkap.',
+                penanggung_jawab: pjKurikulum,
+                bulan_pelaksanaan: [6, 7],
+                rkas: [
+                  {
+                    kode_rekening: '5.1.02.01.01.0052',
+                    uraian: `Konsumsi & ATK Workshop Penyusunan ${kurikulumDoc} & Perangkat Ajar`,
+                    sumber_dana: 'BOS_REGULER',
+                    volume: 1,
+                    satuan: 'Paket',
+                    harga_satuan: 3000000,
+                    tw_split: [0, 0, 3000000, 0],
+                  },
+                ],
+              },
+            ],
+          }
+        : tier === 'SMP'
+          ? {
+              kode_snp: 'ISI',
+              indikator_pbd: 'D.1',
+              nama_program: `Pengembangan ${kurikulumDoc}, Muatan Lokal & Perangkat Ajar`,
+              sasaran: 'Seluruh mata pelajaran dan muatan lokal memiliki ATP dan Modul Ajar Kurikulum Merdeka yang kontekstual.',
+              indikator_kinerja: '100% dokumen kurikulum disahkan setiap awal tahun ajaran dan perangkat ajar guru lengkap.',
+              penanggung_jawab: pjKurikulum,
+              rkts: [
+                {
+                  nama_kegiatan: `Workshop Review ${kurikulumDoc} & Penyusunan Perangkat Ajar Guru`,
+                  tujuan: 'Menyelaraskan kurikulum operasional, kalender pendidikan, dan modul ajar sesuai karakteristik peserta didik.',
+                  indikator_keberhasilan: 'Dokumen kurikulum disahkan dan perangkat ajar seluruh mapel terverifikasi.',
+                  penanggung_jawab: pjKurikulum,
+                  bulan_pelaksanaan: [6, 7],
+                  rkas: [
+                    {
+                      kode_rekening: '5.1.02.01.01.0052',
+                      uraian: `Konsumsi & ATK Workshop Penyusunan ${kurikulumDoc}`,
+                      sumber_dana: 'BOS_REGULER',
+                      volume: 1,
+                      satuan: 'Paket',
+                      harga_satuan: 2500000,
+                      tw_split: [0, 0, 2500000, 0],
+                    },
+                  ],
+                },
+              ],
+            }
+          : {
+              kode_snp: 'ISI',
+              indikator_pbd: 'D.1',
+              nama_program: `Pengembangan ${kurikulumDoc} & Penguatan Transisi PAUD–${p.code}`,
+              sasaran: 'Tersusunnya kurikulum operasional yang ramah anak, mendukung transisi PAUD–SD/MI dan penguatan calistung.',
+              indikator_kinerja: '100% dokumen kurikulum disahkan dan seluruh guru kelas memiliki Modul Ajar berdiferensiasi.',
+              penanggung_jawab: pjKurikulum,
+              rkts: [
+                {
+                  nama_kegiatan: `Penyusunan ${kurikulumDoc} & Modul Ajar Kelas I–VI`,
+                  tujuan: 'Menyusun kurikulum operasional, jadwal tematik/mapel, dan perangkat ajar dasar yang menyenangkan.',
+                  indikator_keberhasilan: 'Dokumen kurikulum disahkan dan seluruh guru kelas menggunakan modul ajar terbaru.',
+                  penanggung_jawab: pjKurikulum,
+                  bulan_pelaksanaan: [6, 7],
+                  rkas: [
+                    {
+                      kode_rekening: '5.1.02.01.01.0052',
+                      uraian: `Konsumsi & ATK Rapat Penyusunan ${kurikulumDoc} & Perangkat Ajar`,
+                      sumber_dana: 'BOS_REGULER',
+                      volume: 1,
+                      satuan: 'Paket',
+                      harga_satuan: 1500000,
+                      tw_split: [0, 0, 1500000, 0],
+                    },
+                  ],
+                },
+              ],
+            };
+
+  // 2. STANDAR PROSES
+  const snpProses: PresetRkjmDef =
+    tier === 'SMK'
+      ? {
+          kode_snp: 'PROSES',
+          indikator_pbd: 'D.1',
+          nama_program: `Penguatan Pembelajaran Praktik/TEFA, ${p5Label}, PKL & Ekstrakurikuler`,
+          sasaran: 'Peserta didik mengikuti pembelajaran berbasis proyek/TEFA, praktik industri (PKL), dan kegiatan karakter.',
+          indikator_kinerja: 'Keterlaksanaan KBM >= 95%, 100% siswa peserta PKL tuntas di DUDI, dan gelar karya terlaksana.',
+          penanggung_jawab: 'Waka Kurikulum & Hubin',
+          rkts: [
+            {
+              nama_kegiatan: `Pelaksanaan Praktik Kerja Lapangan (PKL), Monitoring DUDI & ${p5Label}`,
+              tujuan: 'Membekali kompetensi kerja nyata siswa di dunia usaha/industri serta penguatan karakter.',
+              indikator_keberhasilan: 'Seluruh peserta PKL mendapatkan sertifikat kompetensi dari DUDI.',
+              penanggung_jawab: 'Waka Hubin',
+              bulan_pelaksanaan: [8, 9, 10, 11],
+              rkas: [
+                {
+                  kode_rekening: '5.1.02.01.01.0024',
+                  uraian: 'Operasional Pembekalan, Jurnal & Monitoring PKL Siswa di DUDI',
+                  sumber_dana: 'BOS_REGULER',
+                  volume: 2,
+                  satuan: 'Semester',
+                  harga_satuan: 4000000,
+                  tw_split: [4000000, 0, 4000000, 0],
+                },
+              ],
+            },
+          ],
+        }
+      : tier === 'SD'
+        ? {
+            kode_snp: 'PROSES',
+            indikator_pbd: 'D.1',
+            nama_program: `Pembelajaran Aktif Berdiferensiasi, ${p5Label}, Pojok Baca & Pembiasaan Karakter`,
+            sasaran: 'Seluruh peserta didik kelas I–VI mengikuti pembelajaran menyenangkan, gerakan literasi, dan pembiasaan ibadah/karakter.',
+            indikator_kinerja: 'Keterlaksanaan KBM >= 95%, pojok baca aktif di semua kelas, dan gelar karya terlaksana.',
+            penanggung_jawab: pjKesiswaan,
+            rkts: [
+              {
+                nama_kegiatan: `Pelaksanaan Projek ${p5Label}, Gerakan Literasi Sekolah & Ekstrakurikuler Pramuka`,
+                tujuan: 'Menumbuhkan minat baca, kreativitas, kemandirian, dan akhlak mulia peserta didik sejak dini.',
+                indikator_keberhasilan: 'Minimal 2 tema projek terlaksana per tahun dan ekstrakurikuler berjalan rutin.',
+                penanggung_jawab: pjKesiswaan,
+                bulan_pelaksanaan: [2, 5, 8, 11],
+                rkas: [
+                  {
+                    kode_rekening: '5.1.02.01.01.0024',
+                    uraian: `Bahan Habis Pakai Pembelajaran, Gelar Karya ${p5Label} & Ekstrakurikuler`,
+                    sumber_dana: 'BOS_REGULER',
+                    volume: 2,
+                    satuan: 'Semester',
+                    harga_satuan: 1750000,
+                    tw_split: [0, 1750000, 0, 1750000],
+                  },
+                ],
+              },
+            ],
+          }
+        : {
+            kode_snp: 'PROSES',
+            indikator_pbd: 'D.1',
+            nama_program: `Penguatan Pembelajaran Aktif, Praktikum Lab, ${p5Label} & Ekstrakurikuler`,
+            sasaran: 'Peserta didik mengikuti pembelajaran berdiferensiasi, praktikum laboratorium, projek karakter, dan ekstrakurikuler.',
+            indikator_kinerja: `Keterlaksanaan KBM >= 95%, minimal 2 tema ${p5Label} terlaksana, dan kegiatan OSIS/ekskul aktif.`,
+            penanggung_jawab: `${pjKurikulum} & ${pjKesiswaan}`,
+            rkts: [
+              {
+                nama_kegiatan: `Pelaksanaan Projek ${p5Label}, Praktikum Lab & Pembinaan OSIS/Ekstrakurikuler`,
+                tujuan: 'Menguatkan kompetensi akademik, kolaborasi, kepemimpinan, dan minat bakat peserta didik.',
+                indikator_keberhasilan: `Gelar karya ${p5Label} terlaksana tiap semester dan pembinaan ekstrakurikuler aktif.`,
+                penanggung_jawab: pjKesiswaan,
+                bulan_pelaksanaan: [2, 5, 8, 11],
+                rkas: [
+                  {
+                    kode_rekening: '5.1.02.01.01.0024',
+                    uraian: `Bahan Praktikum Lab, Operasional Gelar Karya ${p5Label} & Ekstrakurikuler`,
+                    sumber_dana: 'BOS_REGULER',
+                    volume: 2,
+                    satuan: 'Semester',
+                    harga_satuan: 3000000,
+                    tw_split: [0, 3000000, 0, 3000000],
+                  },
+                ],
+              },
+            ],
+          };
+
+  // 3. STANDAR KOMPETENSI LULUSAN (SKL)
+  const snpSkl: PresetRkjmDef =
+    tier === 'SMK'
+      ? {
+          kode_snp: 'SKL',
+          indikator_pbd: 'A.1',
+          nama_program: 'Peningkatan Kompetensi Lulusan, UKK/LSP, Prestasi LKS & Keterserapan BMW',
+          sasaran: 'Peserta didik lulus bersertifikat kompetensi (UKK/LSP), berprestasi di LKS, dan terserap kerja/kuliah/wirausaha.',
+          indikator_kinerja: '100% lulusan bersertifikat UKK dan angka keterserapan BMW (Bekerja/Melanjutkan/Wirausaha) meningkat.',
+          penanggung_jawab: 'Kaprog & Waka Hubin/Kesiswaan',
+          rkts: [
+            {
+              nama_kegiatan: 'Penyelenggaraan Uji Kompetensi Keahlian (UKK) & Pembinaan LKS/BKK',
+              tujuan: 'Menguji capaian kompetensi kejuruan siswa bersama penguji eksternal/DUDI serta menyalurkan lulusan.',
+              indikator_keberhasilan: '100% peserta UKK dinyatakan kompeten dan lulusan terdata di tracer study BKK.',
+              penanggung_jawab: 'Kaprog & Waka Kurikulum',
+              bulan_pelaksanaan: [2, 3, 4],
+              rkas: [
+                {
+                  kode_rekening: '5.1.02.01.01.0012',
+                  uraian: 'Bahan Praktik & Honor Penguji Eksternal Uji Kompetensi Keahlian (UKK)',
+                  sumber_dana: secondaryFund,
+                  volume: 1,
+                  satuan: 'Kegiatan',
+                  harga_satuan: 7500000,
+                  tw_split: [7500000, 0, 0, 0],
+                },
+              ],
+            },
+          ],
+        }
+      : tier === 'SMA'
+        ? {
+            kode_snp: 'SKL',
+            indikator_pbd: 'A.1',
+            nama_program: `Peningkatan Literasi-Numerasi, Persiapan PTN (SNBP/SNBT) & Prestasi ${isMadrasah ? 'KSM/OSN' : 'OSN/FLS2N'}`,
+            sasaran: 'Peserta didik mencapai skor literasi-numerasi tinggi, berprestasi di ajang talenta, dan lolos seleksi PTN.',
+            indikator_kinerja: 'Skor Rapor Pendidikan meningkat, minimal 3 prestasi tingkat Kab/Prov, dan keterserapan PTN naik.',
+            penanggung_jawab: `${pjKurikulum} & ${pjKesiswaan}`,
+            rkts: [
+              {
+                nama_kegiatan: `Penguatan ANBK, Tryout UTBK-SNBT & Pembinaan Lomba ${isMadrasah ? 'KSM/OSN' : 'OSN/O2SN/FLS2N'}`,
+                tujuan: 'Meningkatkan daya saing lulusan ke perguruan tinggi negeri dan prestasi akademik/non-akademik.',
+                indikator_keberhasilan: 'ANBK terlaksana 100%, tryout UTBK rutin, dan delegasi lomba meraih kejuaraan.',
+                penanggung_jawab: pjKesiswaan,
+                bulan_pelaksanaan: [2, 3, 8, 9],
+                rkas: [
+                  {
+                    kode_rekening: '5.1.02.01.01.0012',
+                    uraian: `Operasional ANBK, Tryout SNBT & Pembinaan Lomba ${isMadrasah ? 'KSM/OSN' : 'OSN/FLS2N'}`,
+                    sumber_dana: secondaryFund,
+                    volume: 1,
+                    satuan: 'Kegiatan',
+                    harga_satuan: 5000000,
+                    tw_split: [2500000, 0, 2500000, 0],
+                  },
+                ],
+              },
+            ],
+          }
+        : tier === 'SMP'
+          ? {
+              kode_snp: 'SKL',
+              indikator_pbd: 'A.1',
+              nama_program: `Peningkatan Literasi-Numerasi (ANBK) & Prestasi ${isMadrasah ? 'KSM/OSN' : 'OSN/O2SN/FLS2N'}`,
+              sasaran: 'Peserta didik memiliki kompetensi literasi-numerasi kuat serta berprestasi akademik dan non-akademik.',
+              indikator_kinerja: 'Indikator A.1 & A.2 Rapor Pendidikan kategori Baik dan 100% lulusan melanjutkan ke SMA/SMK/MA.',
+              penanggung_jawab: pjKesiswaan,
+              rkts: [
+                {
+                  nama_kegiatan: `Pelaksanaan ANBK Kelas VIII & Pembinaan Lomba ${isMadrasah ? 'KSM/OSN' : 'OSN/O2SN/FLS2N'}`,
+                  tujuan: 'Mengukur mutu literasi-numerasi sekolah dan membina siswa berbakat di tingkat kabupaten/provinsi.',
+                  indikator_keberhasilan: 'ANBK berjalan lancar tanpa kendala dan siswa berpartisipasi aktif di ajang talenta.',
+                  penanggung_jawab: pjKesiswaan,
+                  bulan_pelaksanaan: [3, 4, 8, 9],
+                  rkas: [
+                    {
+                      kode_rekening: '5.1.02.01.01.0012',
+                      uraian: `Operasional ANBK & Pembinaan Ajang Talenta ${isMadrasah ? 'KSM/OSN' : 'OSN/O2SN/FLS2N'}`,
+                      sumber_dana: 'BOS_REGULER',
+                      volume: 1,
+                      satuan: 'Kegiatan',
+                      harga_satuan: 3500000,
+                      tw_split: [0, 1500000, 2000000, 0],
+                    },
+                  ],
+                },
+              ],
+            }
+          : {
+              kode_snp: 'SKL',
+              indikator_pbd: 'A.1',
+              nama_program: `Penguatan Literasi-Numerasi Dasar (ANBK), Karakter & Prestasi ${isMadrasah ? 'KSM/Tahfidz' : 'OSN/FLS2N'}`,
+              sasaran: 'Seluruh peserta didik tuntas membaca-menulis-berhitung (calistung), berkarakter, dan siap melanjutkan ke SMP/MTs.',
+              indikator_kinerja: 'Skor literasi & numerasi ANBK Kelas V meningkat dan 100% lulusan melanjutkan pendidikan.',
+              penanggung_jawab: kepalaLabel,
+              rkts: [
+                {
+                  nama_kegiatan: `Pelaksanaan ANBK Kelas V & Pembinaan Lomba ${isMadrasah ? 'KSM/Keagamaan' : 'OSN/O2SN/FLS2N'}`,
+                  tujuan: 'Memetakan kemampuan dasar literasi-numerasi dan mengasah bakat siswa sejak usia sekolah dasar.',
+                  indikator_keberhasilan: 'ANBK Kelas V tuntas 100% dan siswa mengikuti lomba tingkat kecamatan/kabupaten.',
+                  penanggung_jawab: kepalaLabel,
+                  bulan_pelaksanaan: [3, 4, 9, 10],
+                  rkas: [
+                    {
+                      kode_rekening: '5.1.02.01.01.0012',
+                      uraian: `Operasional ANBK Kelas V & Pembinaan Lomba Siswa ${p.code}`,
+                      sumber_dana: 'BOS_REGULER',
+                      volume: 1,
+                      satuan: 'Kegiatan',
+                      harga_satuan: 2000000,
+                      tw_split: [0, 0, 1000000, 1000000],
+                    },
+                  ],
+                },
+              ],
+            };
+
+  // 4. STANDAR PTK
+  const snpPtk: PresetRkjmDef = {
+    kode_snp: 'PTK',
+    indikator_pbd: 'D.3',
+    nama_program: `Peningkatan Kompetensi PTK, Komunitas Belajar (${tier === 'SD' ? 'KKG/Kombel' : 'MGMP/Kombel'}) & Supervisi Akademik`,
+    sasaran: 'Seluruh guru dan tenaga kependidikan aktif meningkatkan kompetensi pedagogik, profesional, dan pemanfaatan TIK.',
+    indikator_kinerja: '100% guru disupervisi minimal 1x per semester dan Komunitas Belajar aktif setiap bulan.',
+    penanggung_jawab: `${kepalaLabel}`,
+    rkts: [
+      {
+        nama_kegiatan: `Kegiatan Komunitas Belajar (${tier === 'SD' ? 'KKG/Kombel' : 'IHT/MGMP/Kombel'}) & Supervisi Pembelajaran`,
+        tujuan: 'Meningkatkan kualitas perencanaan, praktik mengajar berpusat pada murid, dan refleksi kinerja guru.',
+        indikator_keberhasilan: 'Terlaksananya Kombel rutin dan tuntasnya dokumentasi supervisi akademik guru.',
+        penanggung_jawab: kepalaLabel,
+        bulan_pelaksanaan: [1, 4, 8, 10],
+        rkas: [
+          {
+            kode_rekening: '5.1.02.02.01.0003',
+            uraian: `Konsumsi & Operasional IHT / Komunitas Belajar (${tier === 'SD' ? 'KKG' : 'Kombel'}) Guru`,
+            sumber_dana: 'BOS_REGULER',
+            volume: 2,
+            satuan: 'Kegiatan',
+            harga_satuan: tier === 'SD' ? 1250000 : 2500000,
+            tw_split: tier === 'SD' ? [1250000, 0, 1250000, 0] : [2500000, 0, 2500000, 0],
+          },
+        ],
+      },
+    ],
+  };
+
+  // 5. STANDAR SARPRAS
+  const snpSarpras: PresetRkjmDef = {
+    kode_snp: 'SARPRAS',
+    indikator_pbd: 'E.1',
+    nama_program:
+      tier === 'SMK'
+        ? 'Pemeliharaan Gedung, Bengkel/Lab & Pengadaan Bahan/Alat Praktik Kejuruan'
+        : tier === 'SD'
+          ? 'Pemeliharaan Ruang Kelas, Sanitasi, Buku Perpustakaan & Alat Peraga Pembelajaran'
+          : 'Pemeliharaan Gedung, Laboratorium IPA/Komputer, Perpustakaan & Perangkat TIK',
+    sasaran:
+      tier === 'SMK'
+        ? 'Seluruh ruang belajar, bengkel praktik, dan fasilitas sanitasi dalam kondisi layak standar K3.'
+        : 'Seluruh ruang kelas, perpustakaan, sanitasi, dan sarana TIK dalam kondisi bersih, aman, dan layak pakai.',
+    indikator_kinerja: 'Tingkat kelayakan sarana prasarana >= 90% dan kebutuhan buku/alat belajar terpenuhi.',
+    penanggung_jawab: pjSarpras,
+    rkts: [
+      {
+        nama_kegiatan:
+          tier === 'SMK'
+            ? 'Pemeliharaan Ringan Gedung/Bengkel & Pengadaan Bahan Praktik Jurusan'
+            : tier === 'SD'
+              ? 'Pemeliharaan Ringan Ruang Kelas, Pengadaan Buku Teks/Pengayaan & Alat Peraga'
+              : 'Pemeliharaan Ringan Ruang Kelas/Lab, Pengadaan Buku Perpustakaan & Perawatan TIK',
+        tujuan: 'Menjaga kelayakan fasilitas belajar agar proses KBM berjalan aman, nyaman, dan produktif.',
+        indikator_keberhasilan: 'Kerusakan ringan tertangani cepat dan buku/alat praktik tersedia tepat waktu.',
+        penanggung_jawab: pjSarpras,
+        bulan_pelaksanaan: [2, 5, 8, 11],
+        rkas: [
+          {
+            kode_rekening: '5.1.02.03.03.0001',
+            uraian:
+              tier === 'SMK'
+                ? 'Pemeliharaan Ringan Ruang Kelas/Bengkel & Bahan Habis Pakai Praktik'
+                : tier === 'SD'
+                  ? 'Pemeliharaan Ringan Ruang Kelas, Sanitasi & Pengadaan Buku/Alat Peraga'
+                  : 'Pemeliharaan Ringan Gedung/Lab, Buku Perpustakaan & Perawatan Perangkat TIK',
+            sumber_dana: 'BOS_REGULER',
+            volume: 4,
+            satuan: 'Triwulan',
+            harga_satuan: tier === 'SD' ? 1500000 : 3000000,
+            tw_split:
+              tier === 'SD'
+                ? [1500000, 1500000, 1500000, 1500000]
+                : [3000000, 3000000, 3000000, 3000000],
+          },
+        ],
+      },
+    ],
+  };
+
+  // 6. STANDAR PENGELOLAAN
+  const snpPengelolaan: PresetRkjmDef = {
+    kode_snp: 'PENGELOLAAN',
+    indikator_pbd: 'E.5',
+    nama_program: `Penguatan Tata Kelola ${isMadrasah ? 'Madrasah' : 'Sekolah'}, Digitalisasi, PPID & Akuntabilitas ${isMadrasah ? 'PKKM' : 'PKKS'}`,
+    sasaran: 'Penyelenggaraan manajemen berbasis data yang transparan, partisipatif, dan akuntabel.',
+    indikator_kinerja: `Portofolio ${isMadrasah ? 'PKKM' : 'PKKS'} 5 pilar terverifikasi, layanan PPID aktif, dan rapat kerja terjadwal.`,
+    penanggung_jawab: pjTu,
+    rkts: [
+      {
+        nama_kegiatan: `Rapat Kerja, Pengelolaan Layanan PPID & Penyusunan Portofolio ${isMadrasah ? 'PKKM' : 'PKKS'}`,
+        tujuan: 'Memastikan keterbukaan informasi publik dan kesiapan dokumen akuntabilitas kinerja pimpinan.',
+        indikator_keberhasilan: `Laporan evaluasi diri, DIP PPID, dan dokumen ${isMadrasah ? 'PKKM' : 'PKKS'} terbit setiap semester.`,
+        penanggung_jawab: pjTu,
+        bulan_pelaksanaan: [1, 6, 7, 12],
+        rkas: [
+          {
+            kode_rekening: '5.1.02.01.01.0026',
+            uraian: `Penggandaan Dokumen Manajemen, Rapat Kerja & Layanan PPID/${isMadrasah ? 'PKKM' : 'PKKS'}`,
+            sumber_dana: 'BOS_REGULER',
+            volume: 2,
+            satuan: 'Semester',
+            harga_satuan: tier === 'SD' ? 750000 : 1500000,
+            tw_split: tier === 'SD' ? [0, 750000, 0, 750000] : [0, 1500000, 0, 1500000],
+          },
+        ],
+      },
+    ],
+  };
+
+  // 7. STANDAR PEMBIAYAAN
+  const snpPembiayaan: PresetRkjmDef = {
+    kode_snp: 'PEMBIAYAAN',
+    indikator_pbd: 'E.5',
+    nama_program: `Pengelolaan Operasional Rutin & Penatausahaan Keuangan ${secondaryFund === 'BOPD' ? 'BOS/BOPD' : 'BOS'}`,
+    sasaran: 'Terpenuhinya kebutuhan daya/jasa rutin serta tertib administrasi BKU, pajak, dan pelaporan SPJ.',
+    indikator_kinerja: 'Tagihan rutin terbayar 100% tepat waktu dan laporan BKU/SPJ bebas temuan audit.',
+    penanggung_jawab: bendaharaLabel,
+    rkts: [
+      {
+        nama_kegiatan: 'Pembayaran Langganan Daya & Jasa (Listrik, Internet, Air) & ATK Operasional',
+        tujuan: 'Menjamin kelancaran operasional harian pembelajaran, jaringan internet, dan administrasi.',
+        indikator_keberhasilan: 'Layanan listrik, internet, air, dan ATK tersedia tanpa gangguan sepanjang tahun.',
+        penanggung_jawab: bendaharaLabel,
+        bulan_pelaksanaan: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+        rkas: [
+          {
+            kode_rekening: '5.1.02.02.01.0061',
+            uraian: 'Langganan Listrik, Internet & Layanan Digital Operasional',
+            sumber_dana: secondaryFund,
+            volume: 12,
+            satuan: 'Bulan',
+            harga_satuan: tier === 'SD' ? 600000 : 1500000,
+            tw_split:
+              tier === 'SD'
+                ? [1800000, 1800000, 1800000, 1800000]
+                : [4500000, 4500000, 4500000, 4500000],
+          },
+          {
+            kode_rekening: '5.1.02.01.01.0024',
+            uraian: 'Belanja Alat Tulis Kantor (ATK) & Pemberkasan SPJ Bulanan',
+            sumber_dana: 'BOS_REGULER',
+            volume: 4,
+            satuan: 'Triwulan',
+            harga_satuan: tier === 'SD' ? 750000 : 1500000,
+            tw_split:
+              tier === 'SD'
+                ? [750000, 750000, 750000, 750000]
+                : [1500000, 1500000, 1500000, 1500000],
+          },
+        ],
+      },
+    ],
+  };
+
+  // 8. STANDAR PENILAIAN
+  const snpPenilaian: PresetRkjmDef = {
+    kode_snp: 'PENILAIAN',
+    indikator_pbd: 'D.1',
+    nama_program: `Penyelenggaraan Asesmen Pembelajaran (${tier === 'SD' ? 'STS, SAS & Asesmen Akhir' : 'STS, SAS/ASAT, CBT'}) & Pengolahan Rapor`,
+    sasaran: 'Seluruh peserta didik mengikuti asesmen formatif dan sumatif secara objektif, terukur, dan transparan.',
+    indikator_kinerja: '100% nilai asesmen dan rapor peserta didik terbit tepat waktu setiap semester.',
+    penanggung_jawab: pjKurikulum,
+    rkts: [
+      {
+        nama_kegiatan: `Pelaksanaan Asesmen Sumatif (${tier === 'SD' ? 'STS/SAS' : 'STS/SAS/CBT'}) & Pengolahan/Cetak Rapor`,
+        tujuan: 'Mengukur ketercapaian tujuan pembelajaran dan menyusun laporan hasil belajar peserta didik.',
+        indikator_keberhasilan: 'Pelaksanaan STS & SAS berjalan lancar dan 100% rapor dibagikan sesuai kalender pendidikan.',
+        penanggung_jawab: pjKurikulum,
+        bulan_pelaksanaan: [3, 6, 9, 12],
+        rkas: [
+          {
+            kode_rekening: '5.1.02.01.01.0026',
+            uraian: `Operasional Pelaksanaan Asesmen (${tier === 'SD' ? 'STS/SAS' : 'STS/SAS/CBT'}) & Cetak Rapor`,
+            sumber_dana: 'BOS_REGULER',
+            volume: 2,
+            satuan: 'Semester',
+            harga_satuan: tier === 'SD' ? 1250000 : 3000000,
+            tw_split: tier === 'SD' ? [0, 1250000, 0, 1250000] : [0, 3000000, 0, 3000000],
+          },
+        ],
+      },
+    ],
+  };
 
   return [
-    {
-      kode_snp: 'ISI',
-      indikator_pbd: 'D.1',
-      nama_program: isSmk
-        ? 'Pengembangan KOSP & Sinkronisasi Kurikulum DUDI'
-        : 'Pengembangan & Review Kurikulum Satuan Pendidikan (KOSP)',
-      sasaran: isSmk
-        ? 'Seluruh program keahlian memiliki KOSP, ATP, dan Modul Ajar selaras industri (DUDI).'
-        : 'Tersusunnya dokumen KOSP, ATP, dan Modul Ajar Kurikulum Merdeka yang kontekstual.',
-      indikator_kinerja: '100% dokumen KOSP disahkan setiap tahun ajaran dan perangkat ajar guru lengkap.',
-      penanggung_jawab: 'Waka Kurikulum',
-      rkts: [
-        {
-          nama_kegiatan: isSmk
-            ? 'Workshop Penyusunan KOSP & Sinkronisasi Kurikulum Industri'
-            : 'Workshop Review & Penyusunan Dokumen KOSP',
-          tujuan: 'Menyelaraskan struktur kurikulum, kalender akademik, dan perangkat ajar tahun berjalan.',
-          indikator_keberhasilan: 'Dokumen KOSP disahkan Kepala Sekolah & Dinas Pendidikan tepat waktu.',
-          penanggung_jawab: 'Waka Kurikulum',
-          bulan_pelaksanaan: [6, 7],
-          rkas: [
-            {
-              kode_rekening: '5.1.02.01.01.0052',
-              uraian: 'Konsumsi & ATK Workshop Penyusunan KOSP / Kurikulum',
-              sumber_dana: 'BOS_REGULER',
-              volume: 1,
-              satuan: 'Paket',
-              harga_satuan: 3500000,
-              tw_split: [0, 0, 3500000, 0],
-            },
-          ],
-        },
-      ],
-    },
-    {
-      kode_snp: 'PROSES',
-      indikator_pbd: 'D.1',
-      nama_program: isSmk
-        ? 'Penguatan Pembelajaran Praktik, P5, PKL & Ekstrakurikuler'
-        : 'Penguatan Pembelajaran Aktif, P5 & Pembinaan Ekstrakurikuler',
-      sasaran: 'Seluruh peserta didik mengikuti KBM berdiferensiasi, projek P5, dan kegiatan pengembangan bakat.',
-      indikator_kinerja: isSmk
-        ? 'Keterlaksanaan KBM >= 95%, 100% siswa kelas XII/XI tuntas PKL, dan gelar karya P5 terlaksana.'
-        : 'Keterlaksanaan KBM >= 95%, projek P5 terlaksana setiap semester, dan ekstrakurikuler aktif.',
-      penanggung_jawab: isSmk ? 'Waka Kurikulum & Hubin' : 'Waka Kurikulum & Kesiswaan',
-      rkts: [
-        {
-          nama_kegiatan: isSmk
-            ? 'Pelaksanaan Praktik Kerja Lapangan (PKL) & Monitoring DUDI'
-            : 'Pelaksanaan Projek Penguatan Profil Pelajar Pancasila (P5) & Ekstrakurikuler',
-          tujuan: isSmk
-            ? 'Membekali kompetensi kerja nyata siswa di industri pasangan (DUDI).'
-            : 'Menguatkan karakter, kolaborasi, dan potensi minat bakat peserta didik.',
-          indikator_keberhasilan: isSmk
-            ? 'Seluruh peserta PKL mendapatkan sertifikat kompetensi dari DUDI.'
-            : 'Terlaksananya minimal 2 tema P5 dan kegiatan ekstrakurikuler rutin.',
-          penanggung_jawab: isSmk ? 'Waka Hubin' : 'Waka Kesiswaan',
-          bulan_pelaksanaan: [8, 9, 10, 11],
-          rkas: [
-            {
-              kode_rekening: '5.1.02.01.01.0024',
-              uraian: isSmk
-                ? 'Operasional Pembekalan, Jurnal & Monitoring PKL Siswa'
-                : 'Bahan Habis Pakai & Operasional Gelar Karya P5 / Ekstrakurikuler',
-              sumber_dana: 'BOS_REGULER',
-              volume: 2,
-              satuan: 'Semester',
-              harga_satuan: 4000000,
-              tw_split: [4000000, 0, 4000000, 0],
-            },
-          ],
-        },
-      ],
-    },
-    {
-      kode_snp: 'SKL',
-      indikator_pbd: 'A.1',
-      nama_program: isSmk
-        ? 'Peningkatan Kompetensi Lulusan, UKK & Prestasi LKS/Keterserapan Kerja'
-        : 'Peningkatan Literasi-Numerasi, Mutu Lulusan & Prestasi Akademik/Non-Akademik',
-      sasaran: 'Peserta didik mencapai standar kompetensi lulusan dan berprestasi di tingkat kabupaten/provinsi.',
-      indikator_kinerja: isSmk
-        ? '100% lulusan bersertifikat UKK dan meningkatnya keterserapan kerja/kuliah/wirausaha (BMW).'
-        : 'Skor literasi & numerasi Rapor Pendidikan meningkat dan minimal 3 prestasi lomba per tahun.',
-      penanggung_jawab: 'Waka Kesiswaan & Kurikulum',
-      rkts: [
-        {
-          nama_kegiatan: isSmk
-            ? 'Penyelenggaraan Uji Kompetensi Keahlian (UKK) & Pembinaan LKS'
-            : 'Penguatan Literasi-Numerasi, ANBK & Pembinaan Lomba OSN/O2SN/FLS2N',
-          tujuan: 'Mengukur capaian kompetensi akhir peserta didik sesuai standar nasional/industri.',
-          indikator_keberhasilan: '100% peserta ujian lulus dengan predikat minimal kompeten.',
-          penanggung_jawab: isSmk ? 'Kaprog & Waka Kurikulum' : 'Waka Kurikulum',
-          bulan_pelaksanaan: [2, 3, 4],
-          rkas: [
-            {
-              kode_rekening: '5.1.02.01.01.0012',
-              uraian: isSmk
-                ? 'Bahan Praktik & Honor Penguji Eksternal Uji Kompetensi Keahlian (UKK)'
-                : 'Operasional Pelaksanaan ANBK & Pembinaan Lomba Prestasi Siswa',
-              sumber_dana: secondaryFund,
-              volume: 1,
-              satuan: 'Kegiatan',
-              harga_satuan: 7500000,
-              tw_split: [7500000, 0, 0, 0],
-            },
-          ],
-        },
-      ],
-    },
-    {
-      kode_snp: 'PTK',
-      indikator_pbd: 'D.3',
-      nama_program: 'Peningkatan Kompetensi PTK, Komunitas Belajar (Kombel) & Supervisi Akademik',
-      sasaran: 'Seluruh guru dan tenaga kependidikan aktif meningkatkan kompetensi pedagogik dan profesional.',
-      indikator_kinerja: '100% guru disupervisi minimal 1x per semester dan Kombel aktif setiap bulan.',
-      penanggung_jawab: 'Kepala Sekolah & Waka Kurikulum',
-      rkts: [
-        {
-          nama_kegiatan: 'Kegiatan Komunitas Belajar (Kombel), IHT Guru & Supervisi Pembelajaran',
-          tujuan: 'Meningkatkan kualitas perencanaan, pelaksanaan pembelajaran, dan pemanfaatan PMM/Ruang GTK.',
-          indikator_keberhasilan: 'Terlaksananya IHT/Kombel rutin dan tuntasnya rekap supervisi guru.',
-          penanggung_jawab: 'Kepala Sekolah',
-          bulan_pelaksanaan: [1, 4, 8, 10],
-          rkas: [
-            {
-              kode_rekening: '5.1.02.02.01.0003',
-              uraian: 'Honor Narasumber & Konsumsi IHT / Komunitas Belajar Guru',
-              sumber_dana: 'BOS_REGULER',
-              volume: 2,
-              satuan: 'Kegiatan',
-              harga_satuan: 2500000,
-              tw_split: [2500000, 0, 2500000, 0],
-            },
-          ],
-        },
-      ],
-    },
-    {
-      kode_snp: 'SARPRAS',
-      indikator_pbd: 'E.1',
-      nama_program: isSmk
-        ? 'Pemeliharaan Gedung, Bengkel/Lab & Pengadaan Bahan/Alat Praktik'
-        : 'Pemeliharaan Sarana Prasarana, Ruang Kelas, Perpustakaan & TIK',
-      sasaran: 'Seluruh ruang belajar, bengkel/laboratorium, dan fasilitas sanitasi dalam kondisi layak dan aman.',
-      indikator_kinerja: 'Tingkat kelayakan sarpras >= 90% dan kebutuhan bahan praktik/buku terpenuhi.',
-      penanggung_jawab: 'Waka Sarpras',
-      rkts: [
-        {
-          nama_kegiatan: isSmk
-            ? 'Pemeliharaan Ringan Gedung/Bengkel & Pengadaan Bahan Praktik Jurusan'
-            : 'Pemeliharaan Ringan Ruang Kelas, Perpustakaan & Perangkat TIK',
-          tujuan: 'Menjaga kelayakan fasilitas belajar agar proses KBM berjalan aman dan nyaman.',
-          indikator_keberhasilan: 'Seluruh kerusakan ringan tertangani dan alat/bahan praktik tersedia tepat waktu.',
-          penanggung_jawab: 'Waka Sarpras',
-          bulan_pelaksanaan: [2, 5, 8, 11],
-          rkas: [
-            {
-              kode_rekening: '5.1.02.03.03.0001',
-              uraian: isSmk
-                ? 'Pemeliharaan Ringan Ruang Kelas/Bengkel & Bahan Habis Pakai Praktik'
-                : 'Pemeliharaan Ringan Gedung, Kebersihan & Perawatan Perangkat TIK',
-              sumber_dana: 'BOS_REGULER',
-              volume: 4,
-              satuan: 'Triwulan',
-              harga_satuan: 3000000,
-              tw_split: [3000000, 3000000, 3000000, 3000000],
-            },
-          ],
-        },
-      ],
-    },
-    {
-      kode_snp: 'PENGELOLAAN',
-      indikator_pbd: 'E.5',
-      nama_program: 'Penguatan Tata Kelola Sekolah, Digitalisasi, PPID & Akuntabilitas PKKS',
-      sasaran: 'Penyelenggaraan manajemen sekolah berbasis data yang transparan, partisipatif, dan akuntabel.',
-      indikator_kinerja: 'Portofolio PKKS 5 pilar terverifikasi, layanan PPID aktif, dan rapat kerja terjadwal.',
-      penanggung_jawab: 'Kepala Sekolah & Kepala TU',
-      rkts: [
-        {
-          nama_kegiatan: 'Rapat Kerja Sekolah, Pengelolaan Layanan PPID & Penyusunan Portofolio PKKS',
-          tujuan: 'Memastikan keterbukaan informasi publik dan kesiapan dokumen akuntabilitas kinerja sekolah.',
-          indikator_keberhasilan: 'Laporan evaluasi diri, DIP PPID, dan dokumen PKKS terbit setiap semester.',
-          penanggung_jawab: 'Kepala TU',
-          bulan_pelaksanaan: [1, 6, 7, 12],
-          rkas: [
-            {
-              kode_rekening: '5.1.02.01.01.0026',
-              uraian: 'Penggandaan Dokumen Manajemen, Rapat Kerja & Layanan Informasi Publik (PPID)',
-              sumber_dana: 'BOS_REGULER',
-              volume: 2,
-              satuan: 'Semester',
-              harga_satuan: 1500000,
-              tw_split: [0, 1500000, 0, 1500000],
-            },
-          ],
-        },
-      ],
-    },
-    {
-      kode_snp: 'PEMBIAYAAN',
-      indikator_pbd: 'E.5',
-      nama_program: 'Pengelolaan Operasional Rutin Sekolah & Penatausahaan Keuangan BOS/BOPD',
-      sasaran: 'Terpenuhinya kebutuhan daya/jasa rutin sekolah serta tertib administrasi BKU, pajak, dan SPJ.',
-      indikator_kinerja: 'Tagihan rutin terbayar 100% tepat waktu dan laporan BKU/SPJ bebas temuan audit.',
-      penanggung_jawab: 'Bendahara Sekolah',
-      rkts: [
-        {
-          nama_kegiatan: 'Pembayaran Langganan Daya & Jasa (Listrik, Internet, Air) & ATK Operasional',
-          tujuan: 'Menjamin kelancaran operasional harian pembelajaran, jaringan internet, dan administrasi TU.',
-          indikator_keberhasilan: 'Layanan listrik, internet, air, dan ATK tersedia tanpa gangguan sepanjang tahun.',
-          penanggung_jawab: 'Bendahara BOS / BOPD',
-          bulan_pelaksanaan: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-          rkas: [
-            {
-              kode_rekening: '5.1.02.02.01.0061',
-              uraian: 'Langganan Listrik, Internet Sekolah & Layanan Digital',
-              sumber_dana: secondaryFund,
-              volume: 12,
-              satuan: 'Bulan',
-              harga_satuan: 1500000,
-              tw_split: [4500000, 4500000, 4500000, 4500000],
-            },
-            {
-              kode_rekening: '5.1.02.01.01.0024',
-              uraian: 'Belanja Alat Tulis Kantor (ATK) & Pemberkasan SPJ Bulanan',
-              sumber_dana: 'BOS_REGULER',
-              volume: 4,
-              satuan: 'Triwulan',
-              harga_satuan: 1500000,
-              tw_split: [1500000, 1500000, 1500000, 1500000],
-            },
-          ],
-        },
-      ],
-    },
-    {
-      kode_snp: 'PENILAIAN',
-      indikator_pbd: 'D.1',
-      nama_program: 'Penyelenggaraan Asesmen Pembelajaran (STS, SAS/ASAT, CBT) & Pengolahan Rapor',
-      sasaran: 'Seluruh peserta didik mengikuti asesmen formatif dan sumatif secara objektif dan transparan.',
-      indikator_kinerja: '100% nilai asesmen dan rapor peserta didik terbit tepat waktu setiap semester.',
-      penanggung_jawab: 'Waka Kurikulum',
-      rkts: [
-        {
-          nama_kegiatan: 'Pelaksanaan Asesmen Sumatif Tengah/Akhir Semester (STS/SAS/CBT) & Cetak Rapor',
-          tujuan: 'Mengukur ketercapaian tujuan pembelajaran dan menyusun laporan hasil belajar peserta didik.',
-          indikator_keberhasilan: 'Pelaksanaan STS & SAS berjalan lancar dan 100% rapor dibagikan sesuai kaldik.',
-          penanggung_jawab: 'Waka Kurikulum',
-          bulan_pelaksanaan: [3, 6, 9, 12],
-          rkas: [
-            {
-              kode_rekening: '5.1.02.01.01.0026',
-              uraian: 'Operasional Pelaksanaan Asesmen (STS/SAS/CBT) & Pengolahan/Cetak Rapor',
-              sumber_dana: 'BOS_REGULER',
-              volume: 2,
-              satuan: 'Semester',
-              harga_satuan: 3000000,
-              tw_split: [0, 3000000, 0, 3000000],
-            },
-          ],
-        },
-      ],
-    },
+    snpIsi,
+    snpProses,
+    snpSkl,
+    snpPtk,
+    snpSarpras,
+    snpPengelolaan,
+    snpPembiayaan,
+    snpPenilaian,
   ];
 }
 
