@@ -829,6 +829,53 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                 </div>
               </div>
 
+              {/* 1b. Perencanaan Sekolah (RKJM / RKT / RKAS — Pilar 2 SSOT) */}
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  setKospAutoOpenPrint(false);
+                  setActiveSourceModal('perencanaan');
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setKospAutoOpenPrint(false);
+                    setActiveSourceModal('perencanaan');
+                  }
+                }}
+                className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-sky-400 dark:hover:border-sky-500 hover:shadow-sm transition-all space-y-2 cursor-pointer text-left"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-500 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
+                    Perencanaan (RKJM • RKT • RKAS)
+                  </span>
+                  <span
+                    className={cn(
+                      'px-2 py-0.5 rounded-full text-[10px] font-bold',
+                      radar.perencanaan_sekolah?.tersedia
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : 'bg-amber-100 text-amber-700'
+                    )}
+                  >
+                    {radar.perencanaan_sekolah?.tersedia ? 'TERSEDIA' : 'BELUM DIISI'}
+                  </span>
+                </div>
+                <div className="text-sm font-bold text-slate-900 dark:text-white">
+                  {radar.perencanaan_sekolah?.total_rkjm ?? 0} RKJM •{' '}
+                  {radar.perencanaan_sekolah?.total_rkt ?? 0} RKT •{' '}
+                  {radar.perencanaan_sekolah?.total_rkas_items ?? 0} RKAS
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-500">
+                  <span>
+                    Anggaran: Rp {Math.round(radar.perencanaan_sekolah?.total_anggaran ?? 0).toLocaleString('id-ID')}
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-bold text-sky-600 dark:text-sky-400 opacity-80 group-hover:opacity-100 shrink-0">
+                    Buka <ExternalLink className="w-3 h-3" />
+                  </span>
+                </div>
+              </div>
+
               {/* 2. Rangkuman Kehadiran Guru */}
               <div
                 role="button"
@@ -1829,7 +1876,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                         : 'Belum ada bukti dukung untuk pilar ini.'}
                     </p>
                     <div className="flex flex-wrap items-center justify-center gap-2">
-                      {siklus.BuktiDukung.length === 0 && canEdit && (
+                      {canEdit && (
                         <button
                           type="button"
                           disabled={syncingAuto}
@@ -1838,6 +1885,19 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                         >
                           <RefreshCw className={cn('w-3.5 h-3.5', syncingAuto && 'animate-spin')} />
                           <span>Sinkronkan Bukti SSOT</span>
+                        </button>
+                      )}
+                      {buktiFilterKat === 'PERENCANAAN_SEKOLAH' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setKospAutoOpenPrint(false);
+                            setActiveSourceModal('perencanaan');
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-sky-300 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 text-xs font-bold cursor-pointer"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>Buka RKJM / RKT / RKAS</span>
                         </button>
                       )}
                       {buktiFilterKat !== 'ALL' && (

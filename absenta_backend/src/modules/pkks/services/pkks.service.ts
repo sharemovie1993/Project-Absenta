@@ -347,6 +347,8 @@ export async function buildLiveSsotRadar(
   ).length;
   const rapatDenganNotulen = rapatList.filter((r) => Boolean(r.notulen_hasil && r.notulen_hasil.trim())).length;
 
+  const perencanaanSummary = await getPerencanaanPkksSummary(tenantId, tahunPelajaranId);
+
   return {
     kosp: {
       tersedia: Boolean(kosp && (kosp.visi || kosp.misi || kosp.halaman_html)),
@@ -355,6 +357,7 @@ export async function buildLiveSsotRadar(
       has_dokumen_html: Boolean(kosp?.halaman_html),
       updated_at: kosp?.updated_at ?? null,
     },
+    perencanaan_sekolah: perencanaanSummary,
     kehadiran_guru: {
       total_guru: totalGuru,
       total_sesi_kbm: totalSesiKbm,
@@ -843,10 +846,8 @@ export async function syncAutoBuktiDukung(tenantId: string, siklusId: string, ac
   const siklus = await prisma.pkksSiklus.findFirst({ where: { id: siklusId, tenant_id: tenantId } });
   if (!siklus) throw new PkksError('Siklus PKKS tidak ditemukan.', 404);
 
-  const [radar, perencanaanSummary] = await Promise.all([
-    buildLiveSsotRadar(tenantId, siklus.tahun_pelajaran_id, siklus.semester_id, siklus),
-    getPerencanaanPkksSummary(tenantId, siklus.tahun_pelajaran_id),
-  ]);
+  const radar = await buildLiveSsotRadar(tenantId, siklus.tahun_pelajaran_id, siklus.semester_id, siklus);
+  const perencanaanSummary = radar.perencanaan_sekolah;
 
   const autoSpecs: Array<{
     kategori: PkksBuktiKategoriCode;

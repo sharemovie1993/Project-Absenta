@@ -137,6 +137,15 @@ export interface PkksLiveRadar {
     has_dokumen_html: boolean;
     updated_at?: string | null;
   };
+  perencanaan_sekolah?: {
+    total_rkjm: number;
+    total_rkt: number;
+    rkt_terlaksana: number;
+    total_rkas_items: number;
+    total_anggaran: number;
+    total_realisasi: number;
+    tersedia: boolean;
+  };
   kehadiran_guru: {
     total_guru: number;
     total_sesi_kbm: number;
