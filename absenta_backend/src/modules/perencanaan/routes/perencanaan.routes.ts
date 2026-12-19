@@ -16,6 +16,7 @@ import {
   deleteRkas,
   getBkuWorkspace,
   createBkuTransaksi,
+  updateBkuTransaksi,
   deleteBkuTransaksi,
 } from '../services/perencanaan.service';
 
@@ -116,12 +117,14 @@ export async function perencanaanRoutes(fastify: any) {
         tahunPelajaranId?: string;
         sumberDana?: string;
         triwulan?: string;
+        month?: string;
       };
       const [bku, canManage] = await Promise.all([
         getBkuWorkspace(tenantId, {
           tahunPelajaranId: q.tahunPelajaranId,
           sumberDana: q.sumberDana,
           triwulan: q.triwulan ? Number(q.triwulan) : undefined,
+          month: q.month ? Number(q.month) : undefined,
         }),
         canManagePerencanaan(tenantId, actor),
       ]);
@@ -129,5 +132,6 @@ export async function perencanaanRoutes(fastify: any) {
     })
   );
   fastify.post('/bku', pre, manageGuard(async (req, tenantId, actor) => createBkuTransaksi(tenantId, req.body, actor)));
+  fastify.put('/bku/:id', pre, manageGuard(async (req, tenantId) => updateBkuTransaksi(tenantId, String(req.params.id), req.body)));
   fastify.delete('/bku/:id', pre, manageGuard(async (req, tenantId) => deleteBkuTransaksi(tenantId, String(req.params.id))));
 }

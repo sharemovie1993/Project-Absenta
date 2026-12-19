@@ -18,7 +18,24 @@ export interface BkuPrintModalProps {
   fundScopeLabel: string;
   signerPositionCode: 'BENDAHARA_BOS' | 'BENDAHARA_BOPD';
   triwulanFilter?: number;
+  monthFilter?: number;
 }
+
+const BULAN_NAMES = [
+  '',
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
 
 const formatRp = (v: number): string => Math.round(v || 0).toLocaleString('id-ID');
 
@@ -30,6 +47,7 @@ export const BkuPrintModal: React.FC<BkuPrintModalProps> = React.memo(
     fundScopeLabel,
     signerPositionCode,
     triwulanFilter,
+    monthFilter,
   }) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const [showKop, setShowKop] = useState(true);
@@ -47,13 +65,21 @@ export const BkuPrintModal: React.FC<BkuPrintModalProps> = React.memo(
       fallbackTitle: bendaharaRoleLabel,
     });
 
+    const monthLabel = monthFilter && BULAN_NAMES[monthFilter] ? `Bulan ${BULAN_NAMES[monthFilter]}` : '';
+    const periodLabel = [
+      monthLabel,
+      triwulanFilter ? `Triwulan ${triwulanFilter}` : '',
+    ]
+      .filter(Boolean)
+      .join(' • ') || 'Rekapitulasi Tahunan';
+
     const handleDownloadPdf = async () => {
       const toastId = 'bku-pdf-export';
       try {
         setIsExporting(true);
         toast.loading('Menyiapkan dokumen PDF Buku Kas Umum (BKU)...', { id: toastId });
         await downloadPrintSheetsAsPdf({
-          fileName: `BKU_${fundScopeLabel}_TP_${tpNama}${triwulanFilter ? `_TW${triwulanFilter}` : ''}`,
+          fileName: `BKU_${fundScopeLabel}_TP_${tpNama}${monthFilter ? `_BLN${monthFilter}` : ''}${triwulanFilter ? `_TW${triwulanFilter}` : ''}`,
           orientation: 'landscape',
           containerEl: containerRef.current,
           scale: 2,
@@ -101,7 +127,7 @@ export const BkuPrintModal: React.FC<BkuPrintModalProps> = React.memo(
             <span>Buku Kas Umum (BKU) — {fundScopeLabel}</span>
           </span>
         }
-        subtitle={`TP ${tpNama}${triwulanFilter ? ` • Triwulan ${triwulanFilter}` : ' • Semua Triwulan'}`}
+        subtitle={`TP ${tpNama} • ${periodLabel}`}
         orientation="landscape"
         size="5xl"
         allowLogoToggles={showKop}
@@ -138,8 +164,7 @@ export const BkuPrintModal: React.FC<BkuPrintModalProps> = React.memo(
                 BUKU KAS UMUM (BKU) &amp; REALISASI ANGGARAN — {fundScopeLabel}
               </h2>
               <p className="text-[10.5px] font-bold mt-0.5 uppercase">
-                TAHUN PELAJARAN {tpNama}
-                {triwulanFilter ? ` • TRIWULAN ${triwulanFilter}` : ' • REKAPITULASI TAHUNAN'}
+                TAHUN PELAJARAN {tpNama} • {periodLabel.toUpperCase()}
               </p>
             </div>
 
@@ -226,6 +251,46 @@ export const BkuPrintModal: React.FC<BkuPrintModalProps> = React.memo(
                 </tr>
               </tbody>
             </table>
+
+            {/* Ringkasan Penutupan Kas (Berita Acara Pemeriksaan Kas) */}
+            <div className="mt-3 grid grid-cols-2 gap-3 text-[8.5px] text-black break-inside-avoid">
+              <div className="border border-black p-2">
+                <div className="font-black uppercase border-b border-black pb-0.5 mb-1">
+                  Penutupan Kas &amp; Pemeriksaan Saldo
+                </div>
+                <div className="flex justify-between">
+                  <span>Saldo Rekening Bank:</span>
+                  <span className="font-mono font-bold">Rp {formatRp(bku.summary.saldo_bank || 0)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Saldo Kas Tunai (Brankas):</span>
+                  <span className="font-mono font-bold">Rp {formatRp(bku.summary.saldo_tunai || 0)}</span>
+                </div>
+                <div className="flex justify-between border-t border-black/40 mt-1 pt-0.5 font-black">
+                  <span>Total Saldo Buku Kas Umum:</span>
+                  <span className="font-mono">Rp {formatRp(bku.summary.saldo_akhir)}</span>
+                </div>
+              </div>
+              <div className="border border-black p-2">
+                <div className="font-black uppercase border-b border-black pb-0.5 mb-1">
+                  Rekapitulasi Kewajiban Pajak (PPN / PPh)
+                </div>
+                <div className="flex justify-between">
+                  <span>Total PPN &amp; PPh Dipungut:</span>
+                  <span className="font-mono font-bold">
+                    Rp {formatRp(bku.summary.total_pajak_ppn + bku.summary.total_pajak_pph)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Sudah Disetor (Ber-NTPN):</span>
+                  <span className="font-mono font-bold">Rp {formatRp(bku.summary.pajak_tersetor || 0)}</span>
+                </div>
+                <div className="flex justify-between border-t border-black/40 mt-1 pt-0.5 font-black">
+                  <span>Sisa Belum Disetor:</span>
+                  <span className="font-mono">Rp {formatRp(bku.summary.pajak_belum_setor || 0)}</span>
+                </div>
+              </div>
+            </div>
 
             <div className="mt-5 break-inside-avoid">
               <UniversalDocumentSignatures

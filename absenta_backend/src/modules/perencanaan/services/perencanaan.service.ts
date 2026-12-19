@@ -460,7 +460,7 @@ function inferTriwulanFromDate(d: Date): number {
 
 export async function getBkuWorkspace(
   tenantId: string,
-  params: { tahunPelajaranId?: string; sumberDana?: string; triwulan?: number }
+  params: { tahunPelajaranId?: string; sumberDana?: string; triwulan?: number; month?: number }
 ) {
   const tp = await resolveActiveTahunPelajaranId(tenantId, params.tahunPelajaranId);
   const tpId = tp?.id || '';
@@ -472,7 +472,7 @@ export async function getBkuWorkspace(
         ? params.sumberDana
         : undefined;
 
-  const [transactions, rkasItems] = await Promise.all([
+  const [allTransactions, rkasItems] = await Promise.all([
     tpId
       ? prisma.bkuTransaksi.findMany({
           where: {
@@ -510,23 +510,54 @@ export async function getBkuWorkspace(
       : Promise.resolve([]),
   ]);
 
-  // Compute running balance (saldo berjalan) & totals
+  const transactions =
+    params.month && params.month >= 1 && params.month <= 12
+      ? allTransactions.filter((tx) => new Date(tx.tanggal).getMonth() + 1 === params.month)
+      : allTransactions;
+
+  // Compute running balance (saldo berjalan), kas bank vs tunai, pajak, & kelengkapan bukti SPJ
   let runningSaldo = 0;
   let totalPenerimaan = 0;
   let totalPengeluaran = 0;
+  let saldoBank = 0;
+  let saldoTunai = 0;
   let totalPpn = 0;
   let totalPph = 0;
+  let pajakTersetor = 0;
+  let pajakBelumSetor = 0;
+  let countPajakBelumSetor = 0;
+  let countTanpaBukti = 0;
 
   const ledger = transactions.map((tx) => {
+    const nom = tx.nominal || 0;
+    const isBank = tx.metode !== 'TUNAI';
     if (tx.jenis === 'PENERIMAAN') {
-      totalPenerimaan += tx.nominal || 0;
-      runningSaldo += tx.nominal || 0;
+      totalPenerimaan += nom;
+      runningSaldo += nom;
+      if (isBank) saldoBank += nom;
+      else saldoTunai += nom;
     } else {
-      totalPengeluaran += tx.nominal || 0;
-      runningSaldo -= tx.nominal || 0;
+      totalPengeluaran += nom;
+      runningSaldo -= nom;
+      if (isBank) saldoBank -= nom;
+      else saldoTunai -= nom;
+      if (!tx.bukti_url || !tx.bukti_url.trim()) {
+        countTanpaBukti += 1;
+      }
     }
-    totalPpn += tx.pajak_ppn || 0;
-    totalPph += tx.pajak_pph || 0;
+    const ppn = tx.pajak_ppn || 0;
+    const pph = tx.pajak_pph || 0;
+    const totalTxPajak = ppn + pph;
+    totalPpn += ppn;
+    totalPph += pph;
+    if (totalTxPajak > 0) {
+      if (tx.ntpn_pajak && tx.ntpn_pajak.trim()) {
+        pajakTersetor += totalTxPajak;
+      } else {
+        pajakBelumSetor += totalTxPajak;
+        countPajakBelumSetor += 1;
+      }
+    }
     return {
       ...tx,
       saldo_berjalan: runningSaldo,
@@ -542,8 +573,14 @@ export async function getBkuWorkspace(
       total_penerimaan: totalPenerimaan,
       total_pengeluaran: totalPengeluaran,
       saldo_akhir: runningSaldo,
+      saldo_bank: saldoBank,
+      saldo_tunai: saldoTunai,
       total_pajak_ppn: totalPpn,
       total_pajak_pph: totalPph,
+      pajak_tersetor: pajakTersetor,
+      pajak_belum_setor: pajakBelumSetor,
+      count_pajak_belum_setor: countPajakBelumSetor,
+      count_tanpa_bukti: countTanpaBukti,
       total_pagu_rkas: totalPaguRkas,
       total_realisasi_rkas: totalRealisasiRkas,
       persen_serapan: totalPaguRkas > 0 ? Math.round((totalRealisasiRkas / totalPaguRkas) * 1000) / 10 : 0,
@@ -618,6 +655,90 @@ export async function createBkuTransaksi(tenantId: string, rawBody: unknown, act
     }
 
     return created;
+  });
+}
+
+const bkuUpdateSchema = bkuSchema.partial();
+
+export async function updateBkuTransaksi(tenantId: string, id: string, rawBody: unknown) {
+  const parsed = bkuUpdateSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    throw new PerencanaanError(parsed.error.issues[0]?.message || 'Data pembaruan BKU tidak valid.', 400);
+  }
+  const d = parsed.data;
+
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.bkuTransaksi.findFirst({ where: { id, tenant_id: tenantId } });
+    if (!existing) throw new PerencanaanError('Transaksi BKU tidak ditemukan.', 404);
+
+    let resolvedSumberDana = d.sumber_dana ?? existing.sumber_dana;
+    const nextRkasId =
+      d.rkas_anggaran_id !== undefined ? d.rkas_anggaran_id || null : existing.rkas_anggaran_id;
+
+    if (nextRkasId) {
+      const rkas = await tx.rkasAnggaran.findFirst({
+        where: { id: nextRkasId, tenant_id: tenantId },
+      });
+      if (!rkas) throw new PerencanaanError('Item RKAS tujuan tidak ditemukan.', 404);
+      resolvedSumberDana = rkas.sumber_dana;
+    }
+
+    let nextDate = existing.tanggal;
+    let nextTriwulan = d.triwulan ?? existing.triwulan;
+    if (d.tanggal) {
+      const parsedDate = new Date(d.tanggal);
+      if (Number.isNaN(parsedDate.getTime())) {
+        throw new PerencanaanError('Format tanggal transaksi tidak valid.', 400);
+      }
+      nextDate = parsedDate;
+      if (!d.triwulan) nextTriwulan = inferTriwulanFromDate(parsedDate);
+    }
+
+    const updated = await tx.bkuTransaksi.update({
+      where: { id },
+      data: {
+        rkas_anggaran_id: nextRkasId,
+        sumber_dana: resolvedSumberDana,
+        jenis: d.jenis ?? existing.jenis,
+        metode: d.metode ?? existing.metode,
+        tanggal: nextDate,
+        triwulan: nextTriwulan,
+        nomor_bukti: d.nomor_bukti !== undefined ? d.nomor_bukti || null : existing.nomor_bukti,
+        uraian: d.uraian ?? existing.uraian,
+        nominal: d.nominal ?? existing.nominal,
+        pajak_ppn: d.pajak_ppn !== undefined ? d.pajak_ppn : existing.pajak_ppn,
+        pajak_pph: d.pajak_pph !== undefined ? d.pajak_pph : existing.pajak_pph,
+        ntpn_pajak: d.ntpn_pajak !== undefined ? d.ntpn_pajak || null : existing.ntpn_pajak,
+        bukti_url: d.bukti_url !== undefined ? d.bukti_url || null : existing.bukti_url,
+        catatan: d.catatan !== undefined ? d.catatan || null : existing.catatan,
+      },
+    });
+
+    // ACID SSOT Sync: recalculate affected RkasAnggaran.realisasi (both old & new if changed)
+    const affectedRkasIds = new Set<string>();
+    if (existing.rkas_anggaran_id) affectedRkasIds.add(existing.rkas_anggaran_id);
+    if (updated.rkas_anggaran_id) affectedRkasIds.add(updated.rkas_anggaran_id);
+
+    for (const rkasId of affectedRkasIds) {
+      const sumAgg = await tx.bkuTransaksi.aggregate({
+        where: {
+          tenant_id: tenantId,
+          rkas_anggaran_id: rkasId,
+          jenis: 'PENGELUARAN',
+        },
+        _sum: { nominal: true },
+      });
+      const newRealisasi = sumAgg._sum.nominal || 0;
+      await tx.rkasAnggaran.update({
+        where: { id: rkasId },
+        data: {
+          realisasi: newRealisasi,
+          status: newRealisasi > 0 ? 'TEREALISASI' : 'DISETUJUI',
+        },
+      });
+    }
+
+    return updated;
   });
 }
 

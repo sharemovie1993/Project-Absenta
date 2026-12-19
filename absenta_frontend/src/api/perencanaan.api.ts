@@ -186,6 +186,7 @@ export const perencanaanApi = {
     tahunPelajaranId?: string;
     sumberDana?: string;
     triwulan?: number;
+    month?: number;
   }): Promise<BkuWorkspaceResponse> => {
     const res = await api.get<{ success: boolean; data: BkuWorkspaceResponse }>(
       '/perencanaan/bku',
@@ -197,9 +198,23 @@ export const perencanaanApi = {
     const res = await api.post('/perencanaan/bku', payload);
     return res.data.data;
   },
+  updateBku: async (id: string, payload: Partial<BkuTransaksiItem>) => {
+    const res = await api.put(`/perencanaan/bku/${id}`, payload);
+    return res.data.data;
+  },
   deleteBku: async (id: string) => {
     const res = await api.delete(`/perencanaan/bku/${id}`);
     return res.data.data;
+  },
+  uploadBkuBukti: async (file: File): Promise<string> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await api.post('/upload', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    const url = res.data?.data?.url || res.data?.url;
+    if (!url) throw new Error('Gagal mendapatkan URL berkas nota/kuitansi.');
+    return String(url);
   },
 };
 
@@ -237,8 +252,14 @@ export interface BkuWorkspaceResponse {
     total_penerimaan: number;
     total_pengeluaran: number;
     saldo_akhir: number;
+    saldo_bank: number;
+    saldo_tunai: number;
     total_pajak_ppn: number;
     total_pajak_pph: number;
+    pajak_tersetor: number;
+    pajak_belum_setor: number;
+    count_pajak_belum_setor: number;
+    count_tanpa_bukti: number;
     total_pagu_rkas: number;
     total_realisasi_rkas: number;
     persen_serapan: number;

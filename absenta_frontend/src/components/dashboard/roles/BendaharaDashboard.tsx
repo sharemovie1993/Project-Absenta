@@ -2,17 +2,26 @@ import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AlertCircle,
   ArrowDownCircle,
   ArrowUpCircle,
+  Banknote,
+  Building2,
+  CheckCircle2,
   Coins,
+  ExternalLink,
   FileSpreadsheet,
   Landmark,
   Loader2,
   Menu,
+  Paperclip,
+  Pencil,
   Plus,
   Printer,
   ReceiptText,
+  ShieldCheck,
   Trash2,
+  Upload,
   Wallet,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
@@ -40,9 +49,24 @@ export interface BendaharaDashboardProps {
   defaultFundScope?: 'ALL' | 'BOS' | 'BOPD';
 }
 
-type BendaharaTab = 'ringkasan' | 'bku' | 'rkas';
+type BendaharaTab = 'ringkasan' | 'bku' | 'pajak' | 'rkas';
 
-const VALID_TABS: BendaharaTab[] = ['ringkasan', 'bku', 'rkas'];
+const VALID_TABS: BendaharaTab[] = ['ringkasan', 'bku', 'pajak', 'rkas'];
+
+const BULAN_OPTIONS = [
+  { value: 1, label: 'Januari' },
+  { value: 2, label: 'Februari' },
+  { value: 3, label: 'Maret' },
+  { value: 4, label: 'April' },
+  { value: 5, label: 'Mei' },
+  { value: 6, label: 'Juni' },
+  { value: 7, label: 'Juli' },
+  { value: 8, label: 'Agustus' },
+  { value: 9, label: 'September' },
+  { value: 10, label: 'Oktober' },
+  { value: 11, label: 'November' },
+  { value: 12, label: 'Desember' },
+];
 
 const formatRp = (val: number): string =>
   `Rp ${Math.round(val || 0).toLocaleString('id-ID')}`;
@@ -50,20 +74,20 @@ const formatRp = (val: number): string =>
 export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultFundScope }) => {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { isBendaharaBos, isBendaharaBopd, isAdmin, isKepsek } = useCapabilities();
+  const { isBendaharaBos, isBendaharaBopd, isAdmin, isKepsek, isTu } = useCapabilities();
   const filter = useAcademicFilter({ enableTp: true });
   const effectiveTpId = filter.values.tahunPelajaranId || undefined;
   const { isMobileSidebarOpen, setIsMobileSidebarOpen, openMobileSidebar } =
     useMobileSubtabSidebar('bendahara');
 
-  const canSwitchAllFunds = isAdmin || isKepsek || (isBendaharaBos && isBendaharaBopd);
+  const canSwitchAllFunds = isAdmin || isKepsek || isTu || (isBendaharaBos && isBendaharaBopd);
 
   const initialScope: 'ALL' | 'BOS' | 'BOPD' = useMemo(() => {
     if (defaultFundScope) return defaultFundScope;
-    if (isBendaharaBos && !isBendaharaBopd && !isAdmin && !isKepsek) return 'BOS';
-    if (isBendaharaBopd && !isBendaharaBos && !isAdmin && !isKepsek) return 'BOPD';
+    if (isBendaharaBos && !isBendaharaBopd && !isAdmin && !isKepsek && !isTu) return 'BOS';
+    if (isBendaharaBopd && !isBendaharaBos && !isAdmin && !isKepsek && !isTu) return 'BOPD';
     return 'ALL';
-  }, [defaultFundScope, isBendaharaBos, isBendaharaBopd, isAdmin, isKepsek]);
+  }, [defaultFundScope, isBendaharaBos, isBendaharaBopd, isAdmin, isKepsek, isTu]);
 
   const subtabParam = searchParams.get('subtab') as BendaharaTab | null;
   const [activeTab, setActiveTab] = useState<BendaharaTab>(
@@ -93,7 +117,12 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
 
   const [fundScope, setFundScope] = useState<'ALL' | 'BOS' | 'BOPD'>(initialScope);
   const [triwulanFilter, setTriwulanFilter] = useState<number | undefined>(undefined);
+  const [monthFilter, setMonthFilter] = useState<number | undefined>(undefined);
   const [isBkuModalOpen, setIsBkuModalOpen] = useState(false);
+  const [editingBkuId, setEditingBkuId] = useState<string | null>(null);
+  const [ntpnTargetTx, setNtpnTargetTx] = useState<BkuTransaksiItem | null>(null);
+  const [quickNtpnValue, setQuickNtpnValue] = useState('');
+  const [isUploadingBukti, setIsUploadingBukti] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
 
   // Modal CRUD form state BKU
@@ -110,6 +139,8 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
   const [pajakPpn, setPajakPpn] = useState(0);
   const [pajakPph, setPajakPph] = useState(0);
   const [ntpnPajak, setNtpnPajak] = useState('');
+  const [buktiUrl, setBuktiUrl] = useState('');
+  const [catatan, setCatatan] = useState('');
 
   useEffect(() => {
     if (fundScope === 'BOPD') setSumberDana('BOPD');
@@ -117,12 +148,13 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
   }, [fundScope, sumberDana]);
 
   const { data: bku, isLoading } = useQuery({
-    queryKey: ['bendahara-bku-workspace', effectiveTpId, fundScope, triwulanFilter],
+    queryKey: ['bendahara-bku-workspace', effectiveTpId, fundScope, triwulanFilter, monthFilter],
     queryFn: () =>
       perencanaanApi.getBkuWorkspace({
         tahunPelajaranId: effectiveTpId,
         sumberDana: fundScope,
         triwulan: triwulanFilter,
+        month: monthFilter,
       }),
     staleTime: 60 * 1000,
   });
@@ -133,22 +165,90 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
     void queryClient.invalidateQueries({ queryKey: ['pkks-workspace'] });
   };
 
+  const resetBkuForm = () => {
+    setEditingBkuId(null);
+    setJenis('PENGELUARAN');
+    setMetode('BANK');
+    setSumberDana(fundScope === 'BOPD' ? 'BOPD' : 'BOS_REGULER');
+    setRkasId('');
+    setTanggal(new Date().toISOString().slice(0, 10));
+    setNomorBukti('');
+    setUraian('');
+    setNominal(0);
+    setPajakPpn(0);
+    setPajakPph(0);
+    setNtpnPajak('');
+    setBuktiUrl('');
+    setCatatan('');
+  };
+
+  const openCreateBkuModal = () => {
+    resetBkuForm();
+    setIsBkuModalOpen(true);
+  };
+
+  const openEditBkuModal = (tx: BkuTransaksiItem) => {
+    setEditingBkuId(tx.id);
+    setJenis(tx.jenis);
+    setMetode(tx.metode);
+    setSumberDana(tx.sumber_dana);
+    setRkasId(tx.rkas_anggaran_id || '');
+    setTanggal(new Date(tx.tanggal).toISOString().slice(0, 10));
+    setNomorBukti(tx.nomor_bukti || '');
+    setUraian(tx.uraian);
+    setNominal(tx.nominal || 0);
+    setPajakPpn(tx.pajak_ppn || 0);
+    setPajakPph(tx.pajak_pph || 0);
+    setNtpnPajak(tx.ntpn_pajak || '');
+    setBuktiUrl(tx.bukti_url || '');
+    setCatatan(tx.catatan || '');
+    setIsBkuModalOpen(true);
+  };
+
   const createBkuMut = useMutation({
     mutationFn: (payload: Partial<BkuTransaksiItem>) => perencanaanApi.createBku(payload),
     onSuccess: () => {
       toast.success('Transaksi BKU tersimpan & realisasi RKAS otomatis diperbarui');
-      setUraian('');
-      setNomorBukti('');
-      setNominal(0);
-      setPajakPpn(0);
-      setPajakPph(0);
-      setNtpnPajak('');
-      setRkasId('');
+      resetBkuForm();
       setIsBkuModalOpen(false);
       invalidateAll();
     },
     onError: () => toast.error('Gagal menyimpan transaksi BKU'),
   });
+
+  const updateBkuMut = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: Partial<BkuTransaksiItem> }) =>
+      perencanaanApi.updateBku(id, payload),
+    onSuccess: () => {
+      toast.success('Transaksi BKU berhasil diperbarui');
+      resetBkuForm();
+      setIsBkuModalOpen(false);
+      setNtpnTargetTx(null);
+      setQuickNtpnValue('');
+      invalidateAll();
+    },
+    onError: () => toast.error('Gagal memperbarui transaksi BKU'),
+  });
+
+  const handleUploadBuktiFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('Ukuran berkas maksimal 10 MB');
+      return;
+    }
+    try {
+      setIsUploadingBukti(true);
+      const url = await perencanaanApi.uploadBkuBukti(file);
+      setBuktiUrl(url);
+      toast.success('Bukti nota/kuitansi berhasil diunggah');
+    } catch {
+      toast.error('Gagal mengunggah berkas nota/kuitansi');
+    } finally {
+      setIsUploadingBukti(false);
+      e.target.value = '';
+    }
+  };
 
   const deleteBkuMut = useMutation({
     mutationFn: (id: string) => perencanaanApi.deleteBku(id),
@@ -182,6 +282,11 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
     []
   );
 
+  const taxTransactions = useMemo(
+    () => (bku?.transactions || []).filter((tx) => (tx.pajak_ppn || 0) + (tx.pajak_pph || 0) > 0),
+    [bku?.transactions]
+  );
+
   const navTabs: UniversalSubtabItem[] = useMemo(
     () => [
       { id: 'ringkasan', label: 'Ringkasan', shortLabel: 'Ringkasan', category: 'kontrol', icon: Wallet },
@@ -194,6 +299,14 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
         badge: bku?.transactions.length || undefined,
       },
       {
+        id: 'pajak',
+        label: 'Buku Pajak',
+        shortLabel: 'Pajak',
+        category: 'penatausahaan',
+        icon: ShieldCheck,
+        badge: bku?.summary.count_pajak_belum_setor || undefined,
+      },
+      {
         id: 'rkas',
         label: 'RKJM / RKT / RKAS',
         shortLabel: 'RKAS',
@@ -201,7 +314,7 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
         icon: FileSpreadsheet,
       },
     ],
-    [bku?.transactions.length]
+    [bku?.transactions.length, bku?.summary.count_pajak_belum_setor]
   );
 
   const handleSubmitBku = (e: React.FormEvent) => {
@@ -214,7 +327,7 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
       toast.error('Uraian dan nominal transaksi wajib diisi');
       return;
     }
-    createBkuMut.mutate({
+    const payload: Partial<BkuTransaksiItem> = {
       tahun_pelajaran_id: tpId,
       rkas_anggaran_id: jenis === 'PENGELUARAN' && rkasId ? rkasId : null,
       sumber_dana: sumberDana,
@@ -224,9 +337,30 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
       nomor_bukti: nomorBukti.trim() || null,
       uraian: uraian.trim(),
       nominal,
-      pajak_ppn: pajakPpn,
-      pajak_pph: pajakPph,
-      ntpn_pajak: ntpnPajak.trim() || null,
+      pajak_ppn: jenis === 'PENGELUARAN' ? pajakPpn : 0,
+      pajak_pph: jenis === 'PENGELUARAN' ? pajakPph : 0,
+      ntpn_pajak: jenis === 'PENGELUARAN' ? ntpnPajak.trim() || null : null,
+      bukti_url: buktiUrl.trim() || null,
+      catatan: catatan.trim() || null,
+    };
+
+    if (editingBkuId) {
+      updateBkuMut.mutate({ id: editingBkuId, payload });
+    } else {
+      createBkuMut.mutate(payload);
+    }
+  };
+
+  const handleQuickSaveNtpn = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ntpnTargetTx) return;
+    if (!quickNtpnValue.trim()) {
+      toast.error('Nomor NTPN wajib diisi');
+      return;
+    }
+    updateBkuMut.mutate({
+      id: ntpnTargetTx.id,
+      payload: { ntpn_pajak: quickNtpnValue.trim() },
     });
   };
 
@@ -261,7 +395,7 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
           {canEdit && (
             <button
               type="button"
-              onClick={() => setIsBkuModalOpen(true)}
+              onClick={openCreateBkuModal}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> Transaksi
@@ -412,7 +546,7 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
                   {canEdit && (
                     <button
                       type="button"
-                      onClick={() => setIsBkuModalOpen(true)}
+                      onClick={openCreateBkuModal}
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
@@ -466,6 +600,92 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
                 </div>
               </div>
 
+              {/* Pemeriksaan Kas (Bank vs Tunai), Status Pajak & Kelengkapan SPJ */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+                  <div className="text-[11px] font-bold text-slate-500 flex items-center gap-1.5">
+                    <Building2 className="w-3.5 h-3.5 text-sky-600" />
+                    <span>Posisi Kas (Bank vs Tunai)</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-500">Saldo Rekening Bank</span>
+                    <span className="font-mono font-black text-slate-900 dark:text-white">
+                      {formatRp(bku.summary.saldo_bank || 0)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-500 inline-flex items-center gap-1">
+                      <Banknote className="w-3 h-3 text-emerald-600" /> Saldo Kas Tunai
+                    </span>
+                    <span className="font-mono font-black text-slate-900 dark:text-white">
+                      {formatRp(bku.summary.saldo_tunai || 0)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="text-[11px] font-bold text-slate-500 flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5 text-amber-600" />
+                      <span>Kewajiban Pajak (PPN/PPh)</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTab('pajak')}
+                      className="text-[10px] font-bold text-emerald-600 hover:underline cursor-pointer"
+                    >
+                      Buka Buku Pajak →
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-500">Sudah Setor (NTPN)</span>
+                    <span className="font-mono font-bold text-emerald-600">
+                      {formatRp(bku.summary.pajak_tersetor || 0)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-500">Belum Setor</span>
+                    <span
+                      className={cn(
+                        'font-mono font-black',
+                        (bku.summary.pajak_belum_setor || 0) > 0 ? 'text-amber-600' : 'text-slate-400'
+                      )}
+                    >
+                      {formatRp(bku.summary.pajak_belum_setor || 0)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="text-[11px] font-bold text-slate-500 flex items-center gap-1.5">
+                      <Paperclip className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>Kelengkapan Bukti SPJ</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTab('bku')}
+                      className="text-[10px] font-bold text-emerald-600 hover:underline cursor-pointer"
+                    >
+                      Cek BKU →
+                    </button>
+                  </div>
+                  {(bku.summary.count_tanpa_bukti || 0) === 0 ? (
+                    <div className="text-xs font-bold text-emerald-600 flex items-center gap-1.5 pt-1">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>Seluruh belanja sudah memiliki lampiran nota/kuitansi.</span>
+                    </div>
+                  ) : (
+                    <div className="text-xs font-bold text-amber-600 flex items-center gap-1.5 pt-1">
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                      <span>
+                        {bku.summary.count_tanpa_bukti} transaksi belanja belum dilampiri foto nota/kuitansi.
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
               <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
                 <div className="flex items-center justify-between text-xs font-bold">
                   <span className="text-slate-700 dark:text-slate-200">Progres Serapan RKAS</span>
@@ -493,6 +713,19 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
                     <p className="text-[11px] text-slate-500">{fundScopeLabel} • TP {tpNama}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={monthFilter ?? ''}
+                      onChange={(e) => setMonthFilter(e.target.value ? Number(e.target.value) : undefined)}
+                      aria-label="Filter bulan BKU"
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[11px] font-bold text-slate-700 dark:text-slate-200"
+                    >
+                      <option value="">Semua Bulan</option>
+                      {BULAN_OPTIONS?.map((b) => (
+                        <option key={b.value} value={b.value}>
+                          {b.label}
+                        </option>
+                      ))}
+                    </select>
                     <div className="flex items-center gap-1">
                       {([undefined, 1, 2, 3, 4] as const)?.map((tw) => (
                         <button
@@ -520,7 +753,7 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
                     {canEdit && (
                       <button
                         type="button"
-                        onClick={() => setIsBkuModalOpen(true)}
+                        onClick={openCreateBkuModal}
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" /> Catat Transaksi
@@ -555,10 +788,23 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
                             <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold">
                               {SUMBER_DANA_LABELS[tx.sumber_dana] || tx.sumber_dana}
                             </span>
+                            <span className="px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 text-[10px] font-bold">
+                              {tx.metode === 'TUNAI' ? 'Tunai' : 'Bank'}
+                            </span>
                             <span className="text-[10px] text-slate-400">
                               {new Date(tx.tanggal).toLocaleDateString('id-ID')} • TW {tx.triwulan}
                               {tx.nomor_bukti ? ` • ${tx.nomor_bukti}` : ''}
                             </span>
+                            {tx.bukti_url && (
+                              <a
+                                href={tx.bukti_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold hover:underline"
+                              >
+                                <Paperclip className="w-3 h-3" /> Nota
+                              </a>
+                            )}
                           </div>
                           <div className="text-xs font-bold text-slate-900 dark:text-white">{tx.uraian}</div>
                           {tx.RkasAnggaran?.uraian && (
@@ -566,7 +812,7 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
                           )}
                         </div>
 
-                        <div className="flex items-center gap-3 shrink-0">
+                        <div className="flex items-center gap-2 shrink-0">
                           <div className="text-right">
                             <div
                               className={cn(
@@ -581,18 +827,162 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
                             </div>
                           </div>
                           {canEdit && (
-                            <button
-                              type="button"
-                              onClick={() => deleteBkuMut.mutate(tx.id)}
-                              aria-label="Hapus transaksi BKU"
-                              className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            <div className="flex items-center gap-0.5">
+                              <button
+                                type="button"
+                                onClick={() => openEditBkuModal(tx)}
+                                aria-label="Edit transaksi BKU"
+                                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteBkuMut.mutate(tx.id)}
+                                aria-label="Hapus transaksi BKU"
+                                className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           )}
                         </div>
                       </div>
                     ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 2b: BUKU PEMBANTU PAJAK (PPN / PPh & NTPN) */}
+          {visitedTabs.has('pajak') && (
+            <div className={cn('space-y-4', activeTab === 'pajak' ? 'block' : 'hidden')}>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1">
+                  <div className="text-[11px] font-bold text-slate-500">Total PPN + PPh Dipungut</div>
+                  <div className="text-lg font-black text-slate-900 dark:text-white">
+                    {formatRp(bku.summary.total_pajak_ppn + bku.summary.total_pajak_pph)}
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    PPN: {formatRp(bku.summary.total_pajak_ppn)} • PPh: {formatRp(bku.summary.total_pajak_pph)}
+                  </div>
+                </div>
+                <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1">
+                  <div className="text-[11px] font-bold text-slate-500">Sudah Disetor (Ada NTPN)</div>
+                  <div className="text-lg font-black text-emerald-600">
+                    {formatRp(bku.summary.pajak_tersetor || 0)}
+                  </div>
+                  <div className="text-[11px] text-slate-500">Tercatat bukti penerimaan negara</div>
+                </div>
+                <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1">
+                  <div className="text-[11px] font-bold text-slate-500">Belum Disetor ke Kas Negara</div>
+                  <div className="text-lg font-black text-amber-600">
+                    {formatRp(bku.summary.pajak_belum_setor || 0)}
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    {bku.summary.count_pajak_belum_setor || 0} transaksi menunggu NTPN
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-black text-slate-900 dark:text-white">
+                      Buku Pembantu Pajak ({taxTransactions.length} Transaksi)
+                    </h2>
+                    <p className="text-[11px] text-slate-500">
+                      Pantau potongan PPN/PPh dan catat nomor NTPN setelah penyetoran e-Billing
+                    </p>
+                  </div>
+                  <select
+                    value={monthFilter ?? ''}
+                    onChange={(e) => setMonthFilter(e.target.value ? Number(e.target.value) : undefined)}
+                    aria-label="Filter bulan buku pajak"
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[11px] font-bold text-slate-700 dark:text-slate-200"
+                  >
+                    <option value="">Semua Bulan</option>
+                    {BULAN_OPTIONS?.map((b) => (
+                      <option key={b.value} value={b.value}>
+                        {b.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {taxTransactions.length === 0 ? (
+                  <p className="text-xs text-slate-400 text-center py-8">
+                    Belum ada transaksi dengan potongan pajak PPN/PPh pada periode ini.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {taxTransactions?.map((tx) => {
+                      const totalTxTax = (tx.pajak_ppn || 0) + (tx.pajak_pph || 0);
+                      const isSettled = Boolean(tx.ntpn_pajak && tx.ntpn_pajak.trim());
+                      return (
+                        <div
+                          key={tx.id}
+                          className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={cn(
+                                  'px-2 py-0.5 rounded text-[10px] font-bold',
+                                  isSettled
+                                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                                    : 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
+                                )}
+                              >
+                                {isSettled ? 'Sudah Setor' : 'Belum Setor'}
+                              </span>
+                              <span className="text-[10px] text-slate-400">
+                                {new Date(tx.tanggal).toLocaleDateString('id-ID')}
+                                {tx.nomor_bukti ? ` • ${tx.nomor_bukti}` : ''}
+                              </span>
+                              {isSettled && (
+                                <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-[10px] font-bold">
+                                  NTPN: {tx.ntpn_pajak}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs font-bold text-slate-900 dark:text-white">{tx.uraian}</div>
+                            <div className="text-[11px] text-slate-500">
+                              PPN: {formatRp(tx.pajak_ppn || 0)} • PPh: {formatRp(tx.pajak_pph || 0)}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <div className="text-right">
+                              <div className="text-xs font-black font-mono text-slate-900 dark:text-white">
+                                {formatRp(totalTxTax)}
+                              </div>
+                              <div className="text-[10px] text-slate-400">
+                                Belanja: {formatRp(tx.nominal)}
+                              </div>
+                            </div>
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setNtpnTargetTx(tx);
+                                  setQuickNtpnValue(tx.ntpn_pajak || '');
+                                }}
+                                className={cn(
+                                  'px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer',
+                                  isSettled
+                                    ? 'border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50'
+                                    : 'bg-amber-500 hover:bg-amber-600 text-white'
+                                )}
+                              >
+                                {isSettled ? 'Ubah NTPN' : 'Catat NTPN'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -610,11 +1000,14 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
         </main>
       </div>
 
-      {/* MODAL CRUD: CATAT TRANSAKSI BKU */}
+      {/* MODAL CRUD: CATAT / EDIT TRANSAKSI BKU */}
       <Modal
         isOpen={isBkuModalOpen}
-        onClose={() => setIsBkuModalOpen(false)}
-        title={`Catat Transaksi BKU — ${fundScopeLabel}`}
+        onClose={() => {
+          setIsBkuModalOpen(false);
+          resetBkuForm();
+        }}
+        title={`${editingBkuId ? 'Edit' : 'Catat'} Transaksi BKU — ${fundScopeLabel}`}
         size="2xl"
       >
         <form onSubmit={handleSubmitBku} className="space-y-3.5 max-h-[80vh] overflow-y-auto pr-1">
@@ -780,25 +1173,141 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
             </div>
           )}
 
+          {/* Lampiran Nota / Kuitansi SPJ & Catatan */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                Lampiran Foto Nota / Kuitansi SPJ (Opsional)
+              </label>
+              <div className="flex items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-dashed border-emerald-400 dark:border-emerald-700 bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-300 text-xs font-bold cursor-pointer hover:bg-emerald-50">
+                  {isUploadingBukti ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Upload className="w-3.5 h-3.5" />
+                  )}
+                  <span>{isUploadingBukti ? 'Mengunggah...' : 'Unggah Foto / PDF'}</span>
+                  <input
+                    type="file"
+                    accept="image/*,application/pdf"
+                    onChange={(e) => void handleUploadBuktiFile(e)}
+                    className="hidden"
+                    disabled={isUploadingBukti}
+                  />
+                </label>
+                {buktiUrl && (
+                  <a
+                    href={buktiUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:underline truncate"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                    <span>Lihat Berkas</span>
+                  </a>
+                )}
+              </div>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                Catatan SPJ (Opsional)
+              </label>
+              <input
+                type="text"
+                value={catatan}
+                onChange={(e) => setCatatan(e.target.value)}
+                placeholder="Misal: Map SPJ Maret No. 12 / SIPLah..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+              />
+            </div>
+          </div>
+
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
             <Button
               type="button"
               variant="outline"
-              onClick={() => setIsBkuModalOpen(false)}
+              onClick={() => {
+                setIsBkuModalOpen(false);
+                resetBkuForm();
+              }}
               className="rounded-xl text-xs font-bold"
             >
               Batal
             </Button>
             <Button
               type="submit"
-              disabled={createBkuMut.isPending}
+              disabled={createBkuMut.isPending || updateBkuMut.isPending || isUploadingBukti}
               className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
             >
-              {createBkuMut.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-              <span>Simpan Transaksi</span>
+              {createBkuMut.isPending || updateBkuMut.isPending ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Plus className="w-3.5 h-3.5" />
+              )}
+              <span>{editingBkuId ? 'Simpan Perubahan' : 'Simpan Transaksi'}</span>
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* MODAL CEPAT: CATAT NTPN PENYETORAN PAJAK */}
+      <Modal
+        isOpen={Boolean(ntpnTargetTx)}
+        onClose={() => {
+          setNtpnTargetTx(null);
+          setQuickNtpnValue('');
+        }}
+        title="Catat Nomor NTPN Pajak (e-Billing)"
+        size="md"
+      >
+        {ntpnTargetTx && (
+          <form onSubmit={handleQuickSaveNtpn} className="space-y-3.5">
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1">
+              <div className="text-xs font-bold text-slate-900 dark:text-white">{ntpnTargetTx.uraian}</div>
+              <div className="text-[11px] text-slate-500">
+                Total Pajak:{' '}
+                <strong className="text-slate-900 dark:text-white">
+                  {formatRp((ntpnTargetTx.pajak_ppn || 0) + (ntpnTargetTx.pajak_pph || 0))}
+                </strong>{' '}
+                (PPN {formatRp(ntpnTargetTx.pajak_ppn || 0)} • PPh {formatRp(ntpnTargetTx.pajak_pph || 0)})
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                Nomor Transaksi Penerimaan Negara (NTPN)
+              </label>
+              <input
+                type="text"
+                value={quickNtpnValue}
+                onChange={(e) => setQuickNtpnValue(e.target.value)}
+                placeholder="Masukkan 16 digit kode NTPN dari bukti setor..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono font-bold"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setNtpnTargetTx(null);
+                  setQuickNtpnValue('');
+                }}
+                className="rounded-xl text-xs font-bold"
+              >
+                Batal
+              </Button>
+              <Button
+                type="submit"
+                disabled={updateBkuMut.isPending}
+                className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+              >
+                {updateBkuMut.isPending ? 'Menyimpan...' : 'Simpan NTPN'}
+              </Button>
+            </div>
+          </form>
+        )}
       </Modal>
 
       {printOpen && (
@@ -810,6 +1319,7 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
             fundScopeLabel={fundScopeLabel}
             signerPositionCode={signerPositionCode}
             triwulanFilter={triwulanFilter}
+            monthFilter={monthFilter}
           />
         </Suspense>
       )}

@@ -137,13 +137,16 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'documents.delete',
   ],
 
-  // Staf TU Keuangan (Internal SPP & Billing Sekolah)
+  // Staf TU Keuangan (Internal SPP, Staf Keuangan BOS/BOPD & Pemberkasan SPJ)
   [STRUKTUR_CODES.TU_KEUANGAN]: [
     'organization.scope.tenant_wide',
     'dashboard.view.tu',
+    'dashboard.view.bendahara',
     'core.tenants.view.detail',
     'perencanaan.view',
     'perencanaan.manage',
+    'bendahara.bku.view',
+    'bendahara.bku.manage',
 
     // Referensi Data Siswa & Guru
     'academic.students.view.list',
