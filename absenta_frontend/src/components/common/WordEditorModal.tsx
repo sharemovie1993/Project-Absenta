@@ -39,6 +39,8 @@ export interface WordEditorModalProps {
   saveButtonLabel?: string;
   extraToolbarItems?: React.ReactNode;
   readOnly?: boolean;
+  hidePrint?: boolean;
+  hideKopControls?: boolean;
 }
 
 interface PaperSize {
@@ -138,6 +140,8 @@ export const WordEditorModal: React.FC<WordEditorModalProps> = ({
   saveButtonLabel = 'Simpan Template Master',
   extraToolbarItems,
   readOnly = false,
+  hidePrint = false,
+  hideKopControls = false,
 }) => {
   const { user } = useAuth();
   const editorRef = useRef<any>(null);
@@ -527,33 +531,37 @@ export const WordEditorModal: React.FC<WordEditorModalProps> = ({
                   )}
                 </div>
 
-                <div className="h-4 w-px bg-slate-200 dark:bg-slate-700" />
+                {!hideKopControls && (
+                  <>
+                    <div className="h-4 w-px bg-slate-200 dark:bg-slate-700" />
 
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleToggleKop}
-                  className={`text-xs font-bold py-0.5 px-2 ${
-                    kopActive
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                      : 'text-slate-600 border-slate-200'
-                  }`}
-                >
-                  🏛️ {kopActive ? 'KOP AKTIF' : 'TAMBAH KOP SURAT'}
-                </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleToggleKop}
+                      className={`text-xs font-bold py-0.5 px-2 ${
+                        kopActive
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                          : 'text-slate-600 border-slate-200'
+                      }`}
+                    >
+                      🏛️ {kopActive ? 'KOP AKTIF' : 'TAMBAH KOP SURAT'}
+                    </Button>
 
-                {kopActive && (
-                  <label className="flex items-center gap-1 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={includeLogoKanan}
-                      onChange={(e) => handleLogoKananChange(e.target.checked)}
-                      className="w-3.5 h-3.5 text-blue-600 rounded border-slate-300"
-                    />
-                    <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
-                      Logo Kanan
-                    </span>
-                  </label>
+                    {kopActive && (
+                      <label className="flex items-center gap-1 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={includeLogoKanan}
+                          onChange={(e) => handleLogoKananChange(e.target.checked)}
+                          className="w-3.5 h-3.5 text-blue-600 rounded border-slate-300"
+                        />
+                        <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                          Logo Kanan
+                        </span>
+                      </label>
+                    )}
+                  </>
                 )}
 
                 {/* Mail Merge Dropdown */}
@@ -602,14 +610,16 @@ export const WordEditorModal: React.FC<WordEditorModalProps> = ({
               </Button>
             )}
 
-            <Button
-              size="sm"
-              onClick={handlePrint}
-              className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-sm flex items-center gap-1.5 py-1"
-            >
-              <Printer className="w-4 h-4" />
-              {printButtonLabel}
-            </Button>
+            {!hidePrint && (
+              <Button
+                size="sm"
+                onClick={handlePrint}
+                className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-sm flex items-center gap-1.5 py-1"
+              >
+                <Printer className="w-4 h-4" />
+                {printButtonLabel}
+              </Button>
+            )}
           </div>
         </div>
 

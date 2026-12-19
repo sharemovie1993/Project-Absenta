@@ -26,16 +26,17 @@ export const KospWordEditorModal: React.FC<KospWordEditorModalProps> = React.mem
     <WordEditorModal
       isOpen={isOpen}
       onClose={onClose}
-      title={`Live Word Editor — ${documentTitle}`}
+      title={`Editor Naskah — ${documentTitle}`}
       printTitle={documentTitle}
-      printButtonLabel="🖨️ Cetak KOSP (PDF)"
-      saveButtonLabel={isSaving ? 'Menyimpan KOSP...' : '💾 Simpan Dokumen KOSP'}
+      saveButtonLabel={isSaving ? 'Menyimpan KOSP...' : 'Simpan Dokumen KOSP'}
       initialPages={pages}
       initialPageIndex={initialPageIndex}
       initialConfig={initialConfig}
       allowExtraPages={true}
       orientation="portrait"
       readOnly={false}
+      hidePrint={true}
+      hideKopControls={true}
       onSave={onSavePages}
     />
   );

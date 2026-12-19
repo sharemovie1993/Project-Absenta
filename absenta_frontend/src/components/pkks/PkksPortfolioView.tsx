@@ -182,7 +182,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
   }) => {
     const queryClient = useQueryClient();
     const [activeSourceModal, setActiveSourceModal] = useState<PkksSourceModalKey | null>(null);
-    const [kospAutoOpenEditor, setKospAutoOpenEditor] = useState(false);
+    const [kospAutoOpenPrint, setKospAutoOpenPrint] = useState(false);
     const internalAcademic = useAcademicFilter({
       enableTp: true,
       enableSemester: true,
@@ -1899,7 +1899,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                                   <button
                                     type="button"
                                     onClick={() => {
-                                      setKospAutoOpenEditor(false);
+                                      setKospAutoOpenPrint(false);
                                       setActiveSourceModal(srcKey);
                                     }}
                                     title={`Buka ${SOURCE_MODAL_TITLES[srcKey]}`}
@@ -1912,7 +1912,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                                   type="button"
                                   onClick={() => {
                                     if (b.sumber_modul === 'KOSP_BUILDER') {
-                                      setKospAutoOpenEditor(true);
+                                      setKospAutoOpenPrint(true);
                                       setActiveSourceModal('kosp');
                                     } else if (b.file_url) {
                                       window.open(resolveProfilePhotoUrl(b.file_url), '_blank', 'noopener,noreferrer');
@@ -1922,7 +1922,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                                   }}
                                   title={
                                     b.sumber_modul === 'KOSP_BUILDER'
-                                      ? 'Buka Editor & Cetak PDF/Word KOSP'
+                                      ? 'Buka Pratinjau Cetak & Unduh PDF KOSP'
                                       : b.file_url
                                         ? 'Buka & Cetak Berkas Terunggah'
                                         : 'Cetak Portofolio & Rekap Bukti PKKS'
@@ -2270,7 +2270,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
             isOpen={Boolean(activeSourceModal)}
             onClose={() => {
               setActiveSourceModal(null);
-              setKospAutoOpenEditor(false);
+              setKospAutoOpenPrint(false);
               void refetch();
             }}
             title={SOURCE_MODAL_TITLES[activeSourceModal]}
@@ -2291,10 +2291,10 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
                     hideLayout={true}
                     readOnly={readOnly}
                     tahunPelajaranId={effectiveTpId}
-                    autoOpenEditor={kospAutoOpenEditor}
+                    autoOpenPrint={kospAutoOpenPrint}
                     onClose={() => {
                       setActiveSourceModal(null);
-                      setKospAutoOpenEditor(false);
+                      setKospAutoOpenPrint(false);
                       void refetch();
                     }}
                   />

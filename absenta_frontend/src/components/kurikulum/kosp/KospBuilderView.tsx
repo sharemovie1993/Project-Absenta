@@ -11,6 +11,7 @@ import {
   Settings2,
   Users,
   RotateCcw,
+  Printer,
 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -25,6 +26,7 @@ import useConfirm from '@/hooks/useConfirm';
 import { cn } from '@/lib/utils';
 
 const KospWordEditorModal = lazy(() => import('@/components/kurikulum/kosp/KospWordEditorModal'));
+const KospPrintModal = lazy(() => import('@/components/kurikulum/kosp/KospPrintModal'));
 
 export interface UniversalKospBuilderViewProps {
   tahunPelajaranId?: string;
@@ -32,15 +34,25 @@ export interface UniversalKospBuilderViewProps {
   hideLayout?: boolean;
   readOnly?: boolean;
   autoOpenEditor?: boolean;
+  autoOpenPrint?: boolean;
   onClose?: () => void;
 }
 
 export const KospBuilderView: React.FC<UniversalKospBuilderViewProps> = React.memo(
-  ({ tahunPelajaranId, isModal = false, hideLayout = false, readOnly = false, autoOpenEditor = false }) => {
+  ({
+    tahunPelajaranId,
+    isModal = false,
+    hideLayout = false,
+    readOnly = false,
+    autoOpenEditor = false,
+    autoOpenPrint = false,
+  }) => {
     const { isKurikulum, isKepsek, isAdmin, can } = useCapabilities();
     const canManageKosp =
       !readOnly && (isAdmin || isKurikulum || isKepsek || can('academic.manage.academic'));
     const [selectedPageIndex, setSelectedPageIndex] = React.useState<number>(0);
+    const [isPrintModalOpen, setIsPrintModalOpen] = React.useState<boolean>(false);
+    const [printChapterIndex, setPrintChapterIndex] = React.useState<number | 'ALL'>('ALL');
     const confirm = useConfirm();
 
     const {
@@ -78,6 +90,13 @@ export const KospBuilderView: React.FC<UniversalKospBuilderViewProps> = React.me
         setIsEditorOpen(true);
       }
     }, [autoOpenEditor, compiledPages.length, setIsEditorOpen]);
+
+    useEffect(() => {
+      if (autoOpenPrint && compiledPages.length > 0) {
+        setPrintChapterIndex('ALL');
+        setIsPrintModalOpen(true);
+      }
+    }, [autoOpenPrint, compiledPages.length]);
 
     const breadcrumbs = useMemo(() => [{ label: 'Kurikulum' }, { label: 'Generator KOSP' }], []);
 
@@ -155,13 +174,27 @@ export const KospBuilderView: React.FC<UniversalKospBuilderViewProps> = React.me
             )}
 
             <Button
-              onClick={() => handleOpenEditorAtPage(0)}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white font-black rounded-xl shadow-lg shadow-indigo-200 dark:shadow-none flex items-center gap-2 px-4 h-11"
+              variant="outline"
+              onClick={() => {
+                setPrintChapterIndex('ALL');
+                setIsPrintModalOpen(true);
+              }}
+              className="rounded-xl flex items-center gap-2 border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 hover:bg-emerald-100/80 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold h-11 px-4"
             >
-              <Sparkles size={16} />
-              BUKA LIVE WORD EDITOR KOSP
-              <ChevronRight size={16} />
+              <Printer size={16} />
+              Cetak / PDF KOSP
             </Button>
+
+            {canManageKosp && (
+              <Button
+                onClick={() => handleOpenEditorAtPage(0)}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-sm flex items-center gap-2 px-4 h-11 text-xs"
+              >
+                <Sparkles size={15} />
+                Edit Naskah KOSP
+                <ChevronRight size={15} />
+              </Button>
+            )}
           </div>
         </div>
 
@@ -278,13 +311,23 @@ export const KospBuilderView: React.FC<UniversalKospBuilderViewProps> = React.me
                   </h4>
                 </div>
 
-                <div className="text-[11px] text-gray-500 font-medium flex items-center justify-between pt-2 border-t border-gray-100 dark:border-gray-800">
+                <div className="text-[11px] text-gray-500 font-medium flex items-center justify-between gap-2 pt-2 border-t border-gray-100 dark:border-gray-800">
                   <span className="text-indigo-600 dark:text-indigo-400 font-semibold group-hover:underline">
-                    Sunting Bab Ini
+                    Sunting Bab Ini &rarr;
                   </span>
-                  <span className="group-hover:translate-x-1 transition-transform text-indigo-600 dark:text-indigo-400 font-bold">
-                    &rarr;
-                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPrintChapterIndex(idx);
+                      setIsPrintModalOpen(true);
+                    }}
+                    title={`Pratinjau & Cetak ${page.label}`}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 font-bold cursor-pointer transition-colors"
+                  >
+                    <Printer size={11} />
+                    <span>Cetak</span>
+                  </button>
                 </div>
               </div>
             ))}
@@ -303,9 +346,9 @@ export const KospBuilderView: React.FC<UniversalKospBuilderViewProps> = React.me
           isSaving={isSaving}
         />
 
-        {/* Modal Word Editor KOSP */}
+        {/* Modal Word Editor KOSP (Khusus Edit & Simpan) */}
         {isEditorOpen && (
-          <Suspense fallback={<Loader text="Memuat Word Editor KOSP..." />}>
+          <Suspense fallback={<Loader text="Memuat Editor Naskah KOSP..." />}>
             <KospWordEditorModal
               isOpen={isEditorOpen}
               onClose={() => setIsEditorOpen(false)}
@@ -315,6 +358,21 @@ export const KospBuilderView: React.FC<UniversalKospBuilderViewProps> = React.me
               initialConfig={initialConfig}
               onSavePages={handleSaveKospPages}
               isSaving={isSaving}
+            />
+          </Suspense>
+        )}
+
+        {/* Modal Cetak & Ekspor PDF KOSP (Universal Document Printing Engine) */}
+        {isPrintModalOpen && (
+          <Suspense fallback={<Loader text="Menyiapkan Pratinjau Cetak KOSP..." />}>
+            <KospPrintModal
+              isOpen={isPrintModalOpen}
+              onClose={() => setIsPrintModalOpen(false)}
+              documentTitle={`Dokumen KOSP ${sekolahInfo?.nama || ''} TP ${selectedTahunNama}`}
+              tahunPelajaranNama={selectedTahunNama}
+              schoolName={sekolahInfo?.nama || ''}
+              pages={compiledPages}
+              initialChapterIndex={printChapterIndex}
             />
           </Suspense>
         )}
