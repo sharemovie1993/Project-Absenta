@@ -211,7 +211,7 @@ export const UniversalMobileSubtabSidebar: React.FC<UniversalMobileSubtabSidebar
     return groups;
   }, [categories, tabs]);
 
-  const navHeatmap = useAdaptiveNavHeatmap(effectiveScope || 'portal');
+  const navHeatmap = useAdaptiveNavHeatmap(myScope || 'portal');
 
   const handleSelect = useCallback(
     (tabId: string, disabled?: boolean) => {
