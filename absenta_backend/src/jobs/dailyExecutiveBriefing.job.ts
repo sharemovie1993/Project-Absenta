@@ -15,6 +15,7 @@ import { appLogger } from '../utils/app-logger';
 import { prisma } from '../utils/prisma';
 import { dailyBriefingService } from '../modules/daily-briefing/services/daily-briefing.service';
 import { WhatsappService } from '../modules/whatsapp/services/whatsapp.service';
+import { resolveKbmOperationalFilter } from '../modules/attendance/helpers/kbm-operational-period.helper';
 
 const whatsappService = new WhatsappService();
 
@@ -82,45 +83,117 @@ export default defineCronJob({
             continue;
           }
 
-          // Guard 2: Cek Kejadian Khusus Global (Libur Darurat / Bencana)
+          // Guard 2: Cek Kejadian Khusus Global (Libur Darurat / Non-KBM Global)
           const globalLibur = await prisma.absensiKejadianKhusus.findFirst({
             where: {
               tenant_id: tenant.id,
               tanggal: dateOnlyUtc,
               kelas_id: null,
-              mode_kejadian: 'LIBUR',
+              mode_kejadian: { in: ['LIBUR', 'NON_KBM'] },
             },
-            select: { keterangan: true },
+            select: { keterangan: true, mode_kejadian: true },
           });
           if (globalLibur) {
             skippedCount++;
             appLogger.info(
-              { job: 'dailyExecutiveBriefing', tenantId: tenant.id, reason: globalLibur.keterangan },
-              `[Briefing] Dilewati untuk ${tenant.name}: Sekolah diliburkan global (${globalLibur.keterangan || 'Kejadian Khusus'}).`
+              { job: 'dailyExecutiveBriefing', tenantId: tenant.id, reason: globalLibur.keterangan, mode: globalLibur.mode_kejadian },
+              `[Briefing] Dilewati untuk ${tenant.name}: Sekolah ${globalLibur.mode_kejadian} global (${globalLibur.keterangan || 'Kejadian Khusus'}).`
             );
             continue;
           }
 
-          // Guard 3: Cek Kalender Akademik (Hari Libur Terjadwal)
+          // Guard 3: Cek Kalender Akademik (Hari Libur / Cuti Bersama / Non-KBM Terjadwal)
           const academicHoliday = await prisma.kalenderAkademik.findFirst({
             where: {
               tenant_id: tenant.id,
               tanggal_mulai: { lte: dateOnlyUtc },
               tanggal_selesai: { gte: dateOnlyUtc },
-              jenis: { startsWith: 'LIBUR' },
+              OR: [
+                { jenis: { startsWith: 'LIBUR' } },
+                { jenis: { startsWith: 'CUTI' } },
+                { jenis: { in: ['NON_KBM', 'PEMBAGIAN_RAPOR', 'CLASSMEETING'] } },
+              ],
             },
             select: { judul: true, jenis: true },
           });
           if (academicHoliday) {
             skippedCount++;
             appLogger.info(
-              { job: 'dailyExecutiveBriefing', tenantId: tenant.id, holiday: academicHoliday.judul },
-              `[Briefing] Dilewati untuk ${tenant.name}: Hari libur Kalender Akademik (${academicHoliday.judul}).`
+              { job: 'dailyExecutiveBriefing', tenantId: tenant.id, holiday: academicHoliday.judul, jenis: academicHoliday.jenis },
+              `[Briefing] Dilewati untuk ${tenant.name}: Agenda non-KBM/Libur Kalender Akademik (${academicHoliday.judul} - ${academicHoliday.jenis}).`
             );
             continue;
           }
 
-          // Guard 4: Cek apakah WA Gateway aktif untuk tenant ini
+          // Guard 4: Cek Periode Operasional KBM (Jadwal NON_KBM seluruh sekolah)
+          const globalNonKbmPeriod = await prisma.periodeOperasionalKbm.findFirst({
+            where: {
+              tenant_id: tenant.id,
+              aktif: true,
+              tipe: 'NON_KBM',
+              target_semua_kelas: true,
+              tanggal_mulai: { lte: dateOnlyUtc },
+              tanggal_selesai: { gte: dateOnlyUtc },
+            },
+            select: { nama: true, tipe: true },
+          });
+          if (globalNonKbmPeriod) {
+            skippedCount++;
+            appLogger.info(
+              { job: 'dailyExecutiveBriefing', tenantId: tenant.id, period: globalNonKbmPeriod.nama },
+              `[Briefing] Dilewati untuk ${tenant.name}: Periode Operasional Non-KBM aktif (${globalNonKbmPeriod.nama}).`
+            );
+            continue;
+          }
+
+          // Guard 5: SSOT Ketersediaan Jadwal KBM Aktif Hari Ini (setelah difilter Periode PKL/Blok/Non-KBM & CBT)
+          const activeYear = await prisma.tahunPelajaran.findFirst({
+            where: { tenant_id: tenant.id, is_active: true },
+            select: { id: true },
+          });
+          const activeSemester = activeYear
+            ? await prisma.semester.findFirst({
+                where: { tenant_id: tenant.id, is_active: true, tahun_pelajaran_id: activeYear.id },
+                select: { id: true },
+              })
+            : null;
+
+          if (activeYear && activeSemester) {
+            const [rawKbmSchedules, kbmOpFilter] = await Promise.all([
+              prisma.jadwalKBM.findMany({
+                where: {
+                  tenant_id: tenant.id,
+                  tahun_pelajaran_id: activeYear.id,
+                  semester_id: activeSemester.id,
+                  hari: hariEnum,
+                  jenis_kegiatan: 'KBM',
+                  Kelas: { is_active: true },
+                },
+                include: {
+                  Kelas: { select: { id: true, tingkat: true } },
+                  Mapel: { select: { id: true, nama_mapel: true, kelompok_mapel: true } },
+                },
+              }),
+              resolveKbmOperationalFilter(tenant.id, ymd),
+            ]);
+
+            const activeKbmSchedules = kbmOpFilter.filterActiveSchedules(rawKbmSchedules);
+            if (activeKbmSchedules.length === 0) {
+              skippedCount++;
+              appLogger.info(
+                {
+                  job: 'dailyExecutiveBriefing',
+                  tenantId: tenant.id,
+                  hari: hariEnum,
+                  rawCount: rawKbmSchedules.length,
+                },
+                `[Briefing] Dilewati untuk ${tenant.name}: Tidak ada jadwal KBM aktif pada ${hariEnum}, ${ymd} (raw=${rawKbmSchedules.length}, setelah filter Non-KBM/PKL/CBT=0).`
+              );
+              continue;
+            }
+          }
+
+          // Guard 6: Cek apakah WA Gateway aktif untuk tenant ini
           const waConfig = await whatsappService.getConfig(tenant.id);
           if (!waConfig || !waConfig.is_active) {
             skippedCount++;
