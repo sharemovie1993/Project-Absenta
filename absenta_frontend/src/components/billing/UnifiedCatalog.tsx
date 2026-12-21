@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -19,7 +19,9 @@ import {
   CloudOff,
   RefreshCw,
   HeartHandshake,
-  Laptop
+  Laptop,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 
 import { Button } from '../ui';
@@ -90,6 +92,28 @@ export const UnifiedCatalog: React.FC<UnifiedCatalogProps> = ({
   const [selectedCategoryState, setSelectedCategory] = useState<string>(lockedCategory || 'ALL');
   const selectedCategory = lockedCategory || selectedCategoryState;
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const categoryScrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const updateCategoryScrollArrows = useCallback(() => {
+    const el = categoryScrollRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    updateCategoryScrollArrows();
+    window.addEventListener('resize', updateCategoryScrollArrows);
+    return () => window.removeEventListener('resize', updateCategoryScrollArrows);
+  }, [updateCategoryScrollArrows]);
+
+  const scrollCategoryTabs = (direction: 'left' | 'right') => {
+    const el = categoryScrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: direction === 'left' ? -240 : 240, behavior: 'smooth' });
+  };
 
   // 1. Plans Query
   const plansQuery = useQuery({
@@ -582,34 +606,60 @@ export const UnifiedCatalog: React.FC<UnifiedCatalogProps> = ({
       {/* ── 1. COMPACT 1-ROW FILTER & ACTION TOOLBAR (NO GREETING BANNER) ── */}
       <div className="bg-white dark:bg-slate-900 p-3 sm:p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-2.5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          {/* Category Pill Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 no-scrollbar flex-1 min-w-0">
-            {(lockedCategory ? CATEGORY_TABS.filter((c) => c.id === lockedCategory) : CATEGORY_TABS).map((cat) => {
-              const isSelected = selectedCategory === cat.id;
-              const Icon = cat.icon;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setSelectedCategory(cat.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 border ${
-                    isSelected
-                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs scale-[1.01]'
-                      : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 border-slate-200/80 dark:border-slate-800 hover:border-indigo-300 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  <Icon size={13} className={isSelected ? 'text-white' : 'text-slate-400'} />
-                  <span>{cat.label}</span>
-                  {cat.badge && (
-                    <span className={`px-1.5 py-0.2 rounded-full text-[8px] font-black uppercase tracking-wider ${
-                      isSelected ? 'bg-white text-indigo-700' : 'bg-amber-500 text-white'
-                    }`}>
-                      {cat.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+          {/* Category Pill Tabs with Left/Right Scroll Arrows */}
+          <div className="relative flex items-center gap-1.5 flex-1 min-w-0">
+            {canScrollLeft && (
+              <button
+                type="button"
+                onClick={() => scrollCategoryTabs('left')}
+                aria-label="Geser filter ke kiri"
+                className="w-7 h-7 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-300 flex items-center justify-center shrink-0 shadow-2xs transition-all cursor-pointer"
+              >
+                <ChevronLeft size={15} />
+              </button>
+            )}
+            <div
+              ref={categoryScrollRef}
+              onScroll={updateCategoryScrollArrows}
+              className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 no-scrollbar flex-1 min-w-0 scroll-smooth"
+            >
+              {(lockedCategory ? CATEGORY_TABS.filter((c) => c.id === lockedCategory) : CATEGORY_TABS).map((cat) => {
+                const isSelected = selectedCategory === cat.id;
+                const Icon = cat.icon;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 border ${
+                      isSelected
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs scale-[1.01]'
+                        : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 border-slate-200/80 dark:border-slate-800 hover:border-indigo-300 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <Icon size={13} className={isSelected ? 'text-white' : 'text-slate-400'} />
+                    <span>{cat.label}</span>
+                    {cat.badge && (
+                      <span className={`px-1.5 py-0.2 rounded-full text-[8px] font-black uppercase tracking-wider ${
+                        isSelected ? 'bg-white text-indigo-700' : 'bg-amber-500 text-white'
+                      }`}>
+                        {cat.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            {canScrollRight && (
+              <button
+                type="button"
+                onClick={() => scrollCategoryTabs('right')}
+                aria-label="Geser filter ke kanan"
+                className="w-7 h-7 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-300 flex items-center justify-center shrink-0 shadow-2xs transition-all cursor-pointer"
+              >
+                <ChevronRight size={15} />
+              </button>
+            )}
           </div>
 
           {/* Search Input */}
