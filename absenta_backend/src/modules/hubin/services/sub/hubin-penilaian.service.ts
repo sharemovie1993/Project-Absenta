@@ -2094,7 +2094,7 @@ export class HubinPenilaianService extends HubinCommonHelper {
     });
 
     const officialNomor =
-      (hubinCertRow?.nomor_surat_sertifikat || certNomorConfig?.value || '').trim() || null;
+      (hubinCertRow?.nomor_surat_sertifikat || '').trim() || null;
 
     // Auto-generate / assign nomor sertifikat HANYA jika kelayakan sertifikat terpenuhi penuh dan nomor resmi sudah dikonfigurasi
     if (sertifikatEligibility.eligible && !pkl.nomor_sertifikat && officialNomor) {

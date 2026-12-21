@@ -257,7 +257,7 @@ export const SertifikatPklClassicExtendedBackSheet: React.FC<SertifikatModernRen
       >
         <div
           className={`w-full h-full border border-[#5a7aa8] ${
-            hasSectionC ? 'px-14 py-3' : 'px-16 py-4.5'
+            hasSectionC ? 'px-14 pt-7 pb-3' : 'px-16 pt-10 pb-5'
           } flex flex-col justify-between box-border`}
         >
           <div>
