@@ -554,20 +554,12 @@ export const DynamicSaranForm: React.FC<DynamicSaranFormProps> = React.memo(
           <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
             Judul / Topik Singkat (Opsional)
           </label>
-          <input
-            type="text"
-            value={judul}
-            onChange={(e) => setJudul(e.target.value)}
-            maxLength={180}
-            placeholder="Ringkasan topik saran atau masukan Anda"
-            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-          />
           {(() => {
             const activeKat = kotak.kategori?.find((k) => k.id === kategoriId);
             const presets = resolveTopicPresets(activeKat);
             if (!presets || presets.length === 0) return null;
             return (
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <div className="mb-2 flex flex-wrap items-center gap-1.5">
                 <span className="text-[10.5px] font-semibold text-slate-400 mr-0.5">Topik cepat:</span>
                 {presets.map((topic) => {
                   const selected = judul.trim() === topic;
@@ -589,6 +581,14 @@ export const DynamicSaranForm: React.FC<DynamicSaranFormProps> = React.memo(
               </div>
             );
           })()}
+          <input
+            type="text"
+            value={judul}
+            onChange={(e) => setJudul(e.target.value)}
+            maxLength={180}
+            placeholder="Atau ketik ringkasan topik saran Anda secara manual..."
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
         </div>
 
         {/* Butir Pertanyaan Kuesioner / Formulir Dinamis ala CBT */}
