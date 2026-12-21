@@ -448,7 +448,7 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
       logoSekolahBase64,
       showDudiName,
       showPicName,
-      picJabatan: settings.overrideJabatan || certData.mitra.penanggung_jawab_jabatan,
+      picJabatan: settings.overrideJabatan?.trim() || (isClassicExtended ? undefined : certData.mitra.penanggung_jawab_jabatan),
       frontSigners,
       backSigners,
       templateVariant: isClassicExtended ? 'CLASSIC_EXTENDED' : 'CLASSIC_FORMAL',

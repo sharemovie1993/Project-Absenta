@@ -454,7 +454,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
           logoSekolahBase64: showLogoSekolah ? logoSekolahBase64 : null,
           showDudiName: effectiveSettings.showDudiName,
           showPicName: effectiveSettings.showPicName,
-          picJabatan: effectiveSettings.overrideJabatan || certData.mitra.penanggung_jawab_jabatan,
+          picJabatan: effectiveSettings.overrideJabatan?.trim() || (isClassicExtended ? undefined : certData.mitra.penanggung_jawab_jabatan),
           frontSigners,
           backSigners,
           templateVariant: isClassicExtended ? 'CLASSIC_EXTENDED' : 'CLASSIC_FORMAL',
