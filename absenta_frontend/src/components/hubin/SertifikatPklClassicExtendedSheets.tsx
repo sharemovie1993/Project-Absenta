@@ -188,7 +188,7 @@ export const SertifikatPklClassicExtendedFrontSheet: React.FC<SertifikatModernRe
               <div className="text-left font-sans text-[12px] leading-snug min-w-[230px]">
                 <div>{certData.tanggal_terbit}</div>
                 <div>Kepala Sekolah,</div>
-                <div className="h-[58px]" />
+                <div className="h-[72px]" />
                 <div className="font-bold text-black underline decoration-black underline-offset-2">{kepsekNama}</div>
                 {kepsekNipFormatted && (
                   <div className="text-[11.5px] text-black">{kepsekNipFormatted}</div>
@@ -494,7 +494,7 @@ export const SertifikatPklClassicExtendedBackSheet: React.FC<SertifikatModernRen
                     {certData.mitra.nama}
                   </div>
                 )}
-                <div className={isDenseBack ? 'h-[48px]' : hasSectionC ? 'h-[52px]' : 'h-[60px]'} />
+                <div className={isDenseBack ? 'h-[72px]' : hasSectionC ? 'h-[76px]' : 'h-[84px]'} />
                 {settings.showPicName && picNama ? (
                   <div className="font-bold underline decoration-black underline-offset-2">
                     {picNama}

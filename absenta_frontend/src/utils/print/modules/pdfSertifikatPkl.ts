@@ -819,7 +819,7 @@ export const renderSertifikatFront = (
       doc.text(tanggalTerbit, sigX, bottomY + 4, { align: 'left' });
       doc.text('Kepala Sekolah,', sigX, bottomY + 9, { align: 'left' });
 
-      const kepsekNameY = bottomY + 30;
+      const kepsekNameY = Math.min(191, bottomY + 35);
       doc.setFont('Helvetica', 'bold');
       doc.text(kepalaSekolahNama, sigX, kepsekNameY, { align: 'left' });
       if (kepalaSekolahNama) {
@@ -1281,13 +1281,14 @@ export const renderSertifikatBack = (
       doc.setFontSize(8);
       doc.text(mitra.nama.toUpperCase(), sigRightX, extFooterY + 6, { align: 'center' });
     }
-    const sigLineY = Math.min(197, extFooterY + (isDenseBack ? 25 : 29));
+    const sigLineY = Math.min(198, extFooterY + (isDenseBack ? 33 : 37));
     if (showPicName && extPicNama && extPicNama.trim().length > 0) {
       doc.setFont('Helvetica', 'bold');
       doc.setFontSize(8.5);
+      const picNameW = doc.getTextWidth(extPicNama);
       doc.text(extPicNama, sigRightX, sigLineY - 1.5, { align: 'center' });
       doc.setLineWidth(0.3);
-      doc.line(sigRightX - 34, sigLineY, sigRightX + 34, sigLineY);
+      doc.line(sigRightX - picNameW / 2, sigLineY - 0.5, sigRightX + picNameW / 2, sigLineY - 0.5);
     } else {
       doc.setFont('Helvetica', 'normal');
       doc.setFontSize(8.5);
