@@ -83,12 +83,12 @@ export const SertifikatPklClassicExtendedFrontSheet: React.FC<SertifikatModernRe
             </div>
 
             {/* Kalimat Pembuka */}
-            <div className="text-[12px] font-sans text-black mb-1.5 pl-14">
+            <div className="text-[12px] font-sans text-black mb-1.5 pl-36">
               {introLine}
             </div>
 
-            {/* 5 Baris Biodata Siswa */}
-            <div className="grid grid-cols-[245px_14px_1fr] gap-y-[3px] text-[12px] font-sans pl-24 mb-2">
+            {/* 5 Baris Biodata Siswa (Titik dua tepat di tengah dokumen: 192px + 268px + 7px = 467px = 934px / 2) */}
+            <div className="grid grid-cols-[268px_14px_1fr] gap-y-[3px] text-[12px] font-sans pl-48 mb-2">
               <div>Nama</div>
               <div>:</div>
               <div className="font-bold uppercase">{student.nama}</div>
@@ -111,10 +111,10 @@ export const SertifikatPklClassicExtendedFrontSheet: React.FC<SertifikatModernRe
             </div>
 
             {/* 3 Baris Pelaksanaan PKL */}
-            <div className="text-[12px] font-sans text-black mb-1 pl-14">
+            <div className="text-[12px] font-sans text-black mb-1 pl-36">
               Telah melaksanakan Praktik Kerja Lapangan (PKL) di:
             </div>
-            <div className="grid grid-cols-[245px_14px_1fr] gap-y-[3px] text-[12px] font-sans pl-24 mb-2.5">
+            <div className="grid grid-cols-[268px_14px_1fr] gap-y-[3px] text-[12px] font-sans pl-48 mb-2.5">
               <div>Nama Perusahaan /Instansi/Dunia Usaha</div>
               <div>:</div>
               <div className="font-bold uppercase">{certData.mitra.nama}</div>
@@ -129,7 +129,7 @@ export const SertifikatPklClassicExtendedFrontSheet: React.FC<SertifikatModernRe
             </div>
 
             {/* Klausul Penutup */}
-            <div className="text-[12px] font-sans text-black leading-snug pl-14 space-y-1">
+            <div className="text-[12px] font-sans text-black leading-snug pl-36 space-y-1">
               <div>
                 dan telah memenuhi waktu : <strong>{durasiJp} jam pelajaran (JP)</strong> dengan hasil :{' '}
                 <strong>{predikatTitle}</strong>
