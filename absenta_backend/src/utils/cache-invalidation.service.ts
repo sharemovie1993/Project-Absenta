@@ -55,6 +55,8 @@ export class CacheInvalidationService {
     // Invalidate tenant user stats & list
     await cacheService.delete(CACHE_KEYS.TENANT.USERS(tenantId));
     await cacheService.deletePattern(`user:${tenantId}:*`);
+    await cacheService.deletePattern(`pub:profile*:${tenantId}*`);
+    await cacheService.deletePattern(`pub:staff*:${tenantId}*`);
     
     // Invalidate dashboard cache
     await this.invalidateDashboardCache(tenantId);

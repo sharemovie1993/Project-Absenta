@@ -60,7 +60,7 @@ export class PublicPortalProfileService {
    * Mendapatkan profil lengkap sekolah untuk landing page publik.
    */
   public async getSchoolProfile(tenantId: string): Promise<PublicSchoolProfile | null> {
-    const cacheKey = `pub:profile:${tenantId}`;
+    const cacheKey = `pub:profile_v2:${tenantId}`;
     const cached = await getPublicCache<PublicSchoolProfile>(cacheKey);
     if (cached) return cached;
 
@@ -101,8 +101,11 @@ export class PublicPortalProfileService {
         .findFirst({
           where: {
             tenant_id: tenantId,
+            foto: { not: null },
+            NOT: { foto: '' },
             OR: [
               { jabatan: { contains: 'Kepala Sekolah', mode: 'insensitive' } },
+              { jabatan: { contains: 'Kepsek', mode: 'insensitive' } },
               ...(sekolah?.kepala_sekolah
                 ? [{ nama_guru: { equals: sekolah.kepala_sekolah.trim(), mode: 'insensitive' as const } }]
                 : []),
@@ -114,7 +117,7 @@ export class PublicPortalProfileService {
             ],
           },
           select: { nama_guru: true, nip: true, foto: true },
-          orderBy: { foto: 'desc' },
+          orderBy: { updated_at: 'desc' },
         })
         .catch(() => null);
     }
