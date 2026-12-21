@@ -465,20 +465,23 @@ async function overDailyLimit(kotakId: string, limit: number, key: string): Prom
 // ─────────────────────────────────────────────────────────────────────────────
 
 const DEFAULT_KATEGORI = [
+  // Grup 1: Pimpinan & Manajemen Sekolah
+  { nama: 'Kebijakan Sekolah & Apresiasi Pimpinan', unit_tujuan: 'KEPALA_SEKOLAH' },
   { nama: 'Akademik & Pembelajaran', unit_tujuan: 'KURIKULUM' },
-  { nama: 'Sarana & Prasarana', unit_tujuan: 'SARPRAS' },
   { nama: 'Kesiswaan & Karakter', unit_tujuan: 'KESISWAAN' },
-  { nama: 'Bimbingan Konseling & Pengaduan (SRA)', unit_tujuan: 'BPBK_SRA' },
+  { nama: 'Sarana & Prasarana', unit_tujuan: 'SARPRAS' },
   { nama: 'PKL, Kunjungan Industri & Dunia Kerja', unit_tujuan: 'HUBIN' },
+  { nama: 'Layanan & Administrasi', unit_tujuan: 'TU' },
+  // Grup 2: Unit Layanan, Jurusan & Operasional
+  { nama: 'Bimbingan Konseling & Pengaduan (SRA)', unit_tujuan: 'BPBK_SRA' },
   { nama: 'Lowongan Kerja & Penelusuran Alumni (BKK)', unit_tujuan: 'BKK' },
   { nama: 'Bengkel, Lab & Praktik Kejuruan', unit_tujuan: 'KAPROG' },
   { nama: 'Jaringan WiFi, Lab Komputer & Ujian CBT', unit_tujuan: 'TU_IT' },
   { nama: 'Perpustakaan & Literasi Sekolah', unit_tujuan: 'TU_PERPUSTAKAAN' },
-  { nama: 'Layanan & Administrasi', unit_tujuan: 'TU' },
   { nama: 'Keuangan & Pembayaran Sekolah', unit_tujuan: 'TU_KEUANGAN' },
   { nama: 'Kantin, Koperasi & Kebersihan Lingkungan', unit_tujuan: 'KOPERASI' },
   { nama: 'Keamanan, Parkir & Tata Tertib Gerbang', unit_tujuan: 'GERBANG' },
-  { nama: 'Kebijakan Sekolah & Apresiasi Pimpinan', unit_tujuan: 'KEPALA_SEKOLAH' },
+  // Grup 3: Umum (Selalu Paling Bawah)
   { nama: 'Lainnya', unit_tujuan: 'HUMAS' },
 ];
 
@@ -564,10 +567,15 @@ export async function ensureDefaultKotak(tenantId: string) {
             kotak_id: defaultKotak.id,
             nama: k.nama,
             unit_tujuan: k.unit_tujuan,
-            urutan: baseUrutan + idx,
+            urutan: k.nama.trim().toLowerCase() === 'lainnya' ? 999 : baseUrutan + idx,
           })),
         });
       }
+      // Pastikan kategori "Lainnya" selalu berada di urutan paling bawah
+      await prisma.saranKategori.updateMany({
+        where: { tenant_id: tenantId, kotak_id: defaultKotak.id, nama: 'Lainnya', urutan: { lt: 999 } },
+        data: { urutan: 999 },
+      });
     }
   }
   await migrateLegacySraReports(tenantId);

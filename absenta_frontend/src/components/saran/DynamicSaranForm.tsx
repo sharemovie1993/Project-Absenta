@@ -501,11 +501,50 @@ export const DynamicSaranForm: React.FC<DynamicSaranFormProps> = React.memo(
               onChange={(e) => setKategoriId(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
-              {kotak.kategori?.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.nama}
-                </option>
-              ))}
+              {(() => {
+                const MANAGEMENT_UNITS = new Set(['KEPALA_SEKOLAH', 'KEPSEK', 'KURIKULUM', 'KESISWAAN', 'SARPRAS', 'HUBIN', 'TU', 'HUMAS']);
+                const isLainnya = (k: { nama: string }) => k.nama.trim().toLowerCase() === 'lainnya';
+                const lainnya = kotak.kategori.filter(isLainnya);
+                const rest = kotak.kategori.filter((k) => !isLainnya(k));
+                const mgmt = rest.filter((k) => MANAGEMENT_UNITS.has(String(k.unit_tujuan || '').toUpperCase()));
+                const unit = rest.filter((k) => !MANAGEMENT_UNITS.has(String(k.unit_tujuan || '').toUpperCase()));
+
+                if (mgmt.length === 0 || unit.length === 0) {
+                  return [...rest, ...lainnya].map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.nama}
+                    </option>
+                  ));
+                }
+
+                return (
+                  <>
+                    <optgroup label="── Pimpinan &amp; Manajemen Sekolah">
+                      {mgmt.map((k) => (
+                        <option key={k.id} value={k.id}>
+                          {k.nama}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="── Unit Layanan, Jurusan &amp; Operasional">
+                      {unit.map((k) => (
+                        <option key={k.id} value={k.id}>
+                          {k.nama}
+                        </option>
+                      ))}
+                    </optgroup>
+                    {lainnya.length > 0 && (
+                      <optgroup label="── Umum">
+                        {lainnya.map((k) => (
+                          <option key={k.id} value={k.id}>
+                            {k.nama}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                  </>
+                );
+              })()}
             </select>
           </div>
         )}
