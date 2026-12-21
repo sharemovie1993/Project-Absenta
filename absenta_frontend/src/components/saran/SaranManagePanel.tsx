@@ -1016,7 +1016,7 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
 
                     {/* Kontrol Status, Prioritas, Disposisi & Tayang Portal */}
                     {!readOnly && (
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
                         <div>
                           <label className="block text-[10px] font-bold text-slate-500 mb-1">Status</label>
                           <select
@@ -1047,40 +1047,67 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
                         </div>
                         <div>
                           <label className="block text-[10px] font-bold text-slate-500 mb-1">Unit Tujuan</label>
-                          <input
-                            type="text"
-                            list="saran-unit-tujuan-list"
-                            defaultValue={detailItem.unit_tujuan || ''}
-                            onBlur={(e) => {
-                              const next = e.target.value.trim();
-                              if (next !== (detailItem.unit_tujuan || '')) {
-                                void handleUpdateItem({ unit_tujuan: next || null }, 'Unit tujuan diperbarui.');
-                              }
-                            }}
-                            placeholder="HUMAS / SARPRAS / BPBK_SRA / KAPROG"
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                          />
-                          <datalist id="saran-unit-tujuan-list">
-                            <option value="HUMAS">Humas &amp; Informasi Publik</option>
-                            <option value="KURIKULUM">Kurikulum &amp; Pembelajaran</option>
-                            <option value="KESISWAAN">Kesiswaan &amp; Karakter</option>
-                            <option value="SARPRAS">Sarana &amp; Prasarana</option>
-                            <option value="TU">Tata Usaha &amp; Administrasi</option>
-                            <option value="HUBIN">Hubungan Industri &amp; PKL</option>
-                            <option value="BKK">Bursa Kerja Khusus &amp; Alumni</option>
-                            <option value="BPBK">Bimbingan &amp; Konseling</option>
-                            <option value="BPBK_SRA">Satgas SRA &amp; Anti-Bullying</option>
-                            <option value="KAPROG">Kepala Program / Bengkel Jurusan</option>
-                            <option value="TU_IT">IT, WiFi, Lab &amp; CBT</option>
-                            <option value="TU_PERPUSTAKAAN">Perpustakaan &amp; Literasi</option>
-                            <option value="KOPERASI">Koperasi &amp; Kantin Sekolah</option>
-                            <option value="TU_KEUANGAN">Keuangan &amp; Bendahara</option>
-                            <option value="GERBANG">Keamanan &amp; Ketertiban Gerbang</option>
-                            <option value="KEPALA_SEKOLAH">Kepala Sekolah / Pimpinan</option>
-                          </datalist>
+                          <select
+                            disabled={updatingItem}
+                            value={detailItem.unit_tujuan || ''}
+                            onChange={(e) =>
+                              void handleUpdateItem(
+                                { unit_tujuan: e.target.value || null },
+                                'Unit tujuan disposisi diperbarui.'
+                              )
+                            }
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
+                          >
+                            <option value="">-- Belum Ditentukan --</option>
+                            <option value="HUMAS">HUMAS (Humas &amp; Publik)</option>
+                            <option value="KURIKULUM">KURIKULUM (Akademik)</option>
+                            <option value="KESISWAAN">KESISWAAN (Pembinaan)</option>
+                            <option value="SARPRAS">SARPRAS (Sarana Prasarana)</option>
+                            <option value="TU">TU (Tata Usaha)</option>
+                            <option value="HUBIN">HUBIN (Industri &amp; PKL)</option>
+                            <option value="BKK">BKK (Bursa Kerja &amp; Alumni)</option>
+                            <option value="BPBK">BPBK (Bimbingan Konseling)</option>
+                            <option value="BPBK_SRA">BPBK_SRA (Satgas SRA/Bullying)</option>
+                            <option value="KAPROG">KAPROG (Bengkel / Jurusan)</option>
+                            <option value="TU_IT">TU_IT (IT, WiFi &amp; CBT)</option>
+                            <option value="TU_PERPUSTAKAAN">TU_PERPUSTAKAAN (Pustaka)</option>
+                            <option value="KOPERASI">KOPERASI (Kantin &amp; Koperasi)</option>
+                            <option value="TU_KEUANGAN">TU_KEUANGAN (Keuangan)</option>
+                            <option value="GERBANG">GERBANG (Keamanan &amp; Parkir)</option>
+                            <option value="KEPALA_SEKOLAH">KEPALA_SEKOLAH (Pimpinan)</option>
+                            {detailItem.unit_tujuan &&
+                              ![
+                                'HUMAS', 'KURIKULUM', 'KESISWAAN', 'SARPRAS', 'TU', 'HUBIN',
+                                'BKK', 'BPBK', 'BPBK_SRA', 'KAPROG', 'TU_IT', 'TU_PERPUSTAKAAN',
+                                'KOPERASI', 'TU_KEUANGAN', 'GERBANG', 'KEPALA_SEKOLAH',
+                              ].includes(detailItem.unit_tujuan) && (
+                                <option value={detailItem.unit_tujuan}>{detailItem.unit_tujuan}</option>
+                              )}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-500 mb-1">Disposisi ke Petugas</label>
+                          <select
+                            disabled={updatingItem || !isManager}
+                            value={detailItem.ditugaskan_ke || ''}
+                            onChange={(e) =>
+                              void handleUpdateItem(
+                                { ditugaskan_ke: e.target.value || null },
+                                'Petugas penindak lanjut diperbarui.'
+                              )
+                            }
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold disabled:opacity-60"
+                          >
+                            <option value="">-- Otomatis Unit --</option>
+                            {petugasOptions?.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.nama} ({p.role})
+                              </option>
+                            ))}
+                          </select>
                         </div>
 
-                        <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <div className="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center justify-between gap-2 pt-1">
                           <button
                             type="button"
                             disabled={updatingItem}

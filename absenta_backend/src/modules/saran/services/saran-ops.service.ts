@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { prisma } from '@/utils/prisma';
+import { STRUKTUR_CODES } from '@/config/organization-structure';
 import { getRedisConnection } from '@/queue/redis';
 import { waGatewayService } from '@/services/wa-gateway.service';
 
@@ -21,7 +22,29 @@ const MANAGER_ROLE_NAMES = [
   'KESISWAAN',
   'WAKA_KESISWAAN',
 ];
-const MANAGER_POSITION_CODES = ['KEPALA_SEKOLAH', 'HUMAS', 'WAKA_HUMAS', 'KESISWAAN', 'WAKA_KESISWAAN'];
+const MANAGER_POSITION_CODES = [STRUKTUR_CODES.KEPALA_SEKOLAH, STRUKTUR_CODES.TU_HUMAS, 'HUMAS', 'WAKA_HUMAS'];
+
+const UNIT_TO_POSITION_CODES: Record<string, string[]> = {
+  KURIKULUM: [STRUKTUR_CODES.KURIKULUM, STRUKTUR_CODES.TU_KURIKULUM, 'WAKA_KURIKULUM'],
+  SARPRAS: [STRUKTUR_CODES.SARPRAS, STRUKTUR_CODES.TU_SARPRAS, STRUKTUR_CODES.TOOLMAN, 'WAKA_SARPRAS'],
+  BPBK: [STRUKTUR_CODES.BPBK, 'KOORDINATOR_BK'],
+  BPBK_SRA: [STRUKTUR_CODES.BPBK, 'KOORDINATOR_BK'],
+  BK: [STRUKTUR_CODES.BPBK, 'KOORDINATOR_BK'],
+  KESISWAAN: [STRUKTUR_CODES.KESISWAAN, STRUKTUR_CODES.TU_KESISWAAN, STRUKTUR_CODES.KETUA_PEMBINA_TARUNA, 'WAKA_KESISWAAN'],
+  GERBANG: [STRUKTUR_CODES.GERBANG, STRUKTUR_CODES.KESISWAAN],
+  HUBIN: [STRUKTUR_CODES.HUBIN, STRUKTUR_CODES.TU_HUMAS, 'WAKA_HUBIN'],
+  HUMAS: [STRUKTUR_CODES.TU_HUMAS, STRUKTUR_CODES.HUBIN, 'HUMAS', 'WAKA_HUMAS'],
+  BKK: [STRUKTUR_CODES.BKK, STRUKTUR_CODES.HUBIN],
+  KAPROG: [STRUKTUR_CODES.KAPROG, STRUKTUR_CODES.KABENG],
+  TU_IT: [STRUKTUR_CODES.TU_IT],
+  TU_PERPUSTAKAAN: [STRUKTUR_CODES.TU_PERPUSTAKAAN],
+  TU: [STRUKTUR_CODES.TU_KEPALA, STRUKTUR_CODES.TU_PERSURATAN, STRUKTUR_CODES.TU_KEPEGAWAIAN, STRUKTUR_CODES.TU],
+  TU_KEUANGAN: [STRUKTUR_CODES.TU_KEUANGAN, STRUKTUR_CODES.BENDAHARA_BOS, STRUKTUR_CODES.BENDAHARA_BOPD],
+  TU_LAYANAN_KHUSUS: [STRUKTUR_CODES.TU_LAYANAN_KHUSUS, STRUKTUR_CODES.KOORDINATOR_EKOLOGI],
+  KOPERASI: [STRUKTUR_CODES.KETUA_KOPERASI, STRUKTUR_CODES.MANAJER_TOKO_KOPERASI, STRUKTUR_CODES.BENDAHARA_KOPERASI],
+  KEPALA_SEKOLAH: [STRUKTUR_CODES.KEPALA_SEKOLAH],
+  KEPSEK: [STRUKTUR_CODES.KEPALA_SEKOLAH],
+};
 
 // ─── ANTISPAM PUBLIK ─────────────────────────────────────────────────────────
 
@@ -161,7 +184,7 @@ async function resolvePhones(tenantId: string, userIds: string[]): Promise<Array
 
 export async function resolvePetugasUserIds(
   tenantId: string,
-  saran: { kotak_id: string; kategori_id: string | null; ditugaskan_ke: string | null }
+  saran: { kotak_id: string; kategori_id: string | null; ditugaskan_ke: string | null; unit_tujuan?: string | null }
 ): Promise<string[]> {
   const ids = new Set<string>();
   if (saran.ditugaskan_ke) ids.add(saran.ditugaskan_ke);
@@ -174,12 +197,26 @@ export async function resolvePetugasUserIds(
     select: { user_id: true },
   });
   petugas.forEach((p) => ids.add(p.user_id));
+  let resolvedUnit = saran.unit_tujuan || null;
   if (saran.kategori_id) {
     const kat = await prisma.saranKategori.findUnique({
       where: { id: saran.kategori_id },
-      select: { petugas_user_id: true },
+      select: { petugas_user_id: true, unit_tujuan: true },
     });
     if (kat?.petugas_user_id) ids.add(kat.petugas_user_id);
+    if (!resolvedUnit && kat?.unit_tujuan) resolvedUnit = kat.unit_tujuan;
+  }
+  if (resolvedUnit) {
+    const posCodes = UNIT_TO_POSITION_CODES[resolvedUnit.toUpperCase().trim()];
+    if (posCodes && posCodes.length > 0) {
+      const byUnit = await prisma.organizationalAssignment
+        .findMany({
+          where: { tenant_id: tenantId, is_active: true, Position: { code: { in: posCodes } } },
+          select: { user_id: true },
+        })
+        .catch(() => []);
+      byUnit.forEach((a) => a.user_id && ids.add(a.user_id));
+    }
   }
   return Array.from(ids);
 }
@@ -243,6 +280,41 @@ export async function notifyPetugasSaranBaru(tenantId: string, saranId: string):
     if (sent > 0) {
       await prisma.saranMasuk.update({ where: { id: s.id }, data: { notif_petugas_at: new Date() } });
     }
+  } catch {
+    // Non-blocking
+  }
+}
+
+export async function notifyDisposisiSaran(tenantId: string, saranId: string): Promise<void> {
+  try {
+    const s = await prisma.saranMasuk.findUnique({
+      where: { id: saranId },
+      include: { Kotak: { select: { nama: true } }, Kategori: { select: { nama: true } } },
+    });
+    if (!s) return;
+    const targets = new Set<string>();
+    if (s.ditugaskan_ke) targets.add(s.ditugaskan_ke);
+    if (s.unit_tujuan) {
+      const posCodes = UNIT_TO_POSITION_CODES[s.unit_tujuan.toUpperCase().trim()];
+      if (posCodes && posCodes.length > 0) {
+        const byUnit = await prisma.organizationalAssignment
+          .findMany({
+            where: { tenant_id: tenantId, is_active: true, Position: { code: { in: posCodes } } },
+            select: { user_id: true },
+          })
+          .catch(() => []);
+        byUnit.forEach((a) => a.user_id && targets.add(a.user_id));
+      }
+    }
+    if (targets.size === 0) return;
+    const msg =
+      `*DISPOSISI KOTAK SARAN*\n` +
+      `Tiket: ${s.kode_tiket}\n` +
+      `Judul: ${s.judul || s.Kotak.nama}\n` +
+      `${s.unit_tujuan ? `Unit Tujuan: ${s.unit_tujuan}\n` : ''}` +
+      `Prioritas: ${s.prioritas}\n\n` +
+      `Silakan buka menu Kotak Saran untuk menindaklanjuti.`;
+    await sendWaToUsers(tenantId, Array.from(targets), msg);
   } catch {
     // Non-blocking
   }

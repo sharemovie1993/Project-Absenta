@@ -3,7 +3,7 @@ import { prisma } from '@/utils/prisma';
 import { STRUKTUR_CODES } from '@/config/organization-structure';
 import { getRedisConnection } from '@/queue/redis';
 import { waGatewayService } from '@/services/wa-gateway.service';
-import { evaluateAntispam, notifyPetugasSaranBaru, resolveActivePeriode } from './saran-ops.service';
+import { evaluateAntispam, notifyDisposisiSaran, notifyPetugasSaranBaru, resolveActivePeriode } from './saran-ops.service';
 import {
   PKKS_D3_MAP,
   PKKS_D3_SUB_INDIKATORS,
@@ -1056,6 +1056,12 @@ export async function updateSaran(tenantId: string, actor: SaranActor, id: strin
     data.flag_alasan = null;
   }
   const updated = await prisma.saranMasuk.update({ where: { id }, data });
+  if (
+    (data.unit_tujuan !== undefined && data.unit_tujuan !== current.unit_tujuan && data.unit_tujuan) ||
+    (data.ditugaskan_ke !== undefined && data.ditugaskan_ke !== current.ditugaskan_ke && data.ditugaskan_ke)
+  ) {
+    void notifyDisposisiSaran(tenantId, updated.id);
+  }
   if (data.status && data.status !== current.status) {
     void notifyPengirim(tenantId, updated.id, `Status saran Anda (${updated.kode_tiket}) kini: ${data.status}.`);
   }
