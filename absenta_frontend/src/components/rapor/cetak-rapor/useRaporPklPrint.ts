@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { toast } from 'sonner';
 import { hubinApi } from '../../../api/hubin.api';
 import { raporApi } from '../../../api/rapor.api';
@@ -13,11 +13,12 @@ import {
 } from '../../../utils/print/modules/pdfSertifikatPkl';
 import { resolveCoverImageBase64 } from '../../../utils/print/rapor/raporShared';
 import { getStoredSertifikatSettings } from '../../hubin/PengaturanCetakSertifikatModal';
-import { resolveActiveBackPklSigners } from '../../hubin/PklSignaturesBlock';
+import { resolveActivePklSigners, resolveActiveBackPklSigners } from '../../hubin/PklSignaturesBlock';
 import { LegerStudent, AcademicYear, Semester } from '../../../types/cetakRapor.types';
 import { User, useAuthStore } from '../../../store/authStore';
 import { useRaporRenderStore } from '../../../store/raporRenderStore';
 import { useWaliKelasOptions } from '../../../hooks/useWaliKelasOptions';
+import { useDocumentSigners } from '../../../hooks/useDocumentSigners';
 
 export interface KelasOptionItem {
   id: string;
@@ -256,6 +257,24 @@ export function useRaporPklPrint({
   students = [],
 }: UseRaporPklPrintProps) {
   const { rawList: allWaliKelas } = useWaliKelasOptions({ onlyActive: true, tahunPelajaranId: activeYear?.id });
+  const selectedKelasObj = useMemo(
+    () => classList.find((c) => c.id === selectedKelas),
+    [classList, selectedKelas]
+  );
+  const selectedJurusanId = selectedKelasObj?.jurusan_id || selectedKelasObj?.jurusan?.id;
+  const docSigners = useDocumentSigners({
+    tahunPelajaranId: activeYear?.id,
+    jurusanId: selectedJurusanId,
+  });
+  const orgSigners = useMemo(
+    () => ({
+      kaprogName: docSigners.kaprog?.isAssigned ? docSigners.kaprog.personName : undefined,
+      kaprogNip: docSigners.kaprog?.isAssigned ? docSigners.kaprog.nip : undefined,
+      wakaHubinName: docSigners.wakaHubin?.isAssigned ? docSigners.wakaHubin.personName : undefined,
+      wakaHubinNip: docSigners.wakaHubin?.isAssigned ? docSigners.wakaHubin.nip : undefined,
+    }),
+    [docSigners]
+  );
   const [isBatchPklPrinting, setIsBatchPklPrinting] = useState(false);
   const [isBatchSertifikatPrinting, setIsBatchSertifikatPrinting] = useState(false);
   const [showLogoKananSertifikat, setShowLogoKananSertifikat] = useState<boolean>(() => {
@@ -749,12 +768,33 @@ export function useRaporPklPrint({
           progressPercent: 85,
         });
 
+        const isClassicExtended = printSettings.templateVariant === 'CLASSIC_EXTENDED';
         const { blobUrl, filename } = await generateSertifikatSinglePdf(certData, {
           logoDaerahBase64,
           logoSekolahBase64,
           showDudiName: printSettings.showDudiName,
           showPicName: printSettings.showPicName,
-          picJabatan: printSettings.overrideJabatan || certData.mitra.penanggung_jawab_jabatan,
+          picJabatan: printSettings.overrideJabatan || undefined,
+          templateVariant: isClassicExtended ? 'CLASSIC_EXTENDED' : 'CLASSIC_FORMAL',
+          showDefaultKop: printSettings.showDefaultKop,
+          customIntroText: printSettings.customIntroText,
+          customFooterNote: printSettings.customFooterNote,
+          periodeMulai: certData.tanggal_mulai,
+          periodeSelesai: certData.tanggal_selesai,
+          frontSigners: resolveActivePklSigners(
+            printSettings.sigPreset,
+            printSettings.customSigners,
+            certData,
+            {
+              showDudiName: printSettings.showDudiName,
+              showPicName: printSettings.showPicName,
+              overrideJabatan: printSettings.overrideJabatan,
+              kaprogName: orgSigners.kaprogName,
+              kaprogNip: orgSigners.kaprogNip,
+              wakaHubinName: orgSigners.wakaHubinName,
+              wakaHubinNip: orgSigners.wakaHubinNip,
+            }
+          ),
           backSigners: resolveActiveBackPklSigners(
             printSettings.backSigPreset,
             printSettings.backCustomSigners,
@@ -763,6 +803,10 @@ export function useRaporPklPrint({
               showDudiName: printSettings.showDudiName,
               showPicName: printSettings.showPicName,
               overrideJabatan: printSettings.overrideJabatan,
+              kaprogName: orgSigners.kaprogName,
+              kaprogNip: orgSigners.kaprogNip,
+              wakaHubinName: orgSigners.wakaHubinName,
+              wakaHubinNip: orgSigners.wakaHubinNip,
             }
           ),
         });
@@ -936,6 +980,7 @@ export function useRaporPklPrint({
         total: certItems.length,
       });
 
+      const isClassicExtended = printSettings.templateVariant === 'CLASSIC_EXTENDED';
       const { blobUrl, filename } = await generateSertifikatBatchPdf(
         certItems,
         currentKelasObj?.nama_kelas || 'Kelas',
@@ -956,6 +1001,25 @@ export function useRaporPklPrint({
           showPicName: printSettings.showPicName,
           showDudiName: printSettings.showDudiName,
           picJabatan: printSettings.overrideJabatan || undefined,
+          templateVariant: isClassicExtended ? 'CLASSIC_EXTENDED' : 'CLASSIC_FORMAL',
+          showDefaultKop: printSettings.showDefaultKop,
+          customIntroText: printSettings.customIntroText,
+          customFooterNote: printSettings.customFooterNote,
+          resolveFrontSigners: (item) =>
+            resolveActivePklSigners(
+              printSettings.sigPreset,
+              printSettings.customSigners,
+              item,
+              {
+                showDudiName: printSettings.showDudiName,
+                showPicName: printSettings.showPicName,
+                overrideJabatan: printSettings.overrideJabatan,
+                kaprogName: orgSigners.kaprogName,
+                kaprogNip: orgSigners.kaprogNip,
+                wakaHubinName: orgSigners.wakaHubinName,
+                wakaHubinNip: orgSigners.wakaHubinNip,
+              }
+            ),
           resolveBackSigners: (item) =>
             resolveActiveBackPklSigners(
               printSettings.backSigPreset,
@@ -965,6 +1029,10 @@ export function useRaporPklPrint({
                 showDudiName: printSettings.showDudiName,
                 showPicName: printSettings.showPicName,
                 overrideJabatan: printSettings.overrideJabatan,
+                kaprogName: orgSigners.kaprogName,
+                kaprogNip: orgSigners.kaprogNip,
+                wakaHubinName: orgSigners.wakaHubinName,
+                wakaHubinNip: orgSigners.wakaHubinNip,
               }
             ),
         }
