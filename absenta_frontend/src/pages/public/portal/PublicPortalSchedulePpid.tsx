@@ -1,14 +1,10 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  Clock,
-  MapPin,
   FileText,
   Download,
   Building2,
-  User,
   Calendar,
   ShieldCheck,
-  Loader2,
   FolderOpen,
 } from 'lucide-react';
 import {
@@ -17,6 +13,7 @@ import {
   PublicPpidDocument,
 } from '../../../api/public-portal.api';
 import { PublicPpidServiceBar } from './PublicPpidServiceBar';
+import { StudentWeeklyScheduleWidget } from '../../../components/dashboard/roles/siswa/components/StudentWeeklyScheduleWidget';
 
 interface PublicPortalSchedulePpidProps {
   initialSchedule: PublicScheduleOverview | null;
@@ -31,7 +28,6 @@ export const PublicPortalSchedulePpid: React.FC<PublicPortalSchedulePpidProps> =
 }) => {
   const [scheduleData, setScheduleData] = useState<PublicScheduleOverview | null>(initialSchedule);
   const [loadingClass, setLoadingClass] = useState(false);
-  const [selectedDay, setSelectedDay] = useState<string>('ALL');
 
   const handleClassChange = async (kelasId: string) => {
     setLoadingClass(true);
@@ -47,11 +43,26 @@ export const PublicPortalSchedulePpid: React.FC<PublicPortalSchedulePpidProps> =
     }
   };
 
-  const daysOrder = ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT'];
-  const filteredSlots =
-    scheduleData?.schedules.filter((s) =>
-      selectedDay === 'ALL' ? true : s.hari === selectedDay
-    ) || [];
+  const selectedClass = useMemo(
+    () => scheduleData?.classes.find((c) => c.id === scheduleData.selected_class_id) || null,
+    [scheduleData]
+  );
+
+  const mappedSchedules = useMemo(() => {
+    return (scheduleData?.schedules || []).map((slot) => ({
+      id: slot.id,
+      hari: slot.hari,
+      slot_index: slot.slot_index,
+      jam_mulai: slot.jam_mulai,
+      jam_selesai: slot.jam_selesai,
+      mapel_id: slot.nama_mapel,
+      mapel_nama: slot.nama_mapel,
+      guru_id: slot.nama_guru,
+      guru_nama: slot.nama_guru,
+      jenis_kegiatan: slot.jenis_kegiatan,
+      unit_nama: slot.nama_ruangan || undefined,
+    }));
+  }, [scheduleData]);
 
   return (
     <section id="ppid" className="py-20 bg-white border-t border-slate-200/80">
@@ -94,69 +105,13 @@ export const PublicPortalSchedulePpid: React.FC<PublicPortalSchedulePpidProps> =
               )}
             </div>
 
-            {/* Day Filter Tabs */}
-            <div className="flex flex-wrap items-center gap-2">
-              {['ALL', ...daysOrder].map((day) => (
-                <button
-                  key={day}
-                  onClick={() => setSelectedDay(day)}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all ${
-                    selectedDay === day
-                      ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  {day === 'ALL' ? 'Semua Hari (Senin - Jumat)' : day}
-                </button>
-              ))}
-            </div>
-
-            {/* Schedule Cards */}
-            {loadingClass ? (
-              <div className="py-12 text-center">
-                <Loader2 className="w-7 h-7 text-blue-600 animate-spin mx-auto" />
-                <p className="text-xs text-slate-500 mt-2">Memuat jadwal pelajaran kelas...</p>
-              </div>
-            ) : filteredSlots.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {filteredSlots.map((slot) => (
-                  <div
-                    key={slot.id}
-                    className="bg-slate-50/90 hover:bg-white rounded-2xl p-4 border border-slate-200 hover:border-blue-300 transition-all flex flex-col justify-between gap-3"
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-100 text-blue-800">
-                          HARI {slot.hari} • SESI {slot.slot_index}
-                        </span>
-                        <span className="text-xs font-bold text-slate-600 flex items-center gap-1">
-                          <Clock className="w-3.5 h-3.5 text-blue-600" />
-                          {slot.jam_mulai} - {slot.jam_selesai}
-                        </span>
-                      </div>
-                      <h4 className="text-sm font-bold text-slate-900 leading-snug">
-                        {slot.nama_mapel}
-                      </h4>
-                    </div>
-
-                    <div className="pt-2.5 border-t border-slate-200/70 flex items-center justify-between text-[11px] text-slate-600">
-                      <span className="flex items-center gap-1 truncate max-w-[55%]">
-                        <User className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                        <span className="truncate">{slot.nama_guru}</span>
-                      </span>
-                      <span className="flex items-center gap-1 font-semibold text-emerald-700 truncate">
-                        <MapPin className="w-3.5 h-3.5 flex-shrink-0" />
-                        <span className="truncate">{slot.nama_ruangan}</span>
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="p-8 rounded-2xl bg-slate-50 border border-slate-200 text-center text-xs text-slate-500">
-                Jadwal pelajaran untuk pilihan kelas/hari ini sedang disinkronisasi oleh Wakasek Kurikulum.
-              </div>
-            )}
+            {/* Komponen Jadwal Mingguan Per Kelas (sama dengan Dashboard Siswa) */}
+            <StudentWeeklyScheduleWidget
+              kelasId={scheduleData.selected_class_id || undefined}
+              kelasNama={selectedClass?.nama_kelas || 'Kelas'}
+              schedulesOverride={mappedSchedules}
+              isLoadingOverride={loadingClass}
+            />
 
             {/* Master Ruangan & Denah Kapasitas Strip */}
             {scheduleData.rooms.length > 0 && (

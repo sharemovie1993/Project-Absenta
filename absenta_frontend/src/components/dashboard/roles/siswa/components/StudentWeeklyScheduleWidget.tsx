@@ -10,6 +10,9 @@ interface StudentWeeklyScheduleWidgetProps {
   kelasId?: string;
   kelasNama?: string;
   className?: string;
+  /** Mode eksternal (mis. Portal Publik) tanpa memanggil API terautentikasi. */
+  schedulesOverride?: any[];
+  isLoadingOverride?: boolean;
 }
 
 const ALL_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
@@ -18,14 +21,18 @@ export const StudentWeeklyScheduleWidget: React.FC<StudentWeeklyScheduleWidgetPr
   kelasId,
   kelasNama: propKelasNama,
   className,
+  schedulesOverride,
+  isLoadingOverride,
 }) => {
   const { user } = useAuthStore();
+  const useExternalData = schedulesOverride !== undefined;
   const effectiveKelasId = kelasId || (user as any)?.siswa_profile?.kelas_id || (user as any)?.kelas_id;
   const effectiveKelasNama = propKelasNama || (user as any)?.siswa_profile?.Kelas?.nama_kelas || (user as any)?.kelas_nama || 'Kelas';
 
   // Fetch Class Schedule (backend automatically scopes to student's class if role === SISWA)
-  const { data: scheduleRes, isLoading } = useQuery({
+  const { data: scheduleRes, isLoading: isQueryLoading } = useQuery({
     queryKey: ['jadwal-kbm', 'student-weekly', effectiveKelasId],
+    enabled: !useExternalData,
     queryFn: async () => {
       try {
         const myRes = await getMyJadwalKBM({ hari: 'ALL' });
@@ -44,11 +51,16 @@ export const StudentWeeklyScheduleWidget: React.FC<StudentWeeklyScheduleWidgetPr
     gcTime: 10 * 60 * 1000,
   });
 
+  const isLoading = useExternalData ? Boolean(isLoadingOverride) : isQueryLoading;
+
   const rawSchedules: JadwalKBM[] = useMemo(() => {
+    if (useExternalData) {
+      return Array.isArray(schedulesOverride) ? schedulesOverride : [];
+    }
     const data = scheduleRes?.data ?? scheduleRes;
     const list: JadwalKBM[] = Array.isArray(data) ? data : (Array.isArray((data as any)?.data) ? (data as any).data : []);
     return list;
-  }, [scheduleRes]);
+  }, [useExternalData, schedulesOverride, scheduleRes]);
 
   // Selected cell item for popup modal
   const [selectedItem, setSelectedItem] = useState<{
@@ -117,9 +129,9 @@ export const StudentWeeklyScheduleWidget: React.FC<StudentWeeklyScheduleWidgetPr
 
         if (
           nextItem &&
-          String(nextItem.mapel_id || '') === String(item.mapel_id || '') &&
-          String(nextItem.unit_pengajaran_id || '') === String(item.unit_pengajaran_id || '') &&
-          String(nextItem.guru_id || '') === String(item.guru_id || '') &&
+          String(nextItem.mapel_id || nextItem.mapel_nama || '') === String(item.mapel_id || item.mapel_nama || '') &&
+          String(nextItem.unit_pengajaran_id || nextItem.unit_nama || '') === String(item.unit_pengajaran_id || item.unit_nama || '') &&
+          String(nextItem.guru_id || nextItem.guru_nama || '') === String(item.guru_id || item.guru_nama || '') &&
           String(nextItem.guru_pelaksana_id || '') === String(item.guru_pelaksana_id || '') &&
           String(nextItem.jenis_kegiatan || '').toUpperCase() === String(item.jenis_kegiatan || '').toUpperCase()
         ) {
