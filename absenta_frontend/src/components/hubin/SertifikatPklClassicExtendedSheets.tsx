@@ -441,7 +441,7 @@ export const SertifikatPklClassicExtendedBackSheet: React.FC<SertifikatModernRen
 
           {/* Bagian Bawah: Keterangan Nilai + Tanda Tangan */}
           {backSigners.length >= 2 ? (
-            <div className="mx-10 space-y-1 pt-1 font-sans">
+            <div className="mx-10 space-y-3 pt-5 font-sans">
               <div className="border border-black px-2.5 py-0.5 flex flex-wrap items-center justify-center gap-x-4 text-[9px]">
                 <span className="italic font-semibold">Keterangan nilai:</span>
                 {legendRows?.map((lr) => (
@@ -458,7 +458,7 @@ export const SertifikatPklClassicExtendedBackSheet: React.FC<SertifikatModernRen
               />
             </div>
           ) : (
-            <div className="mx-10 flex items-start justify-between pt-1 font-sans">
+            <div className="mx-10 flex items-start justify-between pt-6 font-sans">
               <div className="pl-4">
                 <div className="italic text-[9.5px] mb-0.5">Keterangan nilai:</div>
                 <table className="border-collapse border border-black text-[9px] text-black">

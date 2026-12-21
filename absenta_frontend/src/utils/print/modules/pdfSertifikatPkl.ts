@@ -1154,7 +1154,7 @@ export const renderSertifikatBack = (
     });
 
     const extTableEndY = (doc as any).lastAutoTable?.finalY ?? 150;
-    const extFooterY = extTableEndY + 2.8;
+    const extFooterY = Math.min(163, extTableEndY + 8.5);
     const extKota = data.sekolah?.kota || '';
     const extTanggalTerbit =
       data.tanggal_terbit ||
