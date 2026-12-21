@@ -276,6 +276,7 @@ export const resolveServiceCatalogGroupKey = (itemOrSlug: any): string => {
     if (s.includes('PAKET LENGKAP') || s.includes('PAKET_LENGKAP') || s.includes('ALL-IN-ONE') || s.includes('ALL_IN_ONE')) {
       return 'SAAS_GROUP_PAKET_LENGKAP';
     }
+    if (s.includes('WEB_SEKOLAH') || s.includes('WEB SEKOLAH') || s.includes('WEBS')) return 'SAAS_GROUP_WEB_SEKOLAH';
     if (s.includes('WHATSAPP') || s.includes('WA')) return 'SAAS_GROUP_WHATSAPP';
     if (s.includes('HUBIN') || s.includes('PKL') || s.includes('INDUSTRI')) return 'SAAS_GROUP_HUBIN';
     if (s.includes('KOPERASI') || s.includes('COOPERATIVE') || s.includes('KANTIN')) return 'SAAS_GROUP_KOPERASI';
@@ -365,6 +366,16 @@ export const resolveServiceCatalogGroupKey = (itemOrSlug: any): string => {
   // 7b. Ujian Online CBT
   if (nameUpper.includes('CBT') || nameUpper.includes('UJIAN ONLINE') || idUpper.includes('CBT') || serviceCodeUpper === 'CBT' || moduleUpper === 'CBT') {
     return 'SAAS_GROUP_CBT';
+  }
+
+  // 7c. Web Sekolah Integrated (Hosting + Domain .sch.id)
+  if (
+    nameUpper.includes('WEB SEKOLAH') ||
+    idUpper.startsWith('WEBS') ||
+    serviceCodeUpper === 'WEB_SEKOLAH' ||
+    moduleUpper === 'WEB_SEKOLAH'
+  ) {
+    return 'SAAS_GROUP_WEB_SEKOLAH';
   }
 
   // 8. Presensi Multi-Sesi

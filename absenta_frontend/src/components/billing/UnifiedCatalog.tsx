@@ -22,6 +22,7 @@ import {
   Laptop,
   ChevronLeft,
   ChevronRight,
+  Globe,
 } from 'lucide-react';
 
 import { Button } from '../ui';
@@ -68,6 +69,7 @@ const CATEGORY_TABS = [
   { id: 'SARPRAS', label: 'Sarpras & Aset', icon: Package },
   { id: 'BPBK', label: 'BP/BK & Konseling', icon: HeartHandshake },
   { id: 'WHATSAPP', label: 'WhatsApp Gateway', icon: MessageCircle },
+  { id: 'WEB_SEKOLAH', label: 'Web Sekolah & Domain', icon: Globe },
   { id: 'HARDWARE', label: 'Server & Hardware', icon: Server },
 ];
 
@@ -400,6 +402,13 @@ export const UnifiedCatalog: React.FC<UnifiedCatalogProps> = ({
           imageUrl = '/assets/modules/inventory.png';
           cleanDescription = 'Pendataan aset inventaris sekolah, barcode QR barang, jadwal pemeliharaan, & peminjaman alat.';
           highlightBadge = 'Barcode & Aset Sekolah';
+        } else if (groupKey === 'SAAS_GROUP_WEB_SEKOLAH') {
+          categoryKey = 'WEB_SEKOLAH';
+          moduleName = 'Web Sekolah & Domain';
+          cleanBaseName = 'Web Sekolah Integrated (.sch.id + Hosting + SSL)';
+          imageUrl = '/assets/modules/absensi.png';
+          cleanDescription = 'Website resmi sekolah terintegrasi live data Absenta (KOSP, Jadwal, Jurusan, BKK/TEFA, PPID, Denah) lengkap dengan Cloud Hosting & Domain .sch.id.';
+          highlightBadge = 'Hosting + Domain .sch.id';
         } else if (groupKey === 'SAAS_GROUP_CBT') {
           categoryKey = 'CBT';
           moduleName = 'Ujian Online (CBT)';
