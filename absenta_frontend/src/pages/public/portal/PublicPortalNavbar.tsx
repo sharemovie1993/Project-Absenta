@@ -195,7 +195,7 @@ export const PublicPortalNavbar: React.FC<PublicPortalNavbarProps> = ({
         label: 'Ketarunaan & Kedisiplinan',
         description: 'Statistik pembinaan karakter siswa',
         icon: ShieldCheck,
-        onClick: () => handleAction(() => navigate(`/portal/${tenantSlug}/ketarunaan`)),
+        onClick: () => handleAction(() => navigate(`/portal/${tenantSlug}/program/ketarunaan`)),
       });
     }
     if (tenantSlug && insight?.enabled?.kaih) {
@@ -204,7 +204,7 @@ export const PublicPortalNavbar: React.FC<PublicPortalNavbarProps> = ({
         label: '7 Kebiasaan Anak Indonesia Hebat',
         description: 'Capaian pembiasaan harian (KAIH)',
         icon: Sparkles,
-        onClick: () => handleAction(() => navigate(`/portal/${tenantSlug}/kaih`)),
+        onClick: () => handleAction(() => navigate(`/portal/${tenantSlug}/program/kaih`)),
       });
     }
     if (tenantSlug && insight?.enabled?.ekologi) {
@@ -213,7 +213,7 @@ export const PublicPortalNavbar: React.FC<PublicPortalNavbarProps> = ({
         label: 'Gerakan Ekologi & Adiwiyata',
         description: 'Aksi lingkungan hidup sekolah',
         icon: Compass,
-        onClick: () => handleAction(() => navigate(`/portal/${tenantSlug}/ekologi`)),
+        onClick: () => handleAction(() => navigate(`/portal/${tenantSlug}/program/ekologi`)),
       });
     }
 
@@ -308,7 +308,7 @@ export const PublicPortalNavbar: React.FC<PublicPortalNavbarProps> = ({
             icon: GraduationCap,
             onClick: () =>
               tenantSlug && insight?.enabled?.eskul
-                ? handleAction(() => navigate(`/portal/${tenantSlug}/eskul`))
+                ? handleAction(() => navigate(`/portal/${tenantSlug}/program/eskul`))
                 : handleNavigateSection('kalender'),
           },
           {
