@@ -1,6 +1,7 @@
 import React from 'react';
 import { Award, BookOpen, Layers, Users, Sparkles } from 'lucide-react';
 import { PublicProgram, PublicSchoolProfile } from '../../../api/public-portal.api';
+import { resolveProfilePhotoUrl } from '../../../lib/utils';
 
 interface PublicPortalProgramsProps {
   programs: PublicProgram[];
@@ -32,7 +33,19 @@ export const PublicPortalPrograms: React.FC<PublicPortalProgramsProps> = ({ prog
         {/* Programs Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {programs.map((prog) => {
-            const cardColor = prog.warna || '#2563EB';
+            const cardColor = prog.warna && prog.warna.toLowerCase() !== '#ffffff' ? prog.warna : '#2563EB';
+            const badgeText =
+              prog.kode?.trim() ||
+              prog.singkatan?.trim() ||
+              prog.nama
+                .split(/\s+/)
+                .filter(Boolean)
+                .slice(0, 3)
+                .map((w) => w[0]?.toUpperCase() || '')
+                .join('') ||
+              'JURUSAN';
+            const resolvedLogo = prog.logo_url ? resolveProfilePhotoUrl(prog.logo_url) : null;
+
             return (
               <div
                 key={prog.id}
@@ -45,15 +58,33 @@ export const PublicPortalPrograms: React.FC<PublicPortalProgramsProps> = ({ prog
                 />
 
                 <div className="space-y-4">
-                  {/* Badge & Code */}
-                  <div className="flex items-center justify-between">
-                    <span
-                      style={{ color: cardColor, backgroundColor: `${cardColor}15` }}
-                      className="px-2.5 py-1 rounded-lg text-xs font-extrabold tracking-wide uppercase"
-                    >
-                      {prog.kode || prog.singkatan || 'JURUSAN'}
-                    </span>
-                    <span className="text-[11px] font-medium text-slate-400 flex items-center gap-1">
+                  {/* Logo, Badge & Duration */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      {resolvedLogo ? (
+                        <div className="w-12 h-12 rounded-xl border border-slate-200/80 bg-slate-50/70 p-1.5 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
+                          <img
+                            src={resolvedLogo}
+                            alt={`Logo ${prog.nama}`}
+                            className="w-full h-full object-contain group-hover:scale-105 transition-transform"
+                          />
+                        </div>
+                      ) : (
+                        <div
+                          style={{ color: cardColor, backgroundColor: `${cardColor}15` }}
+                          className="w-12 h-12 rounded-xl border border-slate-200/60 flex items-center justify-center shrink-0 font-extrabold text-xs tracking-wide uppercase"
+                        >
+                          {badgeText}
+                        </div>
+                      )}
+                      <span
+                        style={{ color: cardColor, backgroundColor: `${cardColor}15` }}
+                        className="px-2.5 py-1 rounded-lg text-xs font-extrabold tracking-wide uppercase"
+                      >
+                        {badgeText}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-medium text-slate-400 flex items-center gap-1 shrink-0 pt-1">
                       <Layers className="w-3.5 h-3.5" />
                       {prog.durasi_jurusan === '4_TAHUN' ? 'Program 4 Tahun' : 'Program 3 Tahun'}
                     </span>
