@@ -303,6 +303,8 @@ export const KotakSaranView: React.FC<UniversalKotakSaranViewProps> = React.memo
                             tenantSlug={tenantSlug}
                             onSubmitted={() => {
                               void queryClient.invalidateQueries({ queryKey: ['saran-saya'] });
+                              void queryClient.invalidateQueries({ queryKey: ['saran-inbox'] });
+                              void queryClient.invalidateQueries({ queryKey: ['saran-inbox-stats'] });
                             }}
                           />
                         </div>

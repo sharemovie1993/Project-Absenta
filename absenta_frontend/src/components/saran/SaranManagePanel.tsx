@@ -162,6 +162,8 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
       void queryClient.invalidateQueries({ queryKey: ['saran-inbox'] });
       void queryClient.invalidateQueries({ queryKey: ['saran-inbox-stats'] });
       void queryClient.invalidateQueries({ queryKey: ['saran-kotak-tersedia'] });
+      void queryClient.invalidateQueries({ queryKey: ['saran-pkks-presets'] });
+      void queryClient.invalidateQueries({ queryKey: ['saran-saya'] });
       if (selectedId) {
         void queryClient.invalidateQueries({ queryKey: ['saran-inbox-detail', selectedId] });
       }
