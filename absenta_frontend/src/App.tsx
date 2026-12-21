@@ -1942,6 +1942,15 @@ function UnauthedGate() {
   const isAppPortalDomain = hostname === 'app.absenta.id' || 
                             hostname === 'portal.absenta.id';
 
+  const isIpAddress = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname);
+  const isAbsentaSubdomain = hostname.endsWith('.absenta.id');
+  const isCustomSchoolDomain =
+    Boolean(hostname) &&
+    !isMarketingDomain &&
+    !isAppPortalDomain &&
+    !isIpAddress &&
+    !isAbsentaSubdomain;
+
   // Jalur khusus dokumen tetap ke portal login jika belum terautentikasi
   if (path.startsWith('/documents')) {
     return <Navigate to="/login" replace />;
@@ -1957,6 +1966,15 @@ function UnauthedGate() {
     if (path === '/' || path === '') {
       return <Navigate to="/register-tenant" replace />;
     }
+  }
+
+  // Untuk custom domain sekolah (misal smkn1plered.sch.id), root '/' langsung membuka Web Publik Sekolah
+  if (isCustomSchoolDomain && (path === '/' || path === '')) {
+    return (
+      <Suspense fallback={null}>
+        <PublicPortalPage />
+      </Suspense>
+    );
   }
 
   // Untuk subdomain tenant sekolah (seperti smkn1cibinong.absenta.id) atau On-Premise, arahkan ke Portal Login Sekolah (/login)

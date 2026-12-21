@@ -70,17 +70,21 @@ export const PublicPortalPage: React.FC = () => {
   const { tenantSlug } = useParams<{ tenantSlug: string }>();
   const navigate = useNavigate();
 
-  // Active Slug fallback (if accessed without param, try query or window.location.hostname)
+  // Active Slug fallback (custom_domain -> explicit slug -> query -> subdomain)
   const queryParams = new URLSearchParams(window.location.search);
   const querySlug = queryParams.get('tenant') || queryParams.get('sekolah') || queryParams.get('slug');
+  const cleanHost = window.location.hostname.toLowerCase().replace(/^www\./, '');
+  const isIpHost = /^\d{1,3}(\.\d{1,3}){3}$/.test(cleanHost);
+  const isLocalHost = cleanHost === 'localhost' || cleanHost === '127.0.0.1';
 
   const resolvedSlug =
     tenantSlug ||
     querySlug ||
-    (window.location.hostname.includes('smkn1pld') ? 'smkn1pld' : null) ||
-    (window.location.hostname.includes('.absenta.id')
-      ? window.location.hostname.split('.')[0]
-      : 'smkn1pld') ||
+    (!isLocalHost && !isIpHost && !cleanHost.endsWith('.absenta.id') && cleanHost !== 'absenta.id'
+      ? cleanHost
+      : null) ||
+    (cleanHost.includes('smkn1pld') ? 'smkn1pld' : null) ||
+    (cleanHost.endsWith('.absenta.id') ? cleanHost.split('.')[0] : 'smkn1pld') ||
     'smkn1pld';
 
   const [loading, setLoading] = useState(true);

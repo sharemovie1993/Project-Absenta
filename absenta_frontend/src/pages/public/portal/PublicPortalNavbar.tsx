@@ -493,6 +493,13 @@ export const PublicPortalNavbar: React.FC<PublicPortalNavbarProps> = ({
               },
             ]
           : []),
+        {
+          id: 'login-portal',
+          label: 'Login Sistem Absenta',
+          description: 'Masuk untuk Guru, Siswa, Staf & Orang Tua',
+          icon: ShieldCheck,
+          onClick: () => handleAction(() => navigate('/login')),
+        },
       ],
     });
 
