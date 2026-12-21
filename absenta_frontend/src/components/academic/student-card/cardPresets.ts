@@ -35,6 +35,15 @@ export const V2_VCOORDS = {
     qrcode_x: 270, qrcode_y: 480,
 };
 
+// Modern Lanyard layout (curved header + circular photo with dual arc + 2-column bottom data & QR)
+export const V3_LANYARD_COORDS = {
+    photo_width: 24, photo_height: 24, qrcode_width: 15, qrcode_height: 15,
+    photo_x: 113, photo_y: 132,
+    data_x:  18,  data_y:  356,
+    qrcode_x: 248, qrcode_y: 472,
+    header_x: 0, header_y: -14,
+};
+
 export interface CardPreset extends Partial<StudentCardConfig> {
   name: string;
 }
@@ -127,6 +136,21 @@ export const CARD_PRESETS: CardPreset[] = [
         header_height: 38,
         card_title: 'KARTU PELAJAR',
         ...V2_VCOORDS,
+    },
+    {
+        name: 'Vertical - Versi 3 (Modern Lanyard)',
+        template: 'vertical',
+        primary_color: '#e11d48', secondary_color: '#ffffff',
+        header_bg_color: '#0f172a', header_text_color: '#ffffff',
+        footer_bg_color: '#0f172a',
+        header_style: 'wave', footer_style: 'solid',
+        footer_height: 5,
+        card_pattern: 'solid', card_pattern_opacity: 100,
+        show_photo: true, show_qrcode: true,
+        photo_shape: 'circle',
+        header_height: 30,
+        card_title: 'KARTU PELAJAR',
+        ...V3_LANYARD_COORDS,
     },
 ];
 

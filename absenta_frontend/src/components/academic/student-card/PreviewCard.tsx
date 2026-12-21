@@ -52,10 +52,12 @@ export const PreviewCard: React.FC<PreviewCardProps> = React.memo(({
     onDragEnd
 }) => {
     const isVertical = config.template === 'vertical';
-    const isCenteredCircle = isVertical && config.photo_shape === 'circle';
+    const isModernLanyard = isVertical && config.selected_preset === 'Vertical - Versi 3 (Modern Lanyard)';
+    const isCenteredCircle = isVertical && config.photo_shape === 'circle' && !isModernLanyard;
     const isLegacyVerticalV1 =
         isVertical &&
         !isCenteredCircle &&
+        !isModernLanyard &&
         config.photo_y === 200 &&
         config.data_y === 420 &&
         config.qrcode_x === 270 &&
@@ -308,7 +310,7 @@ export const PreviewCard: React.FC<PreviewCardProps> = React.memo(({
           )}
 
           {/* Card Title (Draggable) */}
-          {!isCenteredCircle && (
+          {!isCenteredCircle && !isModernLanyard && (
             <motion.div
               drag
               dragMomentum={false}
@@ -341,8 +343,9 @@ export const PreviewCard: React.FC<PreviewCardProps> = React.memo(({
                 cursor: 'move',
                 zIndex: 15,
                 padding: `${3 * EDITOR_SCALE}px ${3 * EDITOR_SCALE}px`,
-                maxWidth: isCenteredCircle ? `${190 * EDITOR_SCALE}px` : (isVertical ? `${126 * EDITOR_SCALE}px` : `${160 * EDITOR_SCALE}px`),
-                overflow: isVertical && !isCenteredCircle ? 'hidden' : undefined,
+                width: isModernLanyard ? `${width - 36}px` : undefined,
+                maxWidth: isModernLanyard ? `${width - 36}px` : (isCenteredCircle ? `${190 * EDITOR_SCALE}px` : (isVertical ? `${126 * EDITOR_SCALE}px` : `${160 * EDITOR_SCALE}px`)),
+                overflow: (isVertical && !isCenteredCircle) ? 'hidden' : undefined,
                 textAlign: isCenteredCircle ? 'center' : undefined,
                 display: 'flex',
                 flexDirection: 'column',
@@ -350,6 +353,49 @@ export const PreviewCard: React.FC<PreviewCardProps> = React.memo(({
             }}
             className="mt-0 border border-transparent hover:border-dashed hover:border-slate-300 hover:bg-slate-50/50 dark:hover:bg-slate-900/50 rounded-xl transition-all duration-200"
           >
+            {isModernLanyard ? (
+              <div style={{ display: 'grid', gridTemplateColumns: '48% 52%', gap: `${8 * EDITOR_SCALE}px`, alignItems: 'start' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: `${4.5 * EDITOR_SCALE}px`, fontSize: `${config.student_details_font_size * EDITOR_SCALE}pt` }}>
+                  <div>
+                    <div style={{ fontSize: `${3.6 * EDITOR_SCALE}px`, fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.1em', color: isDarkBg ? 'rgba(255,255,255,0.55)' : '#334155' }}>
+                      {displayStudent.isGuruCard ? 'NIP / NUPTK :' : 'NIS :'}
+                    </div>
+                    <div className={`font-bold tabular-nums ${isDarkBg ? 'text-slate-100' : 'text-slate-800'}`}>{displayStudent.nip || (displayStudent.isGuruCard ? '-' : displayStudent.nis || '-')}</div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: `${3.6 * EDITOR_SCALE}px`, fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.1em', color: isDarkBg ? 'rgba(255,255,255,0.55)' : '#334155' }}>
+                      {displayStudent.isGuruCard ? 'Fungsi / PTK :' : 'NISN :'}
+                    </div>
+                    <div className={`font-bold tabular-nums ${isDarkBg ? 'text-slate-100' : 'text-slate-800'}`}>{displayStudent.isGuruCard ? displayStudent.jenisPtk : (displayStudent.nisn || '-')}</div>
+                  </div>
+                  {!displayStudent.isGuruCard && displayStudent.jurusanNama && (
+                    <div>
+                      <div style={{ fontSize: `${3.6 * EDITOR_SCALE}px`, fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.1em', color: isDarkBg ? 'rgba(255,255,255,0.55)' : '#334155' }}>Jurusan :</div>
+                      <div className={`font-bold ${isDarkBg ? 'text-slate-100' : 'text-slate-800'}`}>{displayStudent.jurusanNama}</div>
+                    </div>
+                  )}
+                  <div>
+                    <div style={{ fontSize: `${3.6 * EDITOR_SCALE}px`, fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.1em', color: isDarkBg ? 'rgba(255,255,255,0.55)' : '#334155' }}>
+                      {displayStudent.isGuruCard ? 'Status :' : 'Kelas :'}
+                    </div>
+                    <div className={`font-bold ${isDarkBg ? 'text-slate-100' : 'text-slate-800'}`}>{displayStudent.isGuruCard ? (displayStudent.statusPegawai || 'Aktif') : displayStudent.kelasStripped}</div>
+                  </div>
+                </div>
+                <div style={{ paddingTop: `${2 * EDITOR_SCALE}px`, paddingRight: `${4 * EDITOR_SCALE}px` }}>
+                  <div style={{ fontSize: `${3.4 * EDITOR_SCALE}px`, fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.14em', color: isDarkBg ? 'rgba(255,255,255,0.5)' : '#64748b', marginBottom: `${2 * EDITOR_SCALE}px` }}>
+                    {resolvedCardTitle}
+                  </div>
+                  <div style={{ fontSize: `${getDynamicNameFontSize(displayStudent.nama, config.student_name_font_size) * EDITOR_SCALE}pt`, lineHeight: 1.15 }} className={`font-extrabold ${isDarkBg ? 'text-white' : 'text-slate-900'}`}>
+                    {displayStudent.nama}
+                  </div>
+                  <div style={{ fontSize: `${(config.student_details_font_size || 7.5) * EDITOR_SCALE}pt`, fontWeight: 800, color: config.primary_color || '#e11d48', marginTop: `${2 * EDITOR_SCALE}px` }}>
+                    {displayStudent.isGuruCard ? displayStudent.jenisPtk : (displayStudent.kelasStripped || displayStudent.jurusanNama || '-')}
+                  </div>
+                  <div style={{ width: `${14 * EDITOR_SCALE}px`, height: `${1.5 * EDITOR_SCALE}px`, backgroundColor: config.primary_color || '#e11d48', borderRadius: '999px', marginTop: `${3 * EDITOR_SCALE}px` }} />
+                </div>
+              </div>
+            ) : (
+            <>
             {/* NAMA SISWA / GURU */}
             <div style={{ fontSize: `${getDynamicNameFontSize(displayStudent.nama, config.student_name_font_size) * EDITOR_SCALE}pt`, textAlign: isCenteredCircle ? 'center' : undefined }}>
                 <div style={{ fontSize: `${3.5 * EDITOR_SCALE}px`, fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.15em', marginBottom: `${0.5 * EDITOR_SCALE}px`, color: isDarkBg ? 'rgba(255,255,255,0.5)' : config.primary_color || '#64748b', textAlign: isCenteredCircle ? 'center' : undefined }}>
@@ -411,7 +457,30 @@ export const PreviewCard: React.FC<PreviewCardProps> = React.memo(({
                   </>
                 )}
             </div>
+            </>
+            )}
           </motion.div>
+
+          {/* Dual Accent Arcs behind Modern Lanyard Circular Photo */}
+          {isModernLanyard && config.show_photo && (
+            <div
+              className="pointer-events-none"
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                transform: `translate(${(resolvedPhotoX || 0) - 10}px, ${(resolvedPhotoY || 0) - 10}px)`,
+                width: `${photoW + 20}px`,
+                height: `${photoW + 20}px`,
+                zIndex: 18,
+              }}
+            >
+              <svg viewBox="0 0 100 100" className="w-full h-full">
+                <circle cx="50" cy="50" r="45" fill="none" stroke={config.primary_color || '#e11d48'} strokeWidth="8" strokeDasharray="78 205" strokeDashoffset="-12" strokeLinecap="round" />
+                <circle cx="50" cy="50" r="45" fill="none" stroke="#fb923c" strokeWidth="8" strokeDasharray="78 205" strokeDashoffset="130" strokeLinecap="round" />
+              </svg>
+            </div>
+          )}
 
           {/* Draggable Photo */}
           {config.show_photo && (

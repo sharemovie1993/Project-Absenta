@@ -51,10 +51,12 @@ export const PrintableCard: React.FC<PrintableCardProps> = React.memo(({
 }) => {
     const dim = computeSmartCardDimensions(config);
     const isVertical = config.template === 'vertical';
-    const isCenteredCircle = isVertical && config.photo_shape === 'circle';
+    const isModernLanyard = isVertical && config.selected_preset === 'Vertical - Versi 3 (Modern Lanyard)';
+    const isCenteredCircle = isVertical && config.photo_shape === 'circle' && !isModernLanyard;
     const isLegacyVerticalV1 =
         isVertical &&
         !isCenteredCircle &&
+        !isModernLanyard &&
         config.photo_y === 200 &&
         config.data_y === 420 &&
         config.qrcode_x === 270 &&
@@ -294,7 +296,7 @@ export const PrintableCard: React.FC<PrintableCardProps> = React.memo(({
             )}
 
             {/* Card Title — sits exactly below header for non-centered layouts */}
-            {!isCenteredCircle && (
+            {!isCenteredCircle && !isModernLanyard && (
               <div
                 className="absolute w-full text-center pointer-events-none z-10"
                 style={{ 
@@ -319,14 +321,58 @@ export const PrintableCard: React.FC<PrintableCardProps> = React.memo(({
                     transform: `translate(${dataX_MM}mm, ${dataY_MM}mm)`,
                     zIndex: 15,
                     padding: '3px 3px',
-                    maxWidth: isCenteredCircle ? '190px' : (isVertical ? '126px' : '160px'),
-                    overflow: isVertical && !isCenteredCircle ? 'hidden' : undefined,
+                    width: isModernLanyard ? `${widthMM - 4.8}mm` : undefined,
+                    maxWidth: isModernLanyard ? `${widthMM - 4.8}mm` : (isCenteredCircle ? '190px' : (isVertical ? '126px' : '160px')),
+                    overflow: (isVertical && !isCenteredCircle) ? 'hidden' : undefined,
                     textAlign: isCenteredCircle ? 'center' : undefined,
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '2px'
                 }}
             >
+                {isModernLanyard ? (
+                  <div style={{ display: 'grid', gridTemplateColumns: '48% 52%', gap: '8px', alignItems: 'start' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4.5px', fontSize: `${config.student_details_font_size}pt` }}>
+                      <div>
+                        <div style={{ fontSize: '3.6px', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.1em', color: isDarkBg ? 'rgba(255,255,255,0.55)' : '#334155' }}>
+                          {displayStudent.isGuruCard ? 'NIP / NUPTK :' : 'NIS :'}
+                        </div>
+                        <div style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: isDarkBg ? '#f1f5f9' : '#1e293b' }}>{displayStudent.nip || (displayStudent.isGuruCard ? '-' : displayStudent.nis || '-')}</div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: '3.6px', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.1em', color: isDarkBg ? 'rgba(255,255,255,0.55)' : '#334155' }}>
+                          {displayStudent.isGuruCard ? 'Fungsi / PTK :' : 'NISN :'}
+                        </div>
+                        <div style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: isDarkBg ? '#f1f5f9' : '#1e293b' }}>{displayStudent.isGuruCard ? displayStudent.jenisPtk : (displayStudent.nisn || '-')}</div>
+                      </div>
+                      {!displayStudent.isGuruCard && displayStudent.jurusanNama && (
+                        <div>
+                          <div style={{ fontSize: '3.6px', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.1em', color: isDarkBg ? 'rgba(255,255,255,0.55)' : '#334155' }}>Jurusan :</div>
+                          <div style={{ fontWeight: 700, color: isDarkBg ? '#f1f5f9' : '#1e293b' }}>{displayStudent.jurusanNama}</div>
+                        </div>
+                      )}
+                      <div>
+                        <div style={{ fontSize: '3.6px', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.1em', color: isDarkBg ? 'rgba(255,255,255,0.55)' : '#334155' }}>
+                          {displayStudent.isGuruCard ? 'Status :' : 'Kelas :'}
+                        </div>
+                        <div style={{ fontWeight: 700, color: isDarkBg ? '#f1f5f9' : '#1e293b' }}>{displayStudent.isGuruCard ? (displayStudent.statusPegawai || 'Aktif') : displayStudent.kelasStripped}</div>
+                      </div>
+                    </div>
+                    <div style={{ paddingTop: '2px', paddingRight: '4px' }}>
+                      <div style={{ fontSize: '3.4px', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.14em', color: isDarkBg ? 'rgba(255,255,255,0.5)' : '#64748b', marginBottom: '2px' }}>
+                        {resolvedCardTitle}
+                      </div>
+                      <div style={{ fontSize: `${getDynamicNameFontSize(displayStudent.nama, config.student_name_font_size)}pt`, lineHeight: 1.15, fontWeight: 800, color: isDarkBg ? '#ffffff' : '#0f172a' }}>
+                        {displayStudent.nama}
+                      </div>
+                      <div style={{ fontSize: `${config.student_details_font_size || 7.5}pt`, fontWeight: 800, color: config.primary_color || '#e11d48', marginTop: '2px' }}>
+                        {displayStudent.isGuruCard ? displayStudent.jenisPtk : (displayStudent.kelasStripped || displayStudent.jurusanNama || '-')}
+                      </div>
+                      <div style={{ width: '14px', height: '1.5px', backgroundColor: config.primary_color || '#e11d48', borderRadius: '999px', marginTop: '3px' }} />
+                    </div>
+                  </div>
+                ) : (
+                <>
                 {/* NAMA SISWA / GURU */}
                 <div style={{ fontSize: `${getDynamicNameFontSize(displayStudent.nama, config.student_name_font_size)}pt`, textAlign: isCenteredCircle ? 'center' : undefined }}>
                     <div style={{ fontSize: '3.5px', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.15em', marginBottom: '0.5px', color: isDarkBg ? 'rgba(255,255,255,0.5)' : config.primary_color || '#64748b', textAlign: isCenteredCircle ? 'center' : undefined }}>
@@ -383,7 +429,29 @@ export const PrintableCard: React.FC<PrintableCardProps> = React.memo(({
                       </>
                     )}
                 </div>
+                </>
+                )}
             </div>
+
+            {/* Dual Accent Arcs behind Modern Lanyard Circular Photo */}
+            {isModernLanyard && config.show_photo && (
+                <div
+                    style={{
+                        position: 'absolute',
+                        left: 0,
+                        top: 0,
+                        transform: `translate(${photoX_MM - 1.3}mm, ${photoY_MM - 1.3}mm)`,
+                        width: `${photoW + 2.6}mm`,
+                        height: `${photoW + 2.6}mm`,
+                        zIndex: 18,
+                    }}
+                >
+                    <svg viewBox="0 0 100 100" className="w-full h-full">
+                        <circle cx="50" cy="50" r="45" fill="none" stroke={config.primary_color || '#e11d48'} strokeWidth="8" strokeDasharray="78 205" strokeDashoffset="-12" strokeLinecap="round" />
+                        <circle cx="50" cy="50" r="45" fill="none" stroke="#fb923c" strokeWidth="8" strokeDasharray="78 205" strokeDashoffset="130" strokeLinecap="round" />
+                    </svg>
+                </div>
+            )}
 
             {/* Photo */}
             {config.show_photo && (
