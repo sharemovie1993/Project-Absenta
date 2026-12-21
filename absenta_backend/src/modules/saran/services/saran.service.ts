@@ -94,13 +94,20 @@ const POSITION_TO_UNIT_TUJUAN: Record<string, string[]> = {
   TU_SARPRAS: ['SARPRAS'],
   BPBK: ['BPBK', 'BPBK_SRA', 'BK'],
   KOORDINATOR_BK: ['BPBK', 'BPBK_SRA', 'BK'],
-  KESISWAAN: ['KESISWAAN'],
-  WAKA_KESISWAAN: ['KESISWAAN'],
-  HUBIN: ['HUBIN', 'HUMAS'],
-  WAKA_HUBIN: ['HUBIN', 'HUMAS'],
+  KESISWAAN: ['KESISWAAN', 'KEAMANAN'],
+  WAKA_KESISWAAN: ['KESISWAAN', 'KEAMANAN'],
+  HUBIN: ['HUBIN', 'HUMAS', 'BKK'],
+  WAKA_HUBIN: ['HUBIN', 'HUMAS', 'BKK'],
+  BKK: ['BKK', 'HUBIN'],
+  KAPROG: ['KAPROG'],
+  KAPRODI: ['KAPROG'],
+  KOPERASI: ['KOPERASI'],
+  PERPUSTAKAAN: ['PERPUSTAKAAN'],
+  IT_CBT: ['IT_CBT'],
   TU_PERSURATAN: ['TU'],
   TU_KEPEGAWAIAN: ['TU'],
-  TU_KEUANGAN: ['TU'],
+  TU_KEUANGAN: ['TU', 'KEUANGAN'],
+  BENDAHARA: ['KEUANGAN', 'TU'],
   TU_KESISWAAN: ['TU', 'KESISWAAN'],
 };
 
@@ -114,11 +121,21 @@ async function resolveActorUnitTargets(tenantId: string, actor: SaranActor): Pro
     units.add('BPBK_SRA');
     units.add('BK');
   }
-  if (r.includes('KESISWAAN')) units.add('KESISWAAN');
+  if (r.includes('KESISWAAN')) {
+    units.add('KESISWAAN');
+    units.add('KEAMANAN');
+  }
   if (r.includes('HUBIN') || r.includes('HUMAS')) {
     units.add('HUBIN');
     units.add('HUMAS');
+    units.add('BKK');
   }
+  if (r.includes('BKK')) units.add('BKK');
+  if (r.includes('KAPROG') || r.includes('KAPRODI')) units.add('KAPROG');
+  if (r.includes('KOPERASI')) units.add('KOPERASI');
+  if (r.includes('PERPUSTAKAAN') || r.includes('PUSTAKAWAN')) units.add('PERPUSTAKAAN');
+  if (r.includes('CBT') || r.includes('TEKNISI') || r.includes('LAB')) units.add('IT_CBT');
+  if (r.includes('KEUANGAN') || r.includes('BENDAHARA')) units.add('KEUANGAN');
   if (r === 'TU' || r.startsWith('TU_') || r === 'TATA_USAHA') units.add('TU');
 
   if (actor.userId) {
@@ -434,7 +451,17 @@ const DEFAULT_KATEGORI = [
   { nama: 'Akademik & Pembelajaran', unit_tujuan: 'KURIKULUM' },
   { nama: 'Sarana & Prasarana', unit_tujuan: 'SARPRAS' },
   { nama: 'Kesiswaan & Karakter', unit_tujuan: 'KESISWAAN' },
+  { nama: 'Bimbingan Konseling & Pengaduan (SRA)', unit_tujuan: 'BPBK_SRA' },
+  { nama: 'PKL, Kunjungan Industri & Dunia Kerja', unit_tujuan: 'HUBIN' },
+  { nama: 'Lowongan Kerja & Penelusuran Alumni (BKK)', unit_tujuan: 'BKK' },
+  { nama: 'Bengkel, Lab & Praktik Kejuruan', unit_tujuan: 'KAPROG' },
+  { nama: 'Jaringan WiFi, Lab Komputer & Ujian CBT', unit_tujuan: 'IT_CBT' },
+  { nama: 'Perpustakaan & Literasi Sekolah', unit_tujuan: 'PERPUSTAKAAN' },
   { nama: 'Layanan & Administrasi', unit_tujuan: 'TU' },
+  { nama: 'Keuangan & Pembayaran Sekolah', unit_tujuan: 'KEUANGAN' },
+  { nama: 'Kantin, Koperasi & Kebersihan Lingkungan', unit_tujuan: 'KOPERASI' },
+  { nama: 'Keamanan, Parkir & Tata Tertib Gerbang', unit_tujuan: 'KEAMANAN' },
+  { nama: 'Kebijakan Sekolah & Apresiasi Pimpinan', unit_tujuan: 'KEPSEK' },
   { nama: 'Lainnya', unit_tujuan: 'HUMAS' },
 ];
 
@@ -503,6 +530,28 @@ export async function ensureDefaultKotak(tenantId: string) {
         },
       },
     });
+  } else {
+    // Sinkronkan kategori default yang belum ada pada kotak 'saran-umum' eksisting tanpa menimpa kategori kustom
+    const defaultKotak = await prisma.saranKotak.findFirst({
+      where: { tenant_id: tenantId, slug: 'saran-umum' },
+      include: { Kategori: { select: { nama: true, urutan: true } } },
+    });
+    if (defaultKotak) {
+      const existingNames = new Set(defaultKotak.Kategori.map((k) => k.nama.trim().toLowerCase()));
+      const missing = DEFAULT_KATEGORI.filter((k) => !existingNames.has(k.nama.trim().toLowerCase()));
+      if (missing.length > 0) {
+        const baseUrutan = defaultKotak.Kategori.reduce((max, k) => Math.max(max, k.urutan), -1) + 1;
+        await prisma.saranKategori.createMany({
+          data: missing.map((k, idx) => ({
+            tenant_id: tenantId,
+            kotak_id: defaultKotak.id,
+            nama: k.nama,
+            unit_tujuan: k.unit_tujuan,
+            urutan: baseUrutan + idx,
+          })),
+        });
+      }
+    }
   }
   await migrateLegacySraReports(tenantId);
 }

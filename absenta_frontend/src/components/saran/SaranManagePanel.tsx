@@ -993,6 +993,7 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
                           <label className="block text-[10px] font-bold text-slate-500 mb-1">Unit Tujuan</label>
                           <input
                             type="text"
+                            list="saran-unit-tujuan-list"
                             defaultValue={detailItem.unit_tujuan || ''}
                             onBlur={(e) => {
                               const next = e.target.value.trim();
@@ -1000,9 +1001,27 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
                                 void handleUpdateItem({ unit_tujuan: next || null }, 'Unit tujuan diperbarui.');
                               }
                             }}
-                            placeholder="HUMAS / SARPRAS / BK"
+                            placeholder="HUMAS / SARPRAS / BPBK_SRA / KAPROG"
                             className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
                           />
+                          <datalist id="saran-unit-tujuan-list">
+                            <option value="HUMAS">Humas &amp; Informasi Publik</option>
+                            <option value="KURIKULUM">Kurikulum &amp; Pembelajaran</option>
+                            <option value="KESISWAAN">Kesiswaan &amp; Karakter</option>
+                            <option value="SARPRAS">Sarana &amp; Prasarana</option>
+                            <option value="TU">Tata Usaha &amp; Administrasi</option>
+                            <option value="HUBIN">Hubungan Industri &amp; PKL</option>
+                            <option value="BKK">Bursa Kerja Khusus &amp; Alumni</option>
+                            <option value="BPBK">Bimbingan &amp; Konseling</option>
+                            <option value="BPBK_SRA">Satgas SRA &amp; Anti-Bullying</option>
+                            <option value="KAPROG">Kepala Program / Bengkel Jurusan</option>
+                            <option value="IT_CBT">IT, WiFi, Lab &amp; CBT</option>
+                            <option value="PERPUSTAKAAN">Perpustakaan &amp; Literasi</option>
+                            <option value="KOPERASI">Koperasi &amp; Kantin Sekolah</option>
+                            <option value="KEUANGAN">Keuangan &amp; Bendahara</option>
+                            <option value="KEAMANAN">Keamanan &amp; Ketertiban Gerbang</option>
+                            <option value="KEPSEK">Kepala Sekolah / Pimpinan</option>
+                          </datalist>
                         </div>
 
                         <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-2 pt-1">

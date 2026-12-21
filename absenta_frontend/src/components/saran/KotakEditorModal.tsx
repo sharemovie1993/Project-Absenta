@@ -45,16 +45,23 @@ const AUDIENS_OPTIONS: Array<{ id: SaranAudiens; label: string }> = [
   { id: 'ALUMNI', label: 'Alumni' },
 ];
 
-const UNIT_OPTIONS = [
-  'HUMAS',
-  'KURIKULUM',
-  'KESISWAAN',
-  'SARPRAS',
-  'TU',
-  'HUBIN',
-  'BPBK',
-  'KEPSEK',
-  'KOPERASI',
+const UNIT_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: 'HUMAS', label: 'Humas & Informasi Publik (HUMAS)' },
+  { value: 'KURIKULUM', label: 'Kurikulum & Pembelajaran (KURIKULUM)' },
+  { value: 'KESISWAAN', label: 'Kesiswaan & Karakter (KESISWAAN)' },
+  { value: 'SARPRAS', label: 'Sarana & Prasarana (SARPRAS)' },
+  { value: 'TU', label: 'Tata Usaha & Administrasi (TU)' },
+  { value: 'HUBIN', label: 'Hubungan Industri & PKL (HUBIN)' },
+  { value: 'BKK', label: 'Bursa Kerja Khusus & Alumni (BKK)' },
+  { value: 'BPBK', label: 'Bimbingan & Konseling (BPBK)' },
+  { value: 'BPBK_SRA', label: 'Satgas SRA & Anti-Bullying (BPBK_SRA)' },
+  { value: 'KAPROG', label: 'Kepala Program / Bengkel Jurusan (KAPROG)' },
+  { value: 'IT_CBT', label: 'IT, WiFi, Lab & CBT (IT_CBT)' },
+  { value: 'PERPUSTAKAAN', label: 'Perpustakaan & Literasi (PERPUSTAKAAN)' },
+  { value: 'KOPERASI', label: 'Koperasi & Kantin Sekolah (KOPERASI)' },
+  { value: 'KEUANGAN', label: 'Keuangan & Bendahara (KEUANGAN)' },
+  { value: 'KEAMANAN', label: 'Keamanan & Ketertiban Gerbang (KEAMANAN)' },
+  { value: 'KEPSEK', label: 'Kepala Sekolah / Pimpinan (KEPSEK)' },
 ];
 
 const COLOR_SWATCHES = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#14b8a6'];
@@ -660,8 +667,8 @@ export const KotakEditorModal: React.FC<KotakEditorModalProps> = ({
                         className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
                       >
                         {UNIT_OPTIONS?.map((u) => (
-                          <option key={u} value={u}>
-                            Unit: {u}
+                          <option key={u.value} value={u.value}>
+                            {u.label}
                           </option>
                         ))}
                       </select>
