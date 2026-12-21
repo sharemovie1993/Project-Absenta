@@ -159,41 +159,84 @@ export const WebSekolahArticlesTab: React.FC<WebSekolahArticlesTabProps> = ({
       </div>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
-          <div className="relative w-full max-w-4xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
-            <div className="bg-slate-900 text-white p-6 flex items-center justify-between">
-              <h3 className="text-base font-bold">
-                {editingId ? 'Edit Warta Publik' : 'Tulis Warta Baru'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="text-slate-400 hover:text-white cursor-pointer"
-              >
-                ✕
-              </button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-3 bg-slate-950/75 backdrop-blur-sm animate-in fade-in">
+          <form
+            onSubmit={handleSave}
+            className="relative w-full h-full max-w-none bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col"
+          >
+            {/* Compact Top Action Bar */}
+            <div className="bg-slate-900 text-white px-5 py-3 flex items-center justify-between gap-4 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <Newspaper className="w-4 h-4 text-blue-400 shrink-0" />
+                <h3 className="text-sm font-bold truncate">
+                  {editingId ? 'Edit Warta Publik' : 'Tulis Warta Baru'}
+                </h3>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="px-3.5 py-1.5 rounded-lg border border-slate-700 text-xs font-bold text-slate-300 hover:bg-slate-800 cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold cursor-pointer shadow-sm"
+                >
+                  {editingId ? 'Simpan Perubahan' : 'Terbitkan Warta'}
+                </button>
+              </div>
             </div>
 
-            <form onSubmit={handleSave} className="p-6 overflow-y-auto space-y-4">
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700">Judul Warta:</label>
+            {/* Full-Width 2-Column Compact Editor Body */}
+            <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+              {/* Left: Title + Full-Height TinyMCE Editor */}
+              <div className="lg:col-span-9 flex flex-col min-h-0 p-4 gap-3 overflow-y-auto bg-white">
                 <input
                   type="text"
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold"
-                  placeholder="Contoh: SMKN 1 Plered Raih Juara 1 Lomba Nasional"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 shrink-0"
+                  placeholder="Judul Warta (Contoh: SMKN 1 Plered Raih Juara 1 Lomba Nasional)"
                 />
+
+                <div className="flex-1 min-h-[360px] rounded-xl overflow-hidden border border-slate-200 flex flex-col">
+                  <Editor
+                    tinymceScriptSrc="https://cdnjs.cloudflare.com/ajax/libs/tinymce/6.8.2/tinymce.min.js"
+                    value={content}
+                    onEditorChange={(nextContent) => setContent(nextContent)}
+                    init={{
+                      height: '100%',
+                      min_height: 360,
+                      menubar: false,
+                      promotion: false,
+                      branding: false,
+                      plugins: 'lists link image table',
+                      toolbar:
+                        'undo redo | blocks | bold italic underline strikethrough | alignleft aligncenter alignright alignjustify | bullist numlist blockquote | link image table | removeformat',
+                      content_style:
+                        'body { font-family: Inter, system-ui, -apple-system, sans-serif; font-size: 14px; line-height: 1.7; color: #1e293b; padding: 12px 16px; } p { margin: 0 0 12px 0; } img { max-width: 100%; height: auto; border-radius: 8px; }',
+                      placeholder: 'Tuliskan berita atau pengumuman lengkap di sini...',
+                    }}
+                  />
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              {/* Right: Compact Metadata Sidebar */}
+              <div className="lg:col-span-3 border-t lg:border-t-0 lg:border-l border-slate-200 bg-slate-50/70 p-4 space-y-3.5 overflow-y-auto">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Pengaturan Publikasi
+                </div>
+
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-700">Kategori:</label>
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800"
                   >
                     <option value="BERITA">BERITA</option>
                     <option value="PENGUMUMAN">PENGUMUMAN</option>
@@ -208,73 +251,43 @@ export const WebSekolahArticlesTab: React.FC<WebSekolahArticlesTabProps> = ({
                     type="text"
                     value={author}
                     onChange={(e) => setAuthor(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-800"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-700">URL Gambar Sampul (Cover):</label>
+                  <input
+                    type="text"
+                    value={cover}
+                    onChange={(e) => setCover(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono text-slate-800"
+                    placeholder="https://..."
+                  />
+                  {cover.trim() && (
+                    <div className="rounded-xl overflow-hidden border border-slate-200 bg-white h-28">
+                      <img
+                        src={cover.trim()}
+                        alt="Preview Sampul"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-700">Ringkasan Singkat (Excerpt):</label>
+                  <textarea
+                    rows={4}
+                    value={excerpt}
+                    onChange={(e) => setExcerpt(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 leading-relaxed"
+                    placeholder="Ringkasan 1-2 kalimat untuk preview card (opsional)..."
                   />
                 </div>
               </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700">URL Gambar Sampul (Cover Image):</label>
-                <input
-                  type="text"
-                  value={cover}
-                  onChange={(e) => setCover(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-mono"
-                  placeholder="https://..."
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700">Ringkasan Singkat (Excerpt):</label>
-                <textarea
-                  rows={2}
-                  value={excerpt}
-                  onChange={(e) => setExcerpt(e.target.value)}
-                  className="w-full px-4 py-2 rounded-xl border border-slate-200 text-xs"
-                  placeholder="Ringkasan 1-2 kalimat untuk preview card..."
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">Isi Konten Lengkap:</label>
-                <div className="rounded-xl overflow-hidden border border-slate-200">
-                  <Editor
-                    tinymceScriptSrc="https://cdnjs.cloudflare.com/ajax/libs/tinymce/6.8.2/tinymce.min.js"
-                    value={content}
-                    onEditorChange={(nextContent) => setContent(nextContent)}
-                    init={{
-                      height: 380,
-                      menubar: false,
-                      promotion: false,
-                      branding: false,
-                      plugins: 'lists link image table autoresize',
-                      toolbar:
-                        'undo redo | blocks | bold italic underline strikethrough | alignleft aligncenter alignright alignjustify | bullist numlist blockquote | link image table | removeformat',
-                      content_style:
-                        'body { font-family: Inter, system-ui, -apple-system, sans-serif; font-size: 14px; line-height: 1.7; color: #1e293b; padding: 10px 14px; } p { margin: 0 0 12px 0; } img { max-width: 100%; height: auto; border-radius: 8px; }',
-                      placeholder: 'Tuliskan berita atau pengumuman lengkap di sini...',
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
-                >
-                  Terbitkan Warta
-                </button>
-              </div>
-            </form>
-          </div>
+            </div>
+          </form>
         </div>
       )}
     </>
