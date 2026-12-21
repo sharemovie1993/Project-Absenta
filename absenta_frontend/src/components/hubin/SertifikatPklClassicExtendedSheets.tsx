@@ -52,7 +52,7 @@ export const SertifikatPklClassicExtendedFrontSheet: React.FC<SertifikatModernRe
         style={{ letterSpacing: 'normal' }}
       >
         {/* Bingkai Formal Tipis */}
-        <div className="w-full h-full border border-[#5a7aa8] px-10 py-6 flex flex-col justify-between box-border">
+        <div className="w-full h-full border border-[#5a7aa8] px-10 pt-[78px] pb-6 flex flex-col justify-between box-border">
           <div>
             {/* Kop Surat Resmi */}
             {showDefaultKop && (
@@ -257,7 +257,7 @@ export const SertifikatPklClassicExtendedBackSheet: React.FC<SertifikatModernRen
       >
         <div
           className={`w-full h-full border border-[#5a7aa8] ${
-            hasSectionC ? 'px-14 pt-7 pb-3' : 'px-16 pt-10 pb-5'
+            hasSectionC ? 'px-14 pt-14 pb-3' : 'px-16 pt-[76px] pb-5'
           } flex flex-col justify-between box-border`}
         >
           <div>

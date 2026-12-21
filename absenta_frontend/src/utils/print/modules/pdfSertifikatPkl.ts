@@ -528,10 +528,10 @@ export const renderSertifikatFront = (
     ? penilaian.predikat_pkl.toUpperCase()
     : getPredikatLabel(effectiveScore);
 
-  let lineY = 18;
+  let lineY = isExtended ? 33 : 18;
   if (!isExtended || showDefaultKop) {
     // A. Kop Surat - Strictly synchronized with PrintHeader.tsx
-    const kopStartY = 12;
+    const kopStartY = isExtended ? 27 : 12;
     const maxBoxW = 26;
     const maxBoxH = 26;
 
@@ -1010,7 +1010,7 @@ export const renderSertifikatBack = (
     doc.rect(8, 8, 281, 194);
     doc.setDrawColor(0, 0, 0);
 
-    const backTopOffset = ext.hasSectionC ? 4.5 : 7;
+    const backTopOffset = ext.hasSectionC ? 10.5 : 17;
     doc.setFont('Times', 'normal');
     doc.setFontSize(ext.hasSectionC ? 11 : 12);
     doc.text('Daftar Nilai', pageWidth / 2, 14.5 + backTopOffset, { align: 'center' });
