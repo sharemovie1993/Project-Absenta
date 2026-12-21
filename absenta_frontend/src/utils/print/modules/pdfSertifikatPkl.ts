@@ -666,13 +666,14 @@ export const renderSertifikatFront = (
     doc.text(`Nomor : ${nomorSertifikat}`, pageWidth / 2, titleY + 11.2, { align: 'center' });
 
     let curY = titleY + 18;
+    const introX = 56;
     doc.setFontSize(9.5);
     const introText = options?.customIntroText?.trim() || `Kepala ${ext.schoolTitleName} menerangkan bahwa:`;
-    doc.text(introText, 22, curY);
+    doc.text(introText, introX, curY);
 
-    const colLabelX = 36;
-    const colColonX = 95;
-    const colValX = 98;
+    const colLabelX = 72;
+    const colColonX = 148;
+    const colValX = 152;
     const gap = 4.9;
 
     curY += 6;
@@ -704,7 +705,7 @@ export const renderSertifikatFront = (
     doc.text(ext.student.jurusanNama || ext.student.programKeahlian || '-', colValX, curY);
 
     curY += gap + 1.2;
-    doc.text('Telah melaksanakan Praktik Kerja Lapangan (PKL) di:', 22, curY);
+    doc.text('Telah melaksanakan Praktik Kerja Lapangan (PKL) di:', introX, curY);
 
     curY += gap;
     doc.text('Nama Perusahaan /Instansi/Dunia Usaha', colLabelX, curY);
@@ -724,17 +725,17 @@ export const renderSertifikatFront = (
     doc.text(ext.waktuPelaksanaan, colValX, curY);
 
     curY += gap + 1.5;
-    doc.text(`dan telah memenuhi waktu : ${durasiJp} jam pelajaran (JP) dengan hasil : `, 22, curY);
+    doc.text(`dan telah memenuhi waktu : ${durasiJp} jam pelajaran (JP) dengan hasil : `, introX, curY);
     const prefixW = doc.getTextWidth(`dan telah memenuhi waktu : ${durasiJp} jam pelajaran (JP) dengan hasil : `);
     doc.setFont('Helvetica', 'bold');
-    doc.text(ext.predikatTitle, 22 + prefixW, curY);
+    doc.text(ext.predikatTitle, introX + prefixW, curY);
 
     curY += 5;
     doc.setFont('Helvetica', 'normal');
     const footerNote =
       options?.customFooterNote?.trim() ||
       'Sertifikat ini merupakan bagian yang tidak terpisahkan dari IJAZAH siswa yang bersangkutan.';
-    doc.text(footerNote, 22, curY);
+    doc.text(footerNote, introX, curY);
 
     const bottomY = Math.min(153, curY + 7);
     const frontSigners = options?.frontSigners && options.frontSigners.length > 0 ? options.frontSigners : null;
