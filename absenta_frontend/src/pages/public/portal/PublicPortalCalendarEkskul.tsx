@@ -63,7 +63,13 @@ export const PublicPortalCalendarEkskul: React.FC<PublicPortalCalendarEkskulProp
   }, [data]);
 
   const { pembiasaanList, ekskulList } = useMemo(() => {
-    const items = data?.ekskul || [];
+    const items = (data?.ekskul || []).filter((ek) => {
+      const tipeUpper = String(ek.tipe || '').trim().toUpperCase();
+      const namaTrim = String(ek.nama || '').trim();
+      if (tipeUpper === 'KBM' || tipeUpper.startsWith('KBM')) return false;
+      if (/^kbm(\b|\s|\d|[-_]|$)/i.test(namaTrim)) return false;
+      return true;
+    });
     const sortBySchedule = (a: (typeof items)[number], b: (typeof items)[number]) => {
       const dayDiff = getEarliestDayRank(a.jadwal_hari) - getEarliestDayRank(b.jadwal_hari);
       if (dayDiff !== 0) return dayDiff;

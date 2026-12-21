@@ -14,11 +14,11 @@ export class PublicPortalAcademicService {
    * Kalender Akademik & Katalog Ekstrakurikuler Publik (jumlah anggota riil dari DB).
    */
   public async getCalendarAndEkskul(tenantId: string): Promise<PublicCalendarAndEkskul> {
-    const cacheKey = `pub:calendar_ekskul:${tenantId}`;
+    const cacheKey = `pub:calendar_ekskul:v2:${tenantId}`;
     const cached = await getPublicCache<PublicCalendarAndEkskul>(cacheKey);
     if (cached) return cached;
 
-    const [activeTp, calEvents, ekskulMasters, jadwalKegiatans] = await Promise.all([
+    const [activeTp, calEvents, ekskulMastersRaw, jadwalKegiatans] = await Promise.all([
       prisma.tahunPelajaran
         .findFirst({ where: { tenant_id: tenantId, is_active: true }, select: { id: true, tahun: true } })
         .catch(() => null),
@@ -34,6 +34,15 @@ export class PublicPortalAcademicService {
         .catch(() => []),
       prisma.jadwalKegiatan.findMany({ where: { tenant_id: tenantId, aktif: true } }).catch(() => []),
     ]);
+
+    // Kecualikan kegiatan KBM reguler (KBM, KBM 1, KBM 2, dst.) agar tidak masuk daftar Ekstrakurikuler web sekolah
+    const ekskulMasters = ekskulMastersRaw.filter((ek) => {
+      const tipeUpper = String(ek.tipe || '').trim().toUpperCase();
+      const namaTrim = String(ek.nama || '').trim();
+      if (tipeUpper === 'KBM' || tipeUpper.startsWith('KBM')) return false;
+      if (/^kbm(\b|\s|\d|[-_]|$)/i.test(namaTrim)) return false;
+      return true;
+    });
 
     const jadwalByJenis = new Map<string, (typeof jadwalKegiatans)[number]>();
     for (const jk of jadwalKegiatans) {
