@@ -7,6 +7,14 @@ interface PublicPortalHeadmasterProps {
   profile: PublicSchoolProfile;
 }
 
+function sanitizeSambutanHtml(html: string): string {
+  return html
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+    .replace(/<iframe[\s\S]*?>[\s\S]*?<\/iframe>/gi, '')
+    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/javascript:/gi, '');
+}
+
 export const PublicPortalHeadmaster: React.FC<PublicPortalHeadmasterProps> = ({ profile }) => {
   const kepsekName = profile.kepala_sekolah || 'Kepala Sekolah';
   const kepsekNip = profile.nip_kepala ? `NIP. ${profile.nip_kepala}` : null;
@@ -18,6 +26,7 @@ export const PublicPortalHeadmaster: React.FC<PublicPortalHeadmasterProps> = ({ 
   const sambutan =
     profile.web_config?.sambutan_kepsek ||
     `Puji dan syukur kita panjatkan ke hadirat Tuhan Yang Maha Esa atas limpahan rahmat dan hidayah-Nya. Selamat datang di portal resmi ${profile.nama}. Lembaga pendidikan ini berkomitmen untuk senantiasa menyelenggarakan pelayanan pendidikan yang prima, inklusif, dan adaptif terhadap kemajuan era revolusi industri. Kami terus mendorong seluruh peserta didik untuk tidak hanya unggul secara akademis dan kejuruan, namun juga kokoh dalam integritas moral dan karakter kebangsaan. Mari bersama-sama kita wujudkan masa depan gemilang bagi generasi penerus bangsa.`;
+  const isHtmlSambutan = /<[a-z][\s\S]*>/i.test(sambutan);
 
   const visi =
     profile.web_config?.visi ||
@@ -73,9 +82,20 @@ export const PublicPortalHeadmaster: React.FC<PublicPortalHeadmasterProps> = ({ 
             <h4 className="text-lg sm:text-xl font-bold text-slate-900 leading-snug">
               Sambutan Kepala Sekolah
             </h4>
-            <div className="text-sm sm:text-base text-slate-600 leading-relaxed space-y-3 text-justify">
-              <p>{sambutan}</p>
-            </div>
+            {isHtmlSambutan ? (
+              <div
+                className="text-sm sm:text-base text-slate-600 leading-relaxed space-y-3 [&>p]:mb-3 [&>ul]:list-disc [&>ul]:pl-5 [&>ol]:list-decimal [&>ol]:pl-5"
+                dangerouslySetInnerHTML={{ __html: sanitizeSambutanHtml(sambutan) }}
+              />
+            ) : (
+              <div className="text-sm sm:text-base text-slate-600 leading-relaxed space-y-3 text-justify">
+                {sambutan.split(/\r?\n\r?\n/).map((para, idx) => (
+                  <p key={idx} className="whitespace-pre-line">
+                    {para}
+                  </p>
+                ))}
+              </div>
+            )}
             <div className="pt-2 flex items-center gap-3">
               <span className="w-8 h-0.5 bg-blue-600 rounded-full" />
               <span className="text-xs font-medium text-slate-400">
