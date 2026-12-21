@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Editor } from '@tinymce/tinymce-react';
 import { Newspaper, Plus, Eye, Trash2 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { publicPortalApi, type PublicArticleSummary } from '../../../api/public-portal.api';
@@ -36,7 +37,8 @@ export const WebSekolahArticlesTab: React.FC<WebSekolahArticlesTabProps> = ({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !content.trim()) {
+    const plainContent = content.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!title.trim() || !plainContent) {
       toast.error('Judul dan isi warta wajib diisi');
       return;
     }
@@ -46,7 +48,7 @@ export const WebSekolahArticlesTab: React.FC<WebSekolahArticlesTabProps> = ({
         title,
         category,
         cover_image: cover || null,
-        excerpt: excerpt || content.substring(0, 140),
+        excerpt: excerpt.trim() || plainContent.substring(0, 140),
         content,
         author_name: author,
       };
@@ -158,7 +160,7 @@ export const WebSekolahArticlesTab: React.FC<WebSekolahArticlesTabProps> = ({
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
-          <div className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+          <div className="relative w-full max-w-4xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
             <div className="bg-slate-900 text-white p-6 flex items-center justify-between">
               <h3 className="text-base font-bold">
                 {editingId ? 'Edit Warta Publik' : 'Tulis Warta Baru'}
@@ -233,16 +235,27 @@ export const WebSekolahArticlesTab: React.FC<WebSekolahArticlesTabProps> = ({
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700">Isi Konten Lengkap (HTML / Teks):</label>
-                <textarea
-                  rows={6}
-                  required
-                  value={content}
-                  onChange={(e) => setContent(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs leading-relaxed"
-                  placeholder="Tuliskan berita lengkap di sini..."
-                />
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">Isi Konten Lengkap:</label>
+                <div className="rounded-xl overflow-hidden border border-slate-200">
+                  <Editor
+                    tinymceScriptSrc="https://cdnjs.cloudflare.com/ajax/libs/tinymce/6.8.2/tinymce.min.js"
+                    value={content}
+                    onEditorChange={(nextContent) => setContent(nextContent)}
+                    init={{
+                      height: 380,
+                      menubar: false,
+                      promotion: false,
+                      branding: false,
+                      plugins: 'lists link image table autoresize',
+                      toolbar:
+                        'undo redo | blocks | bold italic underline strikethrough | alignleft aligncenter alignright alignjustify | bullist numlist blockquote | link image table | removeformat',
+                      content_style:
+                        'body { font-family: Inter, system-ui, -apple-system, sans-serif; font-size: 14px; line-height: 1.7; color: #1e293b; padding: 10px 14px; } p { margin: 0 0 12px 0; } img { max-width: 100%; height: auto; border-radius: 8px; }',
+                      placeholder: 'Tuliskan berita atau pengumuman lengkap di sini...',
+                    }}
+                  />
+                </div>
               </div>
 
               <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
