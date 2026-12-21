@@ -921,7 +921,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
                   </div>
                 }
               >
-                <KotakSaranView hideLayout defaultMode="kelola" />
+                <KotakSaranView hideLayout defaultMode="kelola" defaultUnitFilter={['KEPALA_SEKOLAH', 'KEPSEK']} />
               </Suspense>
             </div>
           )}

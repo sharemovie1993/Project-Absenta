@@ -395,6 +395,7 @@ export const saranApi = {
   async listInbox(params?: {
     kotak_id?: string;
     kategori_id?: string;
+    unit_tujuan?: string;
     status?: string;
     prioritas?: string;
     search?: string;
@@ -428,9 +429,12 @@ export const saranApi = {
     return res.data;
   },
 
-  async getInboxStats(kotakId?: string): Promise<SaranStatsData> {
+  async getInboxStats(kotakId?: string, unitTujuan?: string): Promise<SaranStatsData> {
+    const params: Record<string, string> = {};
+    if (kotakId) params.kotak_id = kotakId;
+    if (unitTujuan) params.unit_tujuan = unitTujuan;
     const res = await axiosInstance.get<ApiEnvelope<SaranStatsData>>('/saran/inbox/stats', {
-      params: kotakId ? { kotak_id: kotakId } : undefined,
+      params: Object.keys(params).length > 0 ? params : undefined,
     });
     return res.data.data;
   },

@@ -516,7 +516,7 @@ export const HubinDashboard: React.FC<HubinDashboardProps> = () => {
                 className={cn('w-full min-w-0', activeTab === 'kotak_saran' ? 'block' : 'hidden')}
               >
                 <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Kotak Saran...</div>}>
-                  <KotakSaranView hideLayout defaultMode="kelola" />
+                  <KotakSaranView hideLayout defaultMode="kelola" defaultUnitFilter={['HUBIN', 'BKK', 'HUMAS']} />
                 </Suspense>
               </div>
             )}

@@ -48,6 +48,7 @@ export interface SaranManagePanelProps {
   tenantSlug?: string;
   schoolName?: string;
   readOnly?: boolean;
+  defaultUnitFilter?: string[];
 }
 
 type ManageSubTab = 'dasbor' | 'inbox' | 'kelola';
@@ -67,7 +68,7 @@ const PRIORITAS_BADGE: Record<SaranPrioritas, string> = {
 };
 
 export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
-  ({ isManager, tenantSlug, schoolName, readOnly = false }) => {
+  ({ isManager, tenantSlug, schoolName, readOnly = false, defaultUnitFilter }) => {
     const queryClient = useQueryClient();
     const [subTab, setSubTab] = useState<ManageSubTab>('inbox');
     const [filterKotakId, setFilterKotakId] = useState<string>('');
@@ -76,6 +77,10 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
     const [filterTahunPelajaran, setFilterTahunPelajaran] = useState<string>('');
     const [filterOverdue, setFilterOverdue] = useState(false);
     const [filterModerasi, setFilterModerasi] = useState(false);
+    const [scopeToUnit, setScopeToUnit] = useState<boolean>(Boolean(defaultUnitFilter && defaultUnitFilter.length > 0));
+    const activeUnitParam = scopeToUnit && defaultUnitFilter && defaultUnitFilter.length > 0
+      ? defaultUnitFilter.join(',')
+      : undefined;
     const [exportingCsv, setExportingCsv] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -112,14 +117,15 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
     });
 
     const { data: statsData, isLoading: loadingStats } = useQuery({
-      queryKey: ['saran-inbox-stats', filterKotakId],
-      queryFn: () => saranApi.getInboxStats(filterKotakId || undefined),
+      queryKey: ['saran-inbox-stats', filterKotakId, activeUnitParam],
+      queryFn: () => saranApi.getInboxStats(filterKotakId || undefined, activeUnitParam),
     });
 
     const { data: inboxData, isLoading: loadingInbox } = useQuery({
       queryKey: [
         'saran-inbox',
         filterKotakId,
+        activeUnitParam,
         filterStatus,
         filterPrioritas,
         filterTahunPelajaran,
@@ -130,6 +136,7 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
       queryFn: () =>
         saranApi.listInbox({
           kotak_id: filterKotakId || undefined,
+          unit_tujuan: activeUnitParam,
           status: filterStatus || undefined,
           prioritas: filterPrioritas || undefined,
           tahun_pelajaran: filterTahunPelajaran.trim() || undefined,
@@ -366,6 +373,21 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
                 </button>
               );
             })}
+            {defaultUnitFilter && defaultUnitFilter.length > 0 && (
+              <button
+                type="button"
+                onClick={() => isManager && setScopeToUnit((v) => !v)}
+                disabled={!isManager}
+                title={isManager ? 'Klik untuk beralih antara Unit Dashboard ini dan Semua Unit' : 'Inbox difilter khusus unit ini'}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-colors ${
+                  scopeToUnit
+                    ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                    : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                } ${isManager ? 'cursor-pointer hover:opacity-90' : 'cursor-default'}`}
+              >
+                <span>{scopeToUnit ? `Unit: ${defaultUnitFilter[0]}` : 'Semua Unit'}</span>
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -1015,12 +1037,12 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
                             <option value="BPBK">Bimbingan &amp; Konseling</option>
                             <option value="BPBK_SRA">Satgas SRA &amp; Anti-Bullying</option>
                             <option value="KAPROG">Kepala Program / Bengkel Jurusan</option>
-                            <option value="IT_CBT">IT, WiFi, Lab &amp; CBT</option>
-                            <option value="PERPUSTAKAAN">Perpustakaan &amp; Literasi</option>
+                            <option value="TU_IT">IT, WiFi, Lab &amp; CBT</option>
+                            <option value="TU_PERPUSTAKAAN">Perpustakaan &amp; Literasi</option>
                             <option value="KOPERASI">Koperasi &amp; Kantin Sekolah</option>
-                            <option value="KEUANGAN">Keuangan &amp; Bendahara</option>
-                            <option value="KEAMANAN">Keamanan &amp; Ketertiban Gerbang</option>
-                            <option value="KEPSEK">Kepala Sekolah / Pimpinan</option>
+                            <option value="TU_KEUANGAN">Keuangan &amp; Bendahara</option>
+                            <option value="GERBANG">Keamanan &amp; Ketertiban Gerbang</option>
+                            <option value="KEPALA_SEKOLAH">Kepala Sekolah / Pimpinan</option>
                           </datalist>
                         </div>
 

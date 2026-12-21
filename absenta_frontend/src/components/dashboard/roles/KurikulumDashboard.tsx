@@ -1227,7 +1227,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
               className={cn('w-full min-w-0', activeTab === 'kotak_saran' ? 'block' : 'hidden')}
             >
               <Suspense fallback={<TabFallback label="Memuat Kotak Saran..." />}>
-                <KotakSaranView hideLayout defaultMode="kelola" />
+                <KotakSaranView hideLayout defaultMode="kelola" defaultUnitFilter={['KURIKULUM']} />
               </Suspense>
             </div>
           )}

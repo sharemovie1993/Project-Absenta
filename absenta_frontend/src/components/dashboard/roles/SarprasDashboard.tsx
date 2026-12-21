@@ -496,7 +496,7 @@ export const SarprasDashboard: React.FC<SarprasDashboardProps> = ({ user }) => {
                 className={cn('w-full min-w-0', activeTab === 'kotak_saran' ? 'block' : 'hidden')}
               >
                 <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Kotak Saran...</div>}>
-                  <KotakSaranView hideLayout defaultMode="kelola" />
+                  <KotakSaranView hideLayout defaultMode="kelola" defaultUnitFilter={['SARPRAS']} />
                 </Suspense>
               </div>
             )}

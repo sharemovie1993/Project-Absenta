@@ -594,7 +594,7 @@ export const KesiswaanDashboard: React.FC<KesiswaanDashboardProps> = ({ user }) 
                   </div>
                 }
               >
-                <KotakSaranView hideLayout defaultMode="kelola" />
+                <KotakSaranView hideLayout defaultMode="kelola" defaultUnitFilter={['KESISWAAN', 'GERBANG']} />
               </Suspense>
             </div>
           )}

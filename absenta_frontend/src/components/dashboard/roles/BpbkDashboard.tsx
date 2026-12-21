@@ -627,7 +627,7 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
                 className={cn('w-full min-w-0', activeTab === 'kotak_saran' ? 'block' : 'hidden')}
               >
                 <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Kotak Saran &amp; Disposisi SRA...</div>}>
-                  <KotakSaranView hideLayout defaultMode="kelola" />
+                  <KotakSaranView hideLayout defaultMode="kelola" defaultUnitFilter={['BPBK', 'BPBK_SRA', 'BK']} />
                 </Suspense>
               </div>
             )}

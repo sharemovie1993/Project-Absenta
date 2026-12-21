@@ -28,6 +28,7 @@ export interface UniversalKotakSaranViewProps {
   hideLayout?: boolean;
   readOnly?: boolean;
   defaultMode?: 'warga' | 'kelola';
+  defaultUnitFilter?: string[];
   parentMode?: boolean;
   onClose?: () => void;
 }
@@ -40,6 +41,7 @@ export const KotakSaranView: React.FC<UniversalKotakSaranViewProps> = React.memo
     hideLayout = false,
     readOnly = false,
     defaultMode = 'warga',
+    defaultUnitFilter,
     parentMode = false,
   }) => {
     const queryClient = useQueryClient();
@@ -181,6 +183,7 @@ export const KotakSaranView: React.FC<UniversalKotakSaranViewProps> = React.memo
             tenantSlug={tenantSlug}
             schoolName={schoolName}
             readOnly={readOnly}
+            defaultUnitFilter={defaultUnitFilter}
           />
         ) : (
           <div className="space-y-4">

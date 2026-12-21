@@ -56,12 +56,12 @@ const UNIT_OPTIONS: Array<{ value: string; label: string }> = [
   { value: 'BPBK', label: 'Bimbingan & Konseling (BPBK)' },
   { value: 'BPBK_SRA', label: 'Satgas SRA & Anti-Bullying (BPBK_SRA)' },
   { value: 'KAPROG', label: 'Kepala Program / Bengkel Jurusan (KAPROG)' },
-  { value: 'IT_CBT', label: 'IT, WiFi, Lab & CBT (IT_CBT)' },
-  { value: 'PERPUSTAKAAN', label: 'Perpustakaan & Literasi (PERPUSTAKAAN)' },
+  { value: 'TU_IT', label: 'IT, WiFi, Lab & CBT (TU_IT)' },
+  { value: 'TU_PERPUSTAKAAN', label: 'Perpustakaan & Literasi (TU_PERPUSTAKAAN)' },
   { value: 'KOPERASI', label: 'Koperasi & Kantin Sekolah (KOPERASI)' },
-  { value: 'KEUANGAN', label: 'Keuangan & Bendahara (KEUANGAN)' },
-  { value: 'KEAMANAN', label: 'Keamanan & Ketertiban Gerbang (KEAMANAN)' },
-  { value: 'KEPSEK', label: 'Kepala Sekolah / Pimpinan (KEPSEK)' },
+  { value: 'TU_KEUANGAN', label: 'Keuangan & Bendahara (TU_KEUANGAN)' },
+  { value: 'GERBANG', label: 'Keamanan & Ketertiban Gerbang (GERBANG)' },
+  { value: 'KEPALA_SEKOLAH', label: 'Kepala Sekolah / Pimpinan (KEPALA_SEKOLAH)' },
 ];
 
 const COLOR_SWATCHES = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#14b8a6'];

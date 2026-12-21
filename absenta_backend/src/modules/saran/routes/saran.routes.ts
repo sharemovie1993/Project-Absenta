@@ -161,7 +161,7 @@ export async function saranRoutes(fastify: any) {
       return { success: false, message: 'Gagal mengekspor Kotak Saran.' };
     }
   });
-  fastify.get('/inbox/stats', pre, wrap(async (req, tenantId, actor) => getStats(tenantId, actor, req.query?.kotak_id)));
+  fastify.get('/inbox/stats', pre, wrap(async (req, tenantId, actor) => getStats(tenantId, actor, req.query?.kotak_id, req.query?.unit_tujuan)));
   fastify.get('/inbox/akses', pre, wrap(async (_req, tenantId, actor) => hasInboxAccess(tenantId, actor)));
   fastify.get('/inbox/:id', pre, wrap(async (req, tenantId, actor) => getSaranDetail(tenantId, actor, String(req.params.id))));
   fastify.patch('/inbox/:id', pre, wrap(async (req, tenantId, actor) => updateSaran(tenantId, actor, String(req.params.id), req.body || {})));

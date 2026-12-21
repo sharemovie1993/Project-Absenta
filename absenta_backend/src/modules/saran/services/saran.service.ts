@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { prisma } from '@/utils/prisma';
+import { STRUKTUR_CODES } from '@/config/organization-structure';
 import { getRedisConnection } from '@/queue/redis';
 import { waGatewayService } from '@/services/wa-gateway.service';
 import { evaluateAntispam, notifyPetugasSaranBaru, resolveActivePeriode } from './saran-ops.service';
@@ -65,77 +66,93 @@ const MANAGER_ROLES = new Set([
   'KEPSEK',
   'HUMAS',
   'WAKA_HUMAS',
-  'KESISWAAN',
-  'WAKA_KESISWAAN',
-  'HUBIN',
-  'WAKA_HUBIN',
-  'TU',
-  'TATA_USAHA',
+  STRUKTUR_CODES.TU_HUMAS,
 ]);
 
-const MANAGER_POSITION_CODES = [
+const MANAGER_POSITION_CODES: string[] = [
+  STRUKTUR_CODES.KEPALA_SEKOLAH,
+  STRUKTUR_CODES.TU_HUMAS,
   'HUMAS',
   'WAKA_HUMAS',
-  'KEPALA_SEKOLAH',
-  'KESISWAAN',
-  'WAKA_KESISWAAN',
-  'HUBIN',
-  'WAKA_HUBIN',
-  'TU_KEPALA',
-  'KEPALA_TU',
-  'TU_HUMAS',
 ];
 
 const POSITION_TO_UNIT_TUJUAN: Record<string, string[]> = {
-  KURIKULUM: ['KURIKULUM'],
+  [STRUKTUR_CODES.KEPALA_SEKOLAH]: ['KEPALA_SEKOLAH', 'KEPSEK'],
+  [STRUKTUR_CODES.KURIKULUM]: ['KURIKULUM'],
+  [STRUKTUR_CODES.TU_KURIKULUM]: ['KURIKULUM'],
   WAKA_KURIKULUM: ['KURIKULUM'],
-  SARPRAS: ['SARPRAS'],
+  [STRUKTUR_CODES.SARPRAS]: ['SARPRAS'],
+  [STRUKTUR_CODES.TU_SARPRAS]: ['SARPRAS'],
+  [STRUKTUR_CODES.TOOLMAN]: ['SARPRAS'],
   WAKA_SARPRAS: ['SARPRAS'],
-  TU_SARPRAS: ['SARPRAS'],
-  BPBK: ['BPBK', 'BPBK_SRA', 'BK'],
+  [STRUKTUR_CODES.BPBK]: ['BPBK', 'BPBK_SRA', 'BK'],
   KOORDINATOR_BK: ['BPBK', 'BPBK_SRA', 'BK'],
-  KESISWAAN: ['KESISWAAN', 'KEAMANAN'],
-  WAKA_KESISWAAN: ['KESISWAAN', 'KEAMANAN'],
-  HUBIN: ['HUBIN', 'HUMAS', 'BKK'],
+  [STRUKTUR_CODES.KESISWAAN]: ['KESISWAAN', 'GERBANG'],
+  [STRUKTUR_CODES.TU_KESISWAAN]: ['KESISWAAN', 'TU'],
+  [STRUKTUR_CODES.PEMBINA_ESKUL]: ['KESISWAAN'],
+  [STRUKTUR_CODES.KETUA_PEMBINA_TARUNA]: ['KESISWAAN'],
+  [STRUKTUR_CODES.PEMBINA_TARUNA]: ['KESISWAAN'],
+  WAKA_KESISWAAN: ['KESISWAAN', 'GERBANG'],
+  [STRUKTUR_CODES.GERBANG]: ['GERBANG', 'KESISWAAN'],
+  [STRUKTUR_CODES.HUBIN]: ['HUBIN', 'HUMAS', 'BKK'],
+  [STRUKTUR_CODES.TU_HUMAS]: ['HUBIN', 'HUMAS'],
   WAKA_HUBIN: ['HUBIN', 'HUMAS', 'BKK'],
-  BKK: ['BKK', 'HUBIN'],
-  KAPROG: ['KAPROG'],
-  KAPRODI: ['KAPROG'],
+  [STRUKTUR_CODES.BKK]: ['BKK', 'HUBIN'],
+  [STRUKTUR_CODES.KAPROG]: ['KAPROG', 'KABENG'],
+  [STRUKTUR_CODES.KABENG]: ['KAPROG', 'KABENG'],
+  [STRUKTUR_CODES.TU_IT]: ['TU_IT'],
+  [STRUKTUR_CODES.TU_PERPUSTAKAAN]: ['TU_PERPUSTAKAAN'],
+  [STRUKTUR_CODES.TU]: ['TU'],
+  [STRUKTUR_CODES.TU_KEPALA]: ['TU', 'TU_KEUANGAN', 'TU_PERPUSTAKAAN', 'TU_IT', 'TU_LAYANAN_KHUSUS'],
+  [STRUKTUR_CODES.TU_PERSURATAN]: ['TU'],
+  [STRUKTUR_CODES.TU_KEPEGAWAIAN]: ['TU'],
+  [STRUKTUR_CODES.TU_KEUANGAN]: ['TU_KEUANGAN', 'TU'],
+  [STRUKTUR_CODES.BENDAHARA_BOS]: ['TU_KEUANGAN'],
+  [STRUKTUR_CODES.BENDAHARA_BOPD]: ['TU_KEUANGAN'],
+  [STRUKTUR_CODES.TU_LAYANAN_KHUSUS]: ['TU_LAYANAN_KHUSUS', 'SARPRAS'],
+  [STRUKTUR_CODES.KOORDINATOR_EKOLOGI]: ['TU_LAYANAN_KHUSUS', 'SARPRAS'],
+  [STRUKTUR_CODES.PEMBINA_EKOLOGI]: ['TU_LAYANAN_KHUSUS', 'SARPRAS'],
+  [STRUKTUR_CODES.KETUA_KOPERASI]: ['KOPERASI'],
+  [STRUKTUR_CODES.BENDAHARA_KOPERASI]: ['KOPERASI'],
+  [STRUKTUR_CODES.SEKRETARIS_KOPERASI]: ['KOPERASI'],
+  [STRUKTUR_CODES.MANAJER_TOKO_KOPERASI]: ['KOPERASI'],
+  [STRUKTUR_CODES.PENGAWAS_KOPERASI]: ['KOPERASI'],
   KOPERASI: ['KOPERASI'],
-  PERPUSTAKAAN: ['PERPUSTAKAAN'],
-  IT_CBT: ['IT_CBT'],
-  TU_PERSURATAN: ['TU'],
-  TU_KEPEGAWAIAN: ['TU'],
-  TU_KEUANGAN: ['TU', 'KEUANGAN'],
-  BENDAHARA: ['KEUANGAN', 'TU'],
-  TU_KESISWAAN: ['TU', 'KESISWAAN'],
 };
 
 async function resolveActorUnitTargets(tenantId: string, actor: SaranActor): Promise<string[]> {
   const units = new Set<string>();
   const r = normRole(actor.roleName);
+  if (r.includes('KEPALA_SEKOLAH') || r === 'KEPSEK') {
+    units.add('KEPALA_SEKOLAH');
+    units.add('KEPSEK');
+  }
   if (r.includes('KURIKULUM')) units.add('KURIKULUM');
-  if (r.includes('SARPRAS')) units.add('SARPRAS');
+  if (r.includes('SARPRAS') || r === 'TOOLMAN') units.add('SARPRAS');
   if (r.includes('BPBK') || r === 'BK' || r === 'GURU_BK') {
     units.add('BPBK');
     units.add('BPBK_SRA');
     units.add('BK');
   }
-  if (r.includes('KESISWAAN')) {
+  if (r.includes('KESISWAAN') || r.includes('TARUNA') || r === 'PEMBINA_ESKUL') {
     units.add('KESISWAAN');
-    units.add('KEAMANAN');
+    units.add('GERBANG');
   }
+  if (r === 'GERBANG') units.add('GERBANG');
   if (r.includes('HUBIN') || r.includes('HUMAS')) {
     units.add('HUBIN');
     units.add('HUMAS');
     units.add('BKK');
   }
   if (r.includes('BKK')) units.add('BKK');
-  if (r.includes('KAPROG') || r.includes('KAPRODI')) units.add('KAPROG');
+  if (r.includes('KAPROG') || r.includes('KABENG')) {
+    units.add('KAPROG');
+    units.add('KABENG');
+  }
   if (r.includes('KOPERASI')) units.add('KOPERASI');
-  if (r.includes('PERPUSTAKAAN') || r.includes('PUSTAKAWAN')) units.add('PERPUSTAKAAN');
-  if (r.includes('CBT') || r.includes('TEKNISI') || r.includes('LAB')) units.add('IT_CBT');
-  if (r.includes('KEUANGAN') || r.includes('BENDAHARA')) units.add('KEUANGAN');
+  if (r.includes('PERPUSTAKAAN')) units.add('TU_PERPUSTAKAAN');
+  if (r === 'TU_IT') units.add('TU_IT');
+  if (r.includes('BENDAHARA') || r === 'TU_KEUANGAN') units.add('TU_KEUANGAN');
   if (r === 'TU' || r.startsWith('TU_') || r === 'TATA_USAHA') units.add('TU');
 
   if (actor.userId) {
@@ -455,13 +472,13 @@ const DEFAULT_KATEGORI = [
   { nama: 'PKL, Kunjungan Industri & Dunia Kerja', unit_tujuan: 'HUBIN' },
   { nama: 'Lowongan Kerja & Penelusuran Alumni (BKK)', unit_tujuan: 'BKK' },
   { nama: 'Bengkel, Lab & Praktik Kejuruan', unit_tujuan: 'KAPROG' },
-  { nama: 'Jaringan WiFi, Lab Komputer & Ujian CBT', unit_tujuan: 'IT_CBT' },
-  { nama: 'Perpustakaan & Literasi Sekolah', unit_tujuan: 'PERPUSTAKAAN' },
+  { nama: 'Jaringan WiFi, Lab Komputer & Ujian CBT', unit_tujuan: 'TU_IT' },
+  { nama: 'Perpustakaan & Literasi Sekolah', unit_tujuan: 'TU_PERPUSTAKAAN' },
   { nama: 'Layanan & Administrasi', unit_tujuan: 'TU' },
-  { nama: 'Keuangan & Pembayaran Sekolah', unit_tujuan: 'KEUANGAN' },
+  { nama: 'Keuangan & Pembayaran Sekolah', unit_tujuan: 'TU_KEUANGAN' },
   { nama: 'Kantin, Koperasi & Kebersihan Lingkungan', unit_tujuan: 'KOPERASI' },
-  { nama: 'Keamanan, Parkir & Tata Tertib Gerbang', unit_tujuan: 'KEAMANAN' },
-  { nama: 'Kebijakan Sekolah & Apresiasi Pimpinan', unit_tujuan: 'KEPSEK' },
+  { nama: 'Keamanan, Parkir & Tata Tertib Gerbang', unit_tujuan: 'GERBANG' },
+  { nama: 'Kebijakan Sekolah & Apresiasi Pimpinan', unit_tujuan: 'KEPALA_SEKOLAH' },
   { nama: 'Lainnya', unit_tujuan: 'HUMAS' },
 ];
 
@@ -890,12 +907,26 @@ export async function exportSaranCsv(
   };
 }
 
+function applyUnitTujuanFilter(where: any, rawUnitTujuan?: string) {
+  if (!rawUnitTujuan) return;
+  const units = rawUnitTujuan
+    .split(',')
+    .map((u) => sanitizeText(u, 80).toUpperCase())
+    .filter(Boolean);
+  if (units.length === 0) return;
+  where.AND = [
+    ...(Array.isArray(where.AND) ? where.AND : []),
+    { OR: [{ unit_tujuan: { in: units } }, { Kategori: { unit_tujuan: { in: units } } }] },
+  ];
+}
+
 export async function listSaran(
   tenantId: string,
   actor: SaranActor,
   q: {
     kotak_id?: string;
     kategori_id?: string;
+    unit_tujuan?: string;
     status?: string;
     prioritas?: string;
     search?: string;
@@ -910,6 +941,7 @@ export async function listSaran(
   const scope = await buildInboxScope(tenantId, actor);
   const where: any = { ...scope };
   applyInboxExtraFilters(where, q);
+  applyUnitTujuanFilter(where, q.unit_tujuan);
   if (q.kotak_id) where.kotak_id = q.kotak_id;
   if (q.kategori_id) where.kategori_id = q.kategori_id;
   if (q.status && (SARAN_STATUS as readonly string[]).includes(q.status)) where.status = q.status;
@@ -921,7 +953,7 @@ export async function listSaran(
       { isi: { contains: s, mode: 'insensitive' } },
       { judul: { contains: s, mode: 'insensitive' } },
     ];
-    where.AND = [{ OR: searchOr }];
+    where.AND = [...(Array.isArray(where.AND) ? where.AND : []), { OR: searchOr }];
   }
   const page = Math.max(1, Number(q.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(q.limit) || 20));
@@ -1016,9 +1048,10 @@ export async function addTanggapan(tenantId: string, actor: SaranActor, id: stri
   return row;
 }
 
-export async function getStats(tenantId: string, actor: SaranActor, kotakId?: string) {
+export async function getStats(tenantId: string, actor: SaranActor, kotakId?: string, unitTujuan?: string) {
   const scope = await buildInboxScope(tenantId, actor);
   const where: any = { ...scope, ...(kotakId ? { kotak_id: kotakId } : {}) };
+  applyUnitTujuanFilter(where, unitTujuan);
   const [total, byStatus, byKategori, byKotak, selesai, jawabanRows] = await Promise.all([
     prisma.saranMasuk.count({ where }),
     prisma.saranMasuk.groupBy({ by: ['status'], where, _count: { _all: true } }),

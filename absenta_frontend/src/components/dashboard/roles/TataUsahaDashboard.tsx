@@ -771,7 +771,7 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
           {allowedTabIds.has('kotak_saran') && visitedTabs.has('kotak_saran') && (
             <div className={activeTab === 'kotak_saran' ? 'block animate-in fade-in duration-100' : 'hidden'}>
               <Suspense fallback={<div className="py-20 flex justify-center"><Loader /></div>}>
-                <KotakSaranView hideLayout defaultMode="kelola" />
+                <KotakSaranView hideLayout defaultMode="kelola" defaultUnitFilter={['TU', 'TU_KEUANGAN', 'TU_PERPUSTAKAAN', 'TU_IT', 'TU_LAYANAN_KHUSUS']} />
               </Suspense>
             </div>
           )}
