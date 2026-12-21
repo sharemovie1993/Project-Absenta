@@ -10,11 +10,14 @@ import {
     Settings, 
     CreditCard, 
     Printer as PrinterIcon, 
-    RefreshCw 
+    RefreshCw,
+    Download,
+    Image as ImageIcon
 } from 'lucide-react';
 import { SettingsGroup } from '@/components/academic/student-card/SettingsGroup';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { PrintableCard } from '@/components/academic/student-card/PrintableCard';
+import { exportStudentCardsAsImages, type CardImageFormat, type ExportProgress } from '@/components/academic/student-card/cardImageExporter';
 import type { StudentCardConfig, PrintConfig } from '@/components/academic/student-card/types';
 
 interface PrintTabProps {
@@ -50,6 +53,26 @@ export const PrintTab: React.FC<PrintTabProps> = React.memo(({
 }) => {
     const isRFID = printConfig.paperSize === 'RFID';
     const [zoomLevel, setZoomLevel] = React.useState<number>(isRFID ? 1.0 : 0.55);
+    const [exportFormat, setExportFormat] = React.useState<CardImageFormat>('png');
+    const [isExportingImages, setIsExportingImages] = React.useState(false);
+    const [exportProgress, setExportProgress] = React.useState<ExportProgress | null>(null);
+
+    const handleExportImages = async () => {
+        if (!studentsToPrint || studentsToPrint.length === 0 || isExportingImages) return;
+        setIsExportingImages(true);
+        try {
+            await exportStudentCardsAsImages({
+                students: studentsToPrint,
+                config,
+                sekolah,
+                format: exportFormat,
+                onProgress: setExportProgress,
+            });
+        } finally {
+            setIsExportingImages(false);
+            setExportProgress(null);
+        }
+    };
 
     React.useEffect(() => {
         setZoomLevel(isRFID ? 1.0 : 0.55);
@@ -266,11 +289,11 @@ export const PrintTab: React.FC<PrintTabProps> = React.memo(({
                             </div>
                         </SettingsGroup>
                     </div>
-                    <div className="p-4 border-t border-slate-100 dark:border-slate-800">
+                    <div className="p-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
                         <Button
                             className="w-full h-12 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black uppercase tracking-widest shadow-lg shadow-blue-500/20"
                             onClick={handlePrint}
-                            disabled={isPrinting || (printMode === 'multi' && selectedStudents.length === 0)}
+                            disabled={isPrinting || isExportingImages || (printMode === 'multi' && selectedStudents.length === 0)}
                         >
                             {isPrinting ? (
                                 <RefreshCw className="w-5 h-5 mr-3 animate-spin" />
@@ -279,6 +302,62 @@ export const PrintTab: React.FC<PrintTabProps> = React.memo(({
                             )}
                             Cetak ({studentsToPrint.length}) Kartu
                         </Button>
+
+                        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                                    <ImageIcon className="w-3.5 h-3.5 text-emerald-600" />
+                                    Ekspor Percetakan (300 DPI)
+                                </span>
+                                <div className="flex rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700">
+                                    {(['png', 'jpeg'] as const).map((fmt) => (
+                                        <button
+                                            key={fmt}
+                                            type="button"
+                                            onClick={() => setExportFormat(fmt)}
+                                            className={`px-2 py-0.5 text-[10px] font-black uppercase transition-colors ${
+                                                exportFormat === fmt
+                                                    ? 'bg-emerald-600 text-white'
+                                                    : 'bg-white dark:bg-slate-950 text-slate-500 hover:text-slate-800'
+                                            }`}
+                                        >
+                                            {fmt === 'jpeg' ? 'JPG' : 'PNG'}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                            <Button
+                                variant="outline"
+                                className="w-full h-10 rounded-xl border-emerald-500/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-bold text-xs"
+                                onClick={handleExportImages}
+                                disabled={isExportingImages || isPrinting || studentsToPrint.length === 0 || (printMode === 'multi' && selectedStudents.length === 0)}
+                            >
+                                {isExportingImages ? (
+                                    <>
+                                        <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+                                        {exportProgress ? `${exportProgress.current}/${exportProgress.total}` : 'Memproses...'}
+                                    </>
+                                ) : (
+                                    <>
+                                        <Download className="w-4 h-4 mr-2" />
+                                        {studentsToPrint.length > 1 || config.show_back_side
+                                            ? `Unduh Massal ${exportFormat === 'jpeg' ? 'JPG' : 'PNG'} (${studentsToPrint.length} Kartu • ZIP)`
+                                            : `Unduh ${exportFormat === 'jpeg' ? 'JPG' : 'PNG'} Per Siswa`}
+                                    </>
+                                )}
+                            </Button>
+                            {isExportingImages && exportProgress && (
+                                <div className="space-y-1">
+                                    <div className="w-full h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                                        <div
+                                            className="h-full bg-emerald-500 transition-all duration-200"
+                                            style={{ width: `${Math.round((exportProgress.current / Math.max(1, exportProgress.total)) * 100)}%` }}
+                                        />
+                                    </div>
+                                    <p className="text-[10px] text-slate-500 truncate">{exportProgress.label}</p>
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </SectionCard>
             )}
