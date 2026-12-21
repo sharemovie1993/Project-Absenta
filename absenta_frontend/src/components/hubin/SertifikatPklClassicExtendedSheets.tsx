@@ -210,6 +210,8 @@ export const SertifikatPklClassicExtendedBackSheet: React.FC<SertifikatModernRen
     const {
       student,
       hasSectionC,
+      softSkillTitle,
+      hardSkillTitle,
       sectionCTitle,
       softRows,
       hardRows,
@@ -350,7 +352,7 @@ export const SertifikatPklClassicExtendedBackSheet: React.FC<SertifikatModernRen
                   <tr>
                     <td className={`${cellPad} text-center border border-black font-bold`}>A.</td>
                     <td colSpan={3} className={`${cellPad} border border-black font-bold`}>
-                      SOFT SKILL
+                      {softSkillTitle}
                     </td>
                   </tr>
                   {softRows?.map((r) => (
@@ -373,7 +375,7 @@ export const SertifikatPklClassicExtendedBackSheet: React.FC<SertifikatModernRen
                   <tr>
                     <td className={`${cellPad} text-center border border-black font-bold`}>B.</td>
                     <td colSpan={3} className={`${cellPad} border border-black font-bold`}>
-                      HARD SKILL
+                      {hardSkillTitle}
                     </td>
                   </tr>
                   {hardRows?.map((r) => (

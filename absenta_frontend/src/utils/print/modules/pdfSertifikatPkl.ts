@@ -144,6 +144,8 @@ export interface ClassicExtendedModel {
   laporanWeight: number;
   sidangWeight: number;
   hasSectionC: boolean;
+  softSkillTitle: string;
+  hardSkillTitle: string;
   sectionCTitle: string;
   softRows: ClassicExtendedAspectRow[];
   hardRows: ClassicExtendedAspectRow[];
@@ -273,6 +275,8 @@ export function buildClassicExtendedModel(
     makeRow('3.', 'Memahami alur pekerjaan dan bisnisnya', p.hard_alur_bisnis),
   ];
 
+  const softSkillTitle = `SOFT SKILL (Bobot ${dudiWeight}%)`;
+  const hardSkillTitle = `HARD SKILL (Bobot ${dudiWeight}%)`;
   const sectionCTitle = isComposite
     ? `EVALUASI SEKOLAH (Bobot Laporan ${laporanWeight}% & Sidang ${sidangWeight}%)`
     : `UJIAN / SIDANG PRESENTASI PKL (Bobot ${sidangWeight}%)`;
@@ -283,14 +287,14 @@ export function buildClassicExtendedModel(
     let idx = 1;
     if (isComposite) {
       sectionCRows.push(
-        makeRow(`${idx}.`, `Laporan Praktik Kerja Lapangan (Bobot ${laporanWeight}%)`, p.nilai_laporan)
+        makeRow(`${idx}.`, 'Laporan Praktik Kerja Lapangan', p.nilai_laporan)
       );
       idx += 1;
     }
     if (sidangAspects.length > 0) {
       sidangAspects.forEach((aspect) => {
         sectionCRows.push(
-          makeRow(`${idx}.`, `${aspect.label} (${aspect.weight}%)`, aspect.value)
+          makeRow(`${idx}.`, aspect.label, aspect.value)
         );
         idx += 1;
       });
@@ -381,6 +385,8 @@ export function buildClassicExtendedModel(
     laporanWeight,
     sidangWeight,
     hasSectionC,
+    softSkillTitle,
+    hardSkillTitle,
     sectionCTitle,
     softRows,
     hardRows,
@@ -1056,7 +1062,7 @@ export const renderSertifikatBack = (
       [
         { content: 'A.', styles: { fontStyle: 'bold', halign: 'center' } },
         {
-          content: 'SOFT SKILL',
+          content: ext.softSkillTitle,
           colSpan: 3,
           styles: { fontStyle: 'bold', halign: 'left' },
         },
@@ -1070,7 +1076,7 @@ export const renderSertifikatBack = (
       [
         { content: 'B.', styles: { fontStyle: 'bold', halign: 'center' } },
         {
-          content: 'HARD SKILL',
+          content: ext.hardSkillTitle,
           colSpan: 3,
           styles: { fontStyle: 'bold', halign: 'left' },
         },
