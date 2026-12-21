@@ -346,9 +346,10 @@ export function buildClassicExtendedModel(
     avgScore = dudiAvg;
   }
 
-  const avgScoreFormatted = avgScore > 0 ? formatScoreId(avgScore, true) : '';
-  const predikatHuruf = getClassicExtendedHuruf(avgScore);
-  const predikatTitle = avgScore > 0 ? formatPredikatTitle(avgScore, p.predikat_pkl) : '-';
+  const roundedAvgScore = avgScore > 0 ? Math.round(avgScore) : 0;
+  const avgScoreFormatted = roundedAvgScore > 0 ? String(roundedAvgScore) : '';
+  const predikatHuruf = getClassicExtendedHuruf(roundedAvgScore);
+  const predikatTitle = roundedAvgScore > 0 ? formatPredikatTitle(roundedAvgScore, p.predikat_pkl) : '-';
 
   const summaryRows: ClassicExtendedSummaryRow[] = [];
   if (!hasSectionC) {
