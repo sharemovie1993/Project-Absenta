@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -59,6 +59,7 @@ export const KotakSaranView: React.FC<UniversalKotakSaranViewProps> = React.memo
     const [trackCode, setTrackCode] = useState('');
     const [tracking, setTracking] = useState(false);
     const [trackResult, setTrackResult] = useState<SaranTrackResult | null>(null);
+    const lastAutoTabKotakIdRef = useRef<string | null>(null);
 
     const { data: access } = useQuery({
       queryKey: ['saran-inbox-access'],
@@ -89,10 +90,10 @@ export const KotakSaranView: React.FC<UniversalKotakSaranViewProps> = React.memo
     );
     const kotaks = lockedSlug ? allKotaks.filter((k) => k.slug === lockedSlug) : allKotaks;
 
-    const { data: mySaranList = [], isLoading: loadingMySaran } = useQuery({
+    const { data: mySaranList = [], isLoading: loadingMySaran, isFetched: fetchedMySaran } = useQuery({
       queryKey: ['saran-saya', parentMode ? 'parent' : 'auth'],
       queryFn: () => (parentMode ? saranApi.parentGetMySaran() : saranApi.getMySaran()),
-      enabled: wargaTab === 'riwayat',
+      enabled: mode === 'warga',
     });
 
     useEffect(() => {
@@ -102,6 +103,14 @@ export const KotakSaranView: React.FC<UniversalKotakSaranViewProps> = React.memo
     }, [kotaks, selectedSlug]);
 
     const activeKotak: SaranKotakPublic | undefined = kotaks.find((k) => k.slug === selectedSlug) || kotaks[0];
+
+    useEffect(() => {
+      if (mode !== 'warga' || !activeKotak?.id || !fetchedMySaran) return;
+      if (lastAutoTabKotakIdRef.current === activeKotak.id) return;
+      lastAutoTabKotakIdRef.current = activeKotak.id;
+      const hasSubmittedToActiveKotak = mySaranList.some((s) => s.kotak_id === activeKotak.id);
+      setWargaTab(hasSubmittedToActiveKotak ? 'riwayat' : 'kirim');
+    }, [mode, activeKotak?.id, fetchedMySaran, mySaranList]);
 
     const handleTrack = async (e: React.FormEvent) => {
       e.preventDefault();
