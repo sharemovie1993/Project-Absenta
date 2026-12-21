@@ -42,6 +42,7 @@ import {
   CreditCard,
   MapPin,
   ClipboardCheck,
+  Globe,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
@@ -112,6 +113,7 @@ const PerencanaanSekolahView = lazy(() =>
     default: m.PerencanaanSekolahView,
   }))
 );
+const WebSekolahCmsPage = lazy(() => import('@/pages/management/WebSekolahCmsPage'));
 
 export interface AdminDashboardProps {
   user?: {
@@ -166,6 +168,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
     'kotak_saran',
     'pkks',
     'perencanaan',
+    'web_sekolah',
     'pengaturan',
   ];
 
@@ -559,6 +562,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
         shortLabel: 'WhatsApp',
         category: 'sistem',
         icon: MessageSquare,
+      },
+      {
+        id: 'web_sekolah',
+        label: 'Web Sekolah Publik',
+        shortLabel: 'Web Sekolah',
+        category: 'sistem',
+        icon: Globe,
+        badge: 'CMS',
       },
       {
         id: 'pengaturan',
@@ -1526,6 +1537,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
                   hideLayout
                   tahunPelajaranId={academicFilter.values.tahunPelajaranId || undefined}
                 />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: CMS WEB SEKOLAH PUBLIK */}
+          {visitedTabs.has('web_sekolah') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'web_sekolah'}
+              className={cn('w-full min-w-0', activeTab === 'web_sekolah' ? 'block' : 'hidden')}
+            >
+              <Suspense
+                fallback={
+                  <div className="py-20 flex flex-col items-center justify-center gap-3">
+                    <Loader size="default" />
+                    <span className="text-xs text-slate-500 font-medium">Memuat CMS Web Sekolah...</span>
+                  </div>
+                }
+              >
+                <WebSekolahCmsPage />
               </Suspense>
             </div>
           )}

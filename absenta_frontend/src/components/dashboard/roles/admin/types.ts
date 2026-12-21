@@ -33,6 +33,7 @@ export type AdminTabId =
   | 'kotak_saran'
   | 'pkks'
   | 'perencanaan'
+  | 'web_sekolah'
   | 'pengaturan';
 
 export type AdminCategory = 'kontrol' | 'master' | 'keamanan' | 'sistem';
