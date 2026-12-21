@@ -12,10 +12,11 @@ export const HCOORDS = {
 };
 
 export const VCOORDS = {
-    photo_width: 24, photo_height: 32, qrcode_width: 15, qrcode_height: 15,
-    photo_x: 114, photo_y: 200,
-    data_x:  14,  data_y:  420,
-    qrcode_x: 270, qrcode_y: 420,
+    photo_width: 21, photo_height: 27, qrcode_width: 14, qrcode_height: 14,
+    photo_x: 125, photo_y: 204,
+    data_x:  16,  data_y:  422,
+    qrcode_x: 286, qrcode_y: 492,
+    title_x: 0, title_y: 4,
 };
 
 // Mirror layout (photo on the right, data on the left)
@@ -110,7 +111,8 @@ export const CARD_PRESETS: CardPreset[] = [
         card_pattern: 'gradient-radial', card_pattern_opacity: 100,
         show_photo: true, show_qrcode: true,
         photo_shape: 'square',
-        card_title: 'STUDENT PASS',
+        header_height: 21,
+        card_title: 'KARTU PELAJAR',
         ...VCOORDS,
     },
     {
