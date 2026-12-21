@@ -17,6 +17,32 @@ interface PublicPortalCalendarEkskulProps {
   schoolName: string;
 }
 
+const DAY_ORDER: Record<string, number> = {
+  SENIN: 1,
+  SELASA: 2,
+  RABU: 3,
+  KAMIS: 4,
+  JUMAT: 5,
+  SABTU: 6,
+  MINGGU: 7,
+};
+
+function getDayRank(day: string): number {
+  return DAY_ORDER[day.trim().toUpperCase()] ?? 99;
+}
+
+function sortDays(days: string[] = []): string[] {
+  return [...days]
+    .map((d) => d.trim())
+    .filter(Boolean)
+    .sort((a, b) => getDayRank(a) - getDayRank(b));
+}
+
+function getEarliestDayRank(days: string[] = []): number {
+  const valid = days.map(getDayRank).filter((r) => r < 99);
+  return valid.length > 0 ? Math.min(...valid) : 99;
+}
+
 export const PublicPortalCalendarEkskul: React.FC<PublicPortalCalendarEkskulProps> = ({
   data,
   schoolName,
@@ -35,6 +61,30 @@ export const PublicPortalCalendarEkskul: React.FC<PublicPortalCalendarEkskulProp
       keterangan: c.keterangan || '',
     }));
   }, [data]);
+
+  const { pembiasaanList, ekskulList } = useMemo(() => {
+    const items = data?.ekskul || [];
+    const sortBySchedule = (a: (typeof items)[number], b: (typeof items)[number]) => {
+      const dayDiff = getEarliestDayRank(a.jadwal_hari) - getEarliestDayRank(b.jadwal_hari);
+      if (dayDiff !== 0) return dayDiff;
+      const timeA = a.waktu_mulai && a.waktu_mulai !== '-' ? a.waktu_mulai : '99:99';
+      const timeB = b.waktu_mulai && b.waktu_mulai !== '-' ? b.waktu_mulai : '99:99';
+      if (timeA !== timeB) return timeA.localeCompare(timeB);
+      return a.nama.localeCompare(b.nama);
+    };
+
+    const pembiasaan = items
+      .filter((ek) => ek.tipe === 'PEMBIASAAN')
+      .map((ek) => ({ ...ek, jadwal_hari: sortDays(ek.jadwal_hari) }))
+      .sort(sortBySchedule);
+
+    const ekskul = items
+      .filter((ek) => ek.tipe !== 'PEMBIASAAN')
+      .map((ek) => ({ ...ek, jadwal_hari: sortDays(ek.jadwal_hari) }))
+      .sort(sortBySchedule);
+
+    return { pembiasaanList: pembiasaan, ekskulList: ekskul };
+  }, [data?.ekskul]);
 
   if (!data || (data.calendar.length === 0 && data.ekskul.length === 0)) {
     return null;
@@ -158,74 +208,154 @@ export const PublicPortalCalendarEkskul: React.FC<PublicPortalCalendarEkskulProp
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {data.ekskul.map((ek) => {
-                const isPembiasaan = ek.tipe === 'PEMBIASAAN';
-                return (
-                  <div
-                    key={ek.id}
-                    className="group bg-white rounded-2xl p-5 border border-slate-200 hover:border-blue-400 shadow-sm hover:shadow-lg transition-all flex flex-col justify-between gap-4"
-                  >
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
+            <div className="space-y-10">
+              {[
+                {
+                  key: 'PEMBIASAAN',
+                  title: 'Pembiasaan Karakter & Ketarunaan',
+                  subtitle: 'Diurutkan berdasarkan hari pelaksanaan (Senin – Minggu)',
+                  countLabel: `${pembiasaanList.length} Program`,
+                  items: pembiasaanList,
+                  isPembiasaan: true,
+                },
+                {
+                  key: 'EKSKUL',
+                  title: 'Unit Kegiatan Ekstrakurikuler',
+                  subtitle: 'Diurutkan berdasarkan hari jadwal latihan (Senin – Minggu)',
+                  countLabel: `${ekskulList.length} Ekskul`,
+                  items: ekskulList,
+                  isPembiasaan: false,
+                },
+              ]
+                .filter((grp) => grp.items.length > 0)
+                .map((grp) => (
+                  <div key={grp.key} className="space-y-4">
+                    <div
+                      className={`flex items-center justify-between border-b pb-2.5 ${
+                        grp.isPembiasaan ? 'border-amber-200/80' : 'border-emerald-200/80'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
                         <div
-                          className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                            isPembiasaan
-                              ? 'bg-amber-50 text-amber-600 border border-amber-200'
-                              : 'bg-blue-50 text-blue-600 border border-blue-200'
+                          className={`w-8 h-8 rounded-lg border flex items-center justify-center ${
+                            grp.isPembiasaan
+                              ? 'bg-amber-50 border-amber-200 text-amber-600'
+                              : 'bg-blue-50 border-blue-200 text-blue-600'
                           }`}
                         >
-                          {isPembiasaan ? (
-                            <Sparkles className="w-5 h-5" />
+                          {grp.isPembiasaan ? (
+                            <Sparkles className="w-4 h-4" />
                           ) : (
-                            <BookOpen className="w-5 h-5" />
+                            <BookOpen className="w-4 h-4" />
                           )}
                         </div>
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                            isPembiasaan
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-emerald-100 text-emerald-800'
-                          }`}
-                        >
-                          {isPembiasaan ? 'PEMBIASAAN KARAKTER' : 'EKSTRAKURIKULER'}
-                        </span>
-                      </div>
-
-                      <h3 className="text-sm font-bold text-slate-900 group-hover:text-blue-600 transition-colors leading-snug">
-                        {ek.nama}
-                      </h3>
-
-                      <div className="space-y-1.5 text-xs text-slate-600">
-                        <div className="flex items-center gap-1.5">
-                          <CalendarIcon className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                          <span className="truncate font-medium">
-                            Hari: {ek.jadwal_hari.join(', ')}
-                          </span>
+                        <div>
+                          <h3 className="text-base font-bold text-slate-900">{grp.title}</h3>
+                          <p className="text-xs text-slate-500">{grp.subtitle}</p>
                         </div>
-                        {ek.waktu_mulai && (
-                          <div className="flex items-center gap-1.5">
-                            <Clock className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                            <span>
-                              Pukul {ek.waktu_mulai} - {ek.waktu_selesai || 'Selesai'} WIB
-                            </span>
-                          </div>
-                        )}
                       </div>
+                      <span
+                        className={`px-2.5 py-1 rounded-full border text-[11px] font-bold ${
+                          grp.isPembiasaan
+                            ? 'bg-amber-50 border-amber-200 text-amber-800'
+                            : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        }`}
+                      >
+                        {grp.countLabel}
+                      </span>
                     </div>
 
-                    <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                      <span className="text-slate-500 flex items-center gap-1">
-                        <Users className="w-3.5 h-3.5 text-blue-600" />
-                        Anggota Aktif
-                      </span>
-                      <span className="font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded-md">
-                        {ek.jumlah_anggota}+ Siswa
-                      </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                      {grp.items.map((ek) => {
+                        const hasTime = Boolean(
+                          ek.waktu_mulai &&
+                            ek.waktu_mulai.trim() !== '-' &&
+                            ek.waktu_mulai.trim() !== ''
+                        );
+                        return (
+                          <div
+                            key={ek.id}
+                            className={`group bg-white rounded-2xl p-5 border border-slate-200 shadow-sm hover:shadow-lg transition-all flex flex-col justify-between gap-4 ${
+                              grp.isPembiasaan ? 'hover:border-amber-400' : 'hover:border-blue-400'
+                            }`}
+                          >
+                            <div className="space-y-3">
+                              <div className="flex items-center justify-between">
+                                <div
+                                  className={`w-10 h-10 rounded-xl flex items-center justify-center border ${
+                                    grp.isPembiasaan
+                                      ? 'bg-amber-50 text-amber-600 border-amber-200'
+                                      : 'bg-blue-50 text-blue-600 border-blue-200'
+                                  }`}
+                                >
+                                  {grp.isPembiasaan ? (
+                                    <Sparkles className="w-5 h-5" />
+                                  ) : (
+                                    <BookOpen className="w-5 h-5" />
+                                  )}
+                                </div>
+                                <span
+                                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                                    grp.isPembiasaan
+                                      ? 'bg-amber-100 text-amber-800'
+                                      : 'bg-emerald-100 text-emerald-800'
+                                  }`}
+                                >
+                                  {grp.isPembiasaan ? 'PEMBIASAAN KARAKTER' : 'EKSTRAKURIKULER'}
+                                </span>
+                              </div>
+
+                              <h4
+                                className={`text-sm font-bold text-slate-900 transition-colors leading-snug ${
+                                  grp.isPembiasaan
+                                    ? 'group-hover:text-amber-700'
+                                    : 'group-hover:text-blue-600'
+                                }`}
+                              >
+                                {ek.nama}
+                              </h4>
+
+                              <div className="space-y-1.5 text-xs text-slate-600">
+                                <div className="flex items-center gap-1.5">
+                                  <CalendarIcon className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                                  <span className="truncate font-medium">
+                                    {ek.jadwal_hari.length > 0
+                                      ? `Hari: ${ek.jadwal_hari.join(', ')}`
+                                      : grp.isPembiasaan
+                                      ? 'Terjadwal Rutin'
+                                      : 'Jadwal Menyesuaikan'}
+                                  </span>
+                                </div>
+                                {hasTime && (
+                                  <div className="flex items-center gap-1.5">
+                                    <Clock className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                                    <span>
+                                      Pukul {ek.waktu_mulai} - {ek.waktu_selesai || 'Selesai'} WIB
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                              <span className="text-slate-500 flex items-center gap-1">
+                                <Users
+                                  className={`w-3.5 h-3.5 ${
+                                    grp.isPembiasaan ? 'text-amber-600' : 'text-blue-600'
+                                  }`}
+                                />
+                                Anggota Aktif
+                              </span>
+                              <span className="font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded-md">
+                                {ek.jumlah_anggota}+ Siswa
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
-                );
-              })}
+                ))}
             </div>
           </div>
         )}
