@@ -146,6 +146,10 @@ export async function sarprasRoutes(fastify: any) {
   }, loanController.scanUser.bind(loanController));
 
   // --- Repairs / Maintenance ---
+  // Pelaporan kerusakan via scan ID barang terbuka untuk seluruh warga sekolah yang login
+  fastify.get('/repairs/lookup/:code', repairController.lookupForReport.bind(repairController));
+  fastify.post('/repairs/report-by-code', repairController.reportByCode.bind(repairController));
+
   fastify.get('/repairs', {
     preHandler: [requireCapability('sarpras.repairs.view.list'), organizationalScopeMiddleware, determineDataScope()]
   }, repairController.getRepairs.bind(repairController));

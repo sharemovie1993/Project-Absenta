@@ -94,4 +94,45 @@ export class RepairController {
       return reply.status(500).send({ success: false, message: error.message });
     }
   }
+
+  async lookupForReport(request: AuthenticatedRequest, reply: any) {
+    try {
+      const code = decodeURIComponent(String(request.params?.code || ''));
+      const data = await RepairService.lookupAssetForReport(request.tenantId!, code);
+      return reply.status(200).send({ success: true, data });
+    } catch (error: any) {
+      return reply.status(error?.statusCode || 500).send({ success: false, message: error.message });
+    }
+  }
+
+  async reportByCode(request: AuthenticatedRequest, reply: any) {
+    try {
+      const schema = z.object({
+        code: z.string().min(1, 'ID/Kode Barang wajib diisi'),
+        deskripsi: z.string().min(5, 'Deskripsi kerusakan minimal 5 karakter'),
+        foto_kerusakan: z.string().optional().nullable(),
+      });
+      const parsed = schema.parse(request.body || {});
+      const u = request.user as any;
+      const userId = u?.id || u?.userId;
+      const reporterName = u?.full_name || u?.nama || u?.email || 'Warga Sekolah';
+      const data = await RepairService.reportDamageByCode(request.tenantId!, {
+        code: parsed.code,
+        deskripsi: parsed.deskripsi,
+        foto_kerusakan: parsed.foto_kerusakan,
+        reporterName,
+        userId,
+      });
+      return reply.status(201).send({
+        success: true,
+        message: 'Laporan kerusakan berhasil dikirim ke tim Sarpras.',
+        data,
+      });
+    } catch (error: any) {
+      if (error instanceof z.ZodError) {
+        return reply.status(400).send({ success: false, message: error.errors.map(e => e.message).join(', ') });
+      }
+      return reply.status(error?.statusCode || 500).send({ success: false, message: error.message });
+    }
+  }
 }

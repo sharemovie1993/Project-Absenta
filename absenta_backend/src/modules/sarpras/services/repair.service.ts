@@ -276,4 +276,129 @@ export class RepairService {
       };
     });
   }
+
+  static async lookupAssetForReport(tenantId: string, rawCode: string) {
+    const code = String(rawCode || '').trim();
+    if (!code) {
+      const err: any = new Error('ID / Kode Barang wajib diisi.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const asset = await prisma.sarprasAsset.findFirst({
+      where: {
+        tenant_id: tenantId,
+        deleted_at: null,
+        OR: [
+          { kode: { equals: code, mode: 'insensitive' } },
+          { serial_number: { equals: code, mode: 'insensitive' } },
+          { id: code },
+        ],
+      },
+      include: {
+        Location: { select: { id: true, nama: true } },
+        Category: { select: { id: true, nama: true } },
+      },
+    });
+
+    if (!asset) {
+      const err: any = new Error(`Barang dengan ID/Kode "${code}" tidak ditemukan.`);
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const activeRepair = await prisma.sarprasAssetRepair.findFirst({
+      where: {
+        tenant_id: tenantId,
+        asset_id: asset.id,
+        status: 'PROSES',
+      },
+      orderBy: { created_at: 'desc' },
+      select: {
+        id: true,
+        status: true,
+        tanggal_mulai: true,
+        deskripsi: true,
+        foto_kerusakan: true,
+        teknisi: true,
+      },
+    });
+
+    const alreadyReported = Boolean(activeRepair) || asset.kondisi === 'PERBAIKAN';
+
+    return {
+      asset: {
+        id: asset.id,
+        nama: asset.nama,
+        kode: asset.kode,
+        brand: asset.brand,
+        serial_number: asset.serial_number,
+        kondisi: asset.kondisi,
+        location_nama: asset.Location?.nama || 'Belum diatur',
+        category_nama: asset.Category?.nama || 'Umum',
+      },
+      already_reported: alreadyReported,
+      active_repair: activeRepair,
+    };
+  }
+
+  static async reportDamageByCode(
+    tenantId: string,
+    payload: {
+      code: string;
+      deskripsi: string;
+      foto_kerusakan?: string | null;
+      reporterName?: string;
+      userId?: string;
+    }
+  ) {
+    const lookup = await RepairService.lookupAssetForReport(tenantId, payload.code);
+    if (lookup.already_reported) {
+      const err: any = new Error('Barang ini sudah dilaporkan sebelumnya dan sedang dalam proses penanganan Sarpras.');
+      err.statusCode = 409;
+      throw err;
+    }
+
+    const descClean = String(payload.deskripsi || '').trim();
+    if (descClean.length < 5) {
+      const err: any = new Error('Deskripsi kerusakan minimal 5 karakter.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const reporterTag = payload.reporterName ? ` [Pelapor: ${payload.reporterName}]` : '';
+    const [repair] = await prisma.$transaction([
+      prisma.sarprasAssetRepair.create({
+        data: {
+          tenant_id: tenantId,
+          asset_id: lookup.asset.id,
+          deskripsi: `${descClean}${reporterTag}`.slice(0, 1000),
+          status: 'PROSES',
+          foto_kerusakan: payload.foto_kerusakan || undefined,
+        },
+      }),
+      prisma.sarprasAsset.update({
+        where: { id: lookup.asset.id },
+        data: { kondisi: 'RUSAK' },
+      }),
+    ]);
+
+    if (payload.userId) {
+      activityLogService.logEvent({
+        event_type: 'SARPRAS_REPAIR_REPORT_BY_CODE',
+        tenant_id: tenantId,
+        user_id: payload.userId,
+        entity: 'SarprasAssetRepair',
+        entity_id: repair.id,
+        metadata: { asset_id: lookup.asset.id, kode: lookup.asset.kode, deskripsi: descClean },
+      });
+    }
+
+    AssetService.publishRealtimeDashboardUpdate(tenantId);
+    await cacheInvalidationService.invalidateSarprasCache(tenantId);
+    return {
+      repair,
+      asset: { ...lookup.asset, kondisi: 'RUSAK' },
+    };
+  }
 }

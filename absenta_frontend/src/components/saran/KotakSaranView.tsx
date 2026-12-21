@@ -8,6 +8,7 @@ import {
   Loader2,
   Lock,
   MessageSquareHeart,
+  QrCode,
   Search,
   Send,
   SlidersHorizontal,
@@ -22,6 +23,7 @@ import {
 import { useAuthStore } from '@/store/authStore';
 import { DynamicSaranForm } from './DynamicSaranForm';
 import { SaranManagePanel } from './SaranManagePanel';
+import { SarprasDamageReportModal } from '@/components/sarpras/SarprasDamageReportModal';
 
 export interface UniversalKotakSaranViewProps {
   isModal?: boolean;
@@ -59,6 +61,7 @@ export const KotakSaranView: React.FC<UniversalKotakSaranViewProps> = React.memo
     const [trackCode, setTrackCode] = useState('');
     const [tracking, setTracking] = useState(false);
     const [trackResult, setTrackResult] = useState<SaranTrackResult | null>(null);
+    const [damageModalOpen, setDamageModalOpen] = useState(false);
     const lastAutoTabKotakIdRef = useRef<string | null>(null);
 
     const { data: access } = useQuery({
@@ -158,7 +161,17 @@ export const KotakSaranView: React.FC<UniversalKotakSaranViewProps> = React.memo
             </div>
           </div>
 
-          {canManageOrInbox && (
+          <div className="flex flex-wrap items-center gap-2">
+            {!parentMode && (
+              <button
+                type="button"
+                onClick={() => setDamageModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-xs font-bold cursor-pointer hover:bg-amber-100"
+              >
+                <QrCode className="w-3.5 h-3.5" /> Lapor Sarpras (Scan ID)
+              </button>
+            )}
+            {canManageOrInbox && (
             <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
               <button
                 type="button"
@@ -183,7 +196,8 @@ export const KotakSaranView: React.FC<UniversalKotakSaranViewProps> = React.memo
                 <SlidersHorizontal className="w-3.5 h-3.5" /> Kelola &amp; Inbox
               </button>
             </div>
-          )}
+            )}
+          </div>
         </div>
 
         {mode === 'kelola' && canManageOrInbox ? (
@@ -419,6 +433,10 @@ export const KotakSaranView: React.FC<UniversalKotakSaranViewProps> = React.memo
             )}
           </div>
         )}
+        <SarprasDamageReportModal
+          isOpen={damageModalOpen}
+          onClose={() => setDamageModalOpen(false)}
+        />
       </div>
     );
   }

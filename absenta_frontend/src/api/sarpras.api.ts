@@ -96,6 +96,12 @@ export const sarprasApi = {
   updateRepair: (id: string, data: any) => 
     requestWithFallback<any>('put', `/sarpras/repairs/${id}`, { data }),
 
+  lookupAssetForReport: (code: string) =>
+    requestWithFallback<any>('get', `/sarpras/repairs/lookup/${encodeURIComponent(code)}`),
+
+  reportDamageByCode: (data: { code: string; deskripsi: string; foto_kerusakan?: string | null }) =>
+    requestWithFallback<any>('post', '/sarpras/repairs/report-by-code', { data }),
+
   // Dashboard Stats
   getStats: () => 
     requestWithFallback<any>('get', '/dashboard/sarpras/stats'),
