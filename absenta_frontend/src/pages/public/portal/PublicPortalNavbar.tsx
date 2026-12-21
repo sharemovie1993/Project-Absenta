@@ -378,7 +378,7 @@ export const PublicPortalNavbar: React.FC<PublicPortalNavbarProps> = ({
             label: 'Denah Spasial Kampus',
             description: 'Peta lokasi gedung & ruangan sekolah',
             icon: MapPin,
-            onClick: () => handleNavigateSection('ekosistem'),
+            onClick: () => handleNavigateSection('denah-spasial'),
           },
         ],
       },

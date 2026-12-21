@@ -242,23 +242,22 @@ export const PublicPortalEcosystemWave4: React.FC<PublicPortalEcosystemWave4Prop
         )}
 
         {/* ── BAGIAN 2: DENAH SPASIAL INTERAKTIF KAMPUS & ZONASI RUANGAN ── */}
-        {maps.length > 0 && (
-          <div>
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
-              <div>
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold mb-3">
-                  <MapPin className="w-3.5 h-3.5" />
-                  Navigasi Kampus & Zonasi Ruang (Smart Campus Map)
-                </div>
-                <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-                  Denah Spasial Gedung & Fasilitas Sekolah
-                </h2>
-                <p className="text-slate-600 text-sm sm:text-base mt-1">
-                  Panduan interaktif lokasi ruang layanan tamu (PTSP), laboratorium, bengkel praktik, dan ruang belajar.
-                </p>
+        <div id="denah-spasial" className="scroll-mt-28">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
+            <div>
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold mb-3">
+                <MapPin className="w-3.5 h-3.5" />
+                Navigasi Kampus &amp; Zonasi Ruang (Smart Campus Map)
               </div>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+                Denah Spasial Gedung &amp; Fasilitas Sekolah
+              </h2>
+              <p className="text-slate-600 text-sm sm:text-base mt-1">
+                Panduan interaktif lokasi ruang layanan tamu (PTSP), laboratorium, bengkel praktik, dan ruang belajar.
+              </p>
+            </div>
 
-              {/* Pemilih Gedung / Lantai */}
+            {maps.length > 0 && (
               <div className="flex flex-wrap gap-2">
                 {maps.map((m, idx) => (
                   <button
@@ -278,9 +277,20 @@ export const PublicPortalEcosystemWave4: React.FC<PublicPortalEcosystemWave4Prop
                   </button>
                 ))}
               </div>
-            </div>
+            )}
+          </div>
 
-            {activeMap && (
+          {maps.length === 0 ? (
+            <div className="bg-white rounded-3xl border border-slate-200/90 p-10 text-center space-y-2 shadow-xs">
+              <MapPin className="w-8 h-8 text-slate-300 mx-auto" />
+              <p className="text-sm font-bold text-slate-700">Denah Spasial Kampus Belum Tersedia</p>
+              <p className="text-xs text-slate-500">
+                Denah gedung dan zonasi ruangan sedang disinkronisasi oleh tim Sarpras.
+              </p>
+            </div>
+          ) : null}
+
+          {activeMap && (
               <div className="bg-white rounded-3xl border border-slate-200/90 shadow-lg overflow-hidden">
                 <div className="bg-gradient-to-r from-slate-900 via-emerald-950 to-slate-900 text-white px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
@@ -338,8 +348,7 @@ export const PublicPortalEcosystemWave4: React.FC<PublicPortalEcosystemWave4Prop
                 </div>
               </div>
             )}
-          </div>
-        )}
+        </div>
 
         {/* ── BAGIAN 3: PERPUSTAKAAN DIGITAL TERBUKA & E-LIBRARY MODUL AJAR (OER) ── */}
         {modules.length > 0 && (

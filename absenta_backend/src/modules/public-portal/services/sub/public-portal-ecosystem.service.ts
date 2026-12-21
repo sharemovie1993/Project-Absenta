@@ -89,7 +89,7 @@ export class PublicPortalEcosystemService {
    * Ekosistem Publik: Struktur Organisasi, Denah Spasial, E-Library Modul, & Katalog Koperasi.
    */
   public async getWave4Ecosystem(tenantId: string): Promise<PublicWave4Ecosystem> {
-    const cacheKey = `pub:wave4_ecosystem_v5:${tenantId}`;
+    const cacheKey = `pub:wave4_ecosystem_v6:${tenantId}`;
     const cached = await getPublicCache<PublicWave4Ecosystem>(cacheKey);
     if (cached) return cached;
 
@@ -134,8 +134,8 @@ export class PublicPortalEcosystemService {
         .catch(() => []),
       prisma.denahSpasial
         .findMany({
-          where: { tenant_id: tenantId, is_active: true, is_published: true },
-          orderBy: [{ gedung: 'asc' }, { lantai: 'asc' }],
+          where: { tenant_id: tenantId, is_active: true },
+          orderBy: [{ is_published: 'desc' }, { gedung: 'asc' }, { lantai: 'asc' }],
           take: 6,
         })
         .catch(() => []),
