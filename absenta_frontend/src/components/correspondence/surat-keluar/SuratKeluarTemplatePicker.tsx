@@ -54,6 +54,13 @@ export const SuratKeluarTemplatePicker: React.FC<SuratKeluarTemplatePickerProps>
   const sekolah = ((sekolahRes as { data?: Record<string, unknown> } | null)?.data || sekolahRes || {}) as Record<string, unknown>;
   const schoolName = typeof sekolah.nama === 'string' ? sekolah.nama : 'Sekolah';
   const kepsekName = typeof sekolah.kepala_sekolah === 'string' ? sekolah.kepala_sekolah : 'Kepala Sekolah';
+  const schoolNpsn = typeof sekolah.npsn === 'string' && sekolah.npsn ? sekolah.npsn : '-';
+  const schoolAlamat = typeof sekolah.alamat === 'string' && sekolah.alamat ? sekolah.alamat : '-';
+  const kepsekNip = typeof sekolah.nip_kepala === 'string' && sekolah.nip_kepala ? sekolah.nip_kepala : '-';
+  const schoolDomain =
+    typeof sekolah.website === 'string' && sekolah.website
+      ? sekolah.website.replace(/^https?:\/\//i, '').replace(/\/+$/, '')
+      : '[namasekolah.sch.id]';
 
   const handlePick = (templateId: string) => {
     const found = list.find((t) => t.id === templateId);
@@ -64,6 +71,10 @@ export const SuratKeluarTemplatePicker: React.FC<SuratKeluarTemplatePickerProps>
     const replacements: Record<string, string> = {
       nama_sekolah: schoolName,
       kepala_sekolah: kepsekName,
+      nip_kepala: kepsekNip,
+      npsn: schoolNpsn,
+      alamat_sekolah: schoolAlamat,
+      nama_domain: schoolDomain,
       tanggal: todayText,
       nomor_surat: nomorSurat || '[Nomor Surat]',
       tahun_ajaran: `${new Date().getFullYear()}/${new Date().getFullYear() + 1}`,
@@ -91,17 +102,21 @@ export const SuratKeluarTemplatePicker: React.FC<SuratKeluarTemplatePickerProps>
           <FileText className="w-3.5 h-3.5" />
           <span>Pakai Bank Template Surat Siap Pakai</span>
         </span>
-        {list.length === 0 && (
-          <button
-            type="button"
-            disabled={seedMutation.isPending}
-            onClick={() => seedMutation.mutate()}
-            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-          >
-            <Sparkles className="w-3 h-3" />
-            <span>{seedMutation.isPending ? 'Memuat...' : 'Muat 21 Template Bawaan'}</span>
-          </button>
-        )}
+        <button
+          type="button"
+          disabled={seedMutation.isPending}
+          onClick={() => seedMutation.mutate()}
+          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+        >
+          <Sparkles className="w-3 h-3" />
+          <span>
+            {seedMutation.isPending
+              ? 'Memuat...'
+              : list.length === 0
+              ? 'Muat Template Bawaan'
+              : 'Sinkron Template Bawaan'}
+          </span>
+        </button>
       </div>
 
       {list.length > 0 && (

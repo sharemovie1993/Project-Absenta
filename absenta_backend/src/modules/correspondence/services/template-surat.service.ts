@@ -693,6 +693,99 @@ Penerima Kuasa,                     Pemberi Kuasa,
 
 (___________________)               ({{nama_siswa}})`,
       },
+      {
+        nama_template: 'Surat Permohonan Pendaftaran / Perpanjangan Domain (.sch.id)',
+        kategori: 'IT & Web Sekolah',
+        variabel_list: [
+          'nomor_surat',
+          'nama_sekolah',
+          'npsn',
+          'alamat_sekolah',
+          'nama_domain',
+          'tanggal',
+          'kepala_sekolah',
+          'nip_kepala',
+        ],
+        isi_template: `Nomor    : {{nomor_surat}}
+Lampiran : 1 (Satu) Berkas Fotokopi KTP
+Perihal  : Permohonan Pendaftaran / Verifikasi Domain Sekolah ({{nama_domain}})
+
+Kepada Yth.
+Pengelola Nama Domain Indonesia (PANDI) / Registrar (PT Rumahweb Indonesia)
+di Tempat
+
+Dengan hormat,
+
+Yang bertanda tangan di bawah ini:
+Nama Kepala Sekolah : {{kepala_sekolah}}
+NIP                 : {{nip_kepala}}
+Jabatan             : Kepala {{nama_sekolah}}
+NPSN                : {{npsn}}
+Alamat Sekolah      : {{alamat_sekolah}}
+
+Dengan ini mengajukan permohonan pendaftaran / verifikasi dokumen untuk nama domain resmi sekolah:
+Nama Domain : {{nama_domain}}
+Tujuan      : Portal Web Resmi Sekolah & Layanan Informasi Pendidikan
+
+Adapun penanggung jawab administratif/teknis pengelola domain tersebut adalah:
+Nama Lengkap : [Isi Nama Pengelola Sesuai KTP]
+Jabatan      : [Operator IT / Guru Pengelola Web Sekolah]
+NIK (No. KTP): [Isi 16 Digit NIK]
+No. HP / WA  : [Isi Nomor HP Aktif]
+Email        : [Isi Email Resmi]
+
+Domain tersebut akan digunakan sepenuhnya untuk kepentingan resmi institusi pendidikan {{nama_sekolah}} serta tunduk pada seluruh syarat dan ketentuan pendaftaran domain .sch.id (PANDI).
+
+Demikian surat permohonan ini kami buat dengan sebenarnya untuk dapat dipergunakan sebagai kelengkapan persyaratan administrasi pendaftaran domain. Atas perhatian dan kerja samanya, kami ucapkan terima kasih.
+
+{{tanggal}}
+Kepala {{nama_sekolah}},
+
+{{kepala_sekolah}}
+NIP. {{nip_kepala}}`,
+      },
+      {
+        nama_template: 'Surat Kuasa Pengelolaan & Registrasi Domain (.sch.id)',
+        kategori: 'IT & Web Sekolah',
+        variabel_list: [
+          'nomor_surat',
+          'nama_sekolah',
+          'npsn',
+          'alamat_sekolah',
+          'nama_domain',
+          'tanggal',
+          'kepala_sekolah',
+          'nip_kepala',
+        ],
+        isi_template: `SURAT KUASA PENGELOLAAN DOMAIN (.SCH.ID)
+Nomor: {{nomor_surat}}
+
+Yang bertanda tangan di bawah ini:
+Nama    : {{kepala_sekolah}}
+NIP     : {{nip_kepala}}
+Jabatan : Kepala {{nama_sekolah}} (NPSN: {{npsn}})
+Alamat  : {{alamat_sekolah}}
+
+Selanjutnya disebut sebagai PIHAK PERTAMA (Pemberi Kuasa), dengan ini memberikan kuasa penuh kepada:
+Nama Lengkap : [Isi Nama Penerima Kuasa Sesuai KTP]
+NIK (No. KTP): [Isi 16 Digit NIK]
+Jabatan      : [Staf IT / Operator / Guru Pengelola Web Sekolah]
+No. HP / WA  : [Isi Nomor HP Aktif]
+Email        : [Isi Email Aktif]
+
+Selanjutnya disebut sebagai PIHAK KEDUA (Penerima Kuasa), untuk melakukan pendaftaran, unggah dokumen persyaratan (KTP dan Surat Kepala Sekolah), verifikasi, perpanjangan, serta pengelolaan teknis nama domain resmi sekolah:
+Nama Domain : {{nama_domain}}
+Registrar   : [PT Rumahweb Indonesia / PANDI]
+
+Demikian surat kuasa ini dibuat dengan penuh tanggung jawab untuk dipergunakan sebagaimana mestinya.
+
+{{tanggal}}
+Penerima Kuasa,                     Pemberi Kuasa,
+                                    Kepala {{nama_sekolah}},
+
+([Isi Nama Penerima Kuasa])         ({{kepala_sekolah}})
+NIK. [Isi NIK]                      NIP. {{nip_kepala}}`,
+      },
     ];
 
     const toCreate = DEFAULT_TEMPLATES.filter((t) => !existingNames.has(t.nama_template.toLowerCase()));
