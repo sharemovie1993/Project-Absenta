@@ -24,7 +24,7 @@ export const renderHubinPdf = (
           doc.addPage('a4', 'landscape');
         }
         const certData: SertifikatPklPrintData = {
-          nomor_sertifikat: p.nomor_sertifikat || `425.1/${String(idx + 1).padStart(4, '0')}/SMKN1PLD-KCD Wil.IV`,
+          nomor_sertifikat: p.nomor_sertifikat || '-',
           durasi_jp: 792,
           tanggal_terbit: `${sekolah?.kota || 'Purwakarta'}, 22 Desember 2025`,
           sekolah: {

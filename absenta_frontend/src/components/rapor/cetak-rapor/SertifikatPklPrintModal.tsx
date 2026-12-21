@@ -277,11 +277,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
       (tempatTerbit ? `${tempatTerbit}, ${formattedTglTerbit}` : formattedTglTerbit);
 
     const nomorSertifikat =
-      certDetail?.referensi_sertifikat?.nomor_surat ||
-      placement?.nomor_sertifikat ||
-      certDetail?.nomor_sertifikat ||
-      storedSettings.nomor_sertifikat ||
-      '-';
+      (certDetail?.referensi_sertifikat?.nomor_surat || '').trim() || '-';
 
     const durasiJp =
       effectiveSettings.overrideDurasiJp ||

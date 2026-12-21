@@ -2184,7 +2184,7 @@ export class HubinPenilaianService extends HubinCommonHelper {
       pembimbing_nip: pkl.Pembimbing?.nip || null,
       template_config: parsedTemplateConfig,
       referensi_sertifikat: {
-        nomor_surat: pkl.nomor_sertifikat || officialNomor || null,
+        nomor_surat: officialNomor,
         tanggal_terbit: hubinCertRow?.tanggal_terbit || certTanggalConfig?.value || null,
         durasi_jp: hubinCertRow?.durasi_jp || certDurasiConfig?.value || null,
         tempat_terbit: hubinCertRow?.tempat_terbit || certTempatConfig?.value || sekolah?.kota || null,

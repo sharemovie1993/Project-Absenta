@@ -198,7 +198,7 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
 
     const refSertifikat = (pklData as unknown as { referensi_sertifikat?: Record<string, any> })?.referensi_sertifikat;
     const nomorResmi =
-      pklData?.nomor_sertifikat || refSertifikat?.nomor_surat || defaultData?.nomor_sertifikat || '-';
+      (refSertifikat?.nomor_surat || '').trim() || '-';
     const durasiResmi =
       settings.overrideDurasiJp ||
       (refSertifikat?.durasi_jp ? String(refSertifikat.durasi_jp) : '') ||

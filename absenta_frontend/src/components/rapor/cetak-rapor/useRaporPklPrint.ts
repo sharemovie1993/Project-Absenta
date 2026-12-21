@@ -160,7 +160,7 @@ function buildCertPrintData(
 
   const printSettings = getStoredSertifikatSettings();
   const refSertifikat = certDetail?.referensi_sertifikat;
-  const nomorResmi = certDetail?.nomor_sertifikat || refSertifikat?.nomor_surat || placement.nomor_sertifikat || '-';
+  const nomorResmi = (refSertifikat?.nomor_surat || '').trim() || '-';
   const durasiResmi = printSettings.overrideDurasiJp || String(refSertifikat?.durasi_jp || '792');
   const tempatResmi = refSertifikat?.tempat_terbit || rawSekolah.kota || sekolah?.kota || tenantInfo?.city || 'Purwakarta';
   const rawTanggalTerbit = refSertifikat?.tanggal_terbit;
