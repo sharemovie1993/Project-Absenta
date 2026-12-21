@@ -1277,7 +1277,7 @@ export const renderSertifikatBack = (
     doc.setFont('Helvetica', 'normal');
     doc.setFontSize(8.5);
     doc.text(extPicJabatan, sigRightX, extFooterY + 1.8, { align: 'center' });
-    if (showDudiName && mitra.nama) {
+    if (mitra.nama && mitra.nama.trim()) {
       doc.setFont('Helvetica', 'bold');
       doc.setFontSize(8);
       doc.text(mitra.nama.toUpperCase(), sigRightX, extFooterY + 6, { align: 'center' });

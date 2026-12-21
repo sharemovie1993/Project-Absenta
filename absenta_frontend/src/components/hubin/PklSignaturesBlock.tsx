@@ -250,23 +250,14 @@ export function buildBackPresetPklSigners(
       certData.mitra.instruktur_nama.trim() !== ''
   );
   const dudiRoleBase =
-    options?.overrideJabatan ||
-    (hasPimpinan
-      ? `${certData?.mitra?.penanggung_jawab_jabatan || 'Pimpinan Perusahaan'},`
-      : hasInstruktur
-      ? 'Instruktur / Pembimbing Lapangan,'
-      : 'Pimpinan Perusahaan,');
+    options?.overrideJabatan || 'Penanggung jawab perusahaan/Instansi/Dunia Usaha,';
 
   const singleDudiSlot: PklCustomSignerSlot = {
     id: 'dudi-nilai',
-    headerPrefix: hasPimpinan
-      ? 'Penanggung Jawab Perusahaan / Instansi,'
-      : hasInstruktur
-      ? 'Instruktur Lapangan,'
-      : 'Penanggung Jawab Perusahaan / Instansi,',
+    headerPrefix: '',
     roleTitle:
-      showMitraLine
-        ? `${certData!.mitra!.nama}\n${dudiRoleBase}`
+      certData?.mitra?.nama
+        ? `${dudiRoleBase}\n${certData.mitra.nama}`
         : dudiRoleBase,
     personName: maskPic
       ? blankPlaceholder

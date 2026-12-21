@@ -489,7 +489,7 @@ export const SertifikatPklClassicExtendedBackSheet: React.FC<SertifikatModernRen
                 <div>
                   {settings.overrideJabatan?.trim() || 'Penanggung jawab perusahaan/Instansi/Dunia Usaha,'}
                 </div>
-                {settings.showDudiName && certData.mitra.nama && (
+                {certData.mitra?.nama && (
                   <div className="font-bold text-[10px] mt-0.5 uppercase">
                     {certData.mitra.nama}
                   </div>
