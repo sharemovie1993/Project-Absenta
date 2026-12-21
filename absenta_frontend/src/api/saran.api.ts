@@ -466,6 +466,13 @@ export const saranApi = {
   },
 
   // ── Jalur Publik (Tanpa Login / QR Code) ──────────────────────────────────
+  async publicGetBranding(tenantSlug?: string): Promise<{ name: string; logo_url: string | null; alamat: string | null }> {
+    const res = await axiosInstance.get<ApiEnvelope<{ name: string; logo_url: string | null; alamat: string | null }>>(
+      `${publicPrefix(tenantSlug)}/branding`
+    );
+    return res.data.data;
+  },
+
   async publicListKotak(tenantSlug?: string): Promise<SaranKotakPublic[]> {
     const res = await axiosInstance.get<ApiEnvelope<SaranKotakPublic[]>>(`${publicPrefix(tenantSlug)}/kotak`);
     return res.data.data || [];

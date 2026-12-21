@@ -65,6 +65,23 @@ export async function saranPublicRoutes(fastify: any) {
       }
     };
 
+  const branding = guarded(async (_req, tenantId) => {
+    const [tenant, sekolah] = await Promise.all([
+      prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { name: true, logo_url: true },
+      }),
+      prisma.sekolah.findFirst({
+        where: { tenant_id: tenantId },
+        select: { nama: true, logo_url: true, alamat: true },
+      }),
+    ]);
+    return {
+      name: sekolah?.nama || tenant?.name || 'Sekolah',
+      logo_url: sekolah?.logo_url || tenant?.logo_url || null,
+      alamat: sekolah?.alamat || null,
+    };
+  });
   const kotakList = guarded(async (_req, tenantId) => listKotakForAudiens(tenantId, 'PUBLIK'));
   const kotakDetail = guarded(async (req, tenantId) => {
     const k = await getKotakBySlugForAudiens(tenantId, String(req.params.slug), 'PUBLIK');
@@ -91,6 +108,7 @@ export async function saranPublicRoutes(fastify: any) {
   });
 
   for (const prefix of ['/:tenantSlug', '']) {
+    fastify.get(`${prefix}/branding`, { config: readConfig }, branding);
     fastify.get(`${prefix}/kotak`, { config: readConfig }, kotakList);
     fastify.get(`${prefix}/kotak/:slug`, { config: readConfig }, kotakDetail);
     fastify.post(`${prefix}/kotak/:slug/kirim`, { config: writeConfig }, kirim);

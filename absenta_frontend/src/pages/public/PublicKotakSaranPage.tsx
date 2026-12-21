@@ -18,6 +18,7 @@ import {
   type SaranTrackResult,
 } from '@/api/saran.api';
 import { DynamicSaranForm } from '@/components/saran/DynamicSaranForm';
+import { resolveProfilePhotoUrl } from '@/lib/utils';
 
 type PublicTab = 'kirim' | 'lacak' | 'tayang';
 
@@ -35,6 +36,14 @@ export const PublicKotakSaranPage: React.FC = () => {
 
   const [published, setPublished] = useState<SaranPublishedItem[]>([]);
   const [loadingPublished, setLoadingPublished] = useState(false);
+  const [branding, setBranding] = useState<{ name: string; logo_url: string | null; alamat: string | null } | null>(null);
+
+  useEffect(() => {
+    saranApi
+      .publicGetBranding(tenantSlug)
+      .then(setBranding)
+      .catch(() => setBranding(null));
+  }, [tenantSlug]);
 
   useEffect(() => {
     setLoading(true);
@@ -101,17 +110,27 @@ export const PublicKotakSaranPage: React.FC = () => {
             <ArrowLeft className="w-3.5 h-3.5" /> Kembali ke Portal Sekolah
           </Link>
 
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center shrink-0">
-              <MessageSquareHeart className="w-6 h-6 text-indigo-200" />
-            </div>
-            <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-300">
-                Layanan Aspirasi Publik &amp; PKKS
+          <div className="flex items-center gap-3.5">
+            {branding?.logo_url ? (
+              <img
+                src={resolveProfilePhotoUrl(branding.logo_url)}
+                alt={branding.name || 'Logo Sekolah'}
+                className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-white p-1.5 object-contain shadow-md border border-white/30 shrink-0"
+              />
+            ) : (
+              <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center shrink-0">
+                <MessageSquareHeart className="w-6 h-6 text-indigo-200" />
+              </div>
+            )}
+            <div className="min-w-0">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-300 block truncate">
+                {branding?.name ? `${branding.name} • Layanan Aspirasi Publik` : 'Layanan Aspirasi Publik & PKKS'}
               </span>
-              <h1 className="text-xl sm:text-2xl font-extrabold">Kotak Saran Digital Sekolah</h1>
+              <h1 className="text-xl sm:text-2xl font-extrabold truncate">Kotak Saran Digital Sekolah</h1>
               <p className="text-xs text-indigo-100/80">
-                Sampaikan masukan, apresiasi, atau saran perbaikan layanan secara terbuka maupun anonim.
+                {branding?.alamat
+                  ? `${branding.alamat} — Sampaikan masukan, apresiasi, atau saran perbaikan layanan.`
+                  : 'Sampaikan masukan, apresiasi, atau saran perbaikan layanan secara terbuka maupun anonim.'}
               </p>
             </div>
           </div>
