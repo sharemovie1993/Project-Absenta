@@ -253,6 +253,12 @@ export const PublicPortalPage: React.FC = () => {
         activeSection={activeSection}
         onNavigate={handleNavigate}
         hasInsight={hasInsight}
+        articles={articles}
+        programs={programs}
+        facilities={facilities}
+        insight={insight}
+        tenantSlug={resolvedSlug}
+        onSelectArticle={handleSelectArticle}
       />
 
       {/* 2. Hero Section */}
