@@ -284,7 +284,7 @@ export function buildClassicExtendedModel(
   const hardSkillTitle = `HARD SKILL (Bobot ${hardWeight}%)`;
   const sectionCTitle = isComposite
     ? `EVALUASI SEKOLAH (Bobot Laporan ${laporanWeight}% & Sidang ${sidangWeight}%)`
-    : `UJIAN / SIDANG PRESENTASI PKL (Bobot ${sidangWeight}%)`;
+    : `UJIAN / PRESENTASI JURNAL PKL (Bobot ${sidangWeight}%)`;
 
   const sidangAspects = buildSidangAspectRows(p);
   const sectionCRows: ClassicExtendedAspectRow[] = [];
@@ -305,7 +305,7 @@ export function buildClassicExtendedModel(
       });
     } else {
       sectionCRows.push(
-        makeRow(`${idx}.`, 'Ujian / Sidang Presentasi PKL', p.nilai_sidang)
+        makeRow(`${idx}.`, 'Ujian / Presentasi Jurnal PKL', p.nilai_sidang)
       );
     }
   }
@@ -382,7 +382,7 @@ export function buildClassicExtendedModel(
     });
     if (sidangAspects.length > 0) {
       summaryRows.push({
-        label: `Nilai Ujian / Sidang PKL (Bobot ${sidangWeight}%)`,
+        label: `Nilai Ujian / Presentasi Jurnal PKL (Bobot ${sidangWeight}%)`,
         angka: roundedSidangScore !== null ? String(roundedSidangScore) : '',
         huruf: getClassicExtendedHuruf(roundedSidangScore) !== '-' ? getClassicExtendedHuruf(roundedSidangScore) : '',
       });
