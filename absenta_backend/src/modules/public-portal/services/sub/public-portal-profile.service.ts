@@ -85,19 +85,50 @@ export class PublicPortalProfileService {
           .catch(() => 0),
         prisma.organizationalAssignment
           .findFirst({
-            where: { tenant_id: tenantId, is_active: true, Position: { code: 'KEPALA_SEKOLAH' } },
+            where: {
+              tenant_id: tenantId,
+              is_active: true,
+              Position: { code: { in: ['KEPALA_SEKOLAH', 'KEPSEK'] } },
+            },
             include: { User: { include: { Guru: true } } },
           })
           .catch(() => null),
       ]);
 
+    let fallbackKepsekGuru: { nama_guru: string; nip: string | null; foto: string | null } | null = null;
+    if (!kepsekAssign?.User?.Guru?.foto) {
+      fallbackKepsekGuru = await prisma.guru
+        .findFirst({
+          where: {
+            tenant_id: tenantId,
+            OR: [
+              { jabatan: { contains: 'Kepala Sekolah', mode: 'insensitive' } },
+              ...(sekolah?.kepala_sekolah
+                ? [{ nama_guru: { equals: sekolah.kepala_sekolah.trim(), mode: 'insensitive' as const } }]
+                : []),
+              {
+                User: {
+                  Role: { name: { in: ['KEPSEK', 'KEPALA_SEKOLAH', 'Kepala Sekolah'] } },
+                },
+              },
+            ],
+          },
+          select: { nama_guru: true, nip: true, foto: true },
+          orderBy: { foto: 'desc' },
+        })
+        .catch(() => null);
+    }
+
     const realKepsekName =
       kepsekAssign?.User?.Guru?.nama_guru ||
       kepsekAssign?.User?.full_name ||
+      fallbackKepsekGuru?.nama_guru ||
       sekolah?.kepala_sekolah ||
       null;
-    const realKepsekNip = kepsekAssign?.User?.Guru?.nip || sekolah?.nip_kepala || null;
-    const realKepsekFoto = kepsekAssign?.User?.Guru?.foto || null;
+    const realKepsekNip =
+      kepsekAssign?.User?.Guru?.nip || fallbackKepsekGuru?.nip || sekolah?.nip_kepala || null;
+    const realKepsekFoto =
+      kepsekAssign?.User?.Guru?.foto || fallbackKepsekGuru?.foto || null;
 
     const configMap = new Map<string, string>();
     tenant.config.forEach((c) => configMap.set(c.key, c.value));
@@ -170,7 +201,7 @@ export class PublicPortalProfileService {
                   'https://images.unsplash.com/photo-1580582932707-520aed937b7b?auto=format&fit=crop&w=1600&q=80',
               ],
         sambutan_kepsek: configMap.get('web_sambutan_kepsek') || null,
-        foto_kepsek: configMap.get('web_foto_kepsek') || realKepsekFoto || null,
+        foto_kepsek: realKepsekFoto || configMap.get('web_foto_kepsek')?.trim() || null,
         visi:
           configMap.get('web_visi') ||
           'Menjadi lembaga pendidikan terdepan dalam prestasi, inovasi teknologi, dan budi pekerti luhur.',

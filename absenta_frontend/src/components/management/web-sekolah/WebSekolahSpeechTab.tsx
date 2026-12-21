@@ -29,14 +29,19 @@ export const WebSekolahSpeechTab: React.FC<WebSekolahSpeechTabProps> = ({
 
       <div className="space-y-6">
         <div className="space-y-1.5">
-          <label className="text-xs font-bold text-slate-700">URL Foto Resmi Kepala Sekolah:</label>
+          <label className="text-xs font-bold text-slate-700">
+            URL Foto Resmi Kepala Sekolah (Opsional / Cadangan):
+          </label>
           <input
             type="text"
-            placeholder="https://..."
+            placeholder="Otomatis menggunakan foto profil Kepala Sekolah jika tersedia"
             value={fotoKepsek}
             onChange={(e) => setFotoKepsek(e.target.value)}
             className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-800 font-mono"
           />
+          <p className="text-[11px] text-slate-500">
+            Portal otomatis terhubung ke foto profil Kepala Sekolah (data GTK/Jabatan Kepala Sekolah). URL ini hanya dipakai sebagai cadangan bila foto profil belum diunggah.
+          </p>
         </div>
 
         <div className="space-y-1.5">
