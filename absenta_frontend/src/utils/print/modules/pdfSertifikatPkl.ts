@@ -740,7 +740,7 @@ export const renderSertifikatFront = (
     const bottomY = Math.min(153, curY + 7);
     const frontSigners = options?.frontSigners && options.frontSigners.length > 0 ? options.frontSigners : null;
     const useMultiFrontSig = Boolean(frontSigners && frontSigners.length > 1);
-    const photoX = useMultiFrontSig ? 28 : 38;
+    const photoX = useMultiFrontSig ? 48 : 56;
 
     doc.setDrawColor(90, 122, 168);
     doc.setLineWidth(0.3);
@@ -762,8 +762,8 @@ export const renderSertifikatFront = (
     }
 
     if (useMultiFrontSig && frontSigners) {
-      const areaStartX = 66;
-      const areaWidth = 212;
+      const areaStartX = 78;
+      const areaWidth = 200;
       const colCount = Math.min(frontSigners.length, 4);
       const colW = areaWidth / colCount;
       frontSigners.slice(0, 4).forEach((slot, idx) => {

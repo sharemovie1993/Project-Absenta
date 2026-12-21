@@ -140,7 +140,7 @@ export const SertifikatPklClassicExtendedFrontSheet: React.FC<SertifikatModernRe
 
           {/* Bagian Bawah: Pas Foto 3x4 cm + Tanda Tangan */}
           {useMultiFrontSig ? (
-            <div className="flex items-end gap-6 pl-24 pr-10 pt-2">
+            <div className="flex items-end gap-6 pl-36 pr-10 pt-2">
               <div className="w-[82px] h-[108px] border border-[#5a7aa8] flex flex-col items-center justify-center text-[11px] font-sans text-black shrink-0 overflow-hidden bg-white">
                 {fotoUrl ? (
                   <img src={fotoUrl} alt="Pasfoto Siswa" className="w-full h-full object-cover" />
@@ -173,7 +173,7 @@ export const SertifikatPklClassicExtendedFrontSheet: React.FC<SertifikatModernRe
               </div>
             </div>
           ) : (
-            <div className="flex items-end justify-between pl-24 pr-20 pt-2">
+            <div className="flex items-end justify-between pl-36 pr-20 pt-2">
               <div className="w-[82px] h-[108px] border border-[#5a7aa8] flex flex-col items-center justify-center text-[11px] font-sans text-black shrink-0 overflow-hidden bg-white">
                 {fotoUrl ? (
                   <img src={fotoUrl} alt="Pasfoto Siswa" className="w-full h-full object-cover" />
