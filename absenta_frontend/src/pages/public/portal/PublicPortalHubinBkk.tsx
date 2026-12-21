@@ -70,12 +70,27 @@ export const PublicPortalHubinBkk: React.FC<PublicPortalHubinBkkProps> = ({
                   <span>Statistik Keterserapan Lulusan (Tracer Study BMW)</span>
                 </div>
                 <h3 className="text-xl sm:text-2xl font-extrabold text-white mt-1">
-                  {tracer.serapan_total_pct}% Lulusan Terserap di Industri, Perguruan Tinggi & Wirausaha
+                  {tracer.total_alumni > 0
+                    ? `${tracer.serapan_total_pct}% Lulusan Terserap di Industri, Perguruan Tinggi & Wirausaha`
+                    : 'Belum Ada Data Tracer Study Alumni yang Tercatat'}
                 </h3>
+                {tracer.total_alumni > 0 && (
+                  <p className="text-xs text-slate-400 mt-1">
+                    Berdasarkan {tracer.total_alumni} responden alumni terverifikasi di modul BKK
+                  </p>
+                )}
               </div>
-              <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl px-4 py-2.5 text-right">
+              <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl px-4 py-2.5 text-right shrink-0">
                 <div className="text-[11px] text-emerald-300 font-medium">Indeks Keterserapan Vokasi</div>
-                <div className="text-lg font-extrabold text-emerald-400">Sangat Tinggi (Grade A)</div>
+                <div className="text-lg font-extrabold text-emerald-400">
+                  {tracer.total_alumni === 0
+                    ? 'Menunggu Data'
+                    : tracer.serapan_total_pct >= 80
+                    ? 'Sangat Tinggi (Grade A)'
+                    : tracer.serapan_total_pct >= 60
+                    ? 'Baik (Grade B)'
+                    : 'Berkembang (Grade C)'}
+                </div>
               </div>
             </div>
 

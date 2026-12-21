@@ -85,6 +85,7 @@ export class HubinBkkService extends HubinCommonHelper {
       data: { deleted_at: new Date() }
     });
     this.log(tenantId, actorUserId || null, 'HUBIN_LOWONGAN_DELETE', 'HubinLowongan', id, { posisi: result.judul_posisi });
+    await cacheInvalidationService.invalidateHubinCache(tenantId);
     return result;
   }
 
@@ -451,6 +452,7 @@ export class HubinBkkService extends HubinCommonHelper {
       }
     });
     this.log(tenantId, actorUserId || null, 'HUBIN_TRACER_SUBMIT', 'HubinTracerStudy', result.id, { status_alumni: result.status_alumni });
+    await cacheInvalidationService.invalidateHubinCache(tenantId);
     return result;
   }
 
