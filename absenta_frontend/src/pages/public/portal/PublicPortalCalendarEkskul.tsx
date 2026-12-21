@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Calendar as CalendarIcon,
   Trophy,
@@ -6,10 +6,11 @@ import {
   Clock,
   Download,
   Sparkles,
-  CheckCircle2,
   BookOpen,
 } from 'lucide-react';
 import { PublicCalendarAndEkskul } from '../../../api/public-portal.api';
+import { KalenderAkademikSemesterBoard } from '../../../components/kurikulum/kalender/KalenderAkademikDocumentSheet';
+import type { CalendarEvent } from '../../../components/kurikulum/kalender/EventFormModal';
 
 interface PublicPortalCalendarEkskulProps {
   data: PublicCalendarAndEkskul | null;
@@ -20,34 +21,24 @@ export const PublicPortalCalendarEkskul: React.FC<PublicPortalCalendarEkskulProp
   data,
   schoolName,
 }) => {
-  const [selectedType, setSelectedType] = useState<string>('ALL');
+  const defaultSemester = new Date().getMonth() >= 6 ? 'ganjil' : 'genap';
+  const [selectedSemester, setSelectedSemester] = useState<'ganjil' | 'genap'>(defaultSemester);
+
+  const mappedEvents = useMemo<CalendarEvent[]>(() => {
+    if (!data?.calendar) return [];
+    return data.calendar.map((c) => ({
+      id: c.id,
+      judul: c.judul,
+      jenis: c.jenis,
+      tanggal_mulai: c.tanggal_mulai,
+      tanggal_selesai: c.tanggal_selesai || c.tanggal_mulai,
+      keterangan: c.keterangan || '',
+    }));
+  }, [data]);
 
   if (!data || (data.calendar.length === 0 && data.ekskul.length === 0)) {
     return null;
   }
-
-  const filteredCalendar =
-    selectedType === 'ALL'
-      ? data.calendar
-      : data.calendar.filter((c) => c.jenis === selectedType);
-
-  const getBadgeStyle = (jenis: string) => {
-    const j = jenis.toUpperCase();
-    if (j.includes('UJIAN')) {
-      return 'bg-rose-50 text-rose-700 border-rose-200';
-    }
-    if (j.includes('LIBUR')) {
-      return 'bg-amber-50 text-amber-700 border-amber-200';
-    }
-    if (j.includes('PENGUMUMAN')) {
-      return 'bg-purple-50 text-purple-700 border-purple-200';
-    }
-    return 'bg-blue-50 text-blue-700 border-blue-200';
-  };
-
-  const formatJenisLabel = (jenis: string) => {
-    return jenis.replace(/_/g, ' ');
-  };
 
   const handleDownloadIcs = () => {
     const lines = [
@@ -113,67 +104,40 @@ export const PublicPortalCalendarEkskul: React.FC<PublicPortalCalendarEkskulProp
               </div>
             </div>
 
-            {/* Filter Pills */}
+            {/* Semester Toggle (Kalender KOSP) */}
             <div className="flex flex-wrap items-center gap-2">
-              {['ALL', 'KEGIATAN_SEKOLAH', 'UJIAN', 'PENGUMUMAN', 'LIBUR_AKADEMIK'].map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setSelectedType(t)}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
-                    selectedType === t
-                      ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  {t === 'ALL' ? 'Semua Agenda' : formatJenisLabel(t)}
-                </button>
-              ))}
+              <button
+                type="button"
+                onClick={() => setSelectedSemester('ganjil')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                  selectedSemester === 'ganjil'
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                Semester Ganjil (Juli – Desember)
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedSemester('genap')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                  selectedSemester === 'genap'
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                Semester Genap (Januari – Juni)
+              </button>
             </div>
 
-            {/* Calendar Cards Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {filteredCalendar.map((item) => (
-                <div
-                  key={item.id}
-                  className="bg-slate-50/70 hover:bg-white rounded-2xl p-5 border border-slate-200/80 hover:border-blue-300 hover:shadow-md transition-all flex flex-col justify-between gap-4"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${getBadgeStyle(
-                          item.jenis
-                        )}`}
-                      >
-                        {formatJenisLabel(item.jenis)}
-                      </span>
-                      <span className="text-xs font-semibold text-slate-500 flex items-center gap-1">
-                        <CalendarIcon className="w-3.5 h-3.5 text-blue-600" />
-                        {item.tanggal_mulai === item.tanggal_selesai
-                          ? item.tanggal_mulai
-                          : `${item.tanggal_mulai} s/d ${item.tanggal_selesai}`}
-                      </span>
-                    </div>
-
-                    <h3 className="text-sm sm:text-base font-bold text-slate-900 leading-snug">
-                      {item.judul}
-                    </h3>
-
-                    {item.keterangan && (
-                      <p className="text-xs text-slate-600 leading-relaxed line-clamp-2">
-                        {item.keterangan}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="pt-3 border-t border-slate-200/60 flex items-center justify-between text-[11px] text-slate-500">
-                    <span className="flex items-center gap-1 font-medium text-emerald-700">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Terjadwal di Kurikulum
-                    </span>
-                    <span>TP {data.tahun_ajaran}</span>
-                  </div>
-                </div>
-              ))}
+            {/* Komponen Kalender Akademik Resmi KOSP */}
+            <div className="bg-white rounded-3xl p-4 sm:p-6 border border-slate-200/90 shadow-sm">
+              <KalenderAkademikSemesterBoard
+                semester={selectedSemester}
+                events={mappedEvents}
+                tahunPelajaranNama={data.tahun_ajaran}
+                responsive
+              />
             </div>
           </div>
         )}

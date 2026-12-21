@@ -148,10 +148,12 @@ const PrintMonthCard: React.FC<{ month: MonthDef; events: CalendarEvent[] }> = R
             }
             const dayEvents = getEventsOnDate(events, month.year, month.monthIndex, day);
             const { bgClass, textClass } = getDayCellStyle(dayEvents, isSunday);
+            const tooltip = dayEvents.length > 0 ? dayEvents.map((e) => e.judul).join(' • ') : undefined;
             return (
               <div
                 key={idx}
-                className={cn('py-0.5 border-t border-black/5', bgClass, textClass)}
+                title={tooltip}
+                className={cn('py-0.5 border-t border-black/5', bgClass, textClass, tooltip && 'cursor-help')}
               >
                 {day}
               </div>
@@ -164,25 +166,16 @@ const PrintMonthCard: React.FC<{ month: MonthDef; events: CalendarEvent[] }> = R
 );
 PrintMonthCard.displayName = 'PrintMonthCard';
 
-export const KalenderAkademikDocumentSheet: React.FC<KalenderAkademikDocumentSheetProps> = React.memo(
-  ({
-    semester,
-    events = [],
-    tahunPelajaranNama = '2025/2026',
-    tahunPelajaranId,
-    tenantInfo,
-    showKop = true,
-    showLogoDaerah = true,
-    showLogoSekolah = true,
-    wakaKurikulumNama = 'Wakasek Bidang Kurikulum',
-    wakaKurikulumNip = '-',
-    kepalaSekolahNama = 'Kepala Sekolah',
-    kepalaSekolahNip = '-',
-    kotaTitimangsa = 'Purwakarta',
-    titimangsaDate,
-    pageNumber = 1,
-    totalPages = 1,
-  }) => {
+export interface KalenderAkademikSemesterBoardProps {
+  semester: 'ganjil' | 'genap';
+  events: CalendarEvent[];
+  tahunPelajaranNama?: string;
+  /** Gunakan grid responsif untuk tampilan Web Sekolah; false untuk lembar cetak A4 KOSP. */
+  responsive?: boolean;
+}
+
+export const KalenderAkademikSemesterBoard: React.FC<KalenderAkademikSemesterBoardProps> = React.memo(
+  ({ semester, events = [], tahunPelajaranNama = '2025/2026', responsive = false }) => {
     const { startYear, endYear } = useMemo(() => parseSchoolYear(tahunPelajaranNama), [tahunPelajaranNama]);
 
     const months = useMemo<MonthDef[]>(() => {
@@ -218,6 +211,131 @@ export const KalenderAkademikDocumentSheet: React.FC<KalenderAkademikDocumentShe
         .sort((a, b) => formatDateToYYYYMMDD(a.tanggal_mulai).localeCompare(formatDateToYYYYMMDD(b.tanggal_mulai)));
     }, [events, semester, startYear, endYear]);
 
+    const semesterLabel = semester === 'ganjil' ? 'SEMESTER GANJIL' : 'SEMESTER GENAP';
+
+    return (
+      <div>
+        {/* Grid 6 Bulan */}
+        <div
+          className={cn(
+            'grid gap-2.5 my-2.5',
+            responsive ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4' : 'grid-cols-3'
+          )}
+        >
+          {months?.map((m) => (
+            <PrintMonthCard key={`${m.name}-${m.year}`} month={m} events={events} />
+          ))}
+        </div>
+
+        {/* Legenda Warna */}
+        <div
+          className={cn(
+            'flex flex-wrap items-center justify-center gap-3 py-1.5 px-2 border border-black/20 rounded bg-slate-50 font-bold text-black mb-2.5',
+            responsive ? 'text-xs py-2.5 px-4 gap-5' : 'text-[8.5px]'
+          )}
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-xs bg-red-500 inline-block" /> Libur Nasional
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-xs bg-amber-400 inline-block" /> Libur Sekolah
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-xs bg-blue-600 inline-block" /> STS / SAS
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600 inline-block" /> Kegiatan Sekolah
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-xs bg-red-50 border border-red-300 inline-block" /> Hari Minggu
+          </span>
+        </div>
+
+        {/* Tabel Agenda Semester */}
+        <div className="border border-black/30 rounded overflow-hidden my-2">
+          <div
+            className={cn(
+              'bg-slate-100 px-3 py-1.5 font-bold text-black border-b border-black/20 flex items-center justify-between',
+              responsive ? 'text-xs' : 'text-[10px]'
+            )}
+          >
+            <span className="uppercase">AGENDA &amp; KEGIATAN {semesterLabel}</span>
+            <span className={cn('font-normal text-slate-600', responsive ? 'text-[11px]' : 'text-[9px]')}>
+              {semesterEvents.length} Kegiatan Terjadwal
+            </span>
+          </div>
+          {semesterEvents.length === 0 ? (
+            <div className="py-4 text-center text-xs text-slate-500 italic bg-white">
+              Tidak ada event khusus yang tercatat pada {semesterLabel}.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className={cn('w-full border-collapse bg-white', responsive ? 'text-xs' : 'text-[9px]')}>
+                <thead>
+                  <tr className="bg-slate-50 text-black border-b border-black/20">
+                    <th className="p-1.5 text-center w-8 border-r border-black/20">No</th>
+                    <th className="p-1.5 text-left w-40 border-r border-black/20">Rentang Tanggal</th>
+                    <th className="p-1.5 text-left border-r border-black/20">Agenda / Kegiatan Sekolah</th>
+                    <th className="p-1.5 text-center w-28 border-r border-black/20">Kategori</th>
+                    <th className="p-1.5 text-left w-44">Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {semesterEvents?.map((ev, idx) => (
+                    <tr key={ev.id || idx} className="border-b border-black/10 text-black last:border-b-0">
+                      <td className="p-1.5 text-center border-r border-black/10">{idx + 1}</td>
+                      <td className="p-1.5 border-r border-black/10 font-medium">
+                        {formatDate(ev.tanggal_mulai)}
+                        {ev.tanggal_selesai && ev.tanggal_selesai !== ev.tanggal_mulai
+                          ? ` s.d. ${formatDate(ev.tanggal_selesai)}`
+                          : ''}
+                      </td>
+                      <td className="p-1.5 border-r border-black/10 font-bold">{ev.judul}</td>
+                      <td
+                        className={cn(
+                          'p-1.5 text-center border-r border-black/10 uppercase font-semibold',
+                          responsive ? 'text-[10px]' : 'text-[8px]'
+                        )}
+                      >
+                        {getJenisLabel(ev.jenis)}
+                      </td>
+                      <td className={cn('p-1.5 text-slate-700 italic', responsive ? 'text-[11px]' : 'text-[8px]')}>
+                        {ev.keterangan || '-'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+);
+KalenderAkademikSemesterBoard.displayName = 'KalenderAkademikSemesterBoard';
+
+export const KalenderAkademikDocumentSheet: React.FC<KalenderAkademikDocumentSheetProps> = React.memo(
+  ({
+    semester,
+    events = [],
+    tahunPelajaranNama = '2025/2026',
+    tahunPelajaranId,
+    tenantInfo,
+    showKop = true,
+    showLogoDaerah = true,
+    showLogoSekolah = true,
+    wakaKurikulumNama = 'Wakasek Bidang Kurikulum',
+    wakaKurikulumNip = '-',
+    kepalaSekolahNama = 'Kepala Sekolah',
+    kepalaSekolahNip = '-',
+    kotaTitimangsa = 'Purwakarta',
+    titimangsaDate,
+    pageNumber = 1,
+    totalPages = 1,
+  }) => {
+    const { startYear, endYear } = useMemo(() => parseSchoolYear(tahunPelajaranNama), [tahunPelajaranNama]);
+
     const resolvedDate =
       titimangsaDate ||
       (semester === 'ganjil' ? `14 Juli ${startYear}` : `5 Januari ${endYear}`);
@@ -252,76 +370,11 @@ export const KalenderAkademikDocumentSheet: React.FC<KalenderAkademikDocumentShe
           </p>
         </div>
 
-        {/* Grid 6 Bulan (3 Kolom x 2 Baris) */}
-        <div className="grid grid-cols-3 gap-2.5 my-2.5">
-          {months?.map((m) => (
-            <PrintMonthCard key={`${m.name}-${m.year}`} month={m} events={events} />
-          ))}
-        </div>
-
-        {/* Legenda Warna */}
-        <div className="flex flex-wrap items-center justify-center gap-3 py-1.5 px-2 border border-black/20 rounded bg-slate-50 text-[8.5px] font-bold text-black mb-2.5">
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-xs bg-red-500 inline-block" /> Libur Nasional
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-xs bg-amber-400 inline-block" /> Libur Sekolah
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-xs bg-blue-600 inline-block" /> STS / SAS
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600 inline-block" /> Kegiatan Sekolah
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-xs bg-red-50 border border-red-300 inline-block" /> Hari Minggu
-          </span>
-        </div>
-
-        {/* Tabel Agenda Semester */}
-        <div className="border border-black/30 rounded overflow-hidden my-2">
-          <div className="bg-slate-100 px-3 py-1 text-[10px] font-bold text-black border-b border-black/20 flex items-center justify-between">
-            <span className="uppercase">AGENDA &amp; KEGIATAN {semesterLabel}</span>
-            <span className="text-[9px] font-normal text-slate-600">
-              {semesterEvents.length} Kegiatan Terjadwal
-            </span>
-          </div>
-          {semesterEvents.length === 0 ? (
-            <div className="py-3 text-center text-[9.5px] text-slate-500 italic bg-white">
-              Tidak ada event khusus yang tercatat pada {semesterLabel}.
-            </div>
-          ) : (
-            <table className="w-full text-[9px] border-collapse bg-white">
-              <thead>
-                <tr className="bg-slate-50 text-black border-b border-black/20">
-                  <th className="p-1 text-center w-7 border-r border-black/20">No</th>
-                  <th className="p-1 text-left w-36 border-r border-black/20">Rentang Tanggal</th>
-                  <th className="p-1 text-left border-r border-black/20">Agenda / Kegiatan Sekolah</th>
-                  <th className="p-1 text-center w-24 border-r border-black/20">Kategori</th>
-                  <th className="p-1 text-left w-36">Keterangan</th>
-                </tr>
-              </thead>
-              <tbody>
-                {semesterEvents?.map((ev, idx) => (
-                  <tr key={ev.id || idx} className="border-b border-black/10 text-black last:border-b-0">
-                    <td className="p-1 text-center border-r border-black/10">{idx + 1}</td>
-                    <td className="p-1 border-r border-black/10 font-medium">
-                      {formatDate(ev.tanggal_mulai)}
-                      {ev.tanggal_selesai && ev.tanggal_selesai !== ev.tanggal_mulai
-                        ? ` s.d. ${formatDate(ev.tanggal_selesai)}`
-                        : ''}
-                    </td>
-                    <td className="p-1 border-r border-black/10 font-bold">{ev.judul}</td>
-                    <td className="p-1 text-center border-r border-black/10 text-[8px] uppercase font-semibold">
-                      {getJenisLabel(ev.jenis)}
-                    </td>
-                    <td className="p-1 text-slate-700 italic text-[8px]">{ev.keterangan || '-'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
+        <KalenderAkademikSemesterBoard
+          semester={semester}
+          events={events}
+          tahunPelajaranNama={tahunPelajaranNama}
+        />
 
         <div className="pt-1 mt-3 break-inside-avoid text-black">
           <UniversalDocumentSignatures
