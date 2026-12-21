@@ -47,6 +47,132 @@ function isAnswerEmpty(field: SaranFormField, val: SaranJawabanValue | undefined
   return String(val).trim() === '';
 }
 
+const TOPIC_PRESETS_BY_UNIT: Record<string, string[]> = {
+  KURIKULUM: [
+    'Jadwal Pelajaran & Pergantian Jam',
+    'Metode Mengajar & Tugas Guru',
+    'Materi Ajar, Modul & Rapor',
+    'Jadwal Ujian, Remedial & Pengayaan',
+  ],
+  SARPRAS: [
+    'Kerusakan Meja, Kursi & Papan Tulis',
+    'AC, Kipas Angin, Lampu & Listrik Kelas',
+    'Toilet, Air Bersih & Wastafel',
+    'Proyektor, Audio & Fasilitas Ruang',
+  ],
+  KESISWAAN: [
+    'Kegiatan Ekstrakurikuler & OSIS/MPK',
+    'Pembinaan Ketarunaan & Kedisiplinan',
+    'Perizinan & Dispensasi Siswa',
+    'Lomba, Prestasi & Event Sekolah',
+  ],
+  BPBK_SRA: [
+    'Pengaduan Perundungan (Bullying) / Kekerasan',
+    'Jadwal Layanan Konseling Pribadi/Karir',
+    'Konflik Antar Siswa & Lingkungan Kelas',
+    'Pendampingan Masalah Kehadiran/Belajar',
+  ],
+  BPBK: [
+    'Pengaduan Perundungan (Bullying) / Kekerasan',
+    'Jadwal Layanan Konseling Pribadi/Karir',
+    'Konflik Antar Siswa & Lingkungan Kelas',
+    'Pendampingan Masalah Kehadiran/Belajar',
+  ],
+  HUBIN: [
+    'Penempatan & Lokasi Prakerin / PKL',
+    'Kunjungan Industri & Guru Tamu',
+    'Pembimbingan & Monitoring PKL',
+    'Kerja Sama & Kemitraan DUDI',
+  ],
+  BKK: [
+    'Informasi Lowongan Kerja & Rekrutmen',
+    'Bimbingan Karir & Persiapan Interview',
+    'Tracer Study / Pendataan Alumni',
+    'Sertifikasi Kompetensi & LSP',
+  ],
+  KAPROG: [
+    'Ketersediaan Alat & Bahan Praktik',
+    'Perawatan Mesin/Perangkat Bengkel',
+    'Keselamatan Kerja (K3) di Lab/Bengkel',
+    'Jadwal & Jobsheet Praktik Kejuruan',
+  ],
+  TU_IT: [
+    'Koneksi WiFi & Jaringan Internet',
+    'Kendala Aplikasi Absenta / Portal',
+    'Masalah Akun Login & Password',
+    'Kesiapan Komputer Lab & Server CBT',
+  ],
+  TU_PERPUSTAKAAN: [
+    'Usulan Pengadaan Buku & Referensi Baru',
+    'Layanan Peminjaman & Pengembalian',
+    'Kenyamanan & Jam Buka Perpustakaan',
+    'Akses Perpustakaan Digital / E-Book',
+  ],
+  TU: [
+    'Surat Keterangan Siswa / Mutasi / Ijazah',
+    'Pembaruan Data Pokok (Dapodik/NISN)',
+    'Kartu Pelajar & Legalisir Dokumen',
+    'Pelayanan Front Office & Keramahan Staf',
+  ],
+  TU_KEUANGAN: [
+    'Informasi Tagihan & Riwayat Pembayaran',
+    'Beasiswa, PIP & Keringanan Biaya',
+    'Bukti Pembayaran & Administrasi Keuangan',
+    'Transparansi Dana Kegiatan',
+  ],
+  KOPERASI: [
+    'Harga, Kebersihan & Kualitas Jajanan Kantin',
+    'Seragam, Atribut & ATK di Koperasi',
+    'Kebersihan Halaman, Taman & Tempat Sampah',
+    'Pengelolaan Bank Sampah & Adiwiyata',
+  ],
+  GERBANG: [
+    'Pengaturan Parkir Motor & Kendaraan',
+    'Keamanan Area Gerbang & Barang Hilang',
+    'Antrean Tap Kartu / Presensi Gerbang',
+    'Tamu Sekolah & Akses Keluar Masuk',
+  ],
+  KEPALA_SEKOLAH: [
+    'Usulan Kebijakan & Program Unggulan',
+    'Apresiasi Kinerja Guru & Layanan Sekolah',
+    'Evaluasi Tata Kelola & Fasilitas Sekolah',
+    'Audiensi & Aspirasi Orang Tua / Komite',
+  ],
+  KEPSEK: [
+    'Usulan Kebijakan & Program Unggulan',
+    'Apresiasi Kinerja Guru & Layanan Sekolah',
+    'Evaluasi Tata Kelola & Fasilitas Sekolah',
+    'Audiensi & Aspirasi Orang Tua / Komite',
+  ],
+  HUMAS: [
+    'Informasi Pengumuman & Media Sosial Sekolah',
+    'Layanan PPDB / SPMB & Tamu Umum',
+    'Kerja Sama Masyarakat & Lingkungan',
+    'Saran Umum Lainnya',
+  ],
+};
+
+function resolveTopicPresets(kategori?: { nama?: string; unit_tujuan?: string | null }): string[] {
+  const unit = String(kategori?.unit_tujuan || '').toUpperCase().trim();
+  if (unit && TOPIC_PRESETS_BY_UNIT[unit]) return TOPIC_PRESETS_BY_UNIT[unit];
+  const n = String(kategori?.nama || '').toLowerCase();
+  if (n.includes('kurikulum') || n.includes('akademik') || n.includes('pembelajaran')) return TOPIC_PRESETS_BY_UNIT.KURIKULUM;
+  if (n.includes('sarana') || n.includes('prasarana')) return TOPIC_PRESETS_BY_UNIT.SARPRAS;
+  if (n.includes('kesiswaan') || n.includes('karakter')) return TOPIC_PRESETS_BY_UNIT.KESISWAAN;
+  if (n.includes('konseling') || n.includes('sra') || n.includes('bpbk') || n.includes('bullying')) return TOPIC_PRESETS_BY_UNIT.BPBK_SRA;
+  if (n.includes('pkl') || n.includes('industri') || n.includes('hubin')) return TOPIC_PRESETS_BY_UNIT.HUBIN;
+  if (n.includes('bkk') || n.includes('lowongan') || n.includes('alumni')) return TOPIC_PRESETS_BY_UNIT.BKK;
+  if (n.includes('bengkel') || n.includes('kejuruan') || n.includes('kaprog')) return TOPIC_PRESETS_BY_UNIT.KAPROG;
+  if (n.includes('wifi') || n.includes('cbt') || n.includes('komputer')) return TOPIC_PRESETS_BY_UNIT.TU_IT;
+  if (n.includes('perpustakaan') || n.includes('literasi')) return TOPIC_PRESETS_BY_UNIT.TU_PERPUSTAKAAN;
+  if (n.includes('keuangan') || n.includes('pembayaran')) return TOPIC_PRESETS_BY_UNIT.TU_KEUANGAN;
+  if (n.includes('koperasi') || n.includes('kantin') || n.includes('kebersihan')) return TOPIC_PRESETS_BY_UNIT.KOPERASI;
+  if (n.includes('gerbang') || n.includes('parkir') || n.includes('keamanan')) return TOPIC_PRESETS_BY_UNIT.GERBANG;
+  if (n.includes('kepala') || n.includes('pimpinan') || n.includes('kebijakan')) return TOPIC_PRESETS_BY_UNIT.KEPALA_SEKOLAH;
+  if (n.includes('administrasi') || n.includes('tata usaha')) return TOPIC_PRESETS_BY_UNIT.TU;
+  return TOPIC_PRESETS_BY_UNIT.HUMAS;
+}
+
 export const DynamicSaranForm: React.FC<DynamicSaranFormProps> = React.memo(
   ({ kotak, mode, tenantSlug, previewMode = false, onSubmitted }) => {
     const [kategoriId, setKategoriId] = useState<string>('');
@@ -397,6 +523,33 @@ export const DynamicSaranForm: React.FC<DynamicSaranFormProps> = React.memo(
             placeholder="Ringkasan topik saran atau masukan Anda"
             className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
+          {(() => {
+            const activeKat = kotak.kategori?.find((k) => k.id === kategoriId);
+            const presets = resolveTopicPresets(activeKat);
+            if (!presets || presets.length === 0) return null;
+            return (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <span className="text-[10.5px] font-semibold text-slate-400 mr-0.5">Topik cepat:</span>
+                {presets.map((topic) => {
+                  const selected = judul.trim() === topic;
+                  return (
+                    <button
+                      key={topic}
+                      type="button"
+                      onClick={() => setJudul(topic)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
+                        selected
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                          : 'bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-400'
+                      }`}
+                    >
+                      {topic}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
 
         {/* Butir Pertanyaan Kuesioner / Formulir Dinamis ala CBT */}

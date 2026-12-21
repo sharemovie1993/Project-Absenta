@@ -50,7 +50,7 @@ export interface SaranKotakPublic {
   form_schema: SaranFormField[];
   buka_pada?: string | null;
   tutup_pada?: string | null;
-  kategori: Array<{ id: string; nama: string }>;
+  kategori: Array<{ id: string; nama: string; unit_tujuan?: string | null }>;
 }
 
 export interface SaranPetugasAssignment {

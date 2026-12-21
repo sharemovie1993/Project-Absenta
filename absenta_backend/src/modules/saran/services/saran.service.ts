@@ -1190,7 +1190,7 @@ function publicKotakShape(k: any) {
     form_schema: k.form_schema ?? [],
     buka_pada: k.buka_pada,
     tutup_pada: k.tutup_pada,
-    kategori: (k.Kategori || []).filter((c: any) => c.is_active).map((c: any) => ({ id: c.id, nama: c.nama })),
+    kategori: (k.Kategori || []).filter((c: any) => c.is_active).map((c: any) => ({ id: c.id, nama: c.nama, unit_tujuan: c.unit_tujuan ?? null })),
   };
 }
 
