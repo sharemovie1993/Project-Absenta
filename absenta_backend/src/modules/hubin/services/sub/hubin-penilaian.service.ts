@@ -109,6 +109,11 @@ export class HubinPenilaianService extends HubinCommonHelper {
     const resolvedWeightDudi = Number(hubinRow?.weight_dudi ?? tpKey('HUBIN_PKL_WEIGHT_DUDI') ?? (targetTpId ? 70 : (configMap.get('HUBIN_PKL_WEIGHT_DUDI') || 70)));
     const resolvedWeightLaporan = Number(hubinRow?.weight_laporan ?? tpKey('HUBIN_PKL_WEIGHT_LAPORAN') ?? (targetTpId ? 15 : (configMap.get('HUBIN_PKL_WEIGHT_LAPORAN') || 15)));
     const resolvedWeightSidang = Number(hubinRow?.weight_sidang ?? tpKey('HUBIN_PKL_WEIGHT_SIDANG') ?? (targetTpId ? 15 : (configMap.get('HUBIN_PKL_WEIGHT_SIDANG') || 15)));
+    const effectiveDudiW = resolvedAssessmentMode === 'DUDI_ONLY' ? 100 : resolvedWeightDudi;
+    const rawSoftCfg = tpKey('HUBIN_PKL_WEIGHT_SOFT') ?? (targetTpId ? undefined : configMap.get('HUBIN_PKL_WEIGHT_SOFT'));
+    const rawHardCfg = tpKey('HUBIN_PKL_WEIGHT_HARD') ?? (targetTpId ? undefined : configMap.get('HUBIN_PKL_WEIGHT_HARD'));
+    const resolvedWeightSoftSkill = rawSoftCfg !== undefined ? Number(rawSoftCfg) : (effectiveDudiW === 70 ? 40 : Math.round((effectiveDudiW * 4) / 7));
+    const resolvedWeightHardSkill = rawHardCfg !== undefined ? Number(rawHardCfg) : (effectiveDudiW - resolvedWeightSoftSkill);
 
     const resolvedCycleTarget = Number(hubinRow?.visit_cycle_target ?? tpKey('HUBIN_PKL_VISIT_CYCLE_TARGET') ?? (targetTpId ? 3 : (configMap.get('HUBIN_PKL_VISIT_CYCLE_TARGET') || 3)));
     const resolvedCycleMode = (hubinRow?.visit_cycle_mode || tpKey('HUBIN_PKL_VISIT_CYCLE_MODE') || (targetTpId ? 'THREE_CYCLE' : (configMap.get('HUBIN_PKL_VISIT_CYCLE_MODE') || 'THREE_CYCLE'))) as 'THREE_CYCLE' | 'FOUR_CYCLE' | 'CUSTOM';
@@ -123,6 +128,8 @@ export class HubinPenilaianService extends HubinCommonHelper {
       weightDudi: resolvedWeightDudi,
       weightLaporan: resolvedWeightLaporan,
       weightSidang: resolvedWeightSidang,
+      weightSoftSkill: resolvedWeightSoftSkill,
+      weightHardSkill: resolvedWeightHardSkill,
       tahun_pelajaran_id: targetTpId || null,
       is_configured: tpHasConfig,
       // STRICT ISOLATION: Jika targetTpId dispesifikasikan dan belum dikonfigurasi, kosongkan!
@@ -195,6 +202,8 @@ export class HubinPenilaianService extends HubinCommonHelper {
       const tpWeightDudi = hRow ? String(hRow.weight_dudi) : configMap.get(`HUBIN_PKL_WEIGHT_DUDI_${tpId}`);
       const tpWeightLaporan = hRow ? String(hRow.weight_laporan) : configMap.get(`HUBIN_PKL_WEIGHT_LAPORAN_${tpId}`);
       const tpWeightSidang = hRow ? String(hRow.weight_sidang) : configMap.get(`HUBIN_PKL_WEIGHT_SIDANG_${tpId}`);
+      const tpWeightSoft = configMap.get(`HUBIN_PKL_WEIGHT_SOFT_${tpId}`);
+      const tpWeightHard = configMap.get(`HUBIN_PKL_WEIGHT_HARD_${tpId}`);
       const tpCycleTarget = hRow ? String(hRow.visit_cycle_target) : configMap.get(`HUBIN_PKL_VISIT_CYCLE_TARGET_${tpId}`);
       const tpCycleMode = hRow?.visit_cycle_mode ?? configMap.get(`HUBIN_PKL_VISIT_CYCLE_MODE_${tpId}`);
       const tpRequirePhoto = hRow ? String(hRow.visit_require_photo) : configMap.get(`HUBIN_PKL_VISIT_REQUIRE_PHOTO_${tpId}`);
@@ -219,6 +228,8 @@ export class HubinPenilaianService extends HubinCommonHelper {
         weightDudi: tpWeightDudi ? Number(tpWeightDudi) : 70,
         weightLaporan: tpWeightLaporan ? Number(tpWeightLaporan) : 15,
         weightSidang: tpWeightSidang ? Number(tpWeightSidang) : 15,
+        weightSoftSkill: tpWeightSoft !== undefined ? Number(tpWeightSoft) : undefined,
+        weightHardSkill: tpWeightHard !== undefined ? Number(tpWeightHard) : undefined,
         visitCycleTarget: tpCycleTarget ? Number(tpCycleTarget) : 3,
         visitCycleMode: (tpCycleMode || 'THREE_CYCLE') as 'THREE_CYCLE' | 'FOUR_CYCLE' | 'CUSTOM',
         visitRequirePhoto: tpRequirePhoto !== undefined ? tpRequirePhoto === 'true' : true,
@@ -254,6 +265,12 @@ export class HubinPenilaianService extends HubinCommonHelper {
       }
       if (data.weightSidang !== undefined) {
         await this.updateConfig(tenantId, `HUBIN_PKL_WEIGHT_SIDANG_${tpId}`, String(data.weightSidang));
+      }
+      if (data.weightSoftSkill !== undefined) {
+        await this.updateConfig(tenantId, `HUBIN_PKL_WEIGHT_SOFT_${tpId}`, String(data.weightSoftSkill));
+      }
+      if (data.weightHardSkill !== undefined) {
+        await this.updateConfig(tenantId, `HUBIN_PKL_WEIGHT_HARD_${tpId}`, String(data.weightHardSkill));
       }
       if (data.nomorSuratSertifikat !== undefined) {
         await this.updateConfig(tenantId, `HUBIN_PKL_NOMOR_SURAT_${tpId}`, data.nomorSuratSertifikat);
@@ -319,6 +336,8 @@ export class HubinPenilaianService extends HubinCommonHelper {
       if (data.weightDudi !== undefined) await this.updateConfig(tenantId, 'HUBIN_PKL_WEIGHT_DUDI', String(data.weightDudi));
       if (data.weightLaporan !== undefined) await this.updateConfig(tenantId, 'HUBIN_PKL_WEIGHT_LAPORAN', String(data.weightLaporan));
       if (data.weightSidang !== undefined) await this.updateConfig(tenantId, 'HUBIN_PKL_WEIGHT_SIDANG', String(data.weightSidang));
+      if (data.weightSoftSkill !== undefined) await this.updateConfig(tenantId, 'HUBIN_PKL_WEIGHT_SOFT', String(data.weightSoftSkill));
+      if (data.weightHardSkill !== undefined) await this.updateConfig(tenantId, 'HUBIN_PKL_WEIGHT_HARD', String(data.weightHardSkill));
       if (data.nomorSuratSertifikat !== undefined) await this.updateConfig(tenantId, 'HUBIN_PKL_NOMOR_SURAT', data.nomorSuratSertifikat);
       if (data.tanggalTerbitSertifikat !== undefined) await this.updateConfig(tenantId, 'HUBIN_PKL_TANGGAL_TERBIT', data.tanggalTerbitSertifikat);
       if (data.durasiJp !== undefined) await this.updateConfig(tenantId, 'HUBIN_PKL_DURASI_JP', String(data.durasiJp));
@@ -2050,6 +2069,10 @@ export class HubinPenilaianService extends HubinCommonHelper {
       weightDudiTpCfg,
       weightLaporanTpCfg,
       weightSidangTpCfg,
+      weightSoftCfg,
+      weightHardCfg,
+      weightSoftTpCfg,
+      weightHardTpCfg,
       certTemplateCfg,
       sekolah,
       activeReplacementCount,
@@ -2062,6 +2085,10 @@ export class HubinPenilaianService extends HubinCommonHelper {
       tpId ? prisma.config.findFirst({ where: { tenant_id: tenantId, key: `HUBIN_PKL_WEIGHT_DUDI_${tpId}` } }) : null,
       tpId ? prisma.config.findFirst({ where: { tenant_id: tenantId, key: `HUBIN_PKL_WEIGHT_LAPORAN_${tpId}` } }) : null,
       tpId ? prisma.config.findFirst({ where: { tenant_id: tenantId, key: `HUBIN_PKL_WEIGHT_SIDANG_${tpId}` } }) : null,
+      prisma.config.findFirst({ where: { tenant_id: tenantId, key: 'HUBIN_PKL_WEIGHT_SOFT' } }),
+      prisma.config.findFirst({ where: { tenant_id: tenantId, key: 'HUBIN_PKL_WEIGHT_HARD' } }),
+      tpId ? prisma.config.findFirst({ where: { tenant_id: tenantId, key: `HUBIN_PKL_WEIGHT_SOFT_${tpId}` } }) : null,
+      tpId ? prisma.config.findFirst({ where: { tenant_id: tenantId, key: `HUBIN_PKL_WEIGHT_HARD_${tpId}` } }) : null,
       prisma.config.findFirst({ where: { tenant_id: tenantId, key: 'HUBIN_PKL_CERT_TEMPLATE_CONFIG' } }),
       prisma.sekolah.findFirst({ where: { tenant_id: tenantId } }),
       String(pkl.catatan_pkl || '').includes('Mutasi:')
@@ -2118,6 +2145,11 @@ export class HubinPenilaianService extends HubinCommonHelper {
         weightSidangCfg?.value ??
         (assessmentMode === 'DUDI_SIDANG' ? 30 : 15)
     );
+    const effectiveDudiWeight = assessmentMode === 'DUDI_ONLY' ? 100 : weightDudi;
+    const rawSoftVal = weightSoftTpCfg?.value ?? weightSoftCfg?.value;
+    const rawHardVal = weightHardTpCfg?.value ?? weightHardCfg?.value;
+    const weightSoftSkill = rawSoftVal !== undefined ? Number(rawSoftVal) : (effectiveDudiWeight === 70 ? 40 : Math.round((effectiveDudiWeight * 4) / 7));
+    const weightHardSkill = rawHardVal !== undefined ? Number(rawHardVal) : (effectiveDudiWeight - weightSoftSkill);
 
     // Extract nilai_laporan, nilai_sidang & 4 rincian aspek sidang dari nilai_json
     const nilaiJson = (pkl.nilai_json as Record<string, any>) || {};
@@ -2139,6 +2171,8 @@ export class HubinPenilaianService extends HubinCommonHelper {
       weight_dudi: weightDudi,
       weight_laporan: weightLaporan,
       weight_sidang: weightSidang,
+      weight_soft_skill: weightSoftSkill,
+      weight_hard_skill: weightHardSkill,
       nilai_laporan: nilaiLaporan,
       nilai_sidang: nilaiSidang,
       sidang_materi: sidangMateri,

@@ -244,6 +244,8 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
       weight_dudi: pklData?.weight_dudi ?? 70,
       weight_laporan: pklData?.weight_laporan ?? 15,
       weight_sidang: pklData?.weight_sidang ?? (resolvedMode === 'DUDI_SIDANG' ? 30 : 15),
+      weight_soft_skill: (pklData as { weight_soft_skill?: number })?.weight_soft_skill ?? settings?.weightSoftSkill,
+      weight_hard_skill: (pklData as { weight_hard_skill?: number })?.weight_hard_skill ?? settings?.weightHardSkill,
       sekolah: {
         nama: rawSekolah.nama || tenantData?.name || pklData?.Tenant?.name || '',
         alamat: rawSekolah.alamat || tenantData?.address || '',

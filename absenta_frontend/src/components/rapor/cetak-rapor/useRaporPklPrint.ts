@@ -178,6 +178,8 @@ function buildCertPrintData(
     weight_dudi: certDetail?.weight_dudi ?? 70,
     weight_laporan: certDetail?.weight_laporan ?? 15,
     weight_sidang: certDetail?.weight_sidang ?? 15,
+    weight_soft_skill: certDetail?.weight_soft_skill,
+    weight_hard_skill: certDetail?.weight_hard_skill,
     sekolah: {
       nama: rawSekolah.nama || sekolah?.nama || tenantInfo?.name || 'SMK NEGERI 1 PLERED',
       alamat: rawSekolah.alamat || sekolah?.alamat || tenantInfo?.address || '',

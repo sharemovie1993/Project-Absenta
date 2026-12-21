@@ -33,14 +33,23 @@ export const HubinSkemaRekapTable: React.FC<HubinSkemaRekapTableProps> = React.m
   const [formWeightDudi, setFormWeightDudi] = useState<number>(70);
   const [formWeightLaporan, setFormWeightLaporan] = useState<number>(15);
   const [formWeightSidang, setFormWeightSidang] = useState<number>(15);
+  const [formWeightSoftSkill, setFormWeightSoftSkill] = useState<number>(40);
+  const [formWeightHardSkill, setFormWeightHardSkill] = useState<number>(30);
 
   const handleOpenEdit = (row: HubinSettingSummaryRow) => {
     setEditingRow(row);
     const mode = row.assessmentMode || 'DUDI_ONLY';
+    const dudiW = row.weightDudi ?? 70;
+    const effectiveDudiW = mode === 'DUDI_ONLY' ? 100 : dudiW;
+    const defaultSoft = effectiveDudiW === 70 ? 40 : Math.round((effectiveDudiW * 4) / 7);
+    const softW = row.weightSoftSkill ?? defaultSoft;
+    const hardW = row.weightHardSkill ?? Math.max(0, effectiveDudiW - softW);
     setFormMode(mode);
-    setFormWeightDudi(row.weightDudi ?? 70);
+    setFormWeightDudi(dudiW);
     setFormWeightLaporan(row.weightLaporan ?? (mode === 'DUDI_SIDANG' ? 0 : 15));
     setFormWeightSidang(row.weightSidang ?? (mode === 'DUDI_SIDANG' ? 30 : 15));
+    setFormWeightSoftSkill(softW);
+    setFormWeightHardSkill(hardW);
   };
 
   const saveSkemaMutation = useMutation({
@@ -73,12 +82,23 @@ export const HubinSkemaRekapTable: React.FC<HubinSkemaRekapTableProps> = React.m
       }
     }
 
+    const effectiveDudiWeight = formMode === 'DUDI_ONLY' ? 100 : formWeightDudi;
+    const totalDudiSplit = formWeightSoftSkill + formWeightHardSkill;
+    if (totalDudiSplit !== effectiveDudiWeight) {
+      toast.error(
+        `Total bobot Soft Skill + Hard Skill harus pas ${effectiveDudiWeight}% sesuai bobot DUDI (Saat ini: ${totalDudiSplit}%)`
+      );
+      return;
+    }
+
     saveSkemaMutation.mutate({
       tahun_pelajaran_id: editingRow.tahun_pelajaran_id,
       assessmentMode: formMode,
       weightDudi: formWeightDudi,
       weightLaporan: formMode === 'DUDI_SIDANG' ? 0 : formWeightLaporan,
       weightSidang: formWeightSidang,
+      weightSoftSkill: formWeightSoftSkill,
+      weightHardSkill: formWeightHardSkill,
     });
   };
 
@@ -341,6 +361,51 @@ export const HubinSkemaRekapTable: React.FC<HubinSkemaRekapTableProps> = React.m
                 </div>
               </div>
             )}
+
+            <div className="p-3 bg-indigo-50/40 dark:bg-indigo-950/20 rounded-xl space-y-2.5 border border-indigo-100 dark:border-indigo-900/40">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-700 dark:text-slate-200 text-[11px]">
+                  Rincian Bobot DUDI (Soft Skill + Hard Skill)
+                </span>
+                <span className="text-[10px] font-bold text-slate-500">
+                  Target: {formMode === 'DUDI_ONLY' ? 100 : formWeightDudi}%
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="font-bold text-slate-600 dark:text-slate-300 block mb-1">Soft Skill (%)</label>
+                  <input
+                    type="number"
+                    value={formWeightSoftSkill}
+                    onChange={(e) => setFormWeightSoftSkill(Number(e.target.value))}
+                    className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-center font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-600 dark:text-slate-300 block mb-1">Hard Skill (%)</label>
+                  <input
+                    type="number"
+                    value={formWeightHardSkill}
+                    onChange={(e) => setFormWeightHardSkill(Number(e.target.value))}
+                    className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-center font-bold"
+                  />
+                </div>
+              </div>
+              <div className="text-[11px] text-center font-bold">
+                Total DUDI:{' '}
+                <span
+                  className={
+                    formWeightSoftSkill + formWeightHardSkill ===
+                    (formMode === 'DUDI_ONLY' ? 100 : formWeightDudi)
+                      ? 'text-emerald-600'
+                      : 'text-rose-600'
+                  }
+                >
+                  {formWeightSoftSkill + formWeightHardSkill}% (Wajib{' '}
+                  {formMode === 'DUDI_ONLY' ? 100 : formWeightDudi}%)
+                </span>
+              </div>
+            </div>
 
             <div className="flex items-center justify-end gap-2 pt-2">
               <Button

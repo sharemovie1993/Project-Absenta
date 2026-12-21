@@ -13,6 +13,8 @@ export interface SertifikatPklPrintData {
   weight_dudi?: number;
   weight_laporan?: number;
   weight_sidang?: number;
+  weight_soft_skill?: number;
+  weight_hard_skill?: number;
   sekolah?: {
     nama?: string;
     alamat?: string;
@@ -253,8 +255,9 @@ export function buildClassicExtendedModel(
   const hasSectionC = isComposite || isDudiSidang;
 
   const dudiWeight = hasSectionC ? (data.weight_dudi ?? 70) : 100;
-  const softWeight = dudiWeight === 70 ? 40 : Math.round((dudiWeight * 4) / 7);
-  const hardWeight = dudiWeight - softWeight;
+  const defaultSoft = dudiWeight === 70 ? 40 : Math.round((dudiWeight * 4) / 7);
+  const softWeight = data.weight_soft_skill ?? defaultSoft;
+  const hardWeight = data.weight_hard_skill ?? Math.max(0, dudiWeight - softWeight);
   const laporanWeight = isComposite ? (data.weight_laporan ?? 15) : 0;
   const sidangWeight = hasSectionC ? (data.weight_sidang ?? (isDudiSidang ? 30 : 15)) : 0;
 
@@ -370,16 +373,18 @@ export function buildClassicExtendedModel(
       huruf: '',
     });
   } else {
+    const roundedDudiAvg = dudiAvg !== null ? Math.round(dudiAvg) : null;
+    const roundedSidangScore = sidangScore !== null ? Math.round(sidangScore) : null;
     summaryRows.push({
       label: `Rata-Rata Nilai Industri / DUDI (Bobot ${dudiWeight}%)`,
-      angka: dudiAvg !== null ? formatScoreId(dudiAvg, true) : '',
-      huruf: getClassicExtendedHuruf(dudiAvg) !== '-' ? getClassicExtendedHuruf(dudiAvg) : '',
+      angka: roundedDudiAvg !== null ? String(roundedDudiAvg) : '',
+      huruf: getClassicExtendedHuruf(roundedDudiAvg) !== '-' ? getClassicExtendedHuruf(roundedDudiAvg) : '',
     });
     if (sidangAspects.length > 0) {
       summaryRows.push({
         label: `Nilai Ujian / Sidang PKL (Bobot ${sidangWeight}%)`,
-        angka: sidangScore !== null ? formatScoreId(sidangScore, true) : '',
-        huruf: getClassicExtendedHuruf(sidangScore) !== '-' ? getClassicExtendedHuruf(sidangScore) : '',
+        angka: roundedSidangScore !== null ? String(roundedSidangScore) : '',
+        huruf: getClassicExtendedHuruf(roundedSidangScore) !== '-' ? getClassicExtendedHuruf(roundedSidangScore) : '',
       });
     }
   }

@@ -28,6 +28,8 @@ export interface HubinSettingSummaryRow {
   weightDudi?: number;
   weightLaporan?: number;
   weightSidang?: number;
+  weightSoftSkill?: number;
+  weightHardSkill?: number;
   visitCycleTarget?: number;
   visitCycleMode?: 'THREE_CYCLE' | 'FOUR_CYCLE' | 'CUSTOM';
   visitRequirePhoto?: boolean;
