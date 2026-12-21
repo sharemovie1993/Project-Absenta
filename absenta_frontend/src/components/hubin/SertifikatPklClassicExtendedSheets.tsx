@@ -269,13 +269,13 @@ export const SertifikatPklClassicExtendedBackSheet: React.FC<SertifikatModernRen
               </div>
             </div>
 
-            {/* 5 Baris Identitas di Atas Tabel */}
+            {/* 5 Baris Identitas di Atas Tabel (Titik dua tepat di tengah dokumen) */}
             <div
-              className={`grid grid-cols-[240px_12px_1fr] font-sans ${
+              className={`grid grid-cols-[260px_14px_1fr] font-sans ${
                 hasSectionC
                   ? 'text-[10px] leading-[1.25] gap-y-0 mb-1.5'
                   : 'text-[11.5px] gap-y-[2px] mb-2.5'
-              } pl-20`}
+              } pl-44`}
             >
               <div>Nama</div>
               <div>:</div>

@@ -1018,9 +1018,9 @@ export const renderSertifikatBack = (
     doc.text('PRAKTIK KERJA LAPANGAN (PKL)', pageWidth / 2, 20 + backTopOffset, { align: 'center' });
 
     let curY = 25.5 + backTopOffset;
-    const labelX = 50;
-    const colonX = 114;
-    const valX = 117;
+    const labelX = 72;
+    const colonX = 148;
+    const valX = 152;
     const gap = ext.hasSectionC ? 3.8 : 4.4;
     doc.setFont('Helvetica', 'normal');
     doc.setFontSize(ext.hasSectionC ? 8.2 : 8.8);
