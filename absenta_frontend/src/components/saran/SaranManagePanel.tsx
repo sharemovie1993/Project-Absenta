@@ -38,6 +38,7 @@ import {
   type SaranStatus,
 } from '@/api/saran.api';
 import { resolveProfilePhotoUrl } from '@/lib/utils';
+import { PersonPhoto } from '@/components/ui/PersonPhoto';
 import { KotakEditorModal } from './KotakEditorModal';
 import { KotakQrModal } from './KotakQrModal';
 import { SaranPkksPrintModal } from './SaranPkksPrintModal';
@@ -77,6 +78,7 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
     const [filterTahunPelajaran, setFilterTahunPelajaran] = useState<string>('');
     const [filterOverdue, setFilterOverdue] = useState(false);
     const [filterModerasi, setFilterModerasi] = useState(false);
+    const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
     const [scopeToUnit, setScopeToUnit] = useState<boolean>(Boolean(defaultUnitFilter && defaultUnitFilter.length > 0));
     const activeUnitParam = scopeToUnit && defaultUnitFilter && defaultUnitFilter.length > 0
       ? defaultUnitFilter.join(',')
@@ -683,48 +685,64 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
                 <option value="SELESAI">SELESAI</option>
                 <option value="DITOLAK">DITOLAK</option>
               </select>
-              <select
-                value={filterPrioritas}
-                onChange={(e) => setFilterPrioritas(e.target.value)}
-                className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-              >
-                <option value="">Semua Prioritas</option>
-                <option value="TINGGI">TINGGI</option>
-                <option value="NORMAL">NORMAL</option>
-                <option value="RENDAH">RENDAH</option>
-              </select>
-              <input
-                type="text"
-                value={filterTahunPelajaran}
-                onChange={(e) => setFilterTahunPelajaran(e.target.value)}
-                placeholder="TP (mis. 2026/2027)"
-                className="w-36 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-              />
               <button
                 type="button"
-                onClick={() => setFilterOverdue((v) => !v)}
-                className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
-                  filterOverdue
-                    ? 'border-rose-500 bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
+                onClick={() => setShowAdvancedFilters((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                  showAdvancedFilters || filterPrioritas || filterTahunPelajaran || filterOverdue || filterModerasi
+                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300'
                     : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300'
                 }`}
               >
-                <Clock className="w-3.5 h-3.5" />
-                <span>Lewat SLA</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setFilterModerasi((v) => !v)}
-                className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
-                  filterModerasi
-                    ? 'border-amber-500 bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
-                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                <AlertTriangle className="w-3.5 h-3.5" />
-                <span>Perlu Moderasi</span>
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>Filter Lanjutan</span>
               </button>
             </div>
+            {(showAdvancedFilters || filterPrioritas || filterTahunPelajaran || filterOverdue || filterModerasi) && (
+              <div className="flex flex-wrap items-center gap-2 bg-white dark:bg-slate-900 px-3 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800">
+                <select
+                  value={filterPrioritas}
+                  onChange={(e) => setFilterPrioritas(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                >
+                  <option value="">Semua Prioritas</option>
+                  <option value="TINGGI">TINGGI</option>
+                  <option value="NORMAL">NORMAL</option>
+                  <option value="RENDAH">RENDAH</option>
+                </select>
+                <input
+                  type="text"
+                  value={filterTahunPelajaran}
+                  onChange={(e) => setFilterTahunPelajaran(e.target.value)}
+                  placeholder="TP (mis. 2026/2027)"
+                  className="w-36 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => setFilterOverdue((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                    filterOverdue
+                      ? 'border-rose-500 bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
+                      : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Lewat SLA</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFilterModerasi((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                    filterModerasi
+                      ? 'border-amber-500 bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
+                      : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  <span>Perlu Moderasi</span>
+                </button>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               {/* Daftar Saran */}
@@ -753,72 +771,81 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
                 ) : (
                   inboxItems?.map((item: SaranMasukItem) => {
                     const active = selectedId === item.id;
+                    const isOverdue =
+                      ['BARU', 'DITELAAH', 'DIPROSES'].includes(item.status) &&
+                      Boolean(item.sla_due_at) &&
+                      new Date(item.sla_due_at as string).getTime() < Date.now();
+                    const cleanIsi = item.isi && item.isi.trim() !== '(lihat jawaban formulir)' ? item.isi : '';
                     return (
                       <button
                         key={item.id}
                         type="button"
                         onClick={() => setSelectedId(item.id)}
-                        className={`w-full text-left p-3.5 rounded-2xl border transition-all cursor-pointer ${
+                        className={`w-full text-left p-3 rounded-2xl border transition-all cursor-pointer space-y-1.5 ${
                           active
                             ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/30 shadow-xs'
                             : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-300'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2 mb-1">
-                          <span className="font-mono text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
-                            {item.kode_tiket}
-                          </span>
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${STATUS_BADGE[item.status]}`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            {item.is_anonim ? (
+                              <div className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0">
+                                <Lock className="w-3.5 h-3.5 text-slate-500" />
+                              </div>
+                            ) : (
+                              <PersonPhoto
+                                variant="circle"
+                                size="sm"
+                                name={item.nama_pengirim || item.tipe_pengirim}
+                                foto={item.pengirim_foto}
+                              />
+                            )}
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-bold text-slate-800 dark:text-slate-100 truncate">
+                                {item.is_anonim ? `Anonim (${item.tipe_pengirim})` : (item.nama_pengirim || item.tipe_pengirim)}
+                              </div>
+                              <div className="text-[10px] font-mono text-slate-400 truncate">
+                                {item.kode_tiket}
+                              </div>
+                            </div>
+                          </div>
+                          <span className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold ${STATUS_BADGE[item.status]}`}>
                             {item.status}
                           </span>
                         </div>
+
                         <div className="text-xs font-bold text-slate-900 dark:text-white line-clamp-1">
                           {item.judul || item.Kotak?.nama || 'Saran Masuk'}
                         </div>
-                        <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 mt-0.5">
-                          {item.isi}
-                        </p>
-                        <div className="flex flex-wrap items-center justify-between gap-2 mt-2 text-[10px] text-slate-400">
-                          <span className="inline-flex items-center gap-1">
-                            {item.is_anonim ? (
-                              <>
-                                <Lock className="w-3 h-3" /> Anonim ({item.tipe_pengirim})
-                              </>
-                            ) : (
-                              `${item.nama_pengirim || item.tipe_pengirim}`
+                        {cleanIsi && (
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                            {cleanIsi}
+                          </p>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5 text-[10px] text-slate-400">
+                          <span className="truncate max-w-[65%]">
+                            {item.Kategori?.nama || item.Kotak?.nama}
+                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {item.prioritas === 'TINGGI' && (
+                              <span className={`px-1.5 py-0.5 rounded font-bold ${PRIORITAS_BADGE.TINGGI}`}>
+                                TINGGI
+                              </span>
                             )}
-                          </span>
-                          <span className={`px-1.5 py-0.5 rounded font-bold ${PRIORITAS_BADGE[item.prioritas]}`}>
-                            {item.prioritas}
-                          </span>
-                        </div>
-                        {(item.flag_moderasi ||
-                          item.tahun_pelajaran ||
-                          (['BARU', 'DITELAAH', 'DIPROSES'].includes(item.status) &&
-                            item.sla_due_at &&
-                            new Date(item.sla_due_at).getTime() < Date.now())) && (
-                          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                            {['BARU', 'DITELAAH', 'DIPROSES'].includes(item.status) &&
-                              item.sla_due_at &&
-                              new Date(item.sla_due_at).getTime() < Date.now() && (
-                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 text-[10px] font-bold">
-                                  <Clock className="w-2.5 h-2.5" />
-                                  {item.eskalasi_at ? 'Tereskalasi' : 'Lewat SLA'}
-                                </span>
-                              )}
+                            {isOverdue && (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 font-bold">
+                                <Clock className="w-2.5 h-2.5" /> SLA
+                              </span>
+                            )}
                             {item.flag_moderasi && (
-                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 text-[10px] font-bold">
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 font-bold">
                                 <AlertTriangle className="w-2.5 h-2.5" /> Moderasi
                               </span>
                             )}
-                            {item.tahun_pelajaran && (
-                              <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-semibold">
-                                {item.tahun_pelajaran}
-                                {item.semester_nama ? ` • ${item.semester_nama}` : ''}
-                              </span>
-                            )}
                           </div>
-                        )}
+                        </div>
                       </button>
                     );
                   })
@@ -837,8 +864,8 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
                   </div>
                 ) : (
                   <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
-                    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
-                      <div>
+                    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3.5">
+                      <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <span className="font-mono text-xs font-bold text-indigo-600">
                             {detailItem.kode_tiket}
@@ -850,35 +877,36 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
                         <h4 className="text-sm font-bold text-slate-900 dark:text-white mt-1">
                           {detailItem.judul || detailItem.Kotak?.nama}
                         </h4>
-                        <div className="text-[11px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-2">
-                          <span>Kotak: <strong>{detailItem.Kotak?.nama}</strong></span>
-                          {detailItem.Kategori?.nama && <span>• Kategori: <strong>{detailItem.Kategori.nama}</strong></span>}
-                          {detailItem.tahun_pelajaran && (
-                            <span>
-                              • Periode: <strong>{detailItem.tahun_pelajaran}{detailItem.semester_nama ? ` (${detailItem.semester_nama})` : ''}</strong>
-                            </span>
-                          )}
-                          {detailItem.sla_due_at && (
-                            <span>
-                              • SLA: <strong>{new Date(detailItem.sla_due_at).toLocaleString('id-ID')}</strong>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-2 text-[10.5px] text-slate-500">
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-semibold text-slate-700 dark:text-slate-200">
+                            {detailItem.Kotak?.nama}
+                          </span>
+                          {detailItem.Kategori?.nama && (
+                            <span className="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-semibold">
+                              {detailItem.Kategori.nama}
                             </span>
                           )}
                           <span>• {new Date(detailItem.created_at).toLocaleString('id-ID')}</span>
+                          {detailItem.sla_due_at && (
+                            <span>• SLA {new Date(detailItem.sla_due_at).toLocaleDateString('id-ID')}</span>
+                          )}
                         </div>
                       </div>
 
-                      <div className="text-right text-[11px]">
+                      <div className="shrink-0">
                         {detailItem.is_anonim ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-bold">
-                            <Lock className="w-3 h-3" /> Anonim (Identitas Tidak Tersimpan)
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold">
+                            <Lock className="w-3 h-3" /> Anonim ({detailItem.tipe_pengirim})
                           </span>
                         ) : (
-                          <div className="text-slate-600 dark:text-slate-300">
-                            <div className="font-bold">{detailItem.nama_pengirim || detailItem.tipe_pengirim}</div>
-                            {detailItem.kontak_pengirim && (
-                              <div className="text-[10px] text-slate-400">{detailItem.kontak_pengirim}</div>
-                            )}
-                          </div>
+                          <PersonPhoto
+                            variant="circle"
+                            size="md"
+                            showName
+                            name={detailItem.nama_pengirim || detailItem.tipe_pengirim}
+                            foto={detailItem.pengirim_foto}
+                            subtitle={detailItem.kontak_pengirim || detailItem.tipe_pengirim}
+                          />
                         )}
                       </div>
                     </div>
@@ -913,10 +941,16 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
                       </div>
                     )}
 
-                    {/* Isi Saran */}
-                    <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
-                      {detailItem.isi}
-                    </div>
+                    {/* Isi Saran (sembunyikan placeholder '(lihat jawaban formulir)' bila ada kuesioner) */}
+                    {!(
+                      detailItem.isi?.trim() === '(lihat jawaban formulir)' &&
+                      detailItem.jawaban &&
+                      Object.keys(detailItem.jawaban).length > 0
+                    ) && (
+                      <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
+                        {detailItem.isi}
+                      </div>
+                    )}
 
                     {/* Jawaban Form Dinamis */}
                     {detailItem.jawaban && Object.keys(detailItem.jawaban).length > 0 && (

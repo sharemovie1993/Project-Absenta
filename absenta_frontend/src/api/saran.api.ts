@@ -113,8 +113,10 @@ export interface SaranMasukItem {
   jawaban?: Record<string, SaranJawabanValue> | null;
   tipe_pengirim: string;
   is_anonim: boolean;
+  pengirim_user_id?: string | null;
   nama_pengirim?: string | null;
   kontak_pengirim?: string | null;
+  pengirim_foto?: string | null;
   lampiran_url?: string | null;
   status: SaranStatus;
   prioritas: SaranPrioritas;

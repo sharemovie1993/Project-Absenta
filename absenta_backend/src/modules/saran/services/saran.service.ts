@@ -920,6 +920,39 @@ function applyUnitTujuanFilter(where: any, rawUnitTujuan?: string) {
   ];
 }
 
+async function attachSenderPhotos<T extends { is_anonim: boolean; pengirim_user_id?: string | null }>(
+  tenantId: string,
+  items: T[]
+): Promise<Array<T & { pengirim_foto: string | null }>> {
+  const userIds = Array.from(
+    new Set(
+      items
+        .filter((i) => !i.is_anonim && i.pengirim_user_id)
+        .map((i) => String(i.pengirim_user_id))
+    )
+  );
+  if (userIds.length === 0) {
+    return items.map((i) => ({ ...i, pengirim_foto: null }));
+  }
+  const [gurus, siswas] = await Promise.all([
+    prisma.guru.findMany({
+      where: { tenant_id: tenantId, user_id: { in: userIds } },
+      select: { user_id: true, foto: true },
+    }),
+    prisma.siswa.findMany({
+      where: { tenant_id: tenantId, user_id: { in: userIds } },
+      select: { user_id: true, foto: true },
+    }),
+  ]);
+  const photoMap = new Map<string, string>();
+  gurus.forEach((g) => { if (g.user_id && g.foto) photoMap.set(g.user_id, g.foto); });
+  siswas.forEach((s) => { if (s.user_id && s.foto && !photoMap.has(s.user_id)) photoMap.set(s.user_id, s.foto); });
+  return items.map((i) => ({
+    ...i,
+    pengirim_foto: !i.is_anonim && i.pengirim_user_id ? (photoMap.get(i.pengirim_user_id) ?? null) : null,
+  }));
+}
+
 export async function listSaran(
   tenantId: string,
   actor: SaranActor,
@@ -957,7 +990,7 @@ export async function listSaran(
   }
   const page = Math.max(1, Number(q.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(q.limit) || 20));
-  const [items, total] = await Promise.all([
+  const [rawItems, total] = await Promise.all([
     prisma.saranMasuk.findMany({
       where,
       orderBy: { created_at: 'desc' },
@@ -971,6 +1004,7 @@ export async function listSaran(
     }),
     prisma.saranMasuk.count({ where }),
   ]);
+  const items = await attachSenderPhotos(tenantId, rawItems);
   return { items, total, page, limit, total_pages: Math.max(1, Math.ceil(total / limit)) };
 }
 
@@ -985,7 +1019,8 @@ export async function getSaranDetail(tenantId: string, actor: SaranActor, id: st
     },
   });
   if (!saran) throw new SaranError('Saran tidak ditemukan.', 404);
-  return saran;
+  const [withPhoto] = await attachSenderPhotos(tenantId, [saran]);
+  return withPhoto;
 }
 
 export async function updateSaran(tenantId: string, actor: SaranActor, id: string, payload: any) {
