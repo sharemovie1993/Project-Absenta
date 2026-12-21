@@ -253,6 +253,8 @@ export function buildClassicExtendedModel(
   const hasSectionC = isComposite || isDudiSidang;
 
   const dudiWeight = hasSectionC ? (data.weight_dudi ?? 70) : 100;
+  const softWeight = dudiWeight === 70 ? 40 : Math.round((dudiWeight * 4) / 7);
+  const hardWeight = dudiWeight - softWeight;
   const laporanWeight = isComposite ? (data.weight_laporan ?? 15) : 0;
   const sidangWeight = hasSectionC ? (data.weight_sidang ?? (isDudiSidang ? 30 : 15)) : 0;
 
@@ -275,8 +277,8 @@ export function buildClassicExtendedModel(
     makeRow('3.', 'Memahami alur pekerjaan dan bisnisnya', p.hard_alur_bisnis),
   ];
 
-  const softSkillTitle = `SOFT SKILL (Bobot ${dudiWeight}%)`;
-  const hardSkillTitle = `HARD SKILL (Bobot ${dudiWeight}%)`;
+  const softSkillTitle = `SOFT SKILL (Bobot ${softWeight}%)`;
+  const hardSkillTitle = `HARD SKILL (Bobot ${hardWeight}%)`;
   const sectionCTitle = isComposite
     ? `EVALUASI SEKOLAH (Bobot Laporan ${laporanWeight}% & Sidang ${sidangWeight}%)`
     : `UJIAN / SIDANG PRESENTASI PKL (Bobot ${sidangWeight}%)`;
@@ -305,11 +307,20 @@ export function buildClassicExtendedModel(
     }
   }
 
-  const dudiNums = [...softRows, ...hardRows]
+  const softNums = softRows
     .map((r) => r.value)
     .filter((v): v is number => v !== null && !Number.isNaN(v) && v > 0);
+  const hardNums = hardRows
+    .map((r) => r.value)
+    .filter((v): v is number => v !== null && !Number.isNaN(v) && v > 0);
+  const dudiNums = [...softNums, ...hardNums];
   const dudiSum = dudiNums.reduce((a, b) => a + b, 0);
-  const dudiAvg = dudiNums.length > 0 ? dudiSum / dudiNums.length : null;
+  const softAvg = softNums.length > 0 ? softNums.reduce((a, b) => a + b, 0) / softNums.length : null;
+  const hardAvg = hardNums.length > 0 ? hardNums.reduce((a, b) => a + b, 0) / hardNums.length : null;
+  const dudiAvg =
+    softAvg !== null && hardAvg !== null
+      ? (softAvg * softWeight + hardAvg * hardWeight) / (softWeight + hardWeight)
+      : softAvg ?? hardAvg;
 
   const laporanScore = toValidScore(p.nilai_laporan);
   let sidangScore = toValidScore(p.nilai_sidang);
