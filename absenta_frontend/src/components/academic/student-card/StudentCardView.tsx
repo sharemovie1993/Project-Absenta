@@ -318,9 +318,9 @@ export const StudentCardView: React.FC<UniversalStudentCardViewProps> = React.me
 
       setConfig({
         ...activeConfig,
-        school_name: resolvedName || activeConfig.school_name || '',
-        school_address: resolvedAddress || activeConfig.school_address || '',
-        logo_url: resolvedLogo || activeConfig.logo_url || '',
+        school_name: activeConfig.school_name || resolvedName || '',
+        school_address: activeConfig.school_address || resolvedAddress || '',
+        logo_url: activeConfig.logo_url || resolvedLogo || '',
         back_signature_title: activeConfig.back_signature_title || 'Kepala Sekolah',
         back_principal_name: finalKepsek,
         back_principal_nip: finalNip,
