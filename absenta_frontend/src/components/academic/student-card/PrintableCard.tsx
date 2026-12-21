@@ -51,47 +51,54 @@ export const PrintableCard: React.FC<PrintableCardProps> = React.memo(({
 }) => {
     const dim = computeSmartCardDimensions(config);
     const isVertical = config.template === 'vertical';
+    const isCenteredCircle = isVertical && config.photo_shape === 'circle';
+    const isLegacyVerticalV1 =
+        isVertical &&
+        !isCenteredCircle &&
+        config.photo_y === 200 &&
+        config.data_y === 420 &&
+        config.qrcode_x === 270 &&
+        config.qrcode_y === 420;
+
     const resolvedHeaderHeight = config.template === 'horizontal'
         ? Math.min(config.header_height || 18, 20)
-        : (config.header_height || 18);
+        : (isLegacyVerticalV1 ? 21 : (config.header_height || 18));
     const cardW = config.card_width || 85.6;
     const cardH = config.card_height || 54;
     
     // Dimensions
     const widthMM = isVertical ? cardH : cardW;
     const heightMM = isVertical ? cardW : cardH;
-    
-    const isCenteredCircle = isVertical && config.photo_shape === 'circle';
 
-    const photoW = config.photo_width || 24;
-    const photoH = config.photo_height || 32;
-    const qrW = isCenteredCircle ? 15 : (config.qrcode_width || 20);
-    const qrH = isCenteredCircle ? 15 : (config.qrcode_height || 20);
+    const photoW = isLegacyVerticalV1 ? 21 : (config.photo_width || 24);
+    const photoH = isLegacyVerticalV1 ? 27 : (config.photo_height || 32);
+    const qrW = isCenteredCircle ? 15 : (isLegacyVerticalV1 ? 14 : (config.qrcode_width || 20));
+    const qrH = isCenteredCircle ? 15 : (isLegacyVerticalV1 ? 14 : (config.qrcode_height || 20));
 
     const PX_TO_MM_SCALE = MM_TO_PX * EDITOR_SCALE;
 
-    const photoX_MM = (config.photo_x || 0) / PX_TO_MM_SCALE;
-    const photoY_MM = (config.photo_y || 0) / PX_TO_MM_SCALE;
+    const photoX_MM = ((isLegacyVerticalV1 ? 125 : config.photo_x) || 0) / PX_TO_MM_SCALE;
+    const photoY_MM = ((isLegacyVerticalV1 ? 204 : config.photo_y) || 0) / PX_TO_MM_SCALE;
 
     const resolvedDataY = isCenteredCircle 
         ? Math.max(config.data_y || 0, 370) 
-        : (config.data_y || 0);
+        : (isLegacyVerticalV1 ? 422 : (config.data_y || 0));
 
     const resolvedQrX = isCenteredCircle 
         ? ((widthMM - qrW) * MM_TO_PX * EDITOR_SCALE) / 2 
-        : config.qrcode_x;
+        : (isLegacyVerticalV1 ? 286 : config.qrcode_x);
     const resolvedQrY = isCenteredCircle 
         ? ((heightMM - qrH) * MM_TO_PX * EDITOR_SCALE) - 15 
-        : config.qrcode_y;
+        : (isLegacyVerticalV1 ? 492 : config.qrcode_y);
 
     const qrX_MM = resolvedQrX / PX_TO_MM_SCALE;
     const qrY_MM = resolvedQrY / PX_TO_MM_SCALE;
-    const dataX_MM = (config.data_x || 0) / PX_TO_MM_SCALE;
+    const dataX_MM = ((isLegacyVerticalV1 ? 16 : config.data_x) || 0) / PX_TO_MM_SCALE;
     const dataY_MM = resolvedDataY / PX_TO_MM_SCALE;
     const headerX_MM = (config.header_x || 0) / PX_TO_MM_SCALE;
     const headerY_MM = (config.header_y || 0) / PX_TO_MM_SCALE;
     const titleX_MM = (config.title_x || 0) / PX_TO_MM_SCALE;
-    const titleY_MM = (config.title_y || 0) / PX_TO_MM_SCALE;
+    const titleY_MM = ((isLegacyVerticalV1 ? 4 : config.title_y) || 0) / PX_TO_MM_SCALE;
 
     // Strip tingkat prefix (X, XI, XII) from class name
     const stripTingkat = (nama: string) =>

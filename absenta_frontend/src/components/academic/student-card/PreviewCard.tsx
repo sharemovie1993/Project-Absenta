@@ -52,14 +52,22 @@ export const PreviewCard: React.FC<PreviewCardProps> = React.memo(({
     onDragEnd
 }) => {
     const isVertical = config.template === 'vertical';
+    const isCenteredCircle = isVertical && config.photo_shape === 'circle';
+    const isLegacyVerticalV1 =
+        isVertical &&
+        !isCenteredCircle &&
+        config.photo_y === 200 &&
+        config.data_y === 420 &&
+        config.qrcode_x === 270 &&
+        config.qrcode_y === 420;
+
     const resolvedHeaderHeight = config.template === 'horizontal'
         ? Math.min(config.header_height || 18, 20)
-        : (config.header_height || 18);
+        : (isLegacyVerticalV1 ? 21 : (config.header_height || 18));
 
-    const isCenteredCircle = isVertical && config.photo_shape === 'circle';
     const resolvedDataY = isCenteredCircle 
         ? Math.max(config.data_y || 0, 370) 
-        : (config.data_y || 0);
+        : (isLegacyVerticalV1 ? 422 : (config.data_y || 0));
 
     const cardW = config.card_width || 85.6;
     const cardH = config.card_height || 54;
@@ -67,12 +75,17 @@ export const PreviewCard: React.FC<PreviewCardProps> = React.memo(({
     const width = (isVertical ? cardH : cardW) * MM_TO_PX * EDITOR_SCALE;
     const height = (isVertical ? cardW : cardH) * MM_TO_PX * EDITOR_SCALE;
 
+    const resolvedPhotoX = isLegacyVerticalV1 ? 125 : config.photo_x;
+    const resolvedPhotoY = isLegacyVerticalV1 ? 204 : config.photo_y;
+    const resolvedDataX = isLegacyVerticalV1 ? 16 : (config.data_x || 0);
+    const resolvedTitleY = isLegacyVerticalV1 ? 4 : (config.title_y || 0);
+
     const resolvedQrX = isCenteredCircle 
         ? (width - (15 * MM_TO_PX * EDITOR_SCALE)) / 2 
-        : config.qrcode_x;
+        : (isLegacyVerticalV1 ? 286 : config.qrcode_x);
     const resolvedQrY = isCenteredCircle 
         ? (height - (15 * MM_TO_PX * EDITOR_SCALE) - 15) 
-        : config.qrcode_y;
+        : (isLegacyVerticalV1 ? 492 : config.qrcode_y);
 
     // Strip tingkat prefix (X, XI, XII) from class name
     const stripTingkat = (nama: string) =>
@@ -147,10 +160,10 @@ export const PreviewCard: React.FC<PreviewCardProps> = React.memo(({
     }, [displayStudent, rawStudent]);
 
     // Dimensions for Photo and QR (in mm)
-    const PHOTO_WIDTH_MM = config.photo_width || 24;
-    const PHOTO_HEIGHT_MM = config.photo_height || 32;
-    const QR_WIDTH_MM = isCenteredCircle ? 15 : (config.qrcode_width || 20);
-    const QR_HEIGHT_MM = isCenteredCircle ? 15 : (config.qrcode_height || 20);
+    const PHOTO_WIDTH_MM = isLegacyVerticalV1 ? 21 : (config.photo_width || 24);
+    const PHOTO_HEIGHT_MM = isLegacyVerticalV1 ? 27 : (config.photo_height || 32);
+    const QR_WIDTH_MM = isCenteredCircle ? 15 : (isLegacyVerticalV1 ? 14 : (config.qrcode_width || 20));
+    const QR_HEIGHT_MM = isCenteredCircle ? 15 : (isLegacyVerticalV1 ? 14 : (config.qrcode_height || 20));
 
     const photoW = PHOTO_WIDTH_MM * MM_TO_PX * EDITOR_SCALE;
     const photoH = PHOTO_HEIGHT_MM * MM_TO_PX * EDITOR_SCALE;
@@ -304,7 +317,7 @@ export const PreviewCard: React.FC<PreviewCardProps> = React.memo(({
               style={{ 
                   x: config.title_x || 0,
                   top: `${resolvedHeaderHeight * MM_TO_PX * EDITOR_SCALE + 
-                          ((config.header_style === 'wave' || config.header_style === 'slanted' || config.header_style === 'double-wave') ? 2 : -6) + (config.title_y || 0)}px` 
+                          ((config.header_style === 'wave' || config.header_style === 'slanted' || config.header_style === 'double-wave') ? 2 : -6) + resolvedTitleY}px` 
               }}
             >
                <h1 className="font-black uppercase tracking-widest" style={{ color: config.primary_color, fontSize: `${getDynamicTitleFontSize(resolvedCardTitle, config.card_title_font_size || 14) * EDITOR_SCALE}pt` }}>
@@ -320,7 +333,7 @@ export const PreviewCard: React.FC<PreviewCardProps> = React.memo(({
             dragMomentum={false}
             onDragEnd={(e, info) => onDragEnd('data', info)}
             style={{ 
-                x: config.data_x || 0,
+                x: resolvedDataX,
                 y: resolvedDataY,
                 position: 'absolute', 
                 top: 0,
@@ -407,8 +420,8 @@ export const PreviewCard: React.FC<PreviewCardProps> = React.memo(({
               dragMomentum={false}
               onDragEnd={(e, info) => onDragEnd('photo', info)}
               style={{
-                x: config.photo_x,
-                y: config.photo_y,
+                x: resolvedPhotoX,
+                y: resolvedPhotoY,
                 position: 'absolute',
                 top: 0, 
                 left: 0,

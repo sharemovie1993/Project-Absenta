@@ -149,7 +149,32 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
             border_width: config.border_width,
         };
 
-        const newPresetCustomizations = currentPresets[presetName] || {};
+        const rawCustomizations = currentPresets[presetName] || {};
+        const isLegacyBrokenVerticalV1 =
+            presetName === 'Vertical - Versi 1 (Siswa)' &&
+            rawCustomizations.photo_y === 200 &&
+            rawCustomizations.data_y === 420 &&
+            rawCustomizations.qrcode_x === 270 &&
+            rawCustomizations.qrcode_y === 420;
+        const newPresetCustomizations = isLegacyBrokenVerticalV1
+            ? (() => {
+                const cleaned = { ...rawCustomizations };
+                delete cleaned.photo_x;
+                delete cleaned.photo_y;
+                delete cleaned.photo_width;
+                delete cleaned.photo_height;
+                delete cleaned.data_x;
+                delete cleaned.data_y;
+                delete cleaned.qrcode_x;
+                delete cleaned.qrcode_y;
+                delete cleaned.qrcode_width;
+                delete cleaned.qrcode_height;
+                delete cleaned.header_height;
+                delete cleaned.title_x;
+                delete cleaned.title_y;
+                return cleaned;
+            })()
+            : rawCustomizations;
 
         const resolvedNama    = sekolah?.name    || sekolah?.nama    || sekolah?.data?.name    || sekolah?.data?.nama    || '';
         const resolvedAlamat  = sekolah?.address || sekolah?.alamat  || sekolah?.data?.address || sekolah?.data?.alamat  || '';
