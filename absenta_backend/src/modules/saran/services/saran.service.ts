@@ -1,6 +1,22 @@
 import crypto from 'crypto';
 import { prisma } from '@/utils/prisma';
+import { cacheService } from '@/utils/cache.service';
 import { STRUKTUR_CODES } from '@/config/organization-structure';
+
+const SARAN_CACHE_TTL = 120; // 2 menit
+const SARAN_PETUGAS_CACHE_TTL = 300; // 5 menit
+
+export async function invalidateSaranCache(tenantId: string): Promise<void> {
+  try {
+    await Promise.all([
+      cacheService.deletePattern(`saran:${tenantId}:*`),
+      cacheService.deletePattern(`pkks:${tenantId}:*`),
+      cacheService.deletePattern(`pub:*:${tenantId}*`),
+    ]);
+  } catch {
+    // Abaikan kegagalan invalidasi cache agar mutasi tetap berhasil
+  }
+}
 import { getRedisConnection } from '@/queue/redis';
 import { waGatewayService } from '@/services/wa-gateway.service';
 import { evaluateAntispam, notifyDisposisiSaran, notifyPetugasSaranBaru, resolveActivePeriode } from './saran-ops.service';
@@ -582,6 +598,14 @@ export async function ensureDefaultKotak(tenantId: string) {
 }
 
 export async function listPetugasOptions(tenantId: string) {
+  const cacheKey = `saran:${tenantId}:petugas`;
+  try {
+    const cached = await cacheService.get<Array<{ id: string; nama: string; email: string; role: string }>>(cacheKey);
+    if (cached) return cached;
+  } catch {
+    // Lanjutkan ke query database
+  }
+
   const users = await prisma.user.findMany({
     where: {
       tenant_id: tenantId,
@@ -597,12 +621,18 @@ export async function listPetugasOptions(tenantId: string) {
     orderBy: { full_name: 'asc' },
     take: 300,
   });
-  return users.map((u) => ({
+  const result = users.map((u) => ({
     id: u.id,
     nama: u.full_name || u.email,
     email: u.email,
     role: u.Role?.name || 'STAFF',
   }));
+  try {
+    await cacheService.set(cacheKey, result, SARAN_PETUGAS_CACHE_TTL);
+  } catch {
+    // Abaikan kegagalan penulisan cache
+  }
+  return result;
 }
 
 export async function hasInboxAccess(tenantId: string, actor: SaranActor): Promise<{ is_manager: boolean; can_access_inbox: boolean }> {
@@ -619,6 +649,14 @@ export async function hasInboxAccess(tenantId: string, actor: SaranActor): Promi
 }
 
 export async function listKotak(tenantId: string) {
+  const cacheKey = `saran:${tenantId}:kotak:list`;
+  try {
+    const cached = await cacheService.get<any>(cacheKey);
+    if (cached) return cached;
+  } catch {
+    // Lanjutkan ke query database
+  }
+
   await ensureDefaultKotak(tenantId);
   const kotaks = await prisma.saranKotak.findMany({
     where: { tenant_id: tenantId },
@@ -631,13 +669,19 @@ export async function listKotak(tenantId: string) {
     _count: { _all: true },
   });
   const baruMap = new Map(baru.map((b) => [b.kotak_id, b._count._all]));
-  return kotaks.map((k) => ({
+  const result = kotaks.map((k) => ({
     ...k,
     total_masuk: k._count.Masuk,
     total_kategori: k._count.Kategori,
     total_baru: baruMap.get(k.id) ?? 0,
     sedang_buka: isKotakOpen(k),
   }));
+  try {
+    await cacheService.set(cacheKey, result, SARAN_CACHE_TTL);
+  } catch {
+    // Abaikan kegagalan penulisan cache
+  }
+  return result;
 }
 
 export async function getKotak(tenantId: string, id: string) {
@@ -657,7 +701,7 @@ export async function createKotak(tenantId: string, actor: SaranActor, payload: 
   if (!data.nama) throw new SaranError('Nama kotak wajib diisi.');
   const slug = await uniqueSlug(tenantId, payload?.slug || data.nama);
   const kategori = Array.isArray(payload?.kategori) ? payload.kategori : [];
-  return prisma.saranKotak.create({
+  const created = await prisma.saranKotak.create({
     data: {
       ...data,
       tenant_id: tenantId,
@@ -675,6 +719,8 @@ export async function createKotak(tenantId: string, actor: SaranActor, payload: 
       },
     },
   });
+  await invalidateSaranCache(tenantId);
+  return created;
 }
 
 export async function updateKotak(tenantId: string, id: string, payload: any) {
@@ -682,7 +728,9 @@ export async function updateKotak(tenantId: string, id: string, payload: any) {
   const data = kotakData({ ...existing, ...payload });
   if (!data.nama) throw new SaranError('Nama kotak wajib diisi.');
   const slug = payload?.slug ? await uniqueSlug(tenantId, payload.slug, id) : existing.slug;
-  return prisma.saranKotak.update({ where: { id }, data: { ...data, slug } });
+  const updated = await prisma.saranKotak.update({ where: { id }, data: { ...data, slug } });
+  await invalidateSaranCache(tenantId);
+  return updated;
 }
 
 export async function deleteKotak(tenantId: string, id: string) {
@@ -690,16 +738,18 @@ export async function deleteKotak(tenantId: string, id: string) {
   const masuk = await prisma.saranMasuk.count({ where: { kotak_id: id, tenant_id: tenantId } });
   if (masuk > 0) {
     await prisma.saranKotak.update({ where: { id }, data: { is_active: false } });
+    await invalidateSaranCache(tenantId);
     return { archived: true, message: `Kotak memiliki ${masuk} saran, sehingga diarsipkan (dinonaktifkan), tidak dihapus.` };
   }
   await prisma.saranKotak.delete({ where: { id } });
+  await invalidateSaranCache(tenantId);
   return { archived: false, message: 'Kotak saran dihapus.' };
 }
 
 export async function duplicateKotak(tenantId: string, actor: SaranActor, id: string) {
   const src = await getKotak(tenantId, id);
   const slug = await uniqueSlug(tenantId, `${src.slug}-salinan`);
-  return prisma.saranKotak.create({
+  const created = await prisma.saranKotak.create({
     data: {
       tenant_id: tenantId,
       slug,
@@ -732,6 +782,8 @@ export async function duplicateKotak(tenantId: string, actor: SaranActor, id: st
       },
     },
   });
+  await invalidateSaranCache(tenantId);
+  return created;
 }
 
 export async function upsertKategori(tenantId: string, kotakId: string, payload: any) {
@@ -748,15 +800,20 @@ export async function upsertKategori(tenantId: string, kotakId: string, payload:
   if (payload?.id) {
     const found = await prisma.saranKategori.findFirst({ where: { id: payload.id, kotak_id: kotakId, tenant_id: tenantId } });
     if (!found) throw new SaranError('Kategori tidak ditemukan.', 404);
-    return prisma.saranKategori.update({ where: { id: payload.id }, data });
+    const updated = await prisma.saranKategori.update({ where: { id: payload.id }, data });
+    await invalidateSaranCache(tenantId);
+    return updated;
   }
-  return prisma.saranKategori.create({ data: { ...data, tenant_id: tenantId, kotak_id: kotakId } });
+  const created = await prisma.saranKategori.create({ data: { ...data, tenant_id: tenantId, kotak_id: kotakId } });
+  await invalidateSaranCache(tenantId);
+  return created;
 }
 
 export async function deleteKategori(tenantId: string, kotakId: string, kategoriId: string) {
   const found = await prisma.saranKategori.findFirst({ where: { id: kategoriId, kotak_id: kotakId, tenant_id: tenantId } });
   if (!found) throw new SaranError('Kategori tidak ditemukan.', 404);
   await prisma.saranKategori.delete({ where: { id: kategoriId } });
+  await invalidateSaranCache(tenantId);
   return { deleted: true };
 }
 
@@ -771,6 +828,7 @@ export async function setPetugas(tenantId: string, kotakId: string, list: Array<
       data: rows.map((p) => ({ tenant_id: tenantId, kotak_id: kotakId, user_id: p.user_id, kategori_id: p.kategori_id })),
     }),
   ]);
+  await invalidateSaranCache(tenantId);
   return { count: rows.length };
 }
 
@@ -1073,6 +1131,7 @@ export async function updateSaran(tenantId: string, actor: SaranActor, id: strin
   if (data.status && data.status !== current.status) {
     void notifyPengirim(tenantId, updated.id, `Status saran Anda (${updated.kode_tiket}) kini: ${data.status}.`);
   }
+  await invalidateSaranCache(tenantId);
   return updated;
 }
 
@@ -1094,6 +1153,7 @@ export async function addTanggapan(tenantId: string, actor: SaranActor, id: stri
   if (!isInternal) {
     void notifyPengirim(tenantId, id, `Ada tanggapan baru atas saran Anda: ${isi.slice(0, 160)}`);
   }
+  await invalidateSaranCache(tenantId);
   return row;
 }
 
@@ -1244,6 +1304,14 @@ function publicKotakShape(k: any) {
 }
 
 export async function listKotakForAudiens(tenantId: string, audiens: SaranAudiens | 'PUBLIK') {
+  const cacheKey = `saran:${tenantId}:audiens:${audiens}`;
+  try {
+    const cached = await cacheService.get<Array<ReturnType<typeof publicKotakShape>>>(cacheKey);
+    if (cached) return cached;
+  } catch {
+    // Lanjutkan ke query database
+  }
+
   await ensureDefaultKotak(tenantId);
   const now = new Date();
   const kotaks = await prisma.saranKotak.findMany({
@@ -1259,7 +1327,13 @@ export async function listKotakForAudiens(tenantId: string, audiens: SaranAudien
     orderBy: [{ urutan: 'asc' }, { created_at: 'asc' }],
     include: { Kategori: { orderBy: [{ urutan: 'asc' }] } },
   });
-  return kotaks.map(publicKotakShape);
+  const result = kotaks.map(publicKotakShape);
+  try {
+    await cacheService.set(cacheKey, result, SARAN_CACHE_TTL);
+  } catch {
+    // Abaikan kegagalan penulisan cache
+  }
+  return result;
 }
 
 export async function getKotakBySlugForAudiens(tenantId: string, slug: string, audiens: SaranAudiens | 'PUBLIK') {
@@ -1383,6 +1457,7 @@ export async function submitSaran(
   });
 
   void notifyPetugasSaranBaru(tenantId, created.id);
+  await invalidateSaranCache(tenantId);
 
   return {
     kode_tiket: created.kode_tiket,
@@ -1426,22 +1501,39 @@ export async function trackByKode(tenantId: string, kode: string) {
 }
 
 export async function listPublished(tenantId: string, limit = 12) {
+  const safeLimit = Math.min(50, limit);
+  const cacheKey = `saran:${tenantId}:published:${safeLimit}`;
+  try {
+    const cached = await cacheService.get<
+      Array<{ kode_tiket: string; kategori: string | null; saran: string; tindak_lanjut: string | null; selesai_at: Date | string | null }>
+    >(cacheKey);
+    if (cached) return cached;
+  } catch {
+    // Lanjutkan ke query database
+  }
+
   const rows = await prisma.saranMasuk.findMany({
     where: { tenant_id: tenantId, tayang_portal: true, status: 'SELESAI', Kotak: { boleh_tayang_portal: true } },
     orderBy: { selesai_at: 'desc' },
-    take: Math.min(50, limit),
+    take: safeLimit,
     include: {
       Kategori: { select: { nama: true } },
       Tanggapan: { where: { is_internal: false }, orderBy: { created_at: 'desc' }, take: 1 },
     },
   });
-  return rows.map((r) => ({
+  const result = rows.map((r) => ({
     kode_tiket: r.kode_tiket,
     kategori: r.Kategori?.nama ?? null,
     saran: r.isi.slice(0, 280),
     tindak_lanjut: r.Tanggapan[0]?.isi ?? null,
     selesai_at: r.selesai_at,
   }));
+  try {
+    await cacheService.set(cacheKey, result, SARAN_CACHE_TTL);
+  } catch {
+    // Abaikan kegagalan penulisan cache
+  }
+  return result;
 }
 
 async function notifyPengirim(tenantId: string, saranId: string, pesan: string) {
@@ -1510,11 +1602,13 @@ export async function instantiatePkksSaranPreset(
 
   if (existing) {
     if (!existing.is_active) {
-      return prisma.saranKotak.update({
+      const reactivated = await prisma.saranKotak.update({
         where: { id: existing.id },
         data: { is_active: true },
         include: { Kategori: true },
       });
+      await invalidateSaranCache(tenantId);
+      return reactivated;
     }
     return existing;
   }

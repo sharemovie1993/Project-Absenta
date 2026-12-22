@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -38,10 +38,17 @@ import {
 } from '@/api/saran.api';
 import { resolveProfilePhotoUrl } from '@/lib/utils';
 import { PersonPhoto } from '@/components/ui/PersonPhoto';
-import { KotakEditorModal } from './KotakEditorModal';
-import { KotakQrModal } from './KotakQrModal';
-import { SaranPkksPrintModal } from './SaranPkksPrintModal';
 import { formatSaranJawabanValue } from './saranCbtBuilderHelper';
+
+const KotakEditorModal = lazy(() =>
+  import('./KotakEditorModal').then((m) => ({ default: m.KotakEditorModal }))
+);
+const KotakQrModal = lazy(() =>
+  import('./KotakQrModal').then((m) => ({ default: m.KotakQrModal }))
+);
+const SaranPkksPrintModal = lazy(() =>
+  import('./SaranPkksPrintModal').then((m) => ({ default: m.SaranPkksPrintModal }))
+);
 
 export interface SaranManagePanelProps {
   isManager: boolean;
@@ -84,7 +91,13 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
       : undefined;
     const [exportingCsv, setExportingCsv] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
     const [selectedId, setSelectedId] = useState<string | null>(null);
+
+    useEffect(() => {
+      const t = window.setTimeout(() => setDebouncedSearch(searchQuery.trim()), 300);
+      return () => window.clearTimeout(t);
+    }, [searchQuery]);
 
     const [replyText, setReplyText] = useState('');
     const [replyInternal, setReplyInternal] = useState(false);
@@ -103,23 +116,27 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
       queryKey: ['saran-pkks-presets'],
       queryFn: () => saranApi.listPkksPresets(),
       enabled: isManager,
+      staleTime: 5 * 60 * 1000,
     });
 
     const { data: manageKotaks = [], isLoading: loadingKotaks } = useQuery({
       queryKey: ['saran-manage-kotak'],
       queryFn: () => saranApi.listManageKotak(),
       enabled: isManager,
+      staleTime: 60 * 1000,
     });
 
     const { data: petugasOptions = [] } = useQuery({
       queryKey: ['saran-petugas-options'],
       queryFn: () => saranApi.getPetugasOptions(),
       enabled: isManager,
+      staleTime: 5 * 60 * 1000,
     });
 
     const { data: statsData, isLoading: loadingStats } = useQuery({
       queryKey: ['saran-inbox-stats', filterKotakId, activeUnitParam],
       queryFn: () => saranApi.getInboxStats(filterKotakId || undefined, activeUnitParam),
+      staleTime: 60 * 1000,
     });
 
     const { data: inboxData, isLoading: loadingInbox } = useQuery({
@@ -132,7 +149,7 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
         filterTahunPelajaran,
         filterOverdue,
         filterModerasi,
-        searchQuery,
+        debouncedSearch,
       ],
       queryFn: () =>
         saranApi.listInbox({
@@ -143,15 +160,17 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
           tahun_pelajaran: filterTahunPelajaran.trim() || undefined,
           overdue: filterOverdue ? '1' : undefined,
           moderasi: filterModerasi ? '1' : undefined,
-          search: searchQuery.trim() || undefined,
+          search: debouncedSearch || undefined,
           limit: 50,
         }),
+      staleTime: 30 * 1000,
     });
 
     const { data: detailItem, isLoading: loadingDetail } = useQuery({
       queryKey: ['saran-inbox-detail', selectedId],
       queryFn: () => saranApi.getInboxDetail(selectedId!),
       enabled: Boolean(selectedId),
+      staleTime: 30 * 1000,
     });
 
     const inboxItems = inboxData?.items || [];
@@ -1487,29 +1506,41 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
           </div>
         )}
 
-        <KotakEditorModal
-          isOpen={editorOpen}
-          onClose={() => setEditorOpen(false)}
-          kotakId={editingKotakId}
-          petugasOptions={petugasOptions}
-          onSaved={invalidateAll}
-        />
+        {editorOpen && (
+          <Suspense fallback={null}>
+            <KotakEditorModal
+              isOpen={editorOpen}
+              onClose={() => setEditorOpen(false)}
+              kotakId={editingKotakId}
+              petugasOptions={petugasOptions}
+              onSaved={invalidateAll}
+            />
+          </Suspense>
+        )}
 
-        <KotakQrModal
-          isOpen={Boolean(qrKotak)}
-          onClose={() => setQrKotak(null)}
-          kotak={qrKotak}
-          tenantSlug={tenantSlug}
-          schoolName={schoolName}
-        />
+        {Boolean(qrKotak) && (
+          <Suspense fallback={null}>
+            <KotakQrModal
+              isOpen={Boolean(qrKotak)}
+              onClose={() => setQrKotak(null)}
+              kotak={qrKotak}
+              tenantSlug={tenantSlug}
+              schoolName={schoolName}
+            />
+          </Suspense>
+        )}
 
-        <SaranPkksPrintModal
-          isOpen={printOpen}
-          onClose={() => setPrintOpen(false)}
-          stats={statsData || null}
-          items={inboxItems}
-          kotakLabel={activeKotakName}
-        />
+        {printOpen && (
+          <Suspense fallback={null}>
+            <SaranPkksPrintModal
+              isOpen={printOpen}
+              onClose={() => setPrintOpen(false)}
+              stats={statsData || null}
+              items={inboxItems}
+              kotakLabel={activeKotakName}
+            />
+          </Suspense>
+        )}
       </div>
     );
   }

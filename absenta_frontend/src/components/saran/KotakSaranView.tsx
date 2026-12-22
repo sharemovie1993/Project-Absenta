@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -22,8 +22,15 @@ import {
 } from '@/api/saran.api';
 import { useAuthStore } from '@/store/authStore';
 import { DynamicSaranForm } from './DynamicSaranForm';
-import { SaranManagePanel } from './SaranManagePanel';
-import { SarprasDamageReportModal } from '@/components/sarpras/SarprasDamageReportModal';
+
+const SaranManagePanel = lazy(() =>
+  import('./SaranManagePanel').then((m) => ({ default: m.SaranManagePanel }))
+);
+const SarprasDamageReportModal = lazy(() =>
+  import('@/components/sarpras/SarprasDamageReportModal').then((m) => ({
+    default: m.SarprasDamageReportModal,
+  }))
+);
 
 export interface UniversalKotakSaranViewProps {
   isModal?: boolean;
@@ -69,6 +76,7 @@ export const KotakSaranView: React.FC<UniversalKotakSaranViewProps> = React.memo
       queryFn: () => saranApi.getInboxAccess(),
       enabled: !parentMode,
       retry: false,
+      staleTime: 60 * 1000,
     });
 
     const canManageOrInbox = !parentMode && Boolean(access?.is_manager || access?.can_access_inbox);
@@ -85,6 +93,7 @@ export const KotakSaranView: React.FC<UniversalKotakSaranViewProps> = React.memo
       queryKey: ['saran-kotak-tersedia', parentMode ? 'parent' : 'auth'],
       queryFn: () =>
         parentMode ? saranApi.parentGetAvailableKotak() : saranApi.getAvailableKotak(),
+      staleTime: 60 * 1000,
     });
 
     // Isolasi tautan: jika dibuka via ?kotak=slug, hanya kotak tersebut yang ditampilkan
@@ -97,6 +106,7 @@ export const KotakSaranView: React.FC<UniversalKotakSaranViewProps> = React.memo
       queryKey: ['saran-saya', parentMode ? 'parent' : 'auth'],
       queryFn: () => (parentMode ? saranApi.parentGetMySaran() : saranApi.getMySaran()),
       enabled: mode === 'warga',
+      staleTime: 60 * 1000,
     });
 
     useEffect(() => {
@@ -201,13 +211,22 @@ export const KotakSaranView: React.FC<UniversalKotakSaranViewProps> = React.memo
         </div>
 
         {mode === 'kelola' && canManageOrInbox ? (
-          <SaranManagePanel
-            isManager={Boolean(access?.is_manager)}
-            tenantSlug={tenantSlug}
-            schoolName={schoolName}
-            readOnly={readOnly}
-            defaultUnitFilter={defaultUnitFilter}
-          />
+          <Suspense
+            fallback={
+              <div className="flex items-center justify-center py-12 text-slate-400 gap-2 text-sm">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Memuat panel pengelola...</span>
+              </div>
+            }
+          >
+            <SaranManagePanel
+              isManager={Boolean(access?.is_manager)}
+              tenantSlug={tenantSlug}
+              schoolName={schoolName}
+              readOnly={readOnly}
+              defaultUnitFilter={defaultUnitFilter}
+            />
+          </Suspense>
         ) : (
           <div className="space-y-4">
             {/* Warga Sub-tabs */}
@@ -433,10 +452,14 @@ export const KotakSaranView: React.FC<UniversalKotakSaranViewProps> = React.memo
             )}
           </div>
         )}
-        <SarprasDamageReportModal
-          isOpen={damageModalOpen}
-          onClose={() => setDamageModalOpen(false)}
-        />
+        {damageModalOpen && (
+          <Suspense fallback={null}>
+            <SarprasDamageReportModal
+              isOpen={damageModalOpen}
+              onClose={() => setDamageModalOpen(false)}
+            />
+          </Suspense>
+        )}
       </div>
     );
   }
