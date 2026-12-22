@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { lazy, Suspense, useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Calendar,
@@ -36,11 +36,21 @@ import {
   type StatusRapat,
   type TargetPesertaRapat,
 } from '@/api/academic/rapat.api';
-import { CreateEditRapatModal } from './CreateEditRapatModal';
-import { RapatLiveModal } from './RapatLiveModal';
-import { RapatQrPrintModal } from './RapatQrPrintModal';
-import { RapatBeritaAcaraPrintModal } from './RapatBeritaAcaraPrintModal';
-import { RapatVotingModal } from './RapatVotingModal';
+const CreateEditRapatModal = lazy(() =>
+  import('./CreateEditRapatModal').then((m) => ({ default: m.CreateEditRapatModal }))
+);
+const RapatLiveModal = lazy(() =>
+  import('./RapatLiveModal').then((m) => ({ default: m.RapatLiveModal }))
+);
+const RapatQrPrintModal = lazy(() =>
+  import('./RapatQrPrintModal').then((m) => ({ default: m.RapatQrPrintModal }))
+);
+const RapatBeritaAcaraPrintModal = lazy(() =>
+  import('./RapatBeritaAcaraPrintModal').then((m) => ({ default: m.RapatBeritaAcaraPrintModal }))
+);
+const RapatVotingModal = lazy(() =>
+  import('./RapatVotingModal').then((m) => ({ default: m.RapatVotingModal }))
+);
 
 export const RapatManagementView: React.FC = () => {
   const queryClient = useQueryClient();
@@ -81,7 +91,9 @@ export const RapatManagementView: React.FC = () => {
         kategori: kategoriFilter,
         search: filter.debouncedSearchQuery || undefined,
       }),
-    refetchInterval: 15000,
+    staleTime: 30 * 1000,
+    refetchInterval: (query) =>
+      query.state.data?.items?.some((r) => r.status === 'BERLANGSUNG') ? 15000 : false,
   });
 
   const rapatItems = rapatData?.items || [];
@@ -634,57 +646,69 @@ export const RapatManagementView: React.FC = () => {
 
       {/* ── MODAL: CREATE / EDIT RAPAT ── */}
       {isCreateModalOpen && (
-        <CreateEditRapatModal
-          isOpen={isCreateModalOpen}
-          onClose={() => {
-            setIsCreateModalOpen(false);
-            setEditingRapat(null);
-          }}
-          onSubmit={async (payload) => {
-            await saveRapatMutation.mutateAsync(payload);
-          }}
-          initialData={editingRapat}
-          isLoading={saveRapatMutation.isPending}
-          defaultTahunPelajaranId={filter.values.tahunPelajaranId}
-          defaultSemesterId={filter.values.semesterId}
-        />
+        <Suspense fallback={null}>
+          <CreateEditRapatModal
+            isOpen={isCreateModalOpen}
+            onClose={() => {
+              setIsCreateModalOpen(false);
+              setEditingRapat(null);
+            }}
+            onSubmit={async (payload) => {
+              await saveRapatMutation.mutateAsync(payload);
+            }}
+            initialData={editingRapat}
+            isLoading={saveRapatMutation.isPending}
+            defaultTahunPelajaranId={filter.values.tahunPelajaranId}
+            defaultSemesterId={filter.values.semesterId}
+          />
+        </Suspense>
       )}
 
       {/* ── MODAL: LIVE RAPAT (QR BESAR & STATISTIK REAL-TIME) ── */}
       {liveModalRapat && (
-        <RapatLiveModal
-          isOpen={Boolean(liveModalRapat)}
-          onClose={() => setLiveModalRapat(null)}
-          rapat={liveModalRapat}
-          onCompleteRapat={(id) => updateStatusMutation.mutate({ id, status: 'SELESAI' })}
-        />
+        <Suspense fallback={null}>
+          <RapatLiveModal
+            isOpen={Boolean(liveModalRapat)}
+            onClose={() => setLiveModalRapat(null)}
+            rapat={liveModalRapat}
+            onCompleteRapat={(id) => updateStatusMutation.mutate({ id, status: 'SELESAI' })}
+          />
+        </Suspense>
       )}
 
       {/* ── MODAL: LEMBAR QR CETAK RESMI ── */}
       {qrPrintRapat && (
-        <RapatQrPrintModal
-          isOpen={Boolean(qrPrintRapat)}
-          onClose={() => setQrPrintRapat(null)}
-          rapat={qrPrintRapat}
-        />
+        <Suspense fallback={null}>
+          <RapatQrPrintModal
+            isOpen={Boolean(qrPrintRapat)}
+            onClose={() => setQrPrintRapat(null)}
+            rapat={qrPrintRapat}
+          />
+        </Suspense>
       )}
 
       {/* ── MODAL: BERITA ACARA & NOTULEN PDF ── */}
       {bapPrintRapat && (
-        <RapatBeritaAcaraPrintModal
-          isOpen={Boolean(bapPrintRapat)}
-          onClose={() => setBapPrintRapat(null)}
-          rapat={bapPrintRapat}
-          attendees={bapPrintRapat.PesertaRapat || []}
-        />
+        <Suspense fallback={null}>
+          <RapatBeritaAcaraPrintModal
+            isOpen={Boolean(bapPrintRapat)}
+            onClose={() => setBapPrintRapat(null)}
+            rapat={bapPrintRapat}
+            attendees={bapPrintRapat.PesertaRapat || []}
+          />
+        </Suspense>
       )}
 
       {/* ── MODAL: VOTING & PEMUNGUTAN SUARA ── */}
-      <RapatVotingModal
-        isOpen={Boolean(votingModalRapat)}
-        onClose={() => setVotingModalRapat(null)}
-        rapat={votingModalRapat}
-      />
+      {votingModalRapat && (
+        <Suspense fallback={null}>
+          <RapatVotingModal
+            isOpen={Boolean(votingModalRapat)}
+            onClose={() => setVotingModalRapat(null)}
+            rapat={votingModalRapat}
+          />
+        </Suspense>
+      )}
 
       {/* ── MODAL: KELOLA PESERTA & CHECKLIST LIVE ── */}
       {selectedRapatForAttendees && detailRapat && (

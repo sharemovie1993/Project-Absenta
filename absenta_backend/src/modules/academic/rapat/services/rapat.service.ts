@@ -1,5 +1,8 @@
 import { prisma } from '../../../../utils/prisma';
+import { cacheService } from '@/utils/cache.service';
 import crypto from 'crypto';
+
+const RAPAT_CACHE_TTL = 60; // 1 menit
 
 export interface RapatFilterParams {
   status?: string;
@@ -94,6 +97,17 @@ export class RapatService {
     };
   }
 
+  static async invalidateRapatCache(tenantId: string): Promise<void> {
+    try {
+      await Promise.all([
+        cacheService.deletePattern(`rapat:${tenantId}:*`),
+        cacheService.deletePattern(`pkks:${tenantId}:*`),
+      ]);
+    } catch {
+      // Abaikan kegagalan invalidasi cache agar mutasi tetap berhasil
+    }
+  }
+
   /**
    * Mengambil daftar seluruh rapat di tenant dengan filter, statistik kehadiran, dan pagination
    */
@@ -101,6 +115,20 @@ export class RapatService {
     const page = Math.max(1, Number(params.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(params.limit) || 20));
     const skip = (page - 1) * limit;
+
+    const rawTpId = params.tahun_pelajaran_id || params.tahunPelajaranId;
+    const rawSemId = params.semester_id || params.semesterId;
+    const tpId = rawTpId && rawTpId !== 'ALL' ? String(rawTpId).trim() : '';
+    const semId = rawSemId && rawSemId !== 'ALL' ? String(rawSemId).trim() : '';
+    const searchKey = (params.search || '').trim().toLowerCase();
+
+    const cacheKey = `rapat:${tenantId}:list:${params.status || 'ALL'}:${params.kategori || 'ALL'}:${params.target || 'ALL'}:${tpId || 'ALL'}:${semId || 'ALL'}:${params.tanggalMulai || ''}:${params.tanggalAkhir || ''}:${searchKey}:${page}:${limit}`;
+    try {
+      const cached = await cacheService.get<any>(cacheKey);
+      if (cached) return cached;
+    } catch {
+      // Lanjutkan ke query database
+    }
 
     const where: any = {
       tenant_id: tenantId,
@@ -130,11 +158,6 @@ export class RapatService {
         ],
       });
     }
-
-    const rawTpId = params.tahun_pelajaran_id || params.tahunPelajaranId;
-    const rawSemId = params.semester_id || params.semesterId;
-    const tpId = rawTpId && rawTpId !== 'ALL' ? String(rawTpId).trim() : '';
-    const semId = rawSemId && rawSemId !== 'ALL' ? String(rawSemId).trim() : '';
 
     if (tpId) {
       const activeCtx = await this.resolveAcademicContext(tenantId);
@@ -216,7 +239,7 @@ export class RapatService {
       };
     });
 
-    return {
+    const result = {
       items: formattedItems,
       pagination: {
         page,
@@ -225,6 +248,13 @@ export class RapatService {
         totalPages: Math.ceil(total / limit),
       },
     };
+
+    try {
+      await cacheService.set(cacheKey, result, RAPAT_CACHE_TTL);
+    } catch {
+      // Abaikan kegagalan penulisan cache
+    }
+    return result;
   }
 
   /**
@@ -390,6 +420,7 @@ export class RapatService {
       );
     }
 
+    await this.invalidateRapatCache(tenantId);
     return this.getRapatDetail(tenantId, rapat.id);
   }
 
@@ -693,6 +724,7 @@ export class RapatService {
       );
     }
 
+    await this.invalidateRapatCache(tenantId);
     return this.getRapatDetail(tenantId, rapatId);
   }
 
@@ -712,6 +744,7 @@ export class RapatService {
       where: { id: rapatId },
     });
 
+    await this.invalidateRapatCache(tenantId);
     return { success: true, message: 'Rapat dan data pesertanya berhasil dihapus.' };
   }
 
@@ -790,6 +823,7 @@ export class RapatService {
     });
 
     await this.syncAttendeeToLinkedPleno(tenantId, rapatId, updated).catch(() => {});
+    await this.invalidateRapatCache(tenantId);
 
     return updated;
   }
@@ -1105,6 +1139,7 @@ export class RapatService {
     }
 
     await this.syncAttendeeToLinkedPleno(tenantId, rapat.id, peserta).catch(() => {});
+    await this.invalidateRapatCache(tenantId);
 
     return {
       success: true,
