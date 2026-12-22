@@ -46,9 +46,14 @@ import {
   type PkksBuktiKategoriCode,
   type PkksSubIndikatorCode,
 } from '@/constants/pkksD3Indicators';
-import { PkksPortfolioPrintModal } from './PkksPortfolioPrintModal';
-import { PkksVisitasiShareModal } from './PkksVisitasiShareModal';
 import { Modal, Loader } from '@/components/ui';
+
+const PkksPortfolioPrintModal = lazy(() =>
+  import('./PkksPortfolioPrintModal').then((m) => ({ default: m.PkksPortfolioPrintModal }))
+);
+const PkksVisitasiShareModal = lazy(() =>
+  import('./PkksVisitasiShareModal').then((m) => ({ default: m.PkksVisitasiShareModal }))
+);
 
 // Lazy-load seluruh Universal Role-Ready View sumber SSOT (Zero Network Leak pada Initial Load)
 const KospBuilderView = lazy(() =>
@@ -219,6 +224,7 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
           tahunPelajaranId: effectiveTpId,
           semesterId: effectiveSemId,
         }),
+      staleTime: 60 * 1000,
     });
 
     const siklus = workspace?.siklus;
@@ -2467,20 +2473,26 @@ export const PkksPortfolioView: React.FC<UniversalPkksPortfolioViewProps> = Reac
           </div>
         )}
 
-        <PkksPortfolioPrintModal
-          isOpen={printOpen}
-          onClose={() => setPrintOpen(false)}
-          siklus={siklus}
-          liveRadar={radar}
-        />
+        {printOpen && (
+          <Suspense fallback={null}>
+            <PkksPortfolioPrintModal
+              isOpen={printOpen}
+              onClose={() => setPrintOpen(false)}
+              siklus={siklus}
+              liveRadar={radar}
+            />
+          </Suspense>
+        )}
 
-        {canEdit && (
-          <PkksVisitasiShareModal
-            isOpen={shareOpen}
-            onClose={() => setShareOpen(false)}
-            siklus={siklus}
-            onUpdated={() => void refetch()}
-          />
+        {canEdit && shareOpen && (
+          <Suspense fallback={null}>
+            <PkksVisitasiShareModal
+              isOpen={shareOpen}
+              onClose={() => setShareOpen(false)}
+              siklus={siklus}
+              onUpdated={() => void refetch()}
+            />
+          </Suspense>
         )}
 
         {/* Quick-Access Universal Role-Ready Modal untuk 6 Kartu Radar SSOT */}

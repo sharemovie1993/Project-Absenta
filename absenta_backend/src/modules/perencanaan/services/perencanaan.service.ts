@@ -6,7 +6,10 @@ const PERENCANAAN_CACHE_TTL = 120; // 2 menit
 
 export async function invalidatePerencanaanCache(tenantId: string): Promise<void> {
   try {
-    await cacheService.deletePattern(`perencanaan:${tenantId}:*`);
+    await Promise.all([
+      cacheService.deletePattern(`perencanaan:${tenantId}:*`),
+      cacheService.deletePattern(`pkks:${tenantId}:*`),
+    ]);
   } catch {
     // Abaikan kegagalan invalidasi cache agar mutasi tetap berhasil
   }

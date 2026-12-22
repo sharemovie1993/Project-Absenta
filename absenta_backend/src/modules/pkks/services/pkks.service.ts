@@ -1,5 +1,16 @@
 import crypto from 'crypto';
 import { prisma } from '@/utils/prisma';
+import { cacheService } from '@/utils/cache.service';
+
+const PKKS_CACHE_TTL = 120; // 2 menit
+
+export async function invalidatePkksCache(tenantId: string): Promise<void> {
+  try {
+    await cacheService.deletePattern(`pkks:${tenantId}:*`);
+  } catch {
+    // Abaikan kegagalan invalidasi cache agar mutasi tetap berhasil
+  }
+}
 import {
   DEFAULT_BERAKHLAK_ITEMS,
   PKKS_D3_MAP,
@@ -261,6 +272,14 @@ export async function buildLiveSsotRadar(
   semId: string,
   siklus: { midline_kotak_saran_id?: string | null; endline_kotak_saran_id?: string | null }
 ) {
+  const cacheKey = `pkks:${tenantId}:radar:${tpId}:${semId}:${siklus.midline_kotak_saran_id || 'NONE'}:${siklus.endline_kotak_saran_id || 'NONE'}`;
+  try {
+    const cached = await cacheService.get<any>(cacheKey);
+    if (cached) return cached;
+  } catch {
+    // Lanjutkan ke query database
+  }
+
   const [
     kosp,
     totalGuru,
@@ -349,7 +368,7 @@ export async function buildLiveSsotRadar(
 
   const perencanaanSummary = await getPerencanaanPkksSummary(tenantId, tpId);
 
-  return {
+  const radarResult = {
     kosp: {
       tersedia: Boolean(kosp && (kosp.visi || kosp.misi || kosp.halaman_html)),
       has_visi_misi: Boolean(kosp?.visi && kosp?.misi),
@@ -393,6 +412,13 @@ export async function buildLiveSsotRadar(
       endline: endlineRefleksi,
     },
   };
+
+  try {
+    await cacheService.set(cacheKey, radarResult, PKKS_CACHE_TTL);
+  } catch {
+    // Abaikan kegagalan penulisan cache
+  }
+  return radarResult;
 }
 
 export interface PkksStageRequirement {
@@ -614,6 +640,14 @@ export async function getActiveSiklusWorkspace(
   query: { tahunPelajaranId?: string; semesterId?: string },
   actor: PkksActor
 ) {
+  const cacheKey = `pkks:${tenantId}:ws:${query.tahunPelajaranId || 'ACTIVE'}:${query.semesterId || 'ACTIVE'}`;
+  try {
+    const cached = await cacheService.get<any>(cacheKey);
+    if (cached) return cached;
+  } catch {
+    // Lanjutkan ke query database
+  }
+
   const { tp, sem } = await resolvePeriod(tenantId, query.tahunPelajaranId, query.semesterId);
 
   let siklus = await prisma.pkksSiklus.findUnique({
@@ -686,7 +720,7 @@ export async function getActiveSiklusWorkspace(
     }),
   ]);
 
-  return {
+  const result = {
     siklus,
     siklus_progression: progression,
     live_radar: liveRadar,
@@ -696,6 +730,13 @@ export async function getActiveSiklusWorkspace(
       dokumen_akuntabilitas: PKKS_DOKUMEN_AKUNTABILITAS,
     },
   };
+
+  try {
+    await cacheService.set(cacheKey, result, PKKS_CACHE_TTL);
+  } catch {
+    // Abaikan kegagalan penulisan cache
+  }
+  return result;
 }
 
 export async function updateSiklus(tenantId: string, siklusId: string, payload: Record<string, unknown>) {
@@ -809,7 +850,7 @@ export async function updateSiklus(tenantId: string, siklusId: string, payload: 
   const progression = evaluateSiklusProgression(mergedForEval);
   data.status_siklus = progression.computed_status;
 
-  return prisma.pkksSiklus.update({
+  const updated = await prisma.pkksSiklus.update({
     where: { id: siklusId },
     data,
     include: {
@@ -819,6 +860,8 @@ export async function updateSiklus(tenantId: string, siklusId: string, payload: 
       Semester: { select: { id: true, nama_semester: true } },
     },
   });
+  await invalidatePkksCache(tenantId);
+  return updated;
 }
 
 export async function spawnAndLinkSurvey(
@@ -839,6 +882,7 @@ export async function spawnAndLinkSurvey(
         : { endline_kotak_saran_id: kotak.id },
   });
 
+  await invalidatePkksCache(tenantId);
   return { kotak, siklus: updated };
 }
 
@@ -954,6 +998,7 @@ export async function syncAutoBuktiDukung(tenantId: string, siklusId: string, ac
     }
   }
 
+  await invalidatePkksCache(tenantId);
   return results;
 }
 
@@ -976,7 +1021,7 @@ export async function createBuktiDukung(
     ? String(payload.status_verifikasi)
     : 'SIAP';
 
-  return prisma.pkksBuktiDukung.create({
+  const created = await prisma.pkksBuktiDukung.create({
     data: {
       tenant_id: tenantId,
       siklus_id: siklus.id,
@@ -994,6 +1039,8 @@ export async function createBuktiDukung(
       uploaded_by: actor.userId ?? null,
     },
   });
+  await invalidatePkksCache(tenantId);
+  return created;
 }
 
 export async function updateBuktiDukung(
@@ -1027,7 +1074,9 @@ export async function updateBuktiDukung(
     data.status_verifikasi = st;
   }
 
-  return prisma.pkksBuktiDukung.update({ where: { id: buktiId }, data });
+  const updated = await prisma.pkksBuktiDukung.update({ where: { id: buktiId }, data });
+  await invalidatePkksCache(tenantId);
+  return updated;
 }
 
 export async function deleteBuktiDukung(tenantId: string, buktiId: string) {
@@ -1036,6 +1085,7 @@ export async function deleteBuktiDukung(tenantId: string, buktiId: string) {
   });
   if (!existing) throw new PkksError('Bukti dukung tidak ditemukan.', 404);
   await prisma.pkksBuktiDukung.delete({ where: { id: buktiId } });
+  await invalidatePkksCache(tenantId);
   return { deleted: true };
 }
 
@@ -1069,7 +1119,7 @@ export async function configureVisitasiToken(
       ? sanitizeText(payload.kode_akses, 30) || null
       : existing.visitasi_kode_akses;
 
-  return prisma.pkksSiklus.update({
+  const updated = await prisma.pkksSiklus.update({
     where: { id: siklusId },
     data: {
       visitasi_enabled: enabled,
@@ -1085,6 +1135,8 @@ export async function configureVisitasiToken(
       visitasi_expires_at: true,
     },
   });
+  await invalidatePkksCache(tenantId);
+  return updated;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1230,7 +1282,7 @@ export async function submitPublicVisitasiCatatan(
   const tahapRaw = String(payload.tahap || 'UMUM').toUpperCase();
   const tahap = ['BASELINE', 'MIDLINE', 'ENDLINE', 'UMUM'].includes(tahapRaw) ? tahapRaw : 'UMUM';
 
-  return prisma.pkksVisitasiCatatan.create({
+  const created = await prisma.pkksVisitasiCatatan.create({
     data: {
       tenant_id: siklus.tenant_id,
       siklus_id: siklus.id,
@@ -1241,4 +1293,6 @@ export async function submitPublicVisitasiCatatan(
       rekomendasi: sanitizeText(payload.rekomendasi, 2000) || null,
     },
   });
+  await invalidatePkksCache(siklus.tenant_id);
+  return created;
 }
