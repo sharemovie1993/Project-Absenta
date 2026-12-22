@@ -1,5 +1,8 @@
 import { prisma } from '@/utils/prisma';
+import { cacheService } from '@/utils/cache.service';
 import { waGatewayService } from '@/services/wa-gateway.service';
+
+const PPID_PUBLIC_CACHE_TTL = 300; // 5 menit
 
 async function resolvePublicTenantId(request: any): Promise<string | null> {
   const { tenantSlug } = request.params || {};
@@ -49,6 +52,14 @@ export async function ppidPublicRoutes(fastify: any) {
         return { success: false, message: 'Sekolah tidak ditemukan.' };
       }
 
+      const cacheKey = `ppid:public:overview:${tenantId}`;
+      try {
+        const cached = await cacheService.get<any>(cacheKey);
+        if (cached) return cached;
+      } catch {
+        // Lanjutkan ke query database
+      }
+
       const [profile, sekolah, documents] = await Promise.all([
         prisma.ppidProfile.findUnique({ where: { tenant_id: tenantId } }),
         prisma.sekolah.findFirst({
@@ -66,7 +77,7 @@ export async function ppidPublicRoutes(fastify: any) {
         }),
       ]);
 
-      return {
+      const payload = {
         success: true,
         data: {
           profile: profile || {
@@ -82,6 +93,13 @@ export async function ppidPublicRoutes(fastify: any) {
           documents,
         },
       };
+
+      try {
+        await cacheService.set(cacheKey, payload, PPID_PUBLIC_CACHE_TTL);
+      } catch {
+        // Abaikan kegagalan penulisan cache
+      }
+      return payload;
     } catch (err: any) {
       reply.status(500);
       return { success: false, message: err.message || 'Gagal memuat informasi PPID publik.' };

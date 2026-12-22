@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   FileText,
@@ -74,10 +74,22 @@ export const PpidManagementView: React.FC<PpidManagementViewProps> = React.memo(
   const [klasifikasiFilter, setKlasifikasiFilter] = useState<string>('ALL');
   const [workflowFilter, setWorkflowFilter] = useState<string>('ALL');
   const [docSearch, setDocSearch] = useState('');
+  const [debouncedDocSearch, setDebouncedDocSearch] = useState('');
 
   // Request Filters
   const [reqStatusFilter, setReqStatusFilter] = useState<string>('ALL');
   const [reqSearch, setReqSearch] = useState('');
+  const [debouncedReqSearch, setDebouncedReqSearch] = useState('');
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedDocSearch(docSearch.trim()), 300);
+    return () => window.clearTimeout(t);
+  }, [docSearch]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedReqSearch(reqSearch.trim()), 300);
+    return () => window.clearTimeout(t);
+  }, [reqSearch]);
 
   // Modals
   const [isDocModalOpen, setIsDocModalOpen] = useState(false);
@@ -116,27 +128,31 @@ export const PpidManagementView: React.FC<PpidManagementViewProps> = React.memo(
 
   // Queries
   const { data: docsRes, isLoading: loadingDocs } = useQuery({
-    queryKey: ['ppid-documents', klasifikasiFilter, workflowFilter, docSearch],
+    queryKey: ['ppid-documents', klasifikasiFilter, workflowFilter, debouncedDocSearch],
     queryFn: () =>
       ppidApi.listDocuments({
         klasifikasi: klasifikasiFilter,
         workflow_status: workflowFilter,
-        search: docSearch || undefined,
+        search: debouncedDocSearch || undefined,
       }),
+    staleTime: 60 * 1000,
   });
 
   const { data: reqsRes, isLoading: loadingReqs } = useQuery({
-    queryKey: ['ppid-requests', reqStatusFilter, reqSearch],
+    queryKey: ['ppid-requests', reqStatusFilter, debouncedReqSearch],
     queryFn: () =>
       ppidApi.listRequests({
         status: reqStatusFilter,
-        search: reqSearch || undefined,
+        search: debouncedReqSearch || undefined,
       }),
+    enabled: !isProposerOnly,
+    staleTime: 60 * 1000,
   });
 
   const { data: profileRes } = useQuery({
     queryKey: ['ppid-profile'],
     queryFn: () => ppidApi.getProfile(),
+    staleTime: 5 * 60 * 1000,
   });
 
   const [profileDraft, setProfileDraft] = useState<Record<string, string> | null>(null);

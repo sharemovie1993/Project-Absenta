@@ -1,7 +1,7 @@
 import { prisma } from '@/utils/prisma';
 import { determineDataScope } from '@/middlewares/dataScope';
 import { waGatewayService } from '@/services/wa-gateway.service';
-import { getRedisConnection } from '@/queue/redis';
+import { cacheService } from '@/utils/cache.service';
 import { UploadService } from '@/modules/upload/services/upload.service';
 
 const ppidUploadService = new UploadService();
@@ -54,8 +54,12 @@ function isStaffProposer(request: any): boolean {
 
 async function invalidatePpidPublicCache(tenantId: string) {
   try {
-    const redis = getRedisConnection();
-    await redis?.del?.(`pub:ppid_docs:${tenantId}`);
+    await Promise.all([
+      cacheService.delete(`ppid:public:overview:${tenantId}`),
+      cacheService.delete(`pub:ppid_docs:${tenantId}`),
+      cacheService.deletePattern(`pkks:${tenantId}:*`),
+      cacheService.deletePattern(`pub:*:${tenantId}*`),
+    ]);
   } catch {
     // Non-blocking cache invalidation
   }
