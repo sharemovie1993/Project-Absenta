@@ -3,6 +3,8 @@ import { prisma } from '../../../utils/prisma';
 import { generateAssetCode } from '../utils/sarpras.utils';
 import { activityLogService } from '../../activity/services/activity-log.service';
 import { cacheInvalidationService } from '../../../utils/cache-invalidation.service';
+import { cacheService } from '../../../utils/cache.service';
+import { fetchCloudSarprasCatalog } from '../../../services/licenseClient';
 import puppeteer from 'puppeteer';
 import QRCode from 'qrcode';
 
@@ -923,24 +925,81 @@ export class AssetService {
     return updatedAsset;
   }
 
+  static async invalidateCatalogCache(): Promise<void> {
+    try {
+      await cacheService.deletePattern('sarpras:catalog:*');
+    } catch {
+      // Non-blocking cache invalidation
+    }
+  }
+
+  /**
+   * Mengambil katalog aset Sarpras secara terpusat dari Server Lisensi (SSOT Nasional)
+   * dengan cache lokal 15 menit + fallback otomatis ke DB lokal jika Server Lisensi offline.
+   */
   static async getCatalog(search?: string) {
+    const cleanSearch = (search || '').trim();
+    const cacheKey = `sarpras:catalog:${cleanSearch.toLowerCase() || 'ALL'}`;
+    try {
+      const cached = await cacheService.get<any[]>(cacheKey);
+      if (cached && cached.length > 0) return cached;
+    } catch {
+      // Lanjutkan ke fetch pusat & lokal
+    }
+
     const where: any = {};
-    if (search) {
+    if (cleanSearch) {
       where.OR = [
-        { nama: { contains: search, mode: 'insensitive' } },
-        { brand: { contains: search, mode: 'insensitive' } },
-        { category_name: { contains: search, mode: 'insensitive' } }
+        { nama: { contains: cleanSearch, mode: 'insensitive' } },
+        { brand: { contains: cleanSearch, mode: 'insensitive' } },
+        { category_name: { contains: cleanSearch, mode: 'insensitive' } }
       ];
     }
-    return prisma.sarprasGlobalCatalog.findMany({
-      where,
-      orderBy: { nama: 'asc' },
-      take: 200 // Let's increase limit so we can list more in CRUD
-    });
+
+    const [centralItems, localItems] = await Promise.all([
+      fetchCloudSarprasCatalog({ search: cleanSearch || undefined }),
+      prisma.sarprasGlobalCatalog.findMany({
+        where,
+        orderBy: { nama: 'asc' },
+        take: 250,
+      }),
+    ]);
+
+    // Merge: prioritaskan katalog pusat Server Lisensi, tambahkan item lokal custom tanpa duplikat nama
+    const merged: any[] = [];
+    const seen = new Set<string>();
+
+    for (const c of centralItems) {
+      const key = `${String(c.nama || '').trim().toLowerCase()}::${String(c.brand || '').trim().toLowerCase()}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push(c);
+      }
+    }
+
+    for (const l of localItems) {
+      const key = `${String(l.nama || '').trim().toLowerCase()}::${String(l.brand || '').trim().toLowerCase()}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push(l);
+      }
+    }
+
+    merged.sort((a, b) => String(a.nama || '').localeCompare(String(b.nama || ''), 'id'));
+
+    if (merged.length > 0) {
+      try {
+        await cacheService.set(cacheKey, merged, 900); // Cache 15 menit
+      } catch {
+        // Non-blocking
+      }
+    }
+
+    return merged;
   }
 
   static async createCatalogItem(data: any) {
-    return prisma.sarprasGlobalCatalog.create({
+    const created = await prisma.sarprasGlobalCatalog.create({
       data: {
         nama: data.nama,
         brand: data.brand || null,
@@ -950,10 +1009,12 @@ export class AssetService {
         image_url: data.image_url || null
       }
     });
+    await this.invalidateCatalogCache();
+    return created;
   }
 
   static async updateCatalogItem(id: string, data: any) {
-    return prisma.sarprasGlobalCatalog.update({
+    const updated = await prisma.sarprasGlobalCatalog.update({
       where: { id },
       data: {
         nama: data.nama,
@@ -964,11 +1025,15 @@ export class AssetService {
         image_url: data.image_url
       }
     });
+    await this.invalidateCatalogCache();
+    return updated;
   }
 
   static async deleteCatalogItem(id: string) {
-    return prisma.sarprasGlobalCatalog.delete({
+    const deleted = await prisma.sarprasGlobalCatalog.delete({
       where: { id }
     });
+    await this.invalidateCatalogCache();
+    return deleted;
   }
 }

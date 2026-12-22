@@ -707,4 +707,45 @@ export async function fetchCloudPtnKatalog(params?: {
   }
 }
 
+export interface CloudSarprasCatalogItem {
+  id: string;
+  nama: string;
+  brand?: string | null;
+  category_name: string;
+  is_loanable: boolean;
+  deskripsi?: string | null;
+  image_url?: string | null;
+  source?: string;
+}
+
+/** Mengambil master katalog aset Sarpras terpusat dari Server Lisensi (offline-safe timeout 4 detik) */
+export async function fetchCloudSarprasCatalog(params?: {
+  search?: string;
+  category?: string;
+}): Promise<CloudSarprasCatalogItem[]> {
+  try {
+    const query = new URLSearchParams();
+    if (params?.search) query.append('search', params.search);
+    if (params?.category && params.category !== 'ALL') query.append('category', params.category);
+
+    const qs = query.toString();
+    const url = `${LICENSE_SERVER_URL}/api/catalog/sarpras${qs ? `?${qs}` : ''}`;
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(4000),
+    });
+
+    if (!res.ok) {
+      console.warn(`[licenseClient] fetchCloudSarprasCatalog HTTP ${res.status}`);
+      return [];
+    }
+
+    const data = (await res.json()) as any;
+    if (!data?.success) return [];
+    return Array.isArray(data.data) ? data.data : [];
+  } catch (err: any) {
+    console.warn('[licenseClient] fetchCloudSarprasCatalog offline/error:', err?.message);
+    return [];
+  }
+}
+
 
