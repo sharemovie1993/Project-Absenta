@@ -656,6 +656,9 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'hubin.tracer.view',
     'reports.hubin.view',
 
+    // Pengajuan Draft Berita Web Jurusan (ACC Humas/Hubin)
+    'public.portal.articles.manage',
+
     // Monitoring & Supervisi Jurusan
     'attendance.recap.view.daily',
     'attendance.recap.view.monthly',
@@ -851,6 +854,10 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'hubin.lamaran.manage',
     'hubin.tracer.view',
     'reports.hubin.view',
+
+    // Moderasi Berita Web Sekolah & Auto-Post Media Sosial (Humas / Hubin)
+    'public.portal.articles.manage',
+    'public.portal.articles.approve',
 
     // Referensi Data & Nilai Rapor
     'academic.students.view.list',

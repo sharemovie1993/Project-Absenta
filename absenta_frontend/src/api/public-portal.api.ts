@@ -920,6 +920,17 @@ export const publicPortalApi = {
       'publicPortalApi.testSocialConnection'
     ),
 
+  uploadArticleImage: async (file: File | Blob, filename?: string): Promise<string> => {
+    const formData = new FormData();
+    formData.append('file', file, filename || (file instanceof File ? file.name : `berita-${Date.now()}.jpg`));
+    const res = await axiosInstance.post('/upload', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    const url = res.data?.data?.url || res.data?.url;
+    if (!url) throw new Error('Gagal mendapatkan URL gambar dari Storage Service');
+    return url;
+  },
+
   deleteArticle: (id: string) =>
     standardApiCall<{ success: boolean; message: string }>(
       () => axiosInstance.delete(`/public/portal/manage/articles/${id}`),

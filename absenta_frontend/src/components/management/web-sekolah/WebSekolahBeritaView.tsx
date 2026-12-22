@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   Building2,
   Share2,
+  Upload,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { WebSekolahSocialAutoPostModal } from './WebSekolahSocialAutoPostModal';
@@ -161,6 +162,31 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
     const [rejectTarget, setRejectTarget] = useState<PublicArticleDetail | null>(null);
     const [rejectNote, setRejectNote] = useState('');
     const [socialModalOpen, setSocialModalOpen] = useState(false);
+    const [uploadingCover, setUploadingCover] = useState(false);
+
+    const handleUploadCoverFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      if (!file.type.startsWith('image/')) {
+        toast.error('File sampul harus berupa gambar (JPG, PNG, WebP)');
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        toast.error('Ukuran gambar maksimal 5 MB');
+        return;
+      }
+      setUploadingCover(true);
+      try {
+        const uploadedUrl = await publicPortalApi.uploadArticleImage(file, file.name);
+        setCover(uploadedUrl);
+        toast.success('Foto sampul berhasil diunggah ke Storage Server');
+      } catch (err: any) {
+        toast.error(err?.message || 'Gagal mengunggah foto sampul');
+      } finally {
+        setUploadingCover(false);
+      }
+    };
 
     const effectiveDivisionParam =
       divisionScope !== 'ALL' ? divisionScope : divisionFilter !== 'ALL' ? divisionFilter : undefined;
@@ -719,6 +745,13 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
                         plugins: ['advlist', 'autolink', 'lists', 'link', 'image', 'table', 'wordcount', 'code', 'preview'],
                         toolbar:
                           'undo redo | blocks | bold italic underline | alignleft aligncenter alignright alignjustify | bullist numlist | link image table | removeformat',
+                        automatic_uploads: true,
+                        file_picker_types: 'image',
+                        images_upload_handler: async (blobInfo: any) => {
+                          const blob = blobInfo.blob();
+                          const filename = blobInfo.filename?.() || `berita-${Date.now()}.jpg`;
+                          return publicPortalApi.uploadArticleImage(blob, filename);
+                        },
                         content_style:
                           'body { font-family: "Plus Jakarta Sans", Inter, sans-serif; font-size: 14px; line-height: 1.65; padding: 14px; color: #0f172a; }',
                       }}
@@ -777,15 +810,32 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
                     />
                   </div>
 
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                      URL Foto Sampul (Opsional)
-                    </label>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Foto Sampul (Storage / URL)
+                      </label>
+                      <label
+                        className={cn(
+                          'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[10px] font-bold cursor-pointer transition',
+                          uploadingCover && 'opacity-60 pointer-events-none'
+                        )}
+                      >
+                        <Upload className="w-3 h-3" />
+                        <span>{uploadingCover ? 'Mengunggah...' : 'Upload Foto'}</span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/gif"
+                          onChange={handleUploadCoverFile}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
                     <input
                       type="text"
                       value={cover}
                       onChange={(e) => setCover(e.target.value)}
-                      placeholder="https://..."
+                      placeholder="Upload langsung atau tempel URL https://..."
                       className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
                     />
                     {cover.trim() && (

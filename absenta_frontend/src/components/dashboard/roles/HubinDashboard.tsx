@@ -512,7 +512,7 @@ export const HubinDashboard: React.FC<HubinDashboardProps> = () => {
               </div>
             )}
 
-            {/* TAB: PENGELOLA BERITA WEB SEKOLAH (DIVISI HUBIN) */}
+            {/* TAB: PUSAT MODERASI & PENGELOLA BERITA WEB SEKOLAH (HUBIN / HUMAS) */}
             {visitedTabs.has('berita_web') && (
               <div
                 role="tabpanel"
@@ -520,7 +520,7 @@ export const HubinDashboard: React.FC<HubinDashboardProps> = () => {
                 className={cn('w-full min-w-0', activeTab === 'berita_web' ? 'block' : 'hidden')}
               >
                 <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Pengelola Berita Web...</div>}>
-                  <WebSekolahBeritaView divisionScope="HUBIN" hideLayout={true} />
+                  <WebSekolahBeritaView divisionScope="ALL" isModerator={true} hideLayout={true} />
                 </Suspense>
               </div>
             )}

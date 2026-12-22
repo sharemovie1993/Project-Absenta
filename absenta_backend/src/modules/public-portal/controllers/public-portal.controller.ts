@@ -2,7 +2,14 @@ import { publicPortalService } from '../services/public-portal.service';
 import { prisma } from '@/utils/prisma';
 import type { ArticleActorContext, ArticleDivisionSource } from '../types/public-portal.types';
 
-const MODERATOR_STRUKTUR_CODES = new Set(['TU_HUMAS', 'TU_KEPALA', 'KEPALA_SEKOLAH']);
+const MODERATOR_STRUKTUR_CODES = new Set([
+  'TU_HUMAS',
+  'TU_KEPALA',
+  'KEPALA_SEKOLAH',
+  'HUBIN',
+  'WAKA_HUBIN',
+  'STAF_HUBIN',
+]);
 
 function mapStrukturCodeToDivision(code: string): ArticleDivisionSource | null {
   const c = code.toUpperCase();
@@ -455,7 +462,7 @@ export class PublicPortalController {
         for (const asg of assignments) {
           const kode = String(asg.Position?.code || '').toUpperCase();
           if (!kode) continue;
-          if (MODERATOR_STRUKTUR_CODES.has(kode)) {
+          if (MODERATOR_STRUKTUR_CODES.has(kode) || kode.includes('HUBIN')) {
             canApprove = true;
           }
           const div = mapStrukturCodeToDivision(kode);
