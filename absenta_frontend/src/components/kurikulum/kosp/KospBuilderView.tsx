@@ -20,10 +20,18 @@ import { Loader } from '@/components/ui/Loader';
 import { TahunPelajaranSelect } from '@/components/common';
 import { useKospBuilderState } from '@/hooks/kurikulum/useKospBuilderState';
 import { useCapabilities } from '@/hooks/useCapabilities';
-import { KospMetaConfigModal } from '@/components/kurikulum/kosp/KospMetaConfigModal';
-import { KospNarrativeFormModal } from '@/components/kurikulum/kosp/KospNarrativeFormModal';
 import { cn } from '@/lib/utils';
 
+const KospMetaConfigModal = lazy(() =>
+  import('@/components/kurikulum/kosp/KospMetaConfigModal').then((m) => ({
+    default: m.KospMetaConfigModal,
+  }))
+);
+const KospNarrativeFormModal = lazy(() =>
+  import('@/components/kurikulum/kosp/KospNarrativeFormModal').then((m) => ({
+    default: m.KospNarrativeFormModal,
+  }))
+);
 const KospPrintModal = lazy(() => import('@/components/kurikulum/kosp/KospPrintModal'));
 
 export interface UniversalKospBuilderViewProps {
@@ -318,27 +326,35 @@ export const KospBuilderView: React.FC<UniversalKospBuilderViewProps> = React.me
         </div>
 
         {/* Modal Pengaturan SK & Tim Penyusun */}
-        <KospMetaConfigModal
-          isOpen={isMetaModalOpen}
-          onClose={() => setIsMetaModalOpen(false)}
-          initialData={metaConfigData}
-          defaultKepsek={namaKepalaSekolah}
-          defaultWakasek={wakasekKurikulum}
-          treeData={treeData}
-          onSave={handleSaveMetaConfig}
-          isSaving={isSaving}
-        />
+        {isMetaModalOpen && (
+          <Suspense fallback={null}>
+            <KospMetaConfigModal
+              isOpen={isMetaModalOpen}
+              onClose={() => setIsMetaModalOpen(false)}
+              initialData={metaConfigData}
+              defaultKepsek={namaKepalaSekolah}
+              defaultWakasek={wakasekKurikulum}
+              treeData={treeData}
+              onSave={handleSaveMetaConfig}
+              isSaving={isSaving}
+            />
+          </Suspense>
+        )}
 
         {/* Modal Edit Narasi KOSP Terstruktur (Sinkron DB & Pilar 1 PKKS) */}
-        <KospNarrativeFormModal
-          isOpen={isEditorOpen}
-          onClose={() => setIsEditorOpen(false)}
-          tahunPelajaranNama={selectedTahunNama}
-          initialData={narrativeData}
-          initialSection={narrativeSection}
-          onSave={handleSaveNarasi}
-          isSaving={isSaving}
-        />
+        {isEditorOpen && (
+          <Suspense fallback={null}>
+            <KospNarrativeFormModal
+              isOpen={isEditorOpen}
+              onClose={() => setIsEditorOpen(false)}
+              tahunPelajaranNama={selectedTahunNama}
+              initialData={narrativeData}
+              initialSection={narrativeSection}
+              onSave={handleSaveNarasi}
+              isSaving={isSaving}
+            />
+          </Suspense>
+        )}
 
         {/* Modal Cetak & Ekspor PDF KOSP (Universal Document Printing Engine + Reuse StrukturKurikulumDocumentSheet) */}
         {isPrintModalOpen && (

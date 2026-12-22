@@ -114,12 +114,14 @@ export const useKospBuilderState = () => {
     queryKey: ['kosp-config', selectedTahunId],
     queryFn: () => kospApi.getConfigByTahun(selectedTahunId),
     enabled: !!selectedTahunId,
+    staleTime: 2 * 60 * 1000,
   });
 
   const { data: mappingRes, isLoading: isLoadingMapping } = useQuery({
     queryKey: ['kurikulum-struktur-all', selectedTahunId],
     queryFn: () => kurikulumApi.getStruktur({ tahun_pelajaran_id: selectedTahunId }),
     enabled: !!selectedTahunId,
+    staleTime: 2 * 60 * 1000,
   });
 
   const { data: treeRes } = useQuery({
