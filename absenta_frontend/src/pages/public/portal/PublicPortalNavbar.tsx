@@ -224,6 +224,11 @@ export const PublicPortalNavbar: React.FC<PublicPortalNavbarProps> = ({
         primarySection: 'beranda',
       },
       {
+        id: 'berita',
+        label: 'BERITA',
+        primarySection: 'berita',
+      },
+      {
         id: 'profil',
         label: 'PROFIL',
         primarySection: 'profil',

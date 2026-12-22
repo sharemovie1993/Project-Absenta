@@ -9,6 +9,7 @@ import {
   ArrowRight,
   ShieldCheck,
   BookUser,
+  Newspaper,
 } from 'lucide-react';
 import { PublicSchoolProfile } from '../../../api/public-portal.api';
 import { resolveProfilePhotoUrl } from '../../../lib/utils';
@@ -16,6 +17,8 @@ import { resolveProfilePhotoUrl } from '../../../lib/utils';
 interface PublicPortalHeroProps {
   profile: PublicSchoolProfile;
   onExploreClick: () => void;
+  onNewsClick?: () => void;
+  articlesCount?: number;
   onOpenVerifyModal: () => void;
   onOpenGraduationModal: () => void;
   onOpenGuestBookModal: () => void;
@@ -24,6 +27,8 @@ interface PublicPortalHeroProps {
 export const PublicPortalHero: React.FC<PublicPortalHeroProps> = ({
   profile,
   onExploreClick,
+  onNewsClick,
+  articlesCount = 0,
   onOpenVerifyModal,
   onOpenGraduationModal,
   onOpenGuestBookModal,
@@ -115,6 +120,21 @@ export const PublicPortalHero: React.FC<PublicPortalHeroProps> = ({
               <span>Jelajahi Profil Sekolah</span>
               <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </button>
+
+            {onNewsClick && (
+              <button
+                onClick={onNewsClick}
+                className="px-5 py-3.5 rounded-xl font-semibold text-xs sm:text-sm bg-sky-500/20 hover:bg-sky-500/30 text-sky-100 border border-sky-400/40 backdrop-blur-sm transition-all flex items-center gap-2 cursor-pointer"
+              >
+                <Newspaper className="w-4 h-4 text-sky-300" />
+                <span>Berita &amp; Warta</span>
+                {articlesCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-400 text-slate-950">
+                    {articlesCount}
+                  </span>
+                )}
+              </button>
+            )}
 
             <button
               onClick={onOpenGraduationModal}

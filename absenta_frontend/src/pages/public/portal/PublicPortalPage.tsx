@@ -22,6 +22,7 @@ import {
 import { PublicPortalNavbar } from './PublicPortalNavbar';
 import { PublicPortalHero } from './PublicPortalHero';
 import { PublicPortalLivePulse } from './PublicPortalLivePulse';
+import { PublicPortalNewsSlider } from './PublicPortalNewsSlider';
 import { PublicPortalHeadmaster } from './PublicPortalHeadmaster';
 import { PublicPortalPrograms } from './PublicPortalPrograms';
 import { PublicPortalArticles } from './PublicPortalArticles';
@@ -269,6 +270,8 @@ export const PublicPortalPage: React.FC = () => {
       <PublicPortalHero
         profile={profile}
         onExploreClick={() => handleNavigate('profil')}
+        onNewsClick={() => handleNavigate(articles.length > 0 ? 'berita-unggulan' : 'berita')}
+        articlesCount={articles.length}
         onOpenVerifyModal={() => setVerifyModalOpen(true)}
         onOpenGraduationModal={() => setGraduationModalOpen(true)}
         onOpenGuestBookModal={() => setGuestBookModalOpen(true)}
@@ -276,6 +279,15 @@ export const PublicPortalPage: React.FC = () => {
 
       {/* 3. Live Pulse Real-Time Transparency Strip */}
       <PublicPortalLivePulse pulse={livePulse} />
+
+      {/* 3b. Sorotan Kartu Berita Auto-Slide ke Kiri & Bisa Diperluas */}
+      <PublicPortalNewsSlider
+        articles={articles}
+        tenantSlug={resolvedSlug}
+        schoolName={profile.nama}
+        onSelectArticle={handleSelectArticle}
+        onViewAllClick={() => handleNavigate('berita')}
+      />
 
       {/* 4. Headmaster Speech & Vision/Mission */}
       <PublicPortalHeadmaster profile={profile} />
