@@ -430,7 +430,25 @@ export class PublicPortalController {
     const user = request.user || {};
     const userId: string | null = user.id || user.userId || null;
     const fullName: string | null = user.full_name || user.fullName || user.username || null;
-    const roleUpper = String(user.role || '').toUpperCase();
+    const rawRole =
+      user.roleName ||
+      user.role_name ||
+      user.Role?.name ||
+      (typeof user.role === 'string' ? user.role : user.role?.name);
+    let roleUpper = String(rawRole || '').trim().toUpperCase();
+
+    // Fallback ke database jika role tidak terbawa pada payload JWT
+    if (!roleUpper && userId) {
+      try {
+        const dbUser = await prisma.user.findUnique({
+          where: { id: userId },
+          include: { Role: { select: { name: true } } },
+        });
+        roleUpper = String((dbUser as any)?.Role?.name || '').trim().toUpperCase();
+      } catch {
+        // abaikan
+      }
+    }
 
     if (
       roleUpper === 'SUPERADMIN' ||
