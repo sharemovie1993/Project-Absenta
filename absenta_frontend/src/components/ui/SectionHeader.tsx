@@ -1,5 +1,4 @@
 import React from 'react';
-import { motion } from 'framer-motion';
 import { useNavStore, type HubType } from '../../store/navStore';
 import { cn } from '@/lib/utils';
 
@@ -44,11 +43,8 @@ export function SectionHeader({
     }
   };
   return (
-    <motion.div 
-      initial={{ opacity: 0, y: 15 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5, ease: "easeOut" }}
-      className={cn("flex flex-col sm:flex-row sm:items-center sm:justify-between mb-6", className)}
+    <div
+      className={cn("flex flex-col sm:flex-row sm:items-center sm:justify-between mb-6 animate-in fade-in duration-200", className)}
     >
       <div className="flex items-center gap-4 mb-4 sm:mb-0">
         {icon && (
@@ -78,7 +74,7 @@ export function SectionHeader({
           {children}
         </div>
       )}
-    </motion.div>
+    </div>
   );
 }
 

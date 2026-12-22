@@ -1,5 +1,4 @@
 import React from 'react';
-import { motion } from 'framer-motion';
 
 interface CircularProgressProps {
   percentage: number;
@@ -35,8 +34,8 @@ export const CircularProgress: React.FC<CircularProgressProps> = ({
           fill="transparent"
           className="text-gray-100 dark:text-gray-800"
         />
-        {/* Progress Circle */}
-        <motion.circle
+        {/* Progress Circle (CSS GPU Transition - Zero Framer) */}
+        <circle
           cx={size / 2}
           cy={size / 2}
           r={radius}
@@ -44,10 +43,9 @@ export const CircularProgress: React.FC<CircularProgressProps> = ({
           strokeWidth={strokeWidth}
           fill="transparent"
           strokeDasharray={circumference}
-          initial={{ strokeDashoffset: circumference }}
-          animate={{ strokeDashoffset: offset }}
-          transition={{ duration: 1, ease: "easeOut" }}
+          strokeDashoffset={offset}
           strokeLinecap="round"
+          className="transition-[stroke-dashoffset] duration-700 ease-out"
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">

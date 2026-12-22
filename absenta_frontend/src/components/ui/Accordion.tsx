@@ -1,5 +1,4 @@
 import React, { createContext, useContext, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '../../lib/utils'; // Assuming cn utility exists, or I will use tailwind-merge directly if not
 
@@ -96,19 +95,11 @@ export const AccordionContent = ({ children, className, value }: AccordionConten
 
   const isOpen = context.openValue === value;
 
+  if (!isOpen) return null;
+
   return (
-    <AnimatePresence initial={false}>
-      {isOpen && (
-        <motion.div
-          initial={{ height: 0, opacity: 0, overflow: "hidden" }}
-          animate={{ height: "auto", opacity: 1, transitionEnd: { overflow: "visible" } }}
-          exit={{ height: 0, opacity: 0, overflow: "hidden" }}
-          transition={{ duration: 0.2, ease: "easeInOut" }}
-          className="bg-white dark:bg-slate-900"
-        >
-          <div className={cn("px-4 pb-4 pt-0 rounded-b-lg", className)}>{children}</div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <div className="bg-white dark:bg-slate-900 animate-in fade-in duration-150">
+      <div className={cn("px-4 pb-4 pt-0 rounded-b-lg", className)}>{children}</div>
+    </div>
   );
 };

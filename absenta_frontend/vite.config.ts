@@ -33,6 +33,7 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       target: 'es2020',
+      modulePreload: { polyfill: false },
       chunkSizeWarningLimit: 2000,
       rollupOptions: {
         output: {

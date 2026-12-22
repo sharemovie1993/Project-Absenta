@@ -1,4 +1,15 @@
 import { prisma } from '@/utils/prisma';
+import { cacheService } from '@/utils/cache.service';
+
+const PROKER_CACHE_TTL_SECONDS = 60;
+
+async function invalidateProkerCache(tenantId: string): Promise<void> {
+  try {
+    await cacheService.deletePattern(`proker:*:${tenantId}*`);
+  } catch {
+    // Abaikan kegagalan invalidasi cache agar mutasi tetap sukses
+  }
+}
 
 export type ProkerDivisionCode =
   | 'KURIKULUM'
@@ -123,6 +134,16 @@ export class ProkerDivisiService {
       ];
     }
 
+    const canUseCache = !params.search;
+    const scopeSig =
+      actor.allowedDivisions === 'ALL' ? 'ALL' : [...actor.allowedDivisions].sort().join(',');
+    const cacheKey = `proker:list:${tenantId}:${scopeSig}:${params.division_code || 'ALL'}:${params.tahun_pelajaran_id || 'ALL'}:${params.semester || 'ALL'}:${params.approval_status || 'ALL'}:${params.status_pelaksanaan || 'ALL'}:${params.unit_id || 'ALL'}`;
+
+    if (canUseCache) {
+      const cached = await cacheService.get<{ data: any[]; summary: any }>(cacheKey).catch(() => null);
+      if (cached) return cached;
+    }
+
     const [items, groupedApproval, aggStats, selesaiCount] = await Promise.all([
       (prisma as any).prokerDivisi.findMany({
         where,
@@ -163,7 +184,11 @@ export class ProkerDivisiService {
       else if (row.approval_status === 'REJECTED') summary.rejected = c;
     }
 
-    return { data: items, summary };
+    const result = { data: items, summary };
+    if (canUseCache) {
+      await cacheService.set(cacheKey, result, PROKER_CACHE_TTL_SECONDS).catch(() => {});
+    }
+    return result;
   }
 
   public async create(tenantId: string, payload: any, actor: ProkerActorContext) {
@@ -196,7 +221,7 @@ export class ProkerDivisiService {
       payload.status_pelaksanaan ||
       (progres >= 100 ? 'SELESAI' : progres > 0 ? 'BERJALAN' : 'BELUM_MULAI');
 
-    return (prisma as any).prokerDivisi.create({
+    const created = await (prisma as any).prokerDivisi.create({
       data: {
         tenant_id: tenantId,
         tahun_pelajaran_id: payload.tahun_pelajaran_id || null,
@@ -224,6 +249,8 @@ export class ProkerDivisiService {
         reviewed_at: approvalStatus === 'APPROVED' ? new Date() : null,
       },
     });
+    await invalidateProkerCache(tenantId);
+    return created;
   }
 
   /**
@@ -302,6 +329,7 @@ export class ProkerDivisiService {
       data: rowsToInsert,
       skipDuplicates: true,
     });
+    await invalidateProkerCache(tenantId);
     return { inserted_count: Number(res?.count || rowsToInsert.length) };
   }
 
@@ -368,7 +396,9 @@ export class ProkerDivisiService {
       data.approval_status = 'DRAFT';
     }
 
-    return (prisma as any).prokerDivisi.update({ where: { id }, data });
+    const updated = await (prisma as any).prokerDivisi.update({ where: { id }, data });
+    await invalidateProkerCache(tenantId);
+    return updated;
   }
 
   public async submitForApproval(tenantId: string, id: string, actor: ProkerActorContext) {
@@ -389,13 +419,15 @@ export class ProkerDivisiService {
       throw err;
     }
 
-    return (prisma as any).prokerDivisi.update({
+    const updated = await (prisma as any).prokerDivisi.update({
       where: { id },
       data: {
         approval_status: 'PENDING_APPROVAL',
         rejection_note: null,
       },
     });
+    await invalidateProkerCache(tenantId);
+    return updated;
   }
 
   public async review(
@@ -421,7 +453,7 @@ export class ProkerDivisiService {
     }
 
     const isApprove = action === 'APPROVE';
-    return (prisma as any).prokerDivisi.update({
+    const updated = await (prisma as any).prokerDivisi.update({
       where: { id },
       data: {
         approval_status: isApprove ? 'APPROVED' : 'REJECTED',
@@ -432,6 +464,8 @@ export class ProkerDivisiService {
         reviewed_at: new Date(),
       },
     });
+    await invalidateProkerCache(tenantId);
+    return updated;
   }
 
   public async remove(tenantId: string, id: string, actor: ProkerActorContext) {
@@ -452,6 +486,7 @@ export class ProkerDivisiService {
       throw err;
     }
     await (prisma as any).prokerDivisi.delete({ where: { id } });
+    await invalidateProkerCache(tenantId);
     return true;
   }
 }
