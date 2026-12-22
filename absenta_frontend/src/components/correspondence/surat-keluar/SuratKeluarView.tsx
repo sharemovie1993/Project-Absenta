@@ -14,6 +14,8 @@ import { correspondenceApi, type SuratKeluar } from '@/api/correspondence.api';
 import { SuratKeluarTemplatePicker } from './SuratKeluarTemplatePicker';
 import { SuratKeluarPrintModal, type SuratKeluarPrintDocument } from './SuratKeluarPrintModal';
 import { SuratKeluarTemplateManagerModal } from './SuratKeluarTemplateManagerModal';
+import { SuratKeluarGuruPicker, applyGuruVariablesToHtml } from './SuratKeluarGuruPicker';
+import type { Guru } from '@/types/academic';
 import useConfirm from '@/hooks/useConfirm';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { MobileAcademicList } from '@/components/academic/shared/MobileAcademicList';
@@ -70,6 +72,7 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
   const [signModalOpen, setSignModalOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedStudent, setSelectedStudent] = useState<any>(null);
+  const [selectedGuru, setSelectedGuru] = useState<Guru | null>(null);
 
   const confirm = useConfirm();
 
@@ -94,6 +97,7 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
       siswa_id: '',
     });
     setSelectedStudent(null);
+    setSelectedGuru(null);
     setSelectedId(null);
   }, []);
 
@@ -672,11 +676,14 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
             <aside className="w-full lg:w-[360px] xl:w-[390px] bg-white dark:bg-slate-900 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 p-4 sm:p-5 overflow-y-auto space-y-4 shrink-0 max-h-[42vh] lg:max-h-none">
               <SuratKeluarTemplatePicker
                 onApplyTemplate={(tmpl, renderedContent) => {
+                  const withGuru = selectedGuru
+                    ? applyGuruVariablesToHtml(renderedContent, selectedGuru)
+                    : renderedContent;
                   setFormData((prev) => ({
                     ...prev,
                     judul: prev.judul || tmpl.nama_template,
                     kategori_surat: tmpl.kategori || prev.kategori_surat,
-                    isi_ringkas: renderedContent,
+                    isi_ringkas: withGuru,
                   }));
                 }}
                 onManageTemplates={() => setTemplateManagerOpen(true)}
@@ -803,6 +810,24 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
                     />
                   </Suspense>
                 )}
+              </div>
+
+              <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <Label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Kaitkan ke Guru / Penerima Kuasa (Auto-Isi)
+                </Label>
+                <SuratKeluarGuruPicker
+                  selectedGuru={selectedGuru}
+                  onSelectGuru={(guru) => {
+                    setSelectedGuru(guru);
+                    setFormData((prev) => ({
+                      ...prev,
+                      isi_ringkas: applyGuruVariablesToHtml(prev.isi_ringkas || '', guru),
+                    }));
+                    toast.success(`Data ${guru.nama_guru} otomatis diisi ke redaksi surat.`);
+                  }}
+                  onClearGuru={() => setSelectedGuru(null)}
+                />
               </div>
             </aside>
 

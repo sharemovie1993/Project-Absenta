@@ -50,6 +50,12 @@ export const SYSTEM_VARIABLES: { key: string; label: string; contoh: string }[] 
   { key: 'tahun_ajaran',  label: 'Tahun Ajaran Aktif',    contoh: '2025/2026' },
   { key: 'isi_kasus',     label: 'Isi/Perihal Kasus',     contoh: 'Pelanggaran tata tertib sekolah' },
   { key: 'tanggal_kejadian', label: 'Tanggal Kejadian',   contoh: '10 Juli 2026' },
+  { key: 'nama_guru',     label: 'Nama Guru / Penerima Kuasa', contoh: 'Asep Suryadi, S.Kom.' },
+  { key: 'nik_guru',      label: 'NIK Guru / Penerima Kuasa',  contoh: '3214051111930005' },
+  { key: 'nip_guru',      label: 'NIP Guru / Pegawai',         contoh: '199311112020121001' },
+  { key: 'jabatan_guru',  label: 'Jabatan Guru / Pegawai',     contoh: 'Guru Pengelola Web Sekolah' },
+  { key: 'no_hp_guru',    label: 'No. HP / WA Guru',           contoh: '087779937341' },
+  { key: 'email_guru',    label: 'Email Guru / Pegawai',       contoh: 'guru@smkn1plered.sch.id' },
 ];
 
 // ─── Service ──────────────────────────────────────────────────────────────────

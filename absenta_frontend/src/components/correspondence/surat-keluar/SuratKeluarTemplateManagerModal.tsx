@@ -56,6 +56,12 @@ const QUICK_VARIABLES = [
   { key: 'kelas', label: 'Kelas' },
   { key: 'jurusan', label: 'Jurusan' },
   { key: 'nama_ortu', label: 'Orang Tua/Wali' },
+  { key: 'nama_guru', label: 'Nama Guru/Kuasa' },
+  { key: 'nik_guru', label: 'NIK Guru' },
+  { key: 'nip_guru', label: 'NIP Guru' },
+  { key: 'jabatan_guru', label: 'Jabatan Guru' },
+  { key: 'no_hp_guru', label: 'No. HP Guru' },
+  { key: 'email_guru', label: 'Email Guru' },
   { key: 'nama_domain', label: 'Domain Sekolah' },
   { key: 'alamat_sekolah', label: 'Alamat Sekolah' },
 ];
