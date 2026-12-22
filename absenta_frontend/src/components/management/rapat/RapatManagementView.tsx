@@ -20,6 +20,7 @@ import {
   Radio,
   ExternalLink,
   Vote,
+  NotebookPen,
 } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import { PersonPhoto } from '@/components/ui/PersonPhoto';
@@ -51,6 +52,9 @@ const RapatBeritaAcaraPrintModal = lazy(() =>
 const RapatVotingModal = lazy(() =>
   import('./RapatVotingModal').then((m) => ({ default: m.RapatVotingModal }))
 );
+const RapatNotulenModal = lazy(() =>
+  import('./RapatNotulenModal').then((m) => ({ default: m.RapatNotulenModal }))
+);
 
 export const RapatManagementView: React.FC = () => {
   const queryClient = useQueryClient();
@@ -72,6 +76,7 @@ export const RapatManagementView: React.FC = () => {
   const [liveModalRapat, setLiveModalRapat] = useState<RapatMasterItem | null>(null);
   const [bapPrintRapat, setBapPrintRapat] = useState<RapatMasterItem | null>(null);
   const [votingModalRapat, setVotingModalRapat] = useState<RapatMasterItem | null>(null);
+  const [notulenModalRapat, setNotulenModalRapat] = useState<RapatMasterItem | null>(null);
   const [selectedRapatForAttendees, setSelectedRapatForAttendees] = useState<string | null>(null);
 
   // Query: Daftar Seluruh Rapat
@@ -161,6 +166,20 @@ export const RapatManagementView: React.FC = () => {
     },
     onError: (err: any) => {
       toast.error(err.response?.data?.message || 'Gagal mengubah status rapat');
+    },
+  });
+
+  // Mutation: Simpan Notulasi Rapat (Quick Action)
+  const saveNotulenMutation = useMutation({
+    mutationFn: ({ id, notulis, notulen_hasil }: { id: string; notulis?: string; notulen_hasil: string }) =>
+      rapatApi.updateRapat(id, { notulis, notulen_hasil }),
+    onSuccess: () => {
+      toast.success('Notulasi rapat berhasil disimpan!');
+      queryClient.invalidateQueries({ queryKey: rapatQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: ['pkks-workspace'] });
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || 'Gagal menyimpan notulasi rapat');
     },
   });
 
@@ -592,6 +611,23 @@ export const RapatManagementView: React.FC = () => {
                       Berita Acara
                     </Button>
 
+                    {/* Isi / Ubah Notulasi Rapat */}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setNotulenModalRapat(r)}
+                      className={cn(
+                        'text-xs h-8 px-2 font-medium',
+                        r.notulen_hasil?.trim()
+                          ? 'text-emerald-700 border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/80'
+                          : 'text-amber-700 border-amber-200 bg-amber-50/60 hover:bg-amber-100/80'
+                      )}
+                      title={r.notulen_hasil?.trim() ? 'Notulasi sudah terisi — klik untuk lihat/edit' : 'Isi Notulasi & Hasil Keputusan Rapat'}
+                    >
+                      <NotebookPen className="w-3.5 h-3.5 mr-1" />
+                      {r.notulen_hasil?.trim() ? 'Notulasi ✓' : 'Notulasi'}
+                    </Button>
+
                     {/* Buka Daftar Peserta & Checklist Manual */}
                     <Button
                       variant="outline"
@@ -706,6 +742,31 @@ export const RapatManagementView: React.FC = () => {
             isOpen={Boolean(votingModalRapat)}
             onClose={() => setVotingModalRapat(null)}
             rapat={votingModalRapat}
+          />
+        </Suspense>
+      )}
+
+      {/* ── MODAL: ISI / EDIT NOTULASI RAPAT ── */}
+      {notulenModalRapat && (
+        <Suspense fallback={null}>
+          <RapatNotulenModal
+            isOpen={Boolean(notulenModalRapat)}
+            onClose={() => setNotulenModalRapat(null)}
+            rapat={notulenModalRapat}
+            isSaving={saveNotulenMutation.isPending}
+            onSave={async (payload, openBeritaAcaraAfter) => {
+              const targetId = notulenModalRapat.id;
+              await saveNotulenMutation.mutateAsync({
+                id: targetId,
+                notulis: payload.notulis,
+                notulen_hasil: payload.notulen_hasil,
+              });
+              setNotulenModalRapat(null);
+              if (openBeritaAcaraAfter) {
+                const detail = await rapatApi.getRapatDetail(targetId);
+                setBapPrintRapat(detail);
+              }
+            }}
           />
         </Suspense>
       )}
