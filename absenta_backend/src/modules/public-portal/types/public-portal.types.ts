@@ -196,6 +196,11 @@ export interface PublicArticleSummary {
   published_at: string;
   event_date: string | null;
   views_count: number;
+  fb_post_id?: string | null;
+  ig_media_id?: string | null;
+  social_post_status?: string | null;
+  social_post_log?: string | null;
+  social_posted_at?: string | null;
   created_at?: string;
   updated_at?: string;
 }

@@ -523,14 +523,31 @@ export class PublicPortalController {
     }
 
     const actor = await this.resolveArticleActor(request, tenantId);
-    const article = await publicPortalService.createArticle(tenantId, request.body || {}, actor);
+    const body = request.body || {};
+    const article = await publicPortalService.createArticle(tenantId, body, actor);
+
+    let socialResult: any = null;
+    if (article.approval_status === 'APPROVED') {
+      const cfg = await publicPortalService.getSocialConfig(tenantId);
+      const shouldAutoPost =
+        body.post_to_social === true ||
+        (body.post_to_social !== false && cfg.enabled && cfg.auto_on_approve);
+      if (shouldAutoPost) {
+        socialResult = await publicPortalService
+          .publishArticleToSocialMedia(tenantId, article.id, { force: body.post_to_social === true })
+          .catch(() => null);
+      }
+    }
+
     const msg =
       article.approval_status === 'APPROVED'
-        ? 'Warta berhasil diterbitkan ke Web Sekolah'
+        ? socialResult?.status === 'SUCCESS'
+          ? 'Warta diterbitkan ke Web Sekolah & otomatis terposting ke FB/IG'
+          : 'Warta berhasil diterbitkan ke Web Sekolah'
         : article.approval_status === 'PENDING_REVIEW'
         ? 'Warta berhasil diajukan ke Humas untuk ACC publikasi'
         : 'Draft warta berhasil disimpan';
-    return reply.status(201).send({ success: true, data: article, message: msg });
+    return reply.status(201).send({ success: true, data: article, social: socialResult, message: msg });
   }
 
   public async updateArticle(request: any, reply: any) {
@@ -591,12 +608,31 @@ export class PublicPortalController {
         body.rejection_note,
         actor
       );
+
+      let socialResult: any = null;
+      if (action === 'APPROVE') {
+        const cfg = await publicPortalService.getSocialConfig(tenantId);
+        const shouldAutoPost =
+          body.post_to_social === true ||
+          (body.post_to_social !== false && cfg.enabled && cfg.auto_on_approve);
+        if (shouldAutoPost) {
+          socialResult = await publicPortalService
+            .publishArticleToSocialMedia(tenantId, id, { force: body.post_to_social === true })
+            .catch(() => null);
+        }
+      }
+
       return reply.send({
         success: true,
         data: article,
+        social: socialResult,
         message:
           action === 'APPROVE'
-            ? 'Berita disetujui (ACC) dan langsung tayang di Web Sekolah'
+            ? socialResult?.status === 'SUCCESS'
+              ? 'Berita disetujui (ACC), tayang di Web Sekolah & otomatis terposting ke FB/IG!'
+              : socialResult?.status === 'PARTIAL' || socialResult?.status === 'FAILED'
+              ? `Berita tayang di Web Sekolah. Info Sosmed: ${socialResult.message}`
+              : 'Berita disetujui (ACC) dan langsung tayang di Web Sekolah'
             : 'Berita dikembalikan ke divisi pengirim untuk revisi',
       });
     } catch (err: any) {
@@ -617,6 +653,80 @@ export class PublicPortalController {
       return reply.send({ success: true, message: 'Warta berhasil dihapus' });
     } catch (err: any) {
       return reply.status(err?.statusCode || 400).send({ success: false, message: err?.message || 'Gagal menghapus warta' });
+    }
+  }
+
+  public async getSocialConfig(request: any, reply: any) {
+    const tenantId = this.resolveCmsTenantId(request);
+    if (!tenantId) {
+      return reply.status(400).send({ success: false, message: 'Tenant ID tidak teridentifikasi' });
+    }
+    const actor = await this.resolveArticleActor(request, tenantId);
+    if (!actor.canApprove) {
+      return reply.status(403).send({ success: false, message: 'Hanya Humas / Admin yang dapat mengelola pengaturan Media Sosial' });
+    }
+    const data = await publicPortalService.getSocialConfig(tenantId);
+    return reply.send({ success: true, data });
+  }
+
+  public async saveSocialConfig(request: any, reply: any) {
+    const tenantId = this.resolveCmsTenantId(request);
+    if (!tenantId) {
+      return reply.status(400).send({ success: false, message: 'Tenant ID tidak teridentifikasi' });
+    }
+    const actor = await this.resolveArticleActor(request, tenantId);
+    if (!actor.canApprove) {
+      return reply.status(403).send({ success: false, message: 'Hanya Humas / Admin yang dapat menyimpan pengaturan Media Sosial' });
+    }
+    const data = await publicPortalService.saveSocialConfig(tenantId, request.body || {});
+    return reply.send({
+      success: true,
+      data,
+      message: 'Pengaturan Auto-Post Facebook & Instagram berhasil disimpan',
+    });
+  }
+
+  public async testSocialConnection(request: any, reply: any) {
+    const tenantId = this.resolveCmsTenantId(request);
+    if (!tenantId) {
+      return reply.status(400).send({ success: false, message: 'Tenant ID tidak teridentifikasi' });
+    }
+    const actor = await this.resolveArticleActor(request, tenantId);
+    if (!actor.canApprove) {
+      return reply.status(403).send({ success: false, message: 'Hanya Humas / Admin yang dapat menguji koneksi Media Sosial' });
+    }
+    const data = await publicPortalService.testSocialConnection(tenantId);
+    return reply.send({ success: true, data });
+  }
+
+  public async postArticleToSocial(request: any, reply: any) {
+    const tenantId = this.resolveCmsTenantId(request);
+    if (!tenantId) {
+      return reply.status(400).send({ success: false, message: 'Tenant ID tidak teridentifikasi' });
+    }
+    const actor = await this.resolveArticleActor(request, tenantId);
+    if (!actor.canApprove) {
+      return reply.status(403).send({ success: false, message: 'Hanya Humas / Admin yang dapat memposting ke Media Sosial' });
+    }
+    const { id } = request.params || {};
+    const body = request.body || {};
+
+    try {
+      const result = await publicPortalService.publishArticleToSocialMedia(tenantId, id, {
+        force: true,
+        facebook: body.facebook,
+        instagram: body.instagram,
+      });
+      return reply.send({
+        success: result.status === 'SUCCESS' || result.status === 'PARTIAL',
+        data: result,
+        message: result.message,
+      });
+    } catch (err: any) {
+      return reply.status(err?.statusCode || 400).send({
+        success: false,
+        message: err?.message || 'Gagal memposting berita ke Media Sosial',
+      });
     }
   }
 }

@@ -73,5 +73,9 @@ export async function publicPortalRoutes(fastify: any) {
   fastify.put('/manage/articles/:id', publicPortalController.updateArticle.bind(publicPortalController));
   fastify.post('/manage/articles/:id/submit', publicPortalController.submitArticleForReview.bind(publicPortalController));
   fastify.post('/manage/articles/:id/review', publicPortalController.reviewArticle.bind(publicPortalController));
+  fastify.post('/manage/articles/:id/social-post', publicPortalController.postArticleToSocial.bind(publicPortalController));
   fastify.delete('/manage/articles/:id', publicPortalController.deleteArticle.bind(publicPortalController));
+  fastify.get('/manage/social-config', publicPortalController.getSocialConfig.bind(publicPortalController));
+  fastify.post('/manage/social-config', publicPortalController.saveSocialConfig.bind(publicPortalController));
+  fastify.post('/manage/social-config/test', publicPortalController.testSocialConnection.bind(publicPortalController));
 }

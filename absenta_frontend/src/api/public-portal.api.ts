@@ -190,8 +190,28 @@ export interface PublicArticleSummary {
   published_at: string;
   event_date: string | null;
   views_count: number;
+  fb_post_id?: string | null;
+  ig_media_id?: string | null;
+  social_post_status?: string | null;
+  social_post_log?: string | null;
+  social_posted_at?: string | null;
   created_at?: string;
   updated_at?: string;
+}
+
+export interface SocialAutoPostConfig {
+  enabled: boolean;
+  auto_on_approve: boolean;
+  fb_page_id: string;
+  ig_account_id: string;
+  has_access_token: boolean;
+  access_token_masked: string;
+  default_hashtags: string;
+}
+
+export interface SocialConnectionTestResult {
+  facebook: { configured: boolean; connected: boolean; name?: string; error?: string };
+  instagram: { configured: boolean; connected: boolean; username?: string; error?: string };
 }
 
 export interface PublicArticleDetail extends PublicArticleSummary {
@@ -858,10 +878,45 @@ export const publicPortalApi = {
       'publicPortalApi.submitArticleForReview'
     ),
 
-  reviewArticle: (id: string, payload: { action: 'APPROVE' | 'REJECT'; rejection_note?: string }) =>
-    standardApiCall<{ success: boolean; data: any; message: string }>(
+  reviewArticle: (
+    id: string,
+    payload: { action: 'APPROVE' | 'REJECT'; rejection_note?: string; post_to_social?: boolean }
+  ) =>
+    standardApiCall<{ success: boolean; data: any; social?: any; message: string }>(
       () => axiosInstance.post(`/public/portal/manage/articles/${id}/review`, payload),
       'publicPortalApi.reviewArticle'
+    ),
+
+  postArticleToSocial: (id: string, payload?: { facebook?: boolean; instagram?: boolean }) =>
+    standardApiCall<{ success: boolean; data: any; message: string }>(
+      () => axiosInstance.post(`/public/portal/manage/articles/${id}/social-post`, payload || {}),
+      'publicPortalApi.postArticleToSocial'
+    ),
+
+  getSocialConfig: () =>
+    standardApiCall<{ success: boolean; data: SocialAutoPostConfig }>(
+      () => axiosInstance.get('/public/portal/manage/social-config'),
+      'publicPortalApi.getSocialConfig'
+    ),
+
+  saveSocialConfig: (payload: {
+    enabled?: boolean;
+    auto_on_approve?: boolean;
+    fb_page_id?: string;
+    ig_account_id?: string;
+    access_token?: string;
+    clear_access_token?: boolean;
+    default_hashtags?: string;
+  }) =>
+    standardApiCall<{ success: boolean; data: SocialAutoPostConfig; message: string }>(
+      () => axiosInstance.post('/public/portal/manage/social-config', payload),
+      'publicPortalApi.saveSocialConfig'
+    ),
+
+  testSocialConnection: () =>
+    standardApiCall<{ success: boolean; data: SocialConnectionTestResult }>(
+      () => axiosInstance.post('/public/portal/manage/social-config/test'),
+      'publicPortalApi.testSocialConnection'
     ),
 
   deleteArticle: (id: string) =>

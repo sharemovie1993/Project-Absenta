@@ -5,6 +5,7 @@ import { publicPortalHubinService } from './sub/public-portal-hubin.service';
 import { publicPortalEcosystemService } from './sub/public-portal-ecosystem.service';
 import { publicPortalInteractiveService } from './sub/public-portal-interactive.service';
 import { publicPortalCmsService } from './sub/public-portal-cms.service';
+import { publicPortalSocialService } from './sub/public-portal-social.service';
 
 /**
  * Facade tipis untuk Portal Web Sekolah Publik (kompatibel 100% dengan seluruh controller).
@@ -157,6 +158,29 @@ export class PublicPortalService {
     actor?: Parameters<typeof publicPortalCmsService.deleteArticle>[2]
   ) {
     return publicPortalCmsService.deleteArticle(tenantId, id, actor);
+  }
+
+  public getSocialConfig(tenantId: string) {
+    return publicPortalSocialService.getSocialConfig(tenantId);
+  }
+
+  public saveSocialConfig(
+    tenantId: string,
+    payload: Parameters<typeof publicPortalSocialService.saveSocialConfig>[1]
+  ) {
+    return publicPortalSocialService.saveSocialConfig(tenantId, payload);
+  }
+
+  public testSocialConnection(tenantId: string) {
+    return publicPortalSocialService.testConnection(tenantId);
+  }
+
+  public publishArticleToSocialMedia(
+    tenantId: string,
+    articleId: string,
+    options?: Parameters<typeof publicPortalSocialService.publishArticleToSocialMedia>[2]
+  ) {
+    return publicPortalSocialService.publishArticleToSocialMedia(tenantId, articleId, options);
   }
 }
 

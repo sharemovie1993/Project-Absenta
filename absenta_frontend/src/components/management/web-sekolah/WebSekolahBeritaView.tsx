@@ -17,8 +17,10 @@ import {
   Globe,
   ShieldCheck,
   Building2,
+  Share2,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
+import { WebSekolahSocialAutoPostModal } from './WebSekolahSocialAutoPostModal';
 import {
   publicPortalApi,
   type ArticleApprovalStatus,
@@ -153,6 +155,7 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
     // Reject Modal State
     const [rejectTarget, setRejectTarget] = useState<PublicArticleDetail | null>(null);
     const [rejectNote, setRejectNote] = useState('');
+    const [socialModalOpen, setSocialModalOpen] = useState(false);
 
     const effectiveDivisionParam =
       divisionScope !== 'ALL' ? divisionScope : divisionFilter !== 'ALL' ? divisionFilter : undefined;
@@ -260,6 +263,19 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
       onError: (err: any) => toast.error(err?.message || 'Gagal menghapus berita'),
     });
 
+    const socialPostMutation = useMutation({
+      mutationFn: (id: string) => publicPortalApi.postArticleToSocial(id),
+      onSuccess: (response) => {
+        if (response?.success) {
+          toast.success(response?.message || 'Berhasil dibagikan ke Facebook & Instagram');
+        } else {
+          toast.error(response?.message || 'Gagal membagikan ke media sosial');
+        }
+        invalidateAll();
+      },
+      onError: (err: any) => toast.error(err?.message || 'Gagal memposting ke Facebook/Instagram'),
+    });
+
     const handleOpenCreate = () => {
       setEditingArticle(null);
       setTitle('');
@@ -317,14 +333,26 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
             </div>
 
             {!readOnly && (
-              <button
-                type="button"
-                onClick={handleOpenCreate}
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer shrink-0"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Tulis Berita Baru</span>
-              </button>
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                {canApprove && (
+                  <button
+                    type="button"
+                    onClick={() => setSocialModalOpen(true)}
+                    className="px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>Auto-Post FB/IG</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleOpenCreate}
+                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Tulis Berita Baru</span>
+                </button>
+              </div>
             )}
           </div>
 
@@ -451,6 +479,24 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
                           <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                             {art.category}
                           </span>
+                          {art.social_post_status === 'SUCCESS' && (
+                            <span
+                              title={art.social_post_log || 'Terkirim ke FB & IG'}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-200"
+                            >
+                              <Share2 className="w-2.5 h-2.5" />
+                              FB/IG Terposting
+                            </span>
+                          )}
+                          {(art.social_post_status === 'PARTIAL' || art.social_post_status === 'FAILED') && (
+                            <span
+                              title={art.social_post_log || 'Perlu kirim ulang'}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200"
+                            >
+                              <Share2 className="w-2.5 h-2.5" />
+                              {art.social_post_status === 'PARTIAL' ? 'Sosmed Parsial' : 'Sosmed Gagal'}
+                            </span>
+                          )}
                           <span className="text-[11px] text-slate-400">
                             {art.author_name} • {new Date(art.updated_at || art.published_at).toLocaleDateString('id-ID')}
                           </span>
@@ -518,15 +564,29 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
                       )}
 
                       {statusKey === 'APPROVED' && (
-                        <a
-                          href={`/portal/${tenantSlug}/berita/${art.slug}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          title="Lihat di Website Sekolah"
-                          className="p-2 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors"
-                        >
-                          <Eye className="w-4 h-4" />
-                        </a>
+                        <>
+                          {!readOnly && canApprove && (
+                            <button
+                              type="button"
+                              disabled={socialPostMutation.isPending}
+                              onClick={() => socialPostMutation.mutate(art.id)}
+                              title="Bagikan / Posting ke Facebook Page & Instagram Business"
+                              className="px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition"
+                            >
+                              <Share2 className="w-3.5 h-3.5" />
+                              {art.social_post_status === 'SUCCESS' ? 'Post Ulang FB/IG' : 'Post FB/IG'}
+                            </button>
+                          )}
+                          <a
+                            href={`/portal/${tenantSlug}/berita/${art.slug}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            title="Lihat di Website Sekolah"
+                            className="p-2 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </a>
+                        </>
                       )}
 
                       {!readOnly && (
@@ -802,6 +862,11 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
             </div>
           </div>
         )}
+        {/* Modal Pengaturan Auto-Post FB/IG */}
+        <WebSekolahSocialAutoPostModal
+          isOpen={socialModalOpen}
+          onClose={() => setSocialModalOpen(false)}
+        />
       </div>
     );
   }
