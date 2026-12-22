@@ -1,6 +1,5 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from './Button';
@@ -144,50 +143,43 @@ export function Modal({
     };
   }, [isOpen, disableClose, closeOnEscape]);
 
+  if (!isOpen) return null;
+
   const modalElement = (
-    <AnimatePresence>
-      {isOpen && (
-        <div 
-          className={cn(
-            "fixed inset-0 flex p-2 sm:p-4 print:p-0 print:m-0 print:static print:block print:w-full print:h-auto print:max-h-none",
-            placement === 'bottom' ? 'items-end justify-center' : placement === 'top' ? 'items-start justify-center' : 'items-center justify-center'
-          )} 
-          style={{
-            zIndex,
-            paddingTop: 'max(var(--mobile-top-gap, 0px), env(safe-area-inset-top, 0px), 12px)',
-            paddingBottom: 'max(var(--mobile-bottom-gap, 0px), env(safe-area-inset-bottom, 0px), 12px)',
-            paddingLeft: 'max(env(safe-area-inset-left, 0px), 8px)',
-            paddingRight: 'max(env(safe-area-inset-right, 0px), 8px)',
-          }}
-          onMouseDown={handleMouseDown}
-          onMouseUp={handleMouseUp}
-        >
-          {/* Backdrop */}
-          <motion.div
-            data-backdrop="true"
-            className="absolute inset-0 bg-black/50 backdrop-blur-sm z-0 print:hidden"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-          />
-          
-          {/* Modal Content */}
-          <motion.div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={title ? "modal-title" : undefined}
-            aria-describedby={description ? "modal-description" : undefined}
-            className={cn(
-              'relative z-10 bg-white dark:bg-slate-900 rounded-xl sm:rounded-2xl shadow-xl border border-gray-200 dark:border-slate-700 w-full overflow-hidden max-h-full sm:max-h-[92vh] flex flex-col print:border-none print:shadow-none print:max-h-none print:h-auto print:overflow-visible print:w-full print:bg-transparent print:static print:rounded-none print:block print:p-0 print:m-0',
-              activeSizeClass,
-              className
-            )}
-            initial={{ scale: 0.95, opacity: 0, y: placement === 'bottom' ? 20 : placement === 'top' ? -20 : 20 }}
-            animate={{ scale: 1, opacity: 1, y: 0 }}
-            exit={{ scale: 0.95, opacity: 0, y: placement === 'bottom' ? 20 : placement === 'top' ? -20 : 20 }}
-            transition={{ type: 'spring', duration: 0.3 }}
-            onClick={(e) => e.stopPropagation()}
-          >
+    <div 
+      className={cn(
+        "fixed inset-0 flex p-2 sm:p-4 print:p-0 print:m-0 print:static print:block print:w-full print:h-auto print:max-h-none animate-in fade-in duration-150",
+        placement === 'bottom' ? 'items-end justify-center' : placement === 'top' ? 'items-start justify-center' : 'items-center justify-center'
+      )} 
+      style={{
+        zIndex,
+        paddingTop: 'max(var(--mobile-top-gap, 0px), env(safe-area-inset-top, 0px), 12px)',
+        paddingBottom: 'max(var(--mobile-bottom-gap, 0px), env(safe-area-inset-bottom, 0px), 12px)',
+        paddingLeft: 'max(env(safe-area-inset-left, 0px), 8px)',
+        paddingRight: 'max(env(safe-area-inset-right, 0px), 8px)',
+      }}
+      onMouseDown={handleMouseDown}
+      onMouseUp={handleMouseUp}
+    >
+      {/* Backdrop (Zero-Framer GPU CSS) */}
+      <div
+        data-backdrop="true"
+        className="absolute inset-0 bg-black/50 backdrop-blur-sm z-0 print:hidden"
+      />
+      
+      {/* Modal Content */}
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? "modal-title" : undefined}
+        aria-describedby={description ? "modal-description" : undefined}
+        className={cn(
+          'relative z-10 bg-white dark:bg-slate-900 rounded-xl sm:rounded-2xl shadow-xl border border-gray-200 dark:border-slate-700 w-full overflow-hidden max-h-full sm:max-h-[92vh] flex flex-col transform-gpu animate-in zoom-in-95 duration-150 print:border-none print:shadow-none print:max-h-none print:h-auto print:overflow-visible print:w-full print:bg-transparent print:static print:rounded-none print:block print:p-0 print:m-0',
+          activeSizeClass,
+          className
+        )}
+        onClick={(e) => e.stopPropagation()}
+      >
             {/* Header */}
             {title ? (
               <div className="flex items-center justify-between p-3.5 sm:p-5 border-b border-gray-200 dark:border-slate-700 shrink-0 print:hidden">
@@ -237,10 +229,8 @@ export function Modal({
             <div className={cn('p-3 sm:p-6 overflow-y-auto flex-1 print:overflow-visible print:p-0 print:m-0 print:max-h-none print:h-auto print:block print:w-full', (title || description) && 'pt-2.5 sm:pt-4', 'max-h-[calc(96vh-80px)] sm:max-h-[calc(92vh-100px)]', contentClassName)}>
               {children}
             </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+      </div>
+    </div>
   );
 
   return typeof document !== 'undefined' ? createPortal(modalElement, document.body) : modalElement;

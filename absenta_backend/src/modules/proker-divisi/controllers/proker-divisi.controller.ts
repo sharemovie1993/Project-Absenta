@@ -151,6 +151,27 @@ export class ProkerDivisiController {
     }
   }
 
+  public async createBatch(request: any, reply: any) {
+    const tenantId = request.tenantId || request.user?.tenant_id;
+    if (!tenantId) return reply.status(400).send({ success: false, message: 'Tenant ID tidak ditemukan' });
+
+    const actor = await this.resolveActor(request, tenantId);
+    const items = Array.isArray(request.body?.items) ? request.body.items : [];
+    try {
+      const result = await prokerDivisiService.createBatch(tenantId, items, actor);
+      return reply.status(201).send({
+        success: true,
+        data: result,
+        message:
+          result.inserted_count > 0
+            ? `${result.inserted_count} program kerja dari preset berhasil ditambahkan ke Draft`
+            : 'Semua preset yang dipilih sudah ada pada daftar program kerja',
+      });
+    } catch (err: any) {
+      return reply.status(err?.statusCode || 400).send({ success: false, message: err?.message || 'Gagal menambahkan preset' });
+    }
+  }
+
   public async update(request: any, reply: any) {
     const tenantId = request.tenantId || request.user?.tenant_id;
     if (!tenantId) return reply.status(400).send({ success: false, message: 'Tenant ID tidak ditemukan' });

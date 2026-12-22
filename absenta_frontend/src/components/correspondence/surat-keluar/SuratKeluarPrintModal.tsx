@@ -301,7 +301,13 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
     if (finalNomor && raw) {
       raw = raw.replace(/\{\{\s*nomor_surat\s*\}\}|\[Nomor\s+Surat\]/gi, finalNomor);
     }
-    return formatLetterBodyForUniversalPrint(raw, useUniversalSignatures);
+    const formatted = formatLetterBodyForUniversalPrint(raw, useUniversalSignatures);
+    // Security Hardening: XSS sanitization sebelum dangerouslySetInnerHTML
+    return formatted
+      .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+      .replace(/<iframe[\s\S]*?>[\s\S]*?<\/iframe>/gi, '')
+      .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/javascript:/gi, '');
   }, [docData?.isi_ringkas, docData?.nomor_surat, useUniversalSignatures]);
 
   const buildPdfBlob = useCallback(async (): Promise<Blob | null> => {

@@ -123,44 +123,45 @@ export class ProkerDivisiService {
       ];
     }
 
-    const [items, allInScope] = await Promise.all([
+    const [items, groupedApproval, aggStats, selesaiCount] = await Promise.all([
       (prisma as any).prokerDivisi.findMany({
         where,
         orderBy: [{ created_at: 'desc' }],
       }),
-      (prisma as any).prokerDivisi.findMany({
+      (prisma as any).prokerDivisi.groupBy({
+        by: ['approval_status'],
         where: baseWhere,
-        select: {
-          approval_status: true,
-          status_pelaksanaan: true,
-          progres_persen: true,
-          estimasi_anggaran: true,
-        },
+        _count: { _all: true },
+      }),
+      (prisma as any).prokerDivisi.aggregate({
+        where: baseWhere,
+        _count: { _all: true },
+        _avg: { progres_persen: true },
+        _sum: { estimasi_anggaran: true },
+      }),
+      (prisma as any).prokerDivisi.count({
+        where: { ...baseWhere, status_pelaksanaan: 'SELESAI' },
       }),
     ]);
 
     const summary = {
-      total: allInScope.length,
+      total: Number(aggStats?._count?._all || 0),
       draft: 0,
       pending_approval: 0,
       approved: 0,
       rejected: 0,
-      selesai: 0,
-      avg_progres: 0,
-      total_anggaran: 0,
+      selesai: Number(selesaiCount || 0),
+      avg_progres: Math.round(Number(aggStats?._avg?.progres_persen || 0)),
+      total_anggaran: Number(aggStats?._sum?.estimasi_anggaran || 0),
     };
 
-    let sumProgres = 0;
-    for (const row of allInScope) {
-      if (row.approval_status === 'DRAFT') summary.draft++;
-      else if (row.approval_status === 'PENDING_APPROVAL') summary.pending_approval++;
-      else if (row.approval_status === 'APPROVED') summary.approved++;
-      else if (row.approval_status === 'REJECTED') summary.rejected++;
-      if (row.status_pelaksanaan === 'SELESAI') summary.selesai++;
-      sumProgres += Number(row.progres_persen || 0);
-      summary.total_anggaran += Number(row.estimasi_anggaran || 0);
+    for (const row of groupedApproval || []) {
+      const c = Number(row._count?._all || 0);
+      if (row.approval_status === 'DRAFT') summary.draft = c;
+      else if (row.approval_status === 'PENDING_APPROVAL') summary.pending_approval = c;
+      else if (row.approval_status === 'APPROVED') summary.approved = c;
+      else if (row.approval_status === 'REJECTED') summary.rejected = c;
     }
-    summary.avg_progres = summary.total > 0 ? Math.round(sumProgres / summary.total) : 0;
 
     return { data: items, summary };
   }
@@ -223,6 +224,85 @@ export class ProkerDivisiService {
         reviewed_at: approvalStatus === 'APPROVED' ? new Date() : null,
       },
     });
+  }
+
+  /**
+   * Batch insert preset program kerja dalam 1 single query (anti-N+1 + anti-duplikat server-side).
+   */
+  public async createBatch(tenantId: string, rawItems: any[], actor: ProkerActorContext) {
+    if (!Array.isArray(rawItems) || rawItems.length === 0) {
+      const err: any = new Error('Daftar preset tidak boleh kosong');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const defaultDiv: ProkerDivisionCode =
+      actor.allowedDivisions !== 'ALL' && actor.allowedDivisions.length > 0
+        ? actor.allowedDivisions[0]
+        : 'KURIKULUM';
+
+    const firstTpId = rawItems[0]?.tahun_pelajaran_id || null;
+    const firstUnitId = rawItems[0]?.unit_id || null;
+
+    // Ambil nama program yang sudah ada agar zero-duplicate di level DB
+    const existingRows = await (prisma as any).prokerDivisi.findMany({
+      where: {
+        tenant_id: tenantId,
+        ...(firstTpId ? { tahun_pelajaran_id: firstTpId } : {}),
+        ...(firstUnitId ? { unit_id: firstUnitId } : {}),
+      },
+      select: { nama_program: true, division_code: true },
+    });
+    const existingKeys = new Set(
+      existingRows.map((r: any) => `${String(r.division_code).toUpperCase()}::${String(r.nama_program).trim().toLowerCase()}`)
+    );
+
+    const rowsToInsert: Record<string, unknown>[] = [];
+    for (const payload of rawItems.slice(0, 50)) {
+      const nama = String(payload?.nama_program || '').trim();
+      if (!nama) continue;
+
+      let divCode = normalizeDivision(payload.division_code, defaultDiv);
+      if (actor.allowedDivisions !== 'ALL' && !actor.allowedDivisions.includes(divCode)) {
+        divCode = actor.allowedDivisions[0] || defaultDiv;
+      }
+
+      const dedupKey = `${divCode}::${nama.toLowerCase()}`;
+      if (existingKeys.has(dedupKey)) continue;
+      existingKeys.add(dedupKey);
+
+      rowsToInsert.push({
+        tenant_id: tenantId,
+        tahun_pelajaran_id: payload.tahun_pelajaran_id || null,
+        semester: payload.semester || 'TAHUNAN',
+        division_code: divCode,
+        unit_id: payload.unit_id || null,
+        unit_label: payload.unit_label || null,
+        nama_program: nama,
+        kategori: payload.kategori || 'RUTIN',
+        tujuan: payload.tujuan || null,
+        sasaran: payload.sasaran || null,
+        indikator_keberhasilan: payload.indikator_keberhasilan || null,
+        penanggung_jawab: payload.penanggung_jawab || actor.fullName || null,
+        bulan_pelaksanaan: normalizeMonths(payload.bulan_pelaksanaan),
+        estimasi_anggaran: Number(payload.estimasi_anggaran || 0),
+        sumber_dana: payload.sumber_dana || 'BOS_REGULER',
+        progres_persen: 0,
+        status_pelaksanaan: 'BELUM_MULAI',
+        approval_status: 'DRAFT',
+        created_by_id: actor.userId || null,
+      });
+    }
+
+    if (rowsToInsert.length === 0) {
+      return { inserted_count: 0 };
+    }
+
+    const res = await (prisma as any).prokerDivisi.createMany({
+      data: rowsToInsert,
+      skipDuplicates: true,
+    });
+    return { inserted_count: Number(res?.count || rowsToInsert.length) };
   }
 
   public async update(tenantId: string, id: string, payload: any, actor: ProkerActorContext) {

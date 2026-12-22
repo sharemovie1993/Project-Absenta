@@ -93,6 +93,12 @@ export const prokerDivisiApi = {
       'prokerDivisiApi.create'
     ),
 
+  createBatch: (items: Array<Partial<ProkerDivisiItem>>) =>
+    standardApiCall<{ success: boolean; data: { inserted_count: number }; message: string }>(
+      () => axiosInstance.post('/proker-divisi/batch', { items }),
+      'prokerDivisiApi.createBatch'
+    ),
+
   update: (id: string, payload: Partial<ProkerDivisiItem> & { submit_action?: 'DRAFT' | 'SUBMIT' | 'APPROVE' }) =>
     standardApiCall<{ success: boolean; data: ProkerDivisiItem; message: string }>(
       () => axiosInstance.put(`/proker-divisi/${id}`, payload),

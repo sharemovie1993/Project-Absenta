@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, Suspense, lazy } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ClipboardList,
@@ -28,9 +28,14 @@ import {
 } from '@/api/proker-divisi.api';
 import { useAuthStore } from '@/store/authStore';
 import { cn } from '@/lib/utils';
-import { ProkerDivisiPrintModal } from './ProkerDivisiPrintModal';
-import { ProkerPresetPickerModal } from './ProkerPresetPickerModal';
 import type { ProkerPresetItem } from './prokerPresets';
+
+const ProkerDivisiPrintModal = lazy(() =>
+  import('./ProkerDivisiPrintModal').then((m) => ({ default: m.ProkerDivisiPrintModal }))
+);
+const ProkerPresetPickerModal = lazy(() =>
+  import('./ProkerPresetPickerModal').then((m) => ({ default: m.ProkerPresetPickerModal }))
+);
 
 export const PROKER_DIVISION_META: Record<
   ProkerDivisionCode,
@@ -175,8 +180,14 @@ export const ProkerDivisiView: React.FC<UniversalProkerDivisiViewProps> = React.
       divisionScope === 'ALL' ? 'ALL' : divisionScope
     );
     const [searchQuery, setSearchQuery] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
     const [printOpen, setPrintOpen] = useState(false);
     const [presetOpen, setPresetOpen] = useState(false);
+
+    useEffect(() => {
+      const t = window.setTimeout(() => setDebouncedSearch(searchQuery.trim()), 300);
+      return () => window.clearTimeout(t);
+    }, [searchQuery]);
 
     // Form Modal State
     const [modalOpen, setModalOpen] = useState(false);
@@ -213,7 +224,7 @@ export const ProkerDivisiView: React.FC<UniversalProkerDivisiViewProps> = React.
         tahunPelajaranId || 'ALL',
         unitId || 'ALL',
         approvalFilter,
-        searchQuery.trim(),
+        debouncedSearch,
       ],
       queryFn: () =>
         prokerDivisiApi.getList({
@@ -221,9 +232,9 @@ export const ProkerDivisiView: React.FC<UniversalProkerDivisiViewProps> = React.
           tahun_pelajaran_id: tahunPelajaranId || undefined,
           unit_id: unitId || undefined,
           approval_status: approvalFilter !== 'ALL' ? approvalFilter : undefined,
-          search: searchQuery.trim() || undefined,
+          search: debouncedSearch || undefined,
         }),
-      staleTime: 30_000,
+      staleTime: 60_000,
     });
 
     const items = res?.data || [];
@@ -309,38 +320,28 @@ export const ProkerDivisiView: React.FC<UniversalProkerDivisiViewProps> = React.
     });
 
     const handleApplyPresets = async (presets: ProkerPresetItem[]) => {
-      let okCount = 0;
-      for (const p of presets) {
-        try {
-          await prokerDivisiApi.create({
-            tahun_pelajaran_id: tahunPelajaranId || null,
-            semester: p.semester,
-            division_code: isDivisionLocked ? divisionScope : p.division_code,
-            unit_id: unitId || null,
-            unit_label: unitLabel || null,
-            nama_program: p.nama_program,
-            kategori: p.kategori,
-            tujuan: p.tujuan,
-            sasaran: p.sasaran,
-            indikator_keberhasilan: p.indikator_keberhasilan,
-            penanggung_jawab: (user as any)?.full_name || null,
-            bulan_pelaksanaan: p.bulan_pelaksanaan,
-            estimasi_anggaran: 0,
-            sumber_dana: p.sumber_dana,
-            progres_persen: 0,
-            status_pelaksanaan: 'BELUM_MULAI',
-            submit_action: 'DRAFT',
-          });
-          okCount++;
-        } catch {
-          // lanjutkan preset berikutnya
-        }
-      }
-      if (okCount > 0) {
-        toast.success(`${okCount} program kerja dari preset berhasil ditambahkan ke Draft!`);
+      try {
+        const itemsPayload = presets.map((p) => ({
+          tahun_pelajaran_id: tahunPelajaranId || null,
+          semester: p.semester,
+          division_code: isDivisionLocked ? divisionScope : p.division_code,
+          unit_id: unitId || null,
+          unit_label: unitLabel || null,
+          nama_program: p.nama_program,
+          kategori: p.kategori,
+          tujuan: p.tujuan,
+          sasaran: p.sasaran,
+          indikator_keberhasilan: p.indikator_keberhasilan,
+          penanggung_jawab: (user as any)?.full_name || null,
+          bulan_pelaksanaan: p.bulan_pelaksanaan,
+          estimasi_anggaran: 0,
+          sumber_dana: p.sumber_dana,
+        }));
+        const resBatch = await prokerDivisiApi.createBatch(itemsPayload);
+        toast.success(resBatch?.message || 'Preset program kerja berhasil ditambahkan ke Draft!');
         invalidateAll();
-      } else {
-        toast.error('Gagal menambahkan preset program kerja');
+      } catch (err: any) {
+        toast.error(err?.message || 'Gagal menambahkan preset program kerja');
       }
     };
 
@@ -978,24 +979,32 @@ export const ProkerDivisiView: React.FC<UniversalProkerDivisiViewProps> = React.
           </div>
         )}
 
-        {/* Print Modal (Universal Document Printing) */}
-        <ProkerDivisiPrintModal
-          isOpen={printOpen}
-          onClose={() => setPrintOpen(false)}
-          divisionLabel={activeDivisionLabel}
-          unitRoleTitle={activeRoleTitle}
-          tahunAjaranLabel={tahunAjaranLabel}
-          items={items}
-        />
+        {/* Print Modal (Universal Document Printing - Lazy Chunk) */}
+        {printOpen && (
+          <Suspense fallback={null}>
+            <ProkerDivisiPrintModal
+              isOpen={printOpen}
+              onClose={() => setPrintOpen(false)}
+              divisionLabel={activeDivisionLabel}
+              unitRoleTitle={activeRoleTitle}
+              tahunAjaranLabel={tahunAjaranLabel}
+              items={items}
+            />
+          </Suspense>
+        )}
 
-        {/* Bank Preset Modal */}
-        <ProkerPresetPickerModal
-          isOpen={presetOpen}
-          onClose={() => setPresetOpen(false)}
-          divisionScope={divisionScope}
-          existingItems={items}
-          onApplyPresets={handleApplyPresets}
-        />
+        {/* Bank Preset Modal (Lazy Chunk) */}
+        {presetOpen && (
+          <Suspense fallback={null}>
+            <ProkerPresetPickerModal
+              isOpen={presetOpen}
+              onClose={() => setPresetOpen(false)}
+              divisionScope={divisionScope}
+              existingItems={items}
+              onApplyPresets={handleApplyPresets}
+            />
+          </Suspense>
+        )}
       </div>
     );
   }

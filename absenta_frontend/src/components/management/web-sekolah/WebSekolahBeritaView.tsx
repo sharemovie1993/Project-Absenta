@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, Suspense, lazy } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Editor } from '@tinymce/tinymce-react';
 import {
@@ -21,7 +21,9 @@ import {
   Upload,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
-import { WebSekolahSocialAutoPostModal } from './WebSekolahSocialAutoPostModal';
+const WebSekolahSocialAutoPostModal = lazy(() =>
+  import('./WebSekolahSocialAutoPostModal').then((m) => ({ default: m.WebSekolahSocialAutoPostModal }))
+);
 import {
   publicPortalApi,
   type ArticleApprovalStatus,
@@ -144,6 +146,12 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
       divisionScope === 'ALL' ? 'ALL' : divisionScope
     );
     const [searchQuery, setSearchQuery] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
+
+    useEffect(() => {
+      const t = window.setTimeout(() => setDebouncedSearch(searchQuery.trim()), 300);
+      return () => window.clearTimeout(t);
+    }, [searchQuery]);
 
     // Editor Modal State
     const [modalOpen, setModalOpen] = useState(false);
@@ -197,16 +205,16 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
         divisionScope,
         effectiveDivisionParam || 'ALL',
         statusFilter,
-        searchQuery.trim(),
+        debouncedSearch,
       ],
       queryFn: () =>
         publicPortalApi.getManageArticles({
           source_division: effectiveDivisionParam,
           approval_status: statusFilter !== 'ALL' ? statusFilter : undefined,
-          search: searchQuery.trim() || undefined,
+          search: debouncedSearch || undefined,
           limit: 50,
         }),
-      staleTime: 30_000,
+      staleTime: 60_000,
     });
 
     const articles: PublicArticleDetail[] = res?.data || [];
@@ -918,11 +926,15 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
             </div>
           </div>
         )}
-        {/* Modal Pengaturan Auto-Post FB/IG */}
-        <WebSekolahSocialAutoPostModal
-          isOpen={socialModalOpen}
-          onClose={() => setSocialModalOpen(false)}
-        />
+        {/* Modal Pengaturan Auto-Post FB/IG (Lazy Chunk) */}
+        {socialModalOpen && (
+          <Suspense fallback={null}>
+            <WebSekolahSocialAutoPostModal
+              isOpen={socialModalOpen}
+              onClose={() => setSocialModalOpen(false)}
+            />
+          </Suspense>
+        )}
       </div>
     );
   }
