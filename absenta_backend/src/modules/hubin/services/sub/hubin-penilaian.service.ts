@@ -285,9 +285,9 @@ export class HubinPenilaianService extends HubinCommonHelper {
     if (params.tpId) {
       const tp = await prisma.tahunPelajaran.findFirst({
         where: { id: params.tpId, tenant_id: tenantId },
-        select: { nama: true },
+        select: { tahun: true },
       });
-      tpLabel = tp?.nama ? ` Tahun Pelajaran ${tp.nama}` : '';
+      tpLabel = tp?.tahun ? ` Tahun Pelajaran ${tp.tahun}` : '';
     }
 
     const judul = `Penerbitan Sertifikat PKL${tpLabel}`;
@@ -314,8 +314,8 @@ export class HubinPenilaianService extends HubinCommonHelper {
     ].filter(Boolean).join('');
 
     // Cek referensi SuratKeluar yang sudah pernah dibuat untuk Tahun Pelajaran ini
-    const existingRef = await prisma.systemConfig.findUnique({
-      where: { tenant_id_key: { tenant_id: tenantId, key: configKey } },
+    const existingRef = await prisma.config.findFirst({
+      where: { tenant_id: tenantId, key: configKey },
       select: { value: true },
     });
 
