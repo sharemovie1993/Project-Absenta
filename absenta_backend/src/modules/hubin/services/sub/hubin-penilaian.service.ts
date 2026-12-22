@@ -239,7 +239,141 @@ export class HubinPenilaianService extends HubinCommonHelper {
     });
   }
 
-  async updateSettings(tenantId: string, payload: any) {
+  private parseCertificateDate(raw?: string | null): Date {
+    const val = (raw || '').trim();
+    if (!val) return new Date();
+    // Format ISO / YYYY-MM-DD
+    const direct = new Date(val);
+    if (!Number.isNaN(direct.getTime())) return direct;
+    // Format Bahasa Indonesia: "22 Desember 2026"
+    const months: Record<string, number> = {
+      januari: 0, februari: 1, maret: 2, april: 3, mei: 4, juni: 5,
+      juli: 6, agustus: 7, september: 8, oktober: 9, november: 10, desember: 11,
+    };
+    const m = val.match(/^(\d{1,2})\s+([a-zA-Z]+)\s+(\d{4})$/);
+    if (m) {
+      const monthIdx = months[m[2].toLowerCase()];
+      if (monthIdx !== undefined) {
+        const parsed = new Date(Number(m[3]), monthIdx, Number(m[1]));
+        if (!Number.isNaN(parsed.getTime())) return parsed;
+      }
+    }
+    return new Date();
+  }
+
+  /**
+   * Sinkronisasi otomatis Nomor Surat Sertifikat PKL dari Setting Hubin ke Kotak Surat Keluar (SSOT Anti-Duplikasi).
+   * Setiap Tahun Pelajaran memiliki 1 entri arsip SuratKeluar yang di-upsert setiap kali nomor/tanggal sertifikat disimpan.
+   */
+  private async syncCertificateNumberToSuratKeluar(
+    tenantId: string,
+    userId: string | null | undefined,
+    params: {
+      tpId?: string;
+      nomorSurat: string;
+      tanggalTerbit?: string;
+      tempatTerbit?: string;
+      durasiJp?: string | number;
+      penandatanganNama?: string;
+      penandatanganNip?: string;
+    }
+  ): Promise<{ id: string; nomor_surat: string } | null> {
+    const nomorClean = params.nomorSurat.trim();
+    if (!nomorClean) return null;
+
+    let tpLabel = '';
+    if (params.tpId) {
+      const tp = await prisma.tahunPelajaran.findFirst({
+        where: { id: params.tpId, tenant_id: tenantId },
+        select: { nama: true },
+      });
+      tpLabel = tp?.nama ? ` Tahun Pelajaran ${tp.nama}` : '';
+    }
+
+    const judul = `Penerbitan Sertifikat PKL${tpLabel}`;
+    const tanggalSurat = this.parseCertificateDate(params.tanggalTerbit);
+    const configKey = params.tpId
+      ? `HUBIN_PKL_SURAT_KELUAR_ID_${params.tpId}`
+      : 'HUBIN_PKL_SURAT_KELUAR_ID';
+
+    const escapeHtml = (s: string) =>
+      s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+    const isiRingkas = [
+      `<p style="text-align:center;"><strong><u>ARSIP PENERBITAN SERTIFIKAT PRAKTIK KERJA LAPANGAN (PKL)</u></strong></p>`,
+      `<p style="text-align:center;">Nomor: ${escapeHtml(nomorClean)}</p>`,
+      `<p>Nomor surat ini dicatat secara otomatis dari Pengaturan Hubin untuk penerbitan Sertifikat Praktik Kerja Lapangan (PKL)${escapeHtml(tpLabel)}.</p>`,
+      `<table class="surat-kv-table" data-borderless="true" style="width:100%;border-collapse:collapse;">`,
+      `<tr><td style="width:32%;padding:2px 0;">Nomor Surat Sertifikat</td><td style="width:3%;padding:2px 0;">:</td><td style="padding:2px 0;"><strong>${escapeHtml(nomorClean)}</strong></td></tr>`,
+      tpLabel ? `<tr><td style="padding:2px 0;">Tahun Pelajaran</td><td style="padding:2px 0;">:</td><td style="padding:2px 0;">${escapeHtml(tpLabel.replace(/^\s*Tahun Pelajaran\s*/, ''))}</td></tr>` : '',
+      params.tanggalTerbit ? `<tr><td style="padding:2px 0;">Tanggal Terbit</td><td style="padding:2px 0;">:</td><td style="padding:2px 0;">${escapeHtml(params.tanggalTerbit)}</td></tr>` : '',
+      params.tempatTerbit ? `<tr><td style="padding:2px 0;">Tempat Terbit</td><td style="padding:2px 0;">:</td><td style="padding:2px 0;">${escapeHtml(params.tempatTerbit)}</td></tr>` : '',
+      params.durasiJp ? `<tr><td style="padding:2px 0;">Durasi PKL</td><td style="padding:2px 0;">:</td><td style="padding:2px 0;">${escapeHtml(String(params.durasiJp))} JP</td></tr>` : '',
+      params.penandatanganNama ? `<tr><td style="padding:2px 0;">Penandatangan</td><td style="padding:2px 0;">:</td><td style="padding:2px 0;">${escapeHtml(params.penandatanganNama)}${params.penandatanganNip ? ` (NIP. ${escapeHtml(params.penandatanganNip)})` : ''}</td></tr>` : '',
+      `</table>`,
+    ].filter(Boolean).join('');
+
+    // Cek referensi SuratKeluar yang sudah pernah dibuat untuk Tahun Pelajaran ini
+    const existingRef = await prisma.systemConfig.findUnique({
+      where: { tenant_id_key: { tenant_id: tenantId, key: configKey } },
+      select: { value: true },
+    });
+
+    let existingRecord = existingRef?.value
+      ? await prisma.suratKeluar.findFirst({
+          where: { id: existingRef.value, tenant_id: tenantId },
+          select: { id: true },
+        })
+      : null;
+
+    if (!existingRecord) {
+      existingRecord = await prisma.suratKeluar.findFirst({
+        where: {
+          tenant_id: tenantId,
+          kategori_surat: 'Sertifikat PKL',
+          judul,
+        },
+        select: { id: true },
+      });
+    }
+
+    if (existingRecord) {
+      const updated = await prisma.suratKeluar.update({
+        where: { id: existingRecord.id },
+        data: {
+          nomor_surat: nomorClean,
+          judul,
+          tanggal_surat: tanggalSurat,
+          isi_ringkas: isiRingkas,
+        },
+        select: { id: true, nomor_surat: true },
+      });
+      if (existingRef?.value !== updated.id) {
+        await this.updateConfig(tenantId, configKey, updated.id);
+      }
+      return updated;
+    }
+
+    const created = await prisma.suratKeluar.create({
+      data: {
+        tenant_id: tenantId,
+        nomor_surat: nomorClean,
+        judul,
+        tujuan_surat: 'Seluruh Peserta Didik PKL & Mitra Industri',
+        tanggal_surat: tanggalSurat,
+        isi_ringkas: isiRingkas,
+        kategori_surat: 'Sertifikat PKL',
+        status: 'DIKIRIM',
+        created_by_id: userId || null,
+      },
+      select: { id: true, nomor_surat: true },
+    });
+
+    await this.updateConfig(tenantId, configKey, created.id);
+    return created;
+  }
+
+  async updateSettings(tenantId: string, payload: any, userId?: string | null) {
     const data = payload?.data || payload || {};
     if (data.folderUrl !== undefined) await this.updateConfig(tenantId, 'HUBIN_GOOGLE_DRIVE_FOLDER_URL', data.folderUrl);
     if (data.driveMode !== undefined) await this.updateConfig(tenantId, 'HUBIN_GOOGLE_DRIVE_MODE', data.driveMode);
@@ -351,13 +485,36 @@ export class HubinPenilaianService extends HubinCommonHelper {
       if (data.visitRequireJournal !== undefined) await this.updateConfig(tenantId, 'HUBIN_PKL_VISIT_REQUIRE_JOURNAL', String(data.visitRequireJournal));
     }
 
-    this.log(tenantId, null, 'HUBIN_SETTINGS_UPDATE', 'Config', null, {
+    // Auto-sinkronisasi Nomor Surat Sertifikat PKL ke Kotak Surat Keluar
+    let syncedSuratKeluar: { id: string; nomor_surat: string } | null = null;
+    if (typeof data.nomorSuratSertifikat === 'string' && data.nomorSuratSertifikat.trim()) {
+      try {
+        syncedSuratKeluar = await this.syncCertificateNumberToSuratKeluar(tenantId, userId, {
+          tpId: tpId || undefined,
+          nomorSurat: data.nomorSuratSertifikat,
+          tanggalTerbit: data.tanggalTerbitSertifikat,
+          tempatTerbit: data.tempatTerbit,
+          durasiJp: data.durasiJp,
+          penandatanganNama: data.penandatanganNama,
+          penandatanganNip: data.penandatanganNip,
+        });
+      } catch (err) {
+        console.error('[HubinPenilaianService] Gagal sinkronisasi nomor sertifikat ke SuratKeluar:', err);
+      }
+    }
+
+    this.log(tenantId, userId || null, 'HUBIN_SETTINGS_UPDATE', 'Config', null, {
       target_tp_id: tpId || null,
       assessment_mode: data.assessmentMode,
+      surat_keluar_id: syncedSuratKeluar?.id || null,
     });
 
     await cacheInvalidationService.invalidateHubinCache(tenantId);
-    return { success: true };
+    return {
+      success: true,
+      surat_keluar_synced: Boolean(syncedSuratKeluar),
+      surat_keluar_id: syncedSuratKeluar?.id || null,
+    };
   }
 
   async verifyAbsensi(tenantId: string, id: string, requesterId?: string, org?: any) {

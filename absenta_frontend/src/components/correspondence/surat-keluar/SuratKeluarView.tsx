@@ -534,6 +534,8 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
                 { value: 'Pemberitahuan', label: 'Pemberitahuan' },
                 { value: 'Tugas', label: 'Surat Tugas' },
                 { value: 'Keputusan', label: 'Surat Keputusan' },
+                { value: 'Hubin', label: 'Hubin' },
+                { value: 'Sertifikat PKL', label: 'Sertifikat PKL' },
               ]}
               placeholder="Pilih Kategori..."
               triggerClassName="w-44 h-9"
@@ -720,6 +722,7 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
                       { value: 'Kesiswaan', label: 'Kesiswaan' },
                       { value: 'Akademik', label: 'Akademik' },
                       { value: 'Hubin', label: 'Hubin' },
+                      { value: 'Sertifikat PKL', label: 'Sertifikat PKL' },
                       { value: 'Sarpras', label: 'Sarpras' },
                       { value: 'SK', label: 'Surat Keputusan (SK)' },
                       { value: 'Umum', label: 'Umum' },
