@@ -647,6 +647,7 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
                     tanggal_surat: formData.tanggal_surat,
                     kategori_surat: formData.kategori_surat,
                     isi_ringkas: formData.isi_ringkas,
+                    guru: selectedGuru,
                   })
                 }
                 className="hidden sm:flex items-center gap-1.5 text-xs font-bold text-emerald-700 border-emerald-200 hover:bg-emerald-50 rounded-xl"

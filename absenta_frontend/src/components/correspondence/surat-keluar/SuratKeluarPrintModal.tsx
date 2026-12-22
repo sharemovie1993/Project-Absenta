@@ -1,12 +1,15 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import {
   UniversalDocumentModal,
   PrintDocumentSheet,
   PrintHeader,
+  UniversalDocumentSignatures,
 } from '@/components/ui/PrintHeader';
-import { Edit2 } from 'lucide-react';
+import { useDocumentSigners, type SignerPerson } from '@/hooks/useDocumentSigners';
+import { Edit2, PenTool } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import type { Guru } from '@/types/academic';
 
 export interface SuratKeluarPrintDocument {
   id?: string;
@@ -17,7 +20,10 @@ export interface SuratKeluarPrintDocument {
   kategori_surat?: string;
   isi_ringkas?: string;
   status?: string;
+  guru?: Guru | null;
 }
+
+type SignatureMode = 'dual_kuasa' | 'single_kepsek' | 'manual';
 
 interface SuratKeluarPrintModalProps {
   isOpen: boolean;
@@ -26,22 +32,183 @@ interface SuratKeluarPrintModalProps {
   onEdit?: () => void;
 }
 
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function formatNarrativeText(text: string): string {
+  return escapeHtml(text)
+    .replace(/PIHAK PERTAMA\s*\(Pemberi Kuasa\)/gi, '<strong>PIHAK PERTAMA (Pemberi Kuasa)</strong>')
+    .replace(/PIHAK KEDUA\s*\(Penerima Kuasa\)/gi, '<strong>PIHAK KEDUA (Penerima Kuasa)</strong>')
+    .replace(/PIHAK PERTAMA(?!\s*\()/g, '<strong>PIHAK PERTAMA</strong>')
+    .replace(/PIHAK KEDUA(?!\s*\()/g, '<strong>PIHAK KEDUA</strong>');
+}
+
 /**
- * Konversi isi surat (baik HTML dari TinyMCE maupun plain-text lama)
- * menjadi HTML rapi siap cetak di dalam PrintDocumentSheet.
+ * Ekstrak nama & NIK/NIP Penerima Kuasa dari isi surat jika user belum memilih Guru di picker.
  */
-function normalizeLetterBodyHtml(raw?: string): string {
-  const content = (raw || '').trim();
-  if (!content) {
+function extractReceiverFromBody(raw: string): { name?: string; nik?: string; role?: string } {
+  const plain = raw
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|tr)>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\u00a0/g, ' ');
+
+  const nameMatch = plain.match(/Nama\s+Lengkap\s*:\s*([^\n]+)/i);
+  const nikMatch = plain.match(/NIK\s*(?:\(No\.\s*KTP\))?\s*:\s*([^\n]+)/i);
+  const roleMatch = plain.match(/Jabatan\s*:\s*([^\n]+)/i);
+
+  const clean = (val?: string) => {
+    const v = (val || '').trim();
+    if (!v || v === '-' || /^\[.*\]$/.test(v)) return undefined;
+    return v;
+  };
+
+  return {
+    name: clean(nameMatch?.[1]),
+    nik: clean(nikMatch?.[1]),
+    role: clean(roleMatch?.[1]),
+  };
+}
+
+/**
+ * Format redaksi surat agar mematuhi Tata Naskah Dinas resmi:
+ * - Jika sudah berupa HTML terstruktur (memiliki <table>), pertahankan HTML-nya dan bersihkan TTD lama jika pakai UniversalDocumentSignatures.
+ * - Jika berupa plain-text / <p>+<br/> mentah dari template lama, otomatis tata ulang menjadi:
+ *   Judul Centered Bold+Underline, tabel Key-Value borderless sejajar titik dua (:), paragraf justify + indentasi 32px,
+ *   dan hapus blok TTD mentah di bawah agar digantikan oleh UniversalDocumentSignatures SSOT!
+ */
+function formatLetterBodyForUniversalPrint(raw: string | undefined, useUniversalSignatures: boolean): string {
+  const input = (raw || '').trim();
+  if (!input) {
     return '<p style="color:#64748b;font-style:italic;">Belum ada redaksi isi surat.</p>';
   }
-  if (/<[a-z][\s\S]*>/i.test(content)) {
-    return content;
+
+  // Jika sudah HTML kaya yang memiliki tabel tata letak resmi
+  if (/<table[\s>]/i.test(input)) {
+    if (!useUniversalSignatures) return input;
+    // Hapus blok tabel TTD bawaan jika UniversalDocumentSignatures aktif agar tidak dobel
+    return input.replace(/<table[^>]*class="[^"]*surat-ttd-table[^"]*"[\s\S]*?<\/table>/gi, '').trim();
   }
-  return content
-    .split(/\r?\n\r?\n/)
-    .map((para) => `<p style="margin:0 0 10px 0;">${para.replace(/\r?\n/g, '<br/>')}</p>`)
-    .join('');
+
+  // Konversi HTML sederhana (<p>, <br/>) atau plain text ke daftar baris bersih
+  const plainText = input
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|h[1-6]|li)>/gi, '\n\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/\r/g, '');
+
+  const rawBlocks = plainText
+    .split(/\n{2,}/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  const outputParts: string[] = [];
+
+  for (let idx = 0; idx < rawBlocks.length; idx++) {
+    const block = rawBlocks[idx];
+    const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (lines.length === 0) continue;
+
+    // Deteksi & skip blok TTD mentah di bagian akhir saat UniversalDocumentSignatures aktif
+    if (useUniversalSignatures && idx >= rawBlocks.length - 3) {
+      const joined = lines.join(' ');
+      const isRawSignatureBlock =
+        /(Penerima Kuasa|Pemberi Kuasa|Kepala\s+SMK|Kepala\s+SMA|Kepala\s+Sekolah)/i.test(joined) &&
+        lines.length <= 6 &&
+        !/(Yang bertanda tangan|memberikan kuasa|Demikian surat)/i.test(joined);
+      const isTrailingOnlyDate =
+        lines.length === 1 &&
+        /^\d{1,2}\s+(Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember)\s+\d{4}$/i.test(lines[0]);
+      const isTrailingParenthesisName =
+        lines.length <= 2 &&
+        (/^\(.*\)\s*\(.*\)$/.test(lines[0]) || /^NIK\.\s*.*NIP\./i.test(lines[0]));
+
+      if (isRawSignatureBlock || isTrailingOnlyDate || isTrailingParenthesisName) {
+        continue;
+      }
+    }
+
+    // 1. Deteksi Judul Surat Resmi di blok pertama (SURAT KUASA..., SURAT EDARAN, KEPUTUSAN KEPALA...)
+    if (
+      idx === 0 &&
+      /^(SURAT\s+(KUASA|EDARAN|TUGAS|PERNYATAAN|KETERANGAN|PERINTAH|UNDANGAN)|KEPUTUSAN\s+KEPALA)/i.test(lines[0])
+    ) {
+      const titleLine = escapeHtml(lines[0]);
+      const subLines = lines.slice(1).map((l) => `<div style="font-size:11.5pt;margin-top:2px;">${escapeHtml(l)}</div>`).join('');
+      outputParts.push(
+        `<div style="text-align:center;margin:6px 0 20px 0;">
+          <div style="font-size:13pt;font-weight:700;text-decoration:underline;letter-spacing:0.4px;">${titleLine}</div>
+          ${subLines}
+        </div>`
+      );
+      continue;
+    }
+
+    // 2. Pisahkan baris narasi pembuka + baris Key : Value di dalam satu blok
+    const flushKvRows = (kvRows: Array<{ label: string; value: string }>) => {
+      if (kvRows.length === 0) return;
+      const rowsHtml = kvRows
+        .map(({ label, value }) => {
+          const isImportant = /^(Nama|Nama Lengkap|Nama Domain|Perihal)$/i.test(label);
+          const valHtml = isImportant ? `<strong>${escapeHtml(value)}</strong>` : escapeHtml(value);
+          return `<tr>
+            <td style="width:155px;border:none;padding:2px 0;vertical-align:top;">${escapeHtml(label)}</td>
+            <td style="width:14px;border:none;padding:2px 0;vertical-align:top;">:</td>
+            <td style="border:none;padding:2px 0;vertical-align:top;">${valHtml}</td>
+          </tr>`;
+        })
+        .join('');
+      outputParts.push(
+        `<table class="surat-kv-table" data-borderless="true" style="width:100%;border-collapse:collapse;border:none;margin:4px 0 12px 24px;">${rowsHtml}</table>`
+      );
+    };
+
+    const kvBuffer: Array<{ label: string; value: string }> = [];
+    const textBuffer: string[] = [];
+
+    const flushText = () => {
+      if (textBuffer.length === 0) return;
+      const combined = textBuffer.join(' ');
+      const shouldIndent =
+        combined.length > 65 &&
+        !/^(Kepada Yth\.|Dengan hormat|Assalamu|Yang bertanda tangan|Hormat kami)/i.test(combined);
+      const isAddressBlock = /^(Kepada Yth\.|di Tempat)/i.test(textBuffer[0]);
+      if (isAddressBlock) {
+        outputParts.push(
+          `<p style="margin:0 0 12px 0;line-height:1.5;">${textBuffer.map((l) => escapeHtml(l)).join('<br/>')}</p>`
+        );
+      } else {
+        outputParts.push(
+          `<p style="margin:0 0 10px 0;text-align:justify;line-height:1.55;${shouldIndent ? 'text-indent:32px;' : ''}">${formatNarrativeText(combined)}</p>`
+        );
+      }
+      textBuffer.length = 0;
+    };
+
+    for (const line of lines) {
+      const kvMatch = line.match(/^([A-Za-z0-9\s./()-]{2,28})\s*:\s*(.+)$/);
+      if (kvMatch && !/^(http|https)/i.test(kvMatch[1].trim())) {
+        flushText();
+        kvBuffer.push({ label: kvMatch[1].trim(), value: kvMatch[2].trim() });
+      } else {
+        flushKvRows(kvBuffer);
+        kvBuffer.length = 0;
+        textBuffer.push(line);
+      }
+    }
+    flushKvRows(kvBuffer);
+    flushText();
+  }
+
+  return outputParts.join('\n');
 }
 
 export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
@@ -54,9 +221,49 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
   const [showLogoSekolah, setShowLogoSekolah] = useState(true);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
 
+  const isSuratKuasa = useMemo(() => {
+    const text = `${docData?.judul || ''} ${docData?.isi_ringkas || ''}`;
+    return /surat\s+kuasa|penerima\s+kuasa/i.test(text);
+  }, [docData?.judul, docData?.isi_ringkas]);
+
+  const [signatureMode, setSignatureMode] = useState<SignatureMode>('single_kepsek');
+
+  useEffect(() => {
+    if (isOpen) {
+      setSignatureMode(isSuratKuasa ? 'dual_kuasa' : 'single_kepsek');
+    }
+  }, [isOpen, isSuratKuasa]);
+
+  const signers = useDocumentSigners({
+    customDate: docData?.tanggal_surat,
+  });
+
+  const receiverSigner: SignerPerson = useMemo(() => {
+    const g = docData?.guru as unknown as Record<string, unknown> | null | undefined;
+    if (g && g.nama_guru) {
+      const nik = String(g.nik || '').trim();
+      const nip = String(g.nip || '').trim();
+      return {
+        roleTitle: String(g.jabatan || g.jenis_ptk || '').trim(),
+        personName: String(g.nama_guru),
+        nip: nik ? `NIK. ${nik}` : nip || undefined,
+        isAssigned: true,
+      };
+    }
+    const extracted = extractReceiverFromBody(docData?.isi_ringkas || '');
+    return {
+      roleTitle: extracted.role || '',
+      personName: extracted.name || '................................',
+      nip: extracted.nik ? `NIK. ${extracted.nik}` : undefined,
+      isAssigned: Boolean(extracted.name),
+    };
+  }, [docData?.guru, docData?.isi_ringkas]);
+
+  const useUniversalSignatures = signatureMode !== 'manual';
+
   const safeBodyHtml = useMemo(
-    () => normalizeLetterBodyHtml(docData?.isi_ringkas),
-    [docData?.isi_ringkas]
+    () => formatLetterBodyForUniversalPrint(docData?.isi_ringkas, useUniversalSignatures),
+    [docData?.isi_ringkas, useUniversalSignatures]
   );
 
   const buildPdfBlob = useCallback(async (): Promise<Blob | null> => {
@@ -190,7 +397,7 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={docTitle}
-      subtitle={docSubtitle || 'Pratinjau Cetak Surat Keluar Resmi (Kop Universal)'}
+      subtitle={docSubtitle || 'Pratinjau Cetak Surat Keluar Resmi (Universal Document Printing)'}
       size="5xl"
       orientation="portrait"
       allowLogoToggles={true}
@@ -208,6 +415,34 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
       }}
       defaultWaFilename={`${(docData.judul || 'Surat_Keluar').replace(/[^a-zA-Z0-9_-]+/g, '_')}.pdf`}
       defaultWaCaption={`Yth. ${docData.tujuan_surat || 'Penerima'}, berikut kami sampaikan dokumen resmi *${docTitle}*${docData.nomor_surat ? ` (No: ${docData.nomor_surat})` : ''}.`}
+      subHeader={
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-bold text-slate-500 flex items-center gap-1">
+            <PenTool className="w-3.5 h-3.5 text-emerald-600" />
+            Blok TTD (Universal SSOT):
+          </span>
+          {(
+            [
+              { id: 'dual_kuasa', label: '2 Pihak (Penerima & Pemberi Kuasa)' },
+              { id: 'single_kepsek', label: '1 Pihak (Kepala Sekolah)' },
+              { id: 'manual', label: 'Manual di Redaksi' },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setSignatureMode(opt.id)}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                signatureMode === opt.id
+                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      }
       extraActions={
         onEdit ? (
           <Button
@@ -229,24 +464,53 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
         totalPages={1}
         footerText={docData.nomor_surat ? `Dokumen Resmi • ${docData.nomor_surat}` : 'Dokumen Resmi Sekolah'}
       >
-        {/* Kop Surat Bawaan Universal Document Printing */}
+        {/* 1. Kop Surat Resmi Bawaan Universal Document Printing */}
         <PrintHeader
           variant="portrait"
           showLogoDaerah={showLogoDaerah}
           showLogoSekolah={showLogoSekolah}
         />
 
-        {/* Redaksi Isi Surat (Hasil Edit) */}
+        {/* 2. Redaksi Isi Surat (Tata Naskah Dinas Resmi) */}
         <div
           className="mt-4 text-slate-900 surat-keluar-body-content"
           style={{
-            fontFamily: "'Times New Roman', Times, serif",
+            fontFamily: "'Times New Roman', Times, Georgia, serif",
             fontSize: '12pt',
             lineHeight: 1.55,
             letterSpacing: 'normal',
           }}
           dangerouslySetInnerHTML={{ __html: safeBodyHtml }}
         />
+
+        {/* 3. Blok Tanda Tangan Resmi SSOT (UniversalDocumentSignatures) */}
+        {signatureMode === 'dual_kuasa' && (
+          <UniversalDocumentSignatures
+            layout="dual_custom"
+            customDate={docData.tanggal_surat}
+            showTitimangsa={true}
+            spacingHeightMm={20}
+            className="mt-8"
+            signerLeft={receiverSigner}
+            signerRight={signers.kepsek}
+            overrideSignerLeft={{
+              headerPrefix: 'Penerima Kuasa,',
+            }}
+            overrideSignerRight={{
+              headerPrefix: 'Pemberi Kuasa,',
+            }}
+          />
+        )}
+
+        {signatureMode === 'single_kepsek' && (
+          <UniversalDocumentSignatures
+            layout="single_kepsek"
+            customDate={docData.tanggal_surat}
+            showTitimangsa={true}
+            spacingHeightMm={20}
+            className="mt-8"
+          />
+        )}
 
         <style>{`
           .surat-keluar-body-content,
@@ -257,16 +521,16 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
           .surat-keluar-body-content li {
             font-family: 'Times New Roman', Times, Georgia, serif !important;
             font-size: 12pt;
-            line-height: 1.5;
+            line-height: 1.55;
             color: #0f172a;
           }
           .surat-keluar-body-content p {
-            margin: 0 0 8px 0;
+            margin: 0 0 10px 0;
           }
           .surat-keluar-body-content table {
             width: 100%;
             border-collapse: collapse;
-            margin: 8px 0;
+            margin: 6px 0 12px 0;
           }
           .surat-keluar-body-content table:not(.surat-kv-table):not(.surat-ttd-table):not([data-borderless="true"]) th,
           .surat-keluar-body-content table:not(.surat-kv-table):not(.surat-ttd-table):not([data-borderless="true"]) td {
@@ -285,7 +549,7 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
           }
           .surat-keluar-body-content ul,
           .surat-keluar-body-content ol {
-            padding-left: 22px;
+            padding-left: 24px;
             margin: 6px 0 10px 0;
           }
           .surat-keluar-body-content li {
