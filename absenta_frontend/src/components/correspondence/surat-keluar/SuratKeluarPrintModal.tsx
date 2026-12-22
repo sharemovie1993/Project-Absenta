@@ -74,6 +74,35 @@ function extractReceiverFromBody(raw: string): { name?: string; nik?: string; ro
   };
 }
 
+const DEFAULT_LETTER_FONT = "'Times New Roman', Times, Georgia, serif";
+
+/**
+ * Deteksi jenis font dominan yang dipilih pengguna pada redaksi surat (dari editor TinyMCE).
+ * Jika redaksi tidak menentukan font eksplisit, gunakan standar Tata Naskah Dinas (Times New Roman).
+ * Blok TTD SSOT akan otomatis menyelaraskan jenis font-nya ke hasil deteksi ini.
+ */
+function detectDominantFontFamily(rawHtml?: string | null): string {
+  if (!rawHtml) return DEFAULT_LETTER_FONT;
+  const counts = new Map<string, number>();
+  const regex = /font-family\s*:\s*([^;"]+)/gi;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(rawHtml)) !== null) {
+    const family = match[1].trim().replace(/!important/gi, '').trim();
+    if (!family || /inherit|initial|unset/i.test(family)) continue;
+    counts.set(family, (counts.get(family) || 0) + 1);
+  }
+  if (counts.size === 0) return DEFAULT_LETTER_FONT;
+  let topFont = DEFAULT_LETTER_FONT;
+  let maxCount = 0;
+  for (const [font, count] of counts.entries()) {
+    if (count > maxCount) {
+      maxCount = count;
+      topFont = font;
+    }
+  }
+  return topFont;
+}
+
 /**
  * Format redaksi surat agar mematuhi Tata Naskah Dinas resmi:
  * - Jika sudah berupa HTML terstruktur (memiliki <table>), pertahankan HTML-nya dan bersihkan TTD lama jika pakai UniversalDocumentSignatures.
@@ -260,6 +289,11 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
   }, [docData?.guru, docData?.isi_ringkas]);
 
   const useUniversalSignatures = signatureMode !== 'manual';
+
+  const activeFontFamily = useMemo(
+    () => detectDominantFontFamily(docData?.isi_ringkas),
+    [docData?.isi_ringkas]
+  );
 
   const safeBodyHtml = useMemo(
     () => formatLetterBodyForUniversalPrint(docData?.isi_ringkas, useUniversalSignatures),
@@ -475,7 +509,7 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
         <div
           className="mt-4 text-slate-900 surat-keluar-body-content"
           style={{
-            fontFamily: "'Times New Roman', Times, Georgia, serif",
+            fontFamily: activeFontFamily,
             fontSize: '12pt',
             lineHeight: 1.55,
             letterSpacing: 'normal',
@@ -483,10 +517,10 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
           dangerouslySetInnerHTML={{ __html: safeBodyHtml }}
         />
 
-        {/* 3. Blok Tanda Tangan Resmi SSOT (UniversalDocumentSignatures) */}
+        {/* 3. Blok Tanda Tangan Resmi SSOT — otomatis selaras mengikuti jenis font redaksi */}
         <div
           className="surat-keluar-signatures-wrap"
-          style={{ fontFamily: "'Times New Roman', Times, Georgia, serif" }}
+          style={{ fontFamily: activeFontFamily }}
         >
           {signatureMode === 'dual_kuasa' && (
             <UniversalDocumentSignatures
@@ -495,7 +529,7 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
               showTitimangsa={true}
               spacingHeightMm={20}
               className="mt-8"
-              fontFamilyClass=""
+              fontFamilyClass="[font-family:inherit]"
               signerLeft={receiverSigner}
               signerRight={signers.kepsek}
               overrideSignerLeft={{
@@ -514,17 +548,26 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
               showTitimangsa={true}
               spacingHeightMm={20}
               className="mt-8"
-              fontFamilyClass=""
+              fontFamilyClass="[font-family:inherit]"
             />
           )}
         </div>
 
         <style>{`
-          .surat-keluar-body-content,
-          .surat-keluar-body-content *,
+          .surat-keluar-body-content {
+            font-family: ${activeFontFamily};
+          }
+          .surat-keluar-body-content p,
+          .surat-keluar-body-content div,
+          .surat-keluar-body-content span,
+          .surat-keluar-body-content td,
+          .surat-keluar-body-content th,
+          .surat-keluar-body-content li {
+            font-family: inherit;
+          }
           .surat-keluar-signatures-wrap,
           .surat-keluar-signatures-wrap * {
-            font-family: 'Times New Roman', Times, Georgia, serif !important;
+            font-family: ${activeFontFamily} !important;
           }
           .surat-keluar-body-content,
           .surat-keluar-body-content p,

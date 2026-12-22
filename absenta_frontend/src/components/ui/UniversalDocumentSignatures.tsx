@@ -170,7 +170,11 @@ export const UniversalDocumentSignatures: React.FC<UniversalDocumentSignaturesPr
     );
   };
 
-  const containerStyle = cn('w-full select-none text-black', fontFamilyClass, className);
+  const containerStyle = cn(
+    'w-full select-none text-black [&_div]:[font-family:inherit] [&_span]:[font-family:inherit] [&_p]:[font-family:inherit]',
+    fontFamilyClass,
+    className
+  );
 
   // ── PRESET 1: Single Signer (Kepala Sekolah Kanan Bawah) ──
   if (layout === 'single_kepsek') {
