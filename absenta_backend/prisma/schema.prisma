@@ -8046,3 +8046,40 @@ model BkuTransaksi {
   @@index([rkas_anggaran_id])
   @@map("bku_transaksi")
 }
+
+// ── MODUL PROGRAM KERJA (PROKER) OPERASIONAL PER DIVISI ──────────────────
+model ProkerDivisi {
+  id                     String    @id @default(uuid())
+  tenant_id              String
+  tahun_pelajaran_id     String?
+  semester               String    @default("TAHUNAN") @db.VarChar(20) // TAHUNAN | GANJIL | GENAP
+  division_code          String    @db.VarChar(30) // KURIKULUM | KESISWAAN | HUBIN | SARPRAS | BPBK | KAPROG | TU | KEPSEK
+  unit_id                String?   // Opsional jurusan_id untuk KAPROG
+  unit_label             String?   @db.VarChar(120)
+  kode_program           String?   @db.VarChar(40)
+  nama_program           String    @db.VarChar(240)
+  kategori               String    @default("RUTIN") @db.VarChar(40) // RUTIN | UNGGULAN | PENGEMBANGAN | INSIDENTAL
+  tujuan                 String?   @db.Text
+  sasaran                String?   @db.VarChar(220)
+  indikator_keberhasilan String?   @db.Text
+  penanggung_jawab       String?   @db.VarChar(120)
+  bulan_pelaksanaan      String?   @db.VarChar(80) // CSV bulan 1..12 (mis. "7,8,9,10")
+  estimasi_anggaran      Float     @default(0)
+  sumber_dana            String?   @db.VarChar(40) // BOS_REGULER | BOPD | KOMITE | NON_BUDGET | LAINNYA
+  progres_persen         Int       @default(0)
+  status_pelaksanaan     String    @default("BELUM_MULAI") @db.VarChar(30) // BELUM_MULAI | BERJALAN | SELESAI | DITUNDA
+  catatan_realisasi      String?   @db.Text
+  bukti_url              String?   @db.Text
+  approval_status        String    @default("DRAFT") @db.VarChar(30) // DRAFT | PENDING_APPROVAL | APPROVED | REJECTED
+  rejection_note         String?   @db.Text
+  created_by_id          String?
+  reviewed_by_id         String?
+  reviewed_at            DateTime? @db.Timestamptz
+  created_at             DateTime  @default(now()) @db.Timestamptz
+  updated_at             DateTime  @default(now()) @updatedAt @db.Timestamptz
+
+  @@index([tenant_id, division_code])
+  @@index([tenant_id, tahun_pelajaran_id, division_code])
+  @@index([tenant_id, approval_status])
+  @@map("proker_divisi")
+}

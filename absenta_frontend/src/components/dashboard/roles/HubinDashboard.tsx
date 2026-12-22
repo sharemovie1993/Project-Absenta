@@ -56,6 +56,9 @@ const PkksPortfolioView = lazy(() => import('@/components/pkks/PkksPortfolioView
 const WebSekolahBeritaView = lazy(() =>
   import('@/components/management/web-sekolah/WebSekolahBeritaView').then((m) => ({ default: m.WebSekolahBeritaView }))
 );
+const ProkerDivisiView = lazy(() =>
+  import('@/components/proker/ProkerDivisiView').then((m) => ({ default: m.ProkerDivisiView }))
+);
 
 const VALID_HUBIN_TABS: readonly HubinTabId[] = [
   'ringkasan',
@@ -71,6 +74,7 @@ const VALID_HUBIN_TABS: readonly HubinTabId[] = [
   'kotak_saran',
   'pkks',
   'berita_web',
+  'proker_divisi',
   'langganan',
 ] as const;
 
@@ -521,6 +525,24 @@ export const HubinDashboard: React.FC<HubinDashboardProps> = () => {
               >
                 <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Pengelola Berita Web...</div>}>
                   <WebSekolahBeritaView divisionScope="ALL" isModerator={true} hideLayout={true} />
+                </Suspense>
+              </div>
+            )}
+
+            {/* TAB: PROGRAM KERJA DIVISI HUBIN */}
+            {visitedTabs.has('proker_divisi') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'proker_divisi'}
+                className={cn('w-full min-w-0', activeTab === 'proker_divisi' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Program Kerja...</div>}>
+                  <ProkerDivisiView
+                    divisionScope="HUBIN"
+                    tahunPelajaranId={academicFilter.values.tahunPelajaranId || undefined}
+                    tahunAjaranLabel={academicFilter.activeTpName || undefined}
+                    hideLayout={true}
+                  />
                 </Suspense>
               </div>
             )}

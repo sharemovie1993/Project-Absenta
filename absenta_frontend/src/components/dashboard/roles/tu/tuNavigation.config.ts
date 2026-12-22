@@ -20,6 +20,7 @@ import {
   MessageCircle,
   ClipboardCheck,
   Newspaper,
+  ClipboardList,
   type LucideIcon,
 } from 'lucide-react';
 import type { TuTabId, TuNavTabItem } from './types';
@@ -125,6 +126,15 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     icon: Newspaper,
     targetPath: '/dashboard?tab=kepegawaian&subtab=berita_web',
     color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400',
+  },
+  {
+    id: 'proker_divisi',
+    label: 'Program Kerja TU',
+    shortLabel: 'Proker',
+    category: 'administrasi',
+    icon: ClipboardList,
+    targetPath: '/dashboard?tab=kepegawaian&subtab=proker_divisi',
+    color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400',
   },
   {
     id: 'kotak_saran',

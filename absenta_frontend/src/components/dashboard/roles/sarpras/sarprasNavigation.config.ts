@@ -12,6 +12,7 @@ import {
   MessageCircle,
   ClipboardCheck,
   Newspaper,
+  ClipboardList,
   type LucideIcon,
 } from 'lucide-react';
 import type { SarprasTabId, SarprasNavTabItem } from './types';
@@ -69,6 +70,7 @@ export const SARPRAS_SUBTABS_BASE: SarprasTabDefinition[] = [
   { id: 'kotak_saran', label: 'Kotak Saran', shortLabel: 'Kotak Saran', category: 'katalog_ruang', icon: MessageCircle, targetPath: '/dashboard?tab=sarpras&subtab=kotak_saran', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
   { id: 'pkks', label: 'Portofolio PKKS', shortLabel: 'PKKS', category: 'katalog_ruang', icon: ClipboardCheck, targetPath: '/dashboard?tab=sarpras&subtab=pkks', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
   { id: 'berita_web', label: 'Berita Web', shortLabel: 'Berita Web', category: 'katalog_ruang', icon: Newspaper, targetPath: '/dashboard?tab=sarpras&subtab=berita_web', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400' },
+  { id: 'proker_divisi', label: 'Program Kerja', shortLabel: 'Proker', category: 'katalog_ruang', icon: ClipboardList, targetPath: '/dashboard?tab=sarpras&subtab=proker_divisi', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
   { id: 'langganan', label: 'Paket Langganan', shortLabel: 'Langganan', category: 'katalog_ruang', icon: CreditCard, targetPath: '/dashboard?tab=sarpras&subtab=langganan', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
 ];
 

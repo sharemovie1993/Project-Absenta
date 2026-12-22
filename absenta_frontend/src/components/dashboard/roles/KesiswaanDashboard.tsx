@@ -65,6 +65,9 @@ const PkksPortfolioView = React.lazy(() =>
 const WebSekolahBeritaView = React.lazy(() =>
   import('@/components/management/web-sekolah/WebSekolahBeritaView').then((m) => ({ default: m.WebSekolahBeritaView }))
 );
+const ProkerDivisiView = React.lazy(() =>
+  import('@/components/proker/ProkerDivisiView').then((m) => ({ default: m.ProkerDivisiView }))
+);
 
 export interface KesiswaanDashboardProps {
   user?: {
@@ -634,6 +637,22 @@ export const KesiswaanDashboard: React.FC<KesiswaanDashboardProps> = ({ user }) 
             >
               <Suspense fallback={<div className="py-12 text-center text-xs text-slate-400">Memuat Berita Web Sekolah...</div>}>
                 <WebSekolahBeritaView divisionScope="KESISWAAN" hideLayout={true} />
+              </Suspense>
+            </div>
+          )}
+
+          {visitedTabs.has('proker_divisi') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'proker_divisi'}
+              className={cn('w-full min-w-0', activeTab === 'proker_divisi' ? 'block' : 'hidden')}
+            >
+              <Suspense fallback={<div className="py-12 text-center text-xs text-slate-400">Memuat Program Kerja...</div>}>
+                <ProkerDivisiView
+                  divisionScope="KESISWAAN"
+                  tahunPelajaranId={academicFilter.values.tahunPelajaranId || undefined}
+                  hideLayout={true}
+                />
               </Suspense>
             </div>
           )}

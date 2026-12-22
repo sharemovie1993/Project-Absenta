@@ -71,6 +71,9 @@ const PkksPortfolioView = React.lazy(() => import('@/components/pkks/PkksPortfol
 const WebSekolahBeritaView = React.lazy(() =>
   import('@/components/management/web-sekolah/WebSekolahBeritaView').then((m) => ({ default: m.WebSekolahBeritaView }))
 );
+const ProkerDivisiView = React.lazy(() =>
+  import('@/components/proker/ProkerDivisiView').then((m) => ({ default: m.ProkerDivisiView }))
+);
 const PerencanaanSekolahView = React.lazy(() => import('@/components/perencanaan/PerencanaanSekolahView').then((m) => ({ default: m.PerencanaanSekolahView })));
 const KurikulumJadwalTab = React.lazy(() => import('./kurikulum/tabs/KurikulumJadwalTab').then((m) => ({ default: m.KurikulumJadwalTab })));
 const KurikulumGuruMapelTab = React.lazy(() => import('./kurikulum/tabs/KurikulumGuruMapelTab').then((m) => ({ default: m.KurikulumGuruMapelTab })));
@@ -182,6 +185,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
     'pkks',
     'perencanaan',
     'berita_web',
+    'proker_divisi',
   ];
 
   // Mobile Filter Collapsible State
@@ -521,6 +525,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
       case 'pkks': return 'Portofolio & Siklus PKKS';
       case 'perencanaan': return 'Perencanaan Sekolah (RKJM • RKT • RKAS)';
       case 'berita_web': return 'Berita Web Sekolah (Kurikulum)';
+      case 'proker_divisi': return 'Program Kerja Bidang Kurikulum';
       case 'rekap_mapel': return 'Rekap Mapel';
       case 'settings': return 'Pengaturan';
       default: return 'Beranda';
@@ -1233,6 +1238,23 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
             >
               <Suspense fallback={<TabFallback label="Memuat Berita Web Sekolah..." />}>
                 <WebSekolahBeritaView divisionScope="KURIKULUM" hideLayout={true} />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: PROGRAM KERJA BIDANG KURIKULUM */}
+          {visitedTabs.has('proker_divisi') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'proker_divisi'}
+              className={cn('w-full min-w-0', activeTab === 'proker_divisi' ? 'block' : 'hidden')}
+            >
+              <Suspense fallback={<TabFallback label="Memuat Program Kerja..." />}>
+                <ProkerDivisiView
+                  divisionScope="KURIKULUM"
+                  tahunPelajaranId={resolvedTahunPelajaranId || undefined}
+                  hideLayout={true}
+                />
               </Suspense>
             </div>
           )}

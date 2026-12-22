@@ -16,7 +16,8 @@ export type KesiswaanTabId =
   | 'struktur_organisasi'
   | 'kotak_saran'
   | 'pkks'
-  | 'berita_web';
+  | 'berita_web'
+  | 'proker_divisi';
 
 export interface KesiswaanNavTabItem {
   id: KesiswaanTabId;

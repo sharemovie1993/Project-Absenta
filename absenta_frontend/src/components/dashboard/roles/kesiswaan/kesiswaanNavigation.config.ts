@@ -14,6 +14,7 @@ import {
   MessageCircle,
   ClipboardCheck,
   Newspaper,
+  ClipboardList,
   type LucideIcon,
 } from 'lucide-react';
 import type { KesiswaanTabId, KesiswaanNavTabItem } from './types';
@@ -74,6 +75,7 @@ export const KESISWAAN_SUBTABS_BASE: KesiswaanTabDefinition[] = [
   { id: 'kotak_saran', label: 'Kotak Saran', shortLabel: 'Kotak Saran', category: 'regulasi', icon: MessageCircle, targetPath: '/dashboard?tab=kesiswaan&subtab=kotak_saran', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
   { id: 'pkks', label: 'Portofolio PKKS', shortLabel: 'PKKS', category: 'regulasi', icon: ClipboardCheck, targetPath: '/dashboard?tab=kesiswaan&subtab=pkks', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
   { id: 'berita_web', label: 'Berita Web', shortLabel: 'Berita Web', category: 'regulasi', icon: Newspaper, targetPath: '/dashboard?tab=kesiswaan&subtab=berita_web', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400' },
+  { id: 'proker_divisi', label: 'Program Kerja', shortLabel: 'Proker', category: 'regulasi', icon: ClipboardList, targetPath: '/dashboard?tab=kesiswaan&subtab=proker_divisi', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
 ];
 
 export interface KesiswaanTabBadges {

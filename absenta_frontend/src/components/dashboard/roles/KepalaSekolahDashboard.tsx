@@ -105,6 +105,11 @@ const PerencanaanSekolahView = lazy(() =>
     default: m.PerencanaanSekolahView,
   }))
 );
+const ProkerDivisiView = lazy(() =>
+  import('@/components/proker/ProkerDivisiView').then((m) => ({
+    default: m.ProkerDivisiView,
+  }))
+);
 
 export interface KepalaSekolahDashboardProps {
   user?: {
@@ -123,7 +128,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
   // Zustand Global Store: 0ms Synchronous Mobile & Desktop Synchronization
   const { currentPillar, setPillar } = useExecutivePillarStore();
 
-  const validTabs: KepsekTabId[] = ['ringkasan', 'analitik', 'kbm', 'kesiswaan', 'ketarunaan', 'ekologi', 'bk', 'sarpras', 'hubin', 'tu', 'ppid', 'kotak_saran', 'pkks', 'perencanaan', 'pleno', 'aturan_absensi'];
+  const validTabs: KepsekTabId[] = ['ringkasan', 'analitik', 'kbm', 'kesiswaan', 'ketarunaan', 'ekologi', 'bk', 'sarpras', 'hubin', 'tu', 'ppid', 'kotak_saran', 'pkks', 'perencanaan', 'proker_divisi', 'pleno', 'aturan_absensi'];
   const subtabParam = searchParams.get('subtab') as KepsekTabId | null;
 
   // Mobile Filter Collapsible & Refresh State
@@ -440,6 +445,14 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
         badgeColor: 'bg-sky-600 text-white',
       },
       {
+        id: 'proker_divisi',
+        label: 'Program Kerja Divisi',
+        shortLabel: 'Proker',
+        icon: ClipboardCheck,
+        badge: 'ACC',
+        badgeColor: 'bg-indigo-600 text-white',
+      },
+      {
         id: 'pleno',
         label: 'Sidang Pleno',
         shortLabel: 'Pleno',
@@ -509,6 +522,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
       case 'kotak_saran': return 'Kotak Saran';
       case 'pkks': return 'Portofolio & Siklus PKKS';
       case 'perencanaan': return 'Perencanaan Sekolah (RKJM • RKT • RKAS)';
+      case 'proker_divisi': return 'Monitoring & Pengesahan Program Kerja Divisi';
       case 'pleno': return 'Sidang Pleno Kenaikan';
       case 'aturan_absensi': return 'Aturan Presensi';
       default: return 'Kepala Sekolah';
@@ -968,6 +982,30 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
                 <PerencanaanSekolahView
                   hideLayout
                   tahunPelajaranId={academicFilter.values.tahunPelajaranId || undefined}
+                />
+              </Suspense>
+            </div>
+          )}
+
+          {visitedTabs.has('proker_divisi') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'proker_divisi'}
+              className={cn('w-full min-w-0', activeTab === 'proker_divisi' ? 'block' : 'hidden')}
+            >
+              <Suspense
+                fallback={
+                  <div className="py-20 flex flex-col items-center justify-center gap-3">
+                    <Loader size="default" />
+                    <span className="text-xs text-slate-500 font-medium">Memuat Program Kerja Divisi...</span>
+                  </div>
+                }
+              >
+                <ProkerDivisiView
+                  divisionScope="ALL"
+                  isApprover={true}
+                  tahunPelajaranId={academicFilter.values.tahunPelajaranId || undefined}
+                  hideLayout={true}
                 />
               </Suspense>
             </div>

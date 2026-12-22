@@ -99,6 +99,11 @@ const WebSekolahBeritaView = React.lazy(() =>
     default: m.WebSekolahBeritaView,
   }))
 );
+const ProkerDivisiView = React.lazy(() =>
+  import('@/components/proker/ProkerDivisiView').then((m) => ({
+    default: m.ProkerDivisiView,
+  }))
+);
 
 export interface KaprogDashboardProps {
   user?: {
@@ -1030,6 +1035,23 @@ export const KaprogDashboard: React.FC<KaprogDashboardProps> = ({
                   <WebSekolahBeritaView
                     divisionScope="KAPROG"
                     unitLabel={resolvedJurusan?.nama ? `Program Keahlian ${resolvedJurusan.nama}` : undefined}
+                    hideLayout={true}
+                  />
+                </Suspense>
+              </div>
+            )}
+
+            {visitedTabs.has('proker_divisi') && (
+              <div
+                className={cn('w-full', activeTab === 'proker_divisi' ? 'block animate-in fade-in duration-100' : 'hidden')}
+              >
+                <Suspense fallback={<div className="py-10 flex justify-center"><Loader /></div>}>
+                  <ProkerDivisiView
+                    divisionScope="KAPROG"
+                    unitId={resolvedJurusan?.id}
+                    unitLabel={resolvedJurusan?.nama ? `Program Keahlian ${resolvedJurusan.nama}` : undefined}
+                    tahunPelajaranId={academic.selectedTahunPelajaran || undefined}
+                    tahunAjaranLabel={academic.activeYear || undefined}
                     hideLayout={true}
                   />
                 </Suspense>

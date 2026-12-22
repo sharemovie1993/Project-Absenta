@@ -18,6 +18,7 @@ export type BpbkTabId =
   | 'struktur_organisasi'
   | 'kotak_saran'
   | 'berita_web'
+  | 'proker_divisi'
   | 'langganan';
 
 export interface BpbkNavTabItem {

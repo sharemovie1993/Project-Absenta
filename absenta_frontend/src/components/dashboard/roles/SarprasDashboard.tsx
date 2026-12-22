@@ -49,6 +49,9 @@ const KotakSaranView = React.lazy(() =>
 const WebSekolahBeritaView = React.lazy(() =>
   import('@/components/management/web-sekolah/WebSekolahBeritaView').then((m) => ({ default: m.WebSekolahBeritaView }))
 );
+const ProkerDivisiView = React.lazy(() =>
+  import('@/components/proker/ProkerDivisiView').then((m) => ({ default: m.ProkerDivisiView }))
+);
 const PkksPortfolioView = React.lazy(() =>
   import('@/components/pkks/PkksPortfolioView').then((m) => ({ default: m.PkksPortfolioView }))
 );
@@ -513,6 +516,23 @@ export const SarprasDashboard: React.FC<SarprasDashboardProps> = ({ user }) => {
               >
                 <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Berita Web Sekolah...</div>}>
                   <WebSekolahBeritaView divisionScope="SARPRAS" hideLayout={true} />
+                </Suspense>
+              </div>
+            )}
+
+            {/* TAB: PROGRAM KERJA DIVISI SARPRAS */}
+            {visitedTabs.has('proker_divisi') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'proker_divisi'}
+                className={cn('w-full min-w-0', activeTab === 'proker_divisi' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Program Kerja...</div>}>
+                  <ProkerDivisiView
+                    divisionScope="SARPRAS"
+                    tahunPelajaranId={academicFilter.values.tahunPelajaranId || undefined}
+                    hideLayout={true}
+                  />
                 </Suspense>
               </div>
             )}

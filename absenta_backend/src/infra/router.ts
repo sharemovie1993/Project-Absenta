@@ -699,6 +699,8 @@ export async function registerRoutes(fastify: any, prisma: any) {
       await fastify.register(pkksRoutes, { prefix: '/pkks' });
       const { perencanaanRoutes } = await import('../modules/perencanaan/routes/perencanaan.routes');
       await fastify.register(perencanaanRoutes, { prefix: '/perencanaan' });
+      const { prokerDivisiRoutes } = await import('../modules/proker-divisi/routes/proker-divisi.routes');
+      await fastify.register(prokerDivisiRoutes, { prefix: '/proker-divisi' });
       // (Moved sekolahRoutes to public block above)
       const { consentRoutes } = await import('../modules/consent/routes/consent.routes');
       await fastify.register(consentRoutes, { prefix: '/consent' });

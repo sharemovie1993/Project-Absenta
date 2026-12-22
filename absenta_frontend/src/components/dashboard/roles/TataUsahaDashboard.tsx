@@ -49,6 +49,9 @@ const PkksPortfolioView = lazy(() =>
 const WebSekolahBeritaView = lazy(() =>
   import('@/components/management/web-sekolah/WebSekolahBeritaView').then((m) => ({ default: m.WebSekolahBeritaView }))
 );
+const ProkerDivisiView = lazy(() =>
+  import('@/components/proker/ProkerDivisiView').then((m) => ({ default: m.ProkerDivisiView }))
+);
 const PerencanaanSekolahView = lazy(() =>
   import('@/components/perencanaan/PerencanaanSekolahView').then((m) => ({
     default: m.PerencanaanSekolahView,
@@ -781,6 +784,18 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
                       : 'TU'
                   }
                   isModerator={isAdmin || isTUKepala || isTUHumas || can('public.portal.articles.approve')}
+                  hideLayout={true}
+                />
+              </Suspense>
+            </div>
+          )}
+
+          {allowedTabIds.has('proker_divisi') && visitedTabs.has('proker_divisi') && (
+            <div className={activeTab === 'proker_divisi' ? 'block animate-in fade-in duration-100' : 'hidden'}>
+              <Suspense fallback={<div className="py-20 flex justify-center"><Loader /></div>}>
+                <ProkerDivisiView
+                  divisionScope="TU"
+                  tahunPelajaranId={activeTpId || undefined}
                   hideLayout={true}
                 />
               </Suspense>
