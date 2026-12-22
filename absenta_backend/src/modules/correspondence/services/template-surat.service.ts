@@ -9,7 +9,10 @@
  */
 
 import { prisma } from '../../../utils/prisma';
+import { cacheService } from '@/utils/cache.service';
 import { z } from 'zod';
+
+const TEMPLATE_SURAT_CACHE_TTL = 300; // 5 menit
 
 // ─── Validation Schema ────────────────────────────────────────────────────────
 
@@ -61,10 +64,26 @@ export const SYSTEM_VARIABLES: { key: string; label: string; contoh: string }[] 
 // ─── Service ──────────────────────────────────────────────────────────────────
 
 export class TemplateSuratService {
+  static async invalidateCache(tenantId: string): Promise<void> {
+    try {
+      await cacheService.deletePattern(`template_surat:${tenantId}:*`);
+    } catch {
+      // Abaikan kegagalan invalidasi cache
+    }
+  }
+
   /**
    * Ambil semua template untuk tenant, opsional filter kategori.
    */
   static async getAll(tenantId: string, query: { kategori?: string; is_active?: string }) {
+    const cacheKey = `template_surat:${tenantId}:list:${query.kategori || 'ALL'}:${query.is_active ?? 'ALL'}`;
+    try {
+      const cached = await cacheService.get<any>(cacheKey);
+      if (cached) return cached;
+    } catch {
+      // Lanjutkan ke query database
+    }
+
     const where: any = { tenant_id: tenantId };
     if (query.kategori) where.kategori = query.kategori;
     if (query.is_active !== undefined) where.is_active = query.is_active === 'true';
@@ -78,10 +97,17 @@ export class TemplateSuratService {
     });
 
     // Parse variabel_list dari JSON string ke array
-    return list.map((t) => ({
+    const parsed = list.map((t) => ({
       ...t,
       variabel_list: t.variabel_list ? JSON.parse(t.variabel_list) : [],
     }));
+
+    try {
+      await cacheService.set(cacheKey, parsed, TEMPLATE_SURAT_CACHE_TTL);
+    } catch {
+      // Abaikan kegagalan penulisan cache
+    }
+    return parsed;
   }
 
   /**
@@ -106,7 +132,7 @@ export class TemplateSuratService {
    */
   static async create(tenantId: string, userId: string, dto: CreateTemplateSuratDto) {
     const data = CreateTemplateSuratSchema.parse(dto);
-    return prisma.templateSurat.create({
+    const created = await prisma.templateSurat.create({
       data: {
         tenant_id: tenantId,
         created_by_id: userId,
@@ -117,6 +143,8 @@ export class TemplateSuratService {
         is_active: data.is_active,
       },
     });
+    await this.invalidateCache(tenantId);
+    return created;
   }
 
   /**
@@ -132,10 +160,12 @@ export class TemplateSuratService {
       updateData.variabel_list = JSON.stringify(data.variabel_list);
     }
 
-    return prisma.templateSurat.update({
+    const updated = await prisma.templateSurat.update({
       where: { id },
       data: updateData,
     });
+    await this.invalidateCache(tenantId);
+    return updated;
   }
 
   /**
@@ -144,10 +174,12 @@ export class TemplateSuratService {
   static async deactivate(tenantId: string, id: string) {
     const existing = await prisma.templateSurat.findFirst({ where: { id, tenant_id: tenantId } });
     if (!existing) throw new Error('Template tidak ditemukan');
-    return prisma.templateSurat.update({
+    const updated = await prisma.templateSurat.update({
       where: { id },
       data: { is_active: false },
     });
+    await this.invalidateCache(tenantId);
+    return updated;
   }
 
   /**
@@ -156,7 +188,9 @@ export class TemplateSuratService {
   static async delete(tenantId: string, id: string) {
     const existing = await prisma.templateSurat.findFirst({ where: { id, tenant_id: tenantId } });
     if (!existing) throw new Error('Template tidak ditemukan');
-    return prisma.templateSurat.delete({ where: { id } });
+    const deleted = await prisma.templateSurat.delete({ where: { id } });
+    await this.invalidateCache(tenantId);
+    return deleted;
   }
 
   /**
@@ -871,6 +905,9 @@ Penerima Kuasa,                     Pemberi Kuasa,
       }
     }
 
+    if (insertedCount > 0) {
+      await this.invalidateCache(tenantId);
+    }
     return { insertedCount, totalAvailable: DEFAULT_TEMPLATES.length };
   }
 }

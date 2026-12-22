@@ -2,7 +2,6 @@ import React, { useMemo, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { CheckCircle2, AlertCircle, FileText, Calendar, Clock, MapPin, User, GraduationCap, Building2, Check, ShieldCheck, Loader2 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { Button, Badge, Card, CardHeader, CardTitle, CardContent, SectionCard } from '@/components/ui';
 import { AcademicPageLayout } from '@/components/academic/AcademicPageLayout';
 import { InfraErrorBoundary } from '@/components/superadmin/infra/InfraErrorBoundary';
@@ -95,10 +94,8 @@ export const SuratKeluarQuickApprovePage: React.FC = React.memo(() => {
   if (error || !data) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center p-4">
-        <motion.div 
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="max-w-md w-full bg-white dark:bg-slate-900 p-8 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 text-center space-y-4"
+        <div
+          className="max-w-md w-full bg-white dark:bg-slate-900 p-8 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 text-center space-y-4 transform-gpu animate-in fade-in slide-in-from-bottom-2 duration-200"
         >
           <div className="inline-flex p-3 bg-red-50 dark:bg-red-950/30 text-red-600 dark:text-red-400 rounded-full">
             <AlertCircle className="h-8 w-8" />
@@ -107,7 +104,7 @@ export const SuratKeluarQuickApprovePage: React.FC = React.memo(() => {
           <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
             {error instanceof Error ? error.message : 'Token persetujuan tidak valid, sudah digunakan, atau telah kedaluwarsa.'}
           </p>
-        </motion.div>
+        </div>
       </div>
     );
   }
@@ -153,14 +150,10 @@ export const SuratKeluarQuickApprovePage: React.FC = React.memo(() => {
               </Badge>
             </div>
 
-            <AnimatePresence mode="wait">
-              {approveMutation.isSuccess ? (
-                <motion.div
+            {approveMutation.isSuccess ? (
+                <div
                   key="success-screen"
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  className="bg-white dark:bg-slate-900 p-8 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 text-center space-y-6 w-full min-w-0 max-w-full"
+                  className="bg-white dark:bg-slate-900 p-8 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 text-center space-y-6 w-full min-w-0 max-w-full transform-gpu animate-in fade-in zoom-in-95 duration-200"
                 >
                   <div className="inline-flex p-4 bg-green-50 dark:bg-green-950/20 text-green-600 dark:text-green-400 rounded-full">
                     <CheckCircle2 className="h-16 w-16 animate-bounce" />
@@ -176,14 +169,11 @@ export const SuratKeluarQuickApprovePage: React.FC = React.memo(() => {
                     <ShieldCheck className="h-4.5 w-4.5" />
                     Tanda Tangan Digital Terverifikasi
                   </div>
-                </motion.div>
+                </div>
               ) : (
-                <motion.div
+                <div
                   key="approval-screen"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="space-y-6 w-full min-w-0 max-w-full"
+                  className="space-y-6 w-full min-w-0 max-w-full transform-gpu animate-in fade-in duration-200"
                 >
                   {/* Alert Warning */}
                   <div className="p-4 bg-indigo-50 dark:bg-indigo-950/20 border border-indigo-100/50 dark:border-indigo-900/30 rounded-xl flex gap-3">
@@ -323,9 +313,8 @@ export const SuratKeluarQuickApprovePage: React.FC = React.memo(() => {
                       )}
                     </Button>
                   </div>
-                </motion.div>
+                </div>
               )}
-            </AnimatePresence>
           </div>
         </SectionCard>
       </AcademicPageLayout>

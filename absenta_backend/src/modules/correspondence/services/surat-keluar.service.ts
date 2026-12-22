@@ -1,7 +1,21 @@
 import { prisma } from '../../../utils/prisma';
+import { cacheService } from '@/utils/cache.service';
 import { Prisma } from '@prisma/client';
 
+const SURAT_KELUAR_CACHE_TTL = 60; // 1 menit
+
 export class SuratKeluarService {
+  static async invalidateCache(tenantId: string): Promise<void> {
+    try {
+      await Promise.all([
+        cacheService.deletePattern(`surat_keluar:${tenantId}:*`),
+        cacheService.deletePattern(`pkks:${tenantId}:*`),
+      ]);
+    } catch {
+      // Abaikan kegagalan invalidasi cache
+    }
+  }
+
   static async getAll(tenantId: string, query: {
     page?: number;
     limit?: number;
@@ -12,6 +26,15 @@ export class SuratKeluarService {
     const page = Number(query.page) || 1;
     const limit = Number(query.limit) || 10;
     const offset = (page - 1) * limit;
+    const searchKey = (query.search || '').trim().toLowerCase();
+
+    const cacheKey = `surat_keluar:${tenantId}:list:${query.status || 'ALL'}:${query.kategori_surat || 'ALL'}:${searchKey}:${page}:${limit}`;
+    try {
+      const cached = await cacheService.get<any>(cacheKey);
+      if (cached) return cached;
+    } catch {
+      // Lanjutkan ke query database
+    }
 
     const where: Prisma.SuratKeluarWhereInput = {
       tenant_id: tenantId,
@@ -60,7 +83,7 @@ export class SuratKeluarService {
       })
     ]);
 
-    return {
+    const result = {
       list,
       pagination: {
         total,
@@ -69,6 +92,13 @@ export class SuratKeluarService {
         totalPages: Math.ceil(total / limit),
       }
     };
+
+    try {
+      await cacheService.set(cacheKey, result, SURAT_KELUAR_CACHE_TTL);
+    } catch {
+      // Abaikan kegagalan penulisan cache
+    }
+    return result;
   }
 
   static async getById(tenantId: string, id: string) {
@@ -129,7 +159,7 @@ export class SuratKeluarService {
       ? data.isi_ringkas.replace(/\{\{\s*nomor_surat\s*\}\}|\[Nomor\s+Surat\]/gi, nomor)
       : null;
 
-    return prisma.suratKeluar.create({
+    const created = await prisma.suratKeluar.create({
       data: {
         tenant_id: tenantId,
         nomor_surat: nomor,
@@ -144,6 +174,8 @@ export class SuratKeluarService {
         status: 'DRAFT'
       }
     });
+    await this.invalidateCache(tenantId);
+    return created;
   }
 
   static async update(tenantId: string, id: string, data: {
@@ -171,17 +203,21 @@ export class SuratKeluarService {
       );
     }
 
-    return prisma.suratKeluar.update({
+    const updated = await prisma.suratKeluar.update({
       where: { id },
       data: updateData
     });
+    await this.invalidateCache(tenantId);
+    return updated;
   }
 
   static async delete(tenantId: string, id: string) {
     const existing = await prisma.suratKeluar.findFirst({ where: { id, tenant_id: tenantId } });
     if (!existing) throw new Error('Surat Keluar tidak ditemukan');
 
-    return prisma.suratKeluar.delete({ where: { id } });
+    const deleted = await prisma.suratKeluar.delete({ where: { id } });
+    await this.invalidateCache(tenantId);
+    return deleted;
   }
 
   static async sign(tenantId: string, id: string, approvedById: string, approvedStatus: 'DIKIRIM' | 'DITOLAK') {
@@ -223,6 +259,7 @@ export class SuratKeluarService {
       }
     }
 
+    await this.invalidateCache(tenantId);
     return updated;
   }
 }

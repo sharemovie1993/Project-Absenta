@@ -2,7 +2,6 @@ import React, { useState, useMemo, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { FileText, Calendar, Clock, MapPin, User, GraduationCap, Building2, Download, CheckCircle2, ShieldCheck, Loader2 } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { Button, Badge, Card, CardHeader, CardTitle, CardContent, SectionCard } from '@/components/ui';
 import { AcademicPageLayout } from '@/components/academic/AcademicPageLayout';
 import { InfraErrorBoundary } from '@/components/superadmin/infra/InfraErrorBoundary';
@@ -158,10 +157,8 @@ export const SuratKeluarPublicViewPage: React.FC = React.memo(() => {
   if (error || !data) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center p-4">
-        <motion.div 
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="max-w-md w-full bg-white dark:bg-slate-900 p-8 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 text-center space-y-4"
+        <div
+          className="max-w-md w-full bg-white dark:bg-slate-900 p-8 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 text-center space-y-4 transform-gpu animate-in fade-in slide-in-from-bottom-2 duration-200"
         >
           <div className="inline-flex p-3 bg-red-50 dark:bg-red-950/30 text-red-600 dark:text-red-400 rounded-full">
             <FileText className="h-8 w-8" />
@@ -170,7 +167,7 @@ export const SuratKeluarPublicViewPage: React.FC = React.memo(() => {
           <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
             {error instanceof Error ? error.message : 'Tautan akses surat tidak valid, sudah digunakan, atau telah kedaluwarsa.'}
           </p>
-        </motion.div>
+        </div>
       </div>
     );
   }

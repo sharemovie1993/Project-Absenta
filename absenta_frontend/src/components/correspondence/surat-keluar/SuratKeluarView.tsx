@@ -12,8 +12,7 @@ import { Badge } from '@/components/ui/Badge';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { correspondenceApi, type SuratKeluar } from '@/api/correspondence.api';
 import { SuratKeluarTemplatePicker } from './SuratKeluarTemplatePicker';
-import { SuratKeluarPrintModal, type SuratKeluarPrintDocument } from './SuratKeluarPrintModal';
-import { SuratKeluarTemplateManagerModal } from './SuratKeluarTemplateManagerModal';
+import type { SuratKeluarPrintDocument } from './SuratKeluarPrintModal';
 import { SuratKeluarGuruPicker, applyGuruVariablesToHtml } from './SuratKeluarGuruPicker';
 import type { Guru } from '@/types/academic';
 import useConfirm from '@/hooks/useConfirm';
@@ -30,6 +29,14 @@ const WordEditorModal = lazy(() =>
 );
 const SmartStudentPicker = lazy(() =>
   import('@/components/common/SmartStudentPicker').then((m) => ({ default: m.SmartStudentPicker }))
+);
+const SuratKeluarPrintModal = lazy(() =>
+  import('./SuratKeluarPrintModal').then((m) => ({ default: m.SuratKeluarPrintModal }))
+);
+const SuratKeluarTemplateManagerModal = lazy(() =>
+  import('./SuratKeluarTemplateManagerModal').then((m) => ({
+    default: m.SuratKeluarTemplateManagerModal,
+  }))
 );
 
 const suratKeluarSchema = z.object({
@@ -991,26 +998,34 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
       </Suspense>
 
       {/* Universal Document Printing Modal (Kop Bawaan + Redaksi Hasil Edit + PDF WYSIWYG) */}
-      <SuratKeluarPrintModal
-        isOpen={Boolean(printPreviewDoc)}
-        onClose={() => setPrintPreviewDoc(null)}
-        document={printPreviewDoc}
-        onEdit={
-          !readOnly && printPreviewDoc?.id && !modalOpen
-            ? () => {
-                const target = data.find((d: any) => d.id === printPreviewDoc.id);
-                setPrintPreviewDoc(null);
-                if (target) handleEdit(target);
-              }
-            : undefined
-        }
-      />
+      {Boolean(printPreviewDoc) && (
+        <Suspense fallback={null}>
+          <SuratKeluarPrintModal
+            isOpen={Boolean(printPreviewDoc)}
+            onClose={() => setPrintPreviewDoc(null)}
+            document={printPreviewDoc}
+            onEdit={
+              !readOnly && printPreviewDoc?.id && !modalOpen
+                ? () => {
+                    const target = data.find((d: any) => d.id === printPreviewDoc.id);
+                    setPrintPreviewDoc(null);
+                    if (target) handleEdit(target);
+                  }
+                : undefined
+            }
+          />
+        </Suspense>
+      )}
 
       {/* Manager & Editor Redaksi Bank Template Surat */}
-      <SuratKeluarTemplateManagerModal
-        isOpen={templateManagerOpen}
-        onClose={() => setTemplateManagerOpen(false)}
-      />
+      {templateManagerOpen && (
+        <Suspense fallback={null}>
+          <SuratKeluarTemplateManagerModal
+            isOpen={templateManagerOpen}
+            onClose={() => setTemplateManagerOpen(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 });
