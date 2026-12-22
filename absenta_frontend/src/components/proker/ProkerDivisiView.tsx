@@ -16,6 +16,7 @@ import {
   Building2,
   ShieldCheck,
   TrendingUp,
+  Sparkles,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import {
@@ -28,6 +29,8 @@ import {
 import { useAuthStore } from '@/store/authStore';
 import { cn } from '@/lib/utils';
 import { ProkerDivisiPrintModal } from './ProkerDivisiPrintModal';
+import { ProkerPresetPickerModal } from './ProkerPresetPickerModal';
+import type { ProkerPresetItem } from './prokerPresets';
 
 export const PROKER_DIVISION_META: Record<
   ProkerDivisionCode,
@@ -133,6 +136,7 @@ export const ProkerDivisiView: React.FC<UniversalProkerDivisiViewProps> = React.
     );
     const [searchQuery, setSearchQuery] = useState('');
     const [printOpen, setPrintOpen] = useState(false);
+    const [presetOpen, setPresetOpen] = useState(false);
 
     // Form Modal State
     const [modalOpen, setModalOpen] = useState(false);
@@ -264,6 +268,42 @@ export const ProkerDivisiView: React.FC<UniversalProkerDivisiViewProps> = React.
       onError: (err: any) => toast.error(err?.message || 'Gagal menghapus program kerja'),
     });
 
+    const handleApplyPresets = async (presets: ProkerPresetItem[]) => {
+      let okCount = 0;
+      for (const p of presets) {
+        try {
+          await prokerDivisiApi.create({
+            tahun_pelajaran_id: tahunPelajaranId || null,
+            semester: p.semester,
+            division_code: isDivisionLocked ? divisionScope : p.division_code,
+            unit_id: unitId || null,
+            unit_label: unitLabel || null,
+            nama_program: p.nama_program,
+            kategori: p.kategori,
+            tujuan: p.tujuan,
+            sasaran: p.sasaran,
+            indikator_keberhasilan: p.indikator_keberhasilan,
+            penanggung_jawab: (user as any)?.full_name || null,
+            bulan_pelaksanaan: p.bulan_pelaksanaan,
+            estimasi_anggaran: 0,
+            sumber_dana: p.sumber_dana,
+            progres_persen: 0,
+            status_pelaksanaan: 'BELUM_MULAI',
+            submit_action: 'DRAFT',
+          });
+          okCount++;
+        } catch {
+          // lanjutkan preset berikutnya
+        }
+      }
+      if (okCount > 0) {
+        toast.success(`${okCount} program kerja dari preset berhasil ditambahkan ke Draft!`);
+        invalidateAll();
+      } else {
+        toast.error('Gagal menambahkan preset program kerja');
+      }
+    };
+
     const handleOpenCreate = () => {
       setEditingItem(null);
       setFormDiv(divisionScope === 'ALL' ? 'KURIKULUM' : divisionScope);
@@ -362,14 +402,24 @@ export const ProkerDivisiView: React.FC<UniversalProkerDivisiViewProps> = React.
                 <span>Cetak Matriks</span>
               </button>
               {!readOnly && (
-                <button
-                  type="button"
-                  onClick={handleOpenCreate}
-                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Tambah Program Kerja</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setPresetOpen(true)}
+                    className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Ambil dari Preset</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenCreate}
+                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Tambah Program Kerja</span>
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -896,6 +946,15 @@ export const ProkerDivisiView: React.FC<UniversalProkerDivisiViewProps> = React.
           unitRoleTitle={activeRoleTitle}
           tahunAjaranLabel={tahunAjaranLabel}
           items={items}
+        />
+
+        {/* Bank Preset Modal */}
+        <ProkerPresetPickerModal
+          isOpen={presetOpen}
+          onClose={() => setPresetOpen(false)}
+          divisionScope={divisionScope}
+          existingItems={items}
+          onApplyPresets={handleApplyPresets}
         />
       </div>
     );
