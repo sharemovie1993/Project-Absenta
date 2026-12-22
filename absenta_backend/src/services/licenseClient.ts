@@ -711,6 +711,7 @@ export interface CloudSarprasCatalogItem {
   id: string;
   nama: string;
   brand?: string | null;
+  jurusan_scope?: string | null;
   category_name: string;
   is_loanable: boolean;
   deskripsi?: string | null;
@@ -722,11 +723,13 @@ export interface CloudSarprasCatalogItem {
 export async function fetchCloudSarprasCatalog(params?: {
   search?: string;
   category?: string;
+  jurusan?: string;
 }): Promise<CloudSarprasCatalogItem[]> {
   try {
     const query = new URLSearchParams();
     if (params?.search) query.append('search', params.search);
     if (params?.category && params.category !== 'ALL') query.append('category', params.category);
+    if (params?.jurusan && params.jurusan !== 'ALL') query.append('jurusan', params.jurusan);
 
     const qs = query.toString();
     const url = `${LICENSE_SERVER_URL}/api/catalog/sarpras${qs ? `?${qs}` : ''}`;

@@ -30,6 +30,7 @@ export interface CatalogItemShape {
   id: string;
   nama: string;
   brand?: string | null;
+  jurusan_scope?: string | null;
   category_name: string;
   is_loanable: boolean;
   deskripsi?: string | null;
@@ -136,6 +137,7 @@ export const SarprasAssetMarketplaceCatalog: React.FC<SarprasAssetMarketplaceCat
 }) => {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
+  const [selectedJurusan, setSelectedJurusan] = useState<string>('ALL');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [cart, setCart] = useState<Record<string, CartInventoryItem>>({});
   const [showCartDrawer, setShowCartDrawer] = useState(false);
@@ -160,6 +162,7 @@ export const SarprasAssetMarketplaceCatalog: React.FC<SarprasAssetMarketplaceCat
           id: String(it.id),
           nama: String(it.nama || ''),
           brand: it.brand || null,
+          jurusan_scope: String(it.jurusan_scope || 'UMUM').toUpperCase(),
           category_name: String(it.category_name || 'Umum'),
           is_loanable: it.is_loanable !== undefined ? Boolean(it.is_loanable) : true,
           deskripsi: it.deskripsi || null,
@@ -173,37 +176,57 @@ export const SarprasAssetMarketplaceCatalog: React.FC<SarprasAssetMarketplaceCat
     const merged = [...dbItems];
     for (const preset of DEFAULT_SCHOOL_CATALOG) {
       if (!existingNames.has(preset.nama.trim().toLowerCase())) {
-        merged.push(preset);
+        merged.push({ ...preset, jurusan_scope: preset.jurusan_scope || 'UMUM' });
       }
     }
     return merged;
   }, [dbCatalogRes?.data]);
 
-  const categoryTabs = useMemo(() => {
+  const jurusanTabs = useMemo(() => {
     const counts = new Map<string, number>();
     for (const item of allCatalogItems) {
+      const jur = (item.jurusan_scope || 'UMUM').toUpperCase();
+      counts.set(jur, (counts.get(jur) || 0) + 1);
+    }
+    return [
+      { code: 'ALL', label: 'Semua Jurusan', count: allCatalogItems.length },
+      ...Array.from(counts.entries())
+        .sort((a, b) => (a[0] === 'UMUM' ? -1 : b[0] === 'UMUM' ? 1 : a[0].localeCompare(b[0])))
+        .map(([code, count]) => ({ code, label: code === 'UMUM' ? 'Umum / Sekolah' : code, count })),
+    ];
+  }, [allCatalogItems]);
+
+  const jurusanFilteredItems = useMemo(() => {
+    if (selectedJurusan === 'ALL') return allCatalogItems;
+    return allCatalogItems.filter((item) => (item.jurusan_scope || 'UMUM').toUpperCase() === selectedJurusan);
+  }, [allCatalogItems, selectedJurusan]);
+
+  const categoryTabs = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of jurusanFilteredItems) {
       const cat = item.category_name || 'Umum';
       counts.set(cat, (counts.get(cat) || 0) + 1);
     }
     return [
-      { name: 'ALL', label: 'Semua Katalog', count: allCatalogItems.length },
+      { name: 'ALL', label: 'Semua Kategori', count: jurusanFilteredItems.length },
       ...Array.from(counts.entries()).map(([name, count]) => ({ name, label: name, count })),
     ];
-  }, [allCatalogItems]);
+  }, [jurusanFilteredItems]);
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return allCatalogItems.filter((item) => {
+    return jurusanFilteredItems.filter((item) => {
       const matchCat = selectedCategory === 'ALL' || item.category_name === selectedCategory;
       const matchSearch =
         !q ||
         item.nama.toLowerCase().includes(q) ||
         (item.brand && item.brand.toLowerCase().includes(q)) ||
+        (item.jurusan_scope && item.jurusan_scope.toLowerCase().includes(q)) ||
         item.category_name.toLowerCase().includes(q) ||
         (item.deskripsi && item.deskripsi.toLowerCase().includes(q));
       return matchCat && matchSearch;
     });
-  }, [allCatalogItems, selectedCategory, search]);
+  }, [jurusanFilteredItems, selectedCategory, search]);
 
   const cartEntries = useMemo(() => Object.values(cart), [cart]);
   const totalJenis = cartEntries.length;
@@ -351,6 +374,41 @@ export const SarprasAssetMarketplaceCatalog: React.FC<SarprasAssetMarketplaceCat
             </Button>
           )}
         </div>
+
+        {/* Jurusan Scope Chips */}
+        {jurusanTabs.length > 2 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
+            {jurusanTabs.map((j) => {
+              const active = selectedJurusan === j.code;
+              return (
+                <button
+                  key={j.code}
+                  type="button"
+                  onClick={() => {
+                    setSelectedJurusan(j.code);
+                    setSelectedCategory('ALL');
+                  }}
+                  className={cn(
+                    'px-2.5 py-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap transition-all flex items-center gap-1 border',
+                    active
+                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                      : 'bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-emerald-300 hover:text-emerald-700'
+                  )}
+                >
+                  <span>{j.label}</span>
+                  <span
+                    className={cn(
+                      'px-1 rounded text-[10px]',
+                      active ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                    )}
+                  >
+                    {j.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Category Chips */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
