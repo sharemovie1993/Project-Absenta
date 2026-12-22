@@ -1,5 +1,5 @@
-import axiosInstance from './axiosInstance';
-import { standardApiCall } from './standardApiCall';
+import axiosInstance from '../lib/axiosInstance';
+import { standardApiCall } from './apiUtils';
 
 export type ProkerDivisionCode =
   | 'KURIKULUM'
