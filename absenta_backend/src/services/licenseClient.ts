@@ -707,6 +707,16 @@ export async function fetchCloudPtnKatalog(params?: {
   }
 }
 
+export interface CloudSarprasCatalogVariant {
+  id: string;
+  catalog_id: string;
+  brand: string;
+  seri: string;
+  spesifikasi?: string | null;
+  image_url?: string | null;
+  is_active: boolean;
+}
+
 export interface CloudSarprasCatalogItem {
   id: string;
   nama: string;
@@ -716,6 +726,7 @@ export interface CloudSarprasCatalogItem {
   is_loanable: boolean;
   deskripsi?: string | null;
   image_url?: string | null;
+  variants?: CloudSarprasCatalogVariant[];
   source?: string;
 }
 

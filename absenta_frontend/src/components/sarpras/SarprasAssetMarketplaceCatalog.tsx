@@ -20,11 +20,21 @@ import {
   Wallet,
   Sparkles,
   Loader2,
+  Tag,
+  X,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { Button, Input, SearchableSelect } from '../ui';
 import { sarprasApi } from '../../api/sarpras.api';
 import { cn } from '@/lib/utils';
+
+export interface CatalogVariantShape {
+  id: string;
+  brand: string;
+  seri: string;
+  spesifikasi?: string | null;
+  image_url?: string | null;
+}
 
 export interface CatalogItemShape {
   id: string;
@@ -35,6 +45,7 @@ export interface CatalogItemShape {
   is_loanable: boolean;
   deskripsi?: string | null;
   image_url?: string | null;
+  variants?: CatalogVariantShape[];
   default_qty?: number;
   is_preset?: boolean;
 }
@@ -142,6 +153,12 @@ export const SarprasAssetMarketplaceCatalog: React.FC<SarprasAssetMarketplaceCat
   const [cart, setCart] = useState<Record<string, CartInventoryItem>>({});
   const [showCartDrawer, setShowCartDrawer] = useState(false);
 
+  // Variant Picker Modal State (Merek -> Seri)
+  const [variantPickerItem, setVariantPickerItem] = useState<CatalogItemShape | null>(null);
+  const [selectedVariantBrand, setSelectedVariantBrand] = useState<string>('');
+  const [selectedVariantId, setSelectedVariantId] = useState<string>('');
+  const [variantPickerQty, setVariantPickerQty] = useState<number>(1);
+
   // Batch Defaults untuk seluruh item di keranjang inventaris
   const [batchLocationId, setBatchLocationId] = useState('');
   const [batchSumberDana, setBatchSumberDana] = useState('BOS_REGULER');
@@ -167,6 +184,17 @@ export const SarprasAssetMarketplaceCatalog: React.FC<SarprasAssetMarketplaceCat
           is_loanable: it.is_loanable !== undefined ? Boolean(it.is_loanable) : true,
           deskripsi: it.deskripsi || null,
           image_url: it.image_url || null,
+          variants: Array.isArray(it.variants)
+            ? it.variants
+                .filter((v: any) => v.is_active !== false)
+                .map((v: any) => ({
+                  id: String(v.id),
+                  brand: String(v.brand || ''),
+                  seri: String(v.seri || ''),
+                  spesifikasi: v.spesifikasi || null,
+                  image_url: v.image_url || null,
+                }))
+            : [],
           default_qty: 1,
           is_preset: false,
         }))
@@ -231,6 +259,46 @@ export const SarprasAssetMarketplaceCatalog: React.FC<SarprasAssetMarketplaceCat
   const cartEntries = useMemo(() => Object.values(cart), [cart]);
   const totalJenis = cartEntries.length;
   const totalUnit = useMemo(() => cartEntries.reduce((acc, c) => acc + c.jumlah, 0), [cartEntries]);
+
+  const handleOpenVariantPicker = (item: CatalogItemShape) => {
+    const vars = item.variants || [];
+    if (vars.length === 0) {
+      handleAddToInventoryCart(item);
+      return;
+    }
+    const firstBrand = vars[0].brand;
+    setVariantPickerItem(item);
+    setSelectedVariantBrand(firstBrand);
+    setSelectedVariantId(vars[0].id);
+    setVariantPickerQty(1);
+  };
+
+  const handleConfirmVariantToCart = () => {
+    if (!variantPickerItem) return;
+    const chosen = (variantPickerItem.variants || []).find((v) => v.id === selectedVariantId);
+    if (!chosen) return;
+    const cartKey = `${variantPickerItem.id}::${chosen.id}`;
+    const variantItem: CatalogItemShape = {
+      ...variantPickerItem,
+      id: cartKey,
+      nama: `${variantPickerItem.nama} — ${chosen.seri}`,
+      brand: chosen.brand,
+      deskripsi: chosen.spesifikasi || variantPickerItem.deskripsi,
+      image_url: chosen.image_url || variantPickerItem.image_url,
+    };
+    setCart((prev) => {
+      const existing = prev[cartKey];
+      return {
+        ...prev,
+        [cartKey]: {
+          item: variantItem,
+          jumlah: (existing?.jumlah || 0) + Math.max(1, variantPickerQty),
+          brand: chosen.brand,
+        },
+      };
+    });
+    setVariantPickerItem(null);
+  };
 
   const handleAddToInventoryCart = (item: CatalogItemShape) => {
     setCart((prev) => {
@@ -522,16 +590,23 @@ export const SarprasAssetMarketplaceCatalog: React.FC<SarprasAssetMarketplaceCat
                       </h4>
                       <div className="flex items-center justify-between gap-1 text-[10px] text-slate-400 font-medium">
                         <span className="truncate">{item.brand || 'Standar Sekolah'}</span>
-                        <span
-                          className={cn(
-                            'px-1.5 py-0.5 rounded text-[9px] font-semibold shrink-0',
-                            item.is_loanable
-                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                              : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
-                          )}
-                        >
-                          {item.is_loanable ? 'Bisa Dipinjam' : 'Tetap'}
-                        </span>
+                        {(item.variants?.length || 0) > 0 ? (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 text-[9px] font-bold shrink-0 inline-flex items-center gap-0.5">
+                            <Tag className="w-2.5 h-2.5" />
+                            {item.variants!.length} Varian
+                          </span>
+                        ) : (
+                          <span
+                            className={cn(
+                              'px-1.5 py-0.5 rounded text-[9px] font-semibold shrink-0',
+                              item.is_loanable
+                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                            )}
+                          >
+                            {item.is_loanable ? 'Bisa Dipinjam' : 'Tetap'}
+                          </span>
+                        )}
                       </div>
                       {item.deskripsi && (
                         <p className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed pt-0.5">
@@ -570,6 +645,16 @@ export const SarprasAssetMarketplaceCatalog: React.FC<SarprasAssetMarketplaceCat
                           <Plus className="w-3.5 h-3.5" />
                         </button>
                       </div>
+                    ) : (item.variants?.length || 0) > 0 ? (
+                      <button
+                        type="button"
+                        disabled={isLocked}
+                        onClick={() => handleOpenVariantPicker(item)}
+                        className="w-full py-2 px-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                      >
+                        <Tag className="w-3.5 h-3.5" />
+                        <span>Pilih Varian</span>
+                      </button>
                     ) : (
                       <button
                         type="button"
@@ -749,6 +834,153 @@ export const SarprasAssetMarketplaceCatalog: React.FC<SarprasAssetMarketplaceCat
           </div>
         </div>
       </div>
+      {/* Variant Picker Modal (Merek -> Seri ala Marketplace) */}
+      {variantPickerItem && (() => {
+        const allVars = variantPickerItem.variants || [];
+        const uniqueBrands = Array.from(new Set(allVars.map((v) => v.brand)));
+        const brandSeries = allVars.filter((v) => v.brand === selectedVariantBrand);
+        const activeVar = brandSeries.find((v) => v.id === selectedVariantId) || brandSeries[0];
+        const previewImg = activeVar?.image_url || variantPickerItem.image_url;
+
+        return (
+          <div className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+              <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  {previewImg ? (
+                    <img src={previewImg} alt={variantPickerItem.nama} className="w-11 h-11 rounded-xl object-cover border border-slate-200 shrink-0" />
+                  ) : (
+                    <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                      <Tag className="w-5 h-5" />
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <h4 className="text-xs font-extrabold text-slate-900 dark:text-slate-100 truncate">
+                      {variantPickerItem.nama}
+                    </h4>
+                    <p className="text-[11px] text-slate-500">Pilih Merek &amp; Seri sebelum masuk inventaris</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setVariantPickerItem(null)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-4 space-y-4">
+                {/* Step 1: Pilih Merek */}
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1.5">
+                    1. Pilih Merek ({uniqueBrands.length})
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {uniqueBrands.map((b) => {
+                      const active = b === selectedVariantBrand;
+                      return (
+                        <button
+                          key={b}
+                          type="button"
+                          onClick={() => {
+                            setSelectedVariantBrand(b);
+                            const firstOfBrand = allVars.find((v) => v.brand === b);
+                            if (firstOfBrand) setSelectedVariantId(firstOfBrand.id);
+                          }}
+                          className={cn(
+                            'px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer',
+                            active
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                              : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
+                          )}
+                        >
+                          {b}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Step 2: Pilih Seri / Tipe */}
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1.5">
+                    2. Pilih Seri / Tipe ({selectedVariantBrand})
+                  </label>
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                    {brandSeries.map((v) => {
+                      const active = v.id === activeVar?.id;
+                      return (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => setSelectedVariantId(v.id)}
+                          className={cn(
+                            'w-full text-left px-3 py-2 rounded-xl border transition-all cursor-pointer',
+                            active
+                              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-1 ring-emerald-500/30'
+                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-emerald-300'
+                          )}
+                        >
+                          <div className="text-xs font-bold text-slate-900 dark:text-slate-100">{v.seri}</div>
+                          {v.spesifikasi && (
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">{v.spesifikasi}</div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Step 3: Jumlah Unit */}
+                <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Jumlah Unit</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setVariantPickerQty((q) => Math.max(1, q - 1))}
+                      className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center"
+                    >
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+                    <input
+                      type="number"
+                      min={1}
+                      max={9999}
+                      value={variantPickerQty}
+                      onChange={(e) => setVariantPickerQty(Math.max(1, Number(e.target.value) || 1))}
+                      className="w-14 text-center text-xs font-extrabold border border-slate-200 dark:border-slate-700 rounded-lg py-1.5 bg-white dark:bg-slate-900"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setVariantPickerQty((q) => q + 1)}
+                      className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="px-4 py-3 bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => setVariantPickerItem(null)} className="rounded-xl">
+                  Batal
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={!activeVar}
+                  onClick={handleConfirmVariantToCart}
+                  className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                >
+                  <Plus className="w-3.5 h-3.5 mr-1" />
+                  Tambah ke Inventaris
+                </Button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };
