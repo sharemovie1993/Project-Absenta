@@ -24,16 +24,36 @@ import { PublicPortalHero } from './PublicPortalHero';
 import { PublicPortalLivePulse } from './PublicPortalLivePulse';
 import { PublicPortalNewsSlider } from './PublicPortalNewsSlider';
 import { PublicPortalHeadmaster } from './PublicPortalHeadmaster';
-import { PublicPortalPrograms } from './PublicPortalPrograms';
-import { PublicPortalArticles } from './PublicPortalArticles';
-import { PublicPortalStaff } from './PublicPortalStaff';
-import { PublicPortalFacilities } from './PublicPortalFacilities';
 import { PublicPortalFooter } from './PublicPortalFooter';
-import { PublicPortalVerifyModal } from './PublicPortalVerifyModal';
-import { PublicPortalGraduationModal } from './PublicPortalGraduationModal';
-import { PublicPortalGuestBookModal } from './PublicPortalGuestBookModal';
-import { PublicPortalAspirasiModal } from './PublicPortalAspirasiModal';
-import { PublicPortalTicketTrackerModal } from './PublicPortalTicketTrackerModal';
+
+// Section below-the-fold & modal interaktif dimuat lazy agar initial load cepat (Core Web Vitals).
+const PublicPortalPrograms = lazy(() =>
+  import('./PublicPortalPrograms').then((m) => ({ default: m.PublicPortalPrograms }))
+);
+const PublicPortalArticles = lazy(() =>
+  import('./PublicPortalArticles').then((m) => ({ default: m.PublicPortalArticles }))
+);
+const PublicPortalStaff = lazy(() =>
+  import('./PublicPortalStaff').then((m) => ({ default: m.PublicPortalStaff }))
+);
+const PublicPortalFacilities = lazy(() =>
+  import('./PublicPortalFacilities').then((m) => ({ default: m.PublicPortalFacilities }))
+);
+const PublicPortalVerifyModal = lazy(() =>
+  import('./PublicPortalVerifyModal').then((m) => ({ default: m.PublicPortalVerifyModal }))
+);
+const PublicPortalGraduationModal = lazy(() =>
+  import('./PublicPortalGraduationModal').then((m) => ({ default: m.PublicPortalGraduationModal }))
+);
+const PublicPortalGuestBookModal = lazy(() =>
+  import('./PublicPortalGuestBookModal').then((m) => ({ default: m.PublicPortalGuestBookModal }))
+);
+const PublicPortalAspirasiModal = lazy(() =>
+  import('./PublicPortalAspirasiModal').then((m) => ({ default: m.PublicPortalAspirasiModal }))
+);
+const PublicPortalTicketTrackerModal = lazy(() =>
+  import('./PublicPortalTicketTrackerModal').then((m) => ({ default: m.PublicPortalTicketTrackerModal }))
+);
 
 // Section berat dimuat lazy agar halaman awal cepat (Core Web Vitals).
 const PublicPortalCurriculumP5 = lazy(() =>
@@ -293,7 +313,11 @@ export const PublicPortalPage: React.FC = () => {
       <PublicPortalHeadmaster profile={profile} />
 
       {/* 5. Programs / Jurusan */}
-      {programs.length > 0 && <PublicPortalPrograms programs={programs} profile={profile} />}
+      {programs.length > 0 && (
+        <Suspense fallback={null}>
+          <PublicPortalPrograms programs={programs} profile={profile} />
+        </Suspense>
+      )}
 
       {/* 6. Etalase Projek P5 & Struktur Kurikulum KOSP */}
       <Suspense fallback={null}>
@@ -343,18 +367,28 @@ export const PublicPortalPage: React.FC = () => {
       </Suspense>
 
       {/* 11. Articles & News */}
-      <PublicPortalArticles
-        articles={articles}
-        achievements={achievements}
-        tenantSlug={resolvedSlug}
-        onSelectArticle={handleSelectArticle}
-      />
+      <Suspense fallback={null}>
+        <PublicPortalArticles
+          articles={articles}
+          achievements={achievements}
+          tenantSlug={resolvedSlug}
+          onSelectArticle={handleSelectArticle}
+        />
+      </Suspense>
 
       {/* 11. Staff & Teachers Directory */}
-      {staff.length > 0 && <PublicPortalStaff staff={staff} />}
+      {staff.length > 0 && (
+        <Suspense fallback={null}>
+          <PublicPortalStaff staff={staff} />
+        </Suspense>
+      )}
 
       {/* 12. Facilities Showcase */}
-      {facilities.length > 0 && <PublicPortalFacilities facilities={facilities} />}
+      {facilities.length > 0 && (
+        <Suspense fallback={null}>
+          <PublicPortalFacilities facilities={facilities} />
+        </Suspense>
+      )}
 
       {/* 13. Footer */}
       <PublicPortalFooter
@@ -363,40 +397,60 @@ export const PublicPortalPage: React.FC = () => {
         onNavigate={handleNavigate}
       />
 
-      {/* 14. Interactive Modals */}
-      <PublicPortalVerifyModal
-        isOpen={verifyModalOpen}
-        onClose={() => setVerifyModalOpen(false)}
-        tenantSlug={resolvedSlug}
-      />
+      {/* 14. Interactive Modals (Lazy-mounted on demand) */}
+      {verifyModalOpen && (
+        <Suspense fallback={null}>
+          <PublicPortalVerifyModal
+            isOpen={verifyModalOpen}
+            onClose={() => setVerifyModalOpen(false)}
+            tenantSlug={resolvedSlug}
+          />
+        </Suspense>
+      )}
 
-      <PublicPortalGraduationModal
-        isOpen={graduationModalOpen}
-        onClose={() => setGraduationModalOpen(false)}
-        tenantSlug={resolvedSlug}
-        schoolName={profile.nama}
-      />
+      {graduationModalOpen && (
+        <Suspense fallback={null}>
+          <PublicPortalGraduationModal
+            isOpen={graduationModalOpen}
+            onClose={() => setGraduationModalOpen(false)}
+            tenantSlug={resolvedSlug}
+            schoolName={profile.nama}
+          />
+        </Suspense>
+      )}
 
-      <PublicPortalGuestBookModal
-        isOpen={guestBookModalOpen}
-        onClose={() => setGuestBookModalOpen(false)}
-        tenantSlug={resolvedSlug}
-        schoolName={profile.nama}
-      />
+      {guestBookModalOpen && (
+        <Suspense fallback={null}>
+          <PublicPortalGuestBookModal
+            isOpen={guestBookModalOpen}
+            onClose={() => setGuestBookModalOpen(false)}
+            tenantSlug={resolvedSlug}
+            schoolName={profile.nama}
+          />
+        </Suspense>
+      )}
 
-      <PublicPortalAspirasiModal
-        isOpen={aspirasiModalOpen}
-        onClose={() => setAspirasiModalOpen(false)}
-        tenantSlug={resolvedSlug}
-        schoolName={profile.nama}
-      />
+      {aspirasiModalOpen && (
+        <Suspense fallback={null}>
+          <PublicPortalAspirasiModal
+            isOpen={aspirasiModalOpen}
+            onClose={() => setAspirasiModalOpen(false)}
+            tenantSlug={resolvedSlug}
+            schoolName={profile.nama}
+          />
+        </Suspense>
+      )}
 
-      <PublicPortalTicketTrackerModal
-        isOpen={ticketTrackerModalOpen}
-        onClose={() => setTicketTrackerModalOpen(false)}
-        slug={resolvedSlug}
-        schoolName={profile.nama}
-      />
+      {ticketTrackerModalOpen && (
+        <Suspense fallback={null}>
+          <PublicPortalTicketTrackerModal
+            isOpen={ticketTrackerModalOpen}
+            onClose={() => setTicketTrackerModalOpen(false)}
+            slug={resolvedSlug}
+            schoolName={profile.nama}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

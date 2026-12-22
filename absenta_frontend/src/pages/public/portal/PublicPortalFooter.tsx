@@ -47,6 +47,8 @@ export const PublicPortalFooter: React.FC<PublicPortalFooterProps> = ({
                 <img
                   src={resolveProfilePhotoUrl(profile.logo_url)}
                   alt={profile.nama}
+                  loading="lazy"
+                  decoding="async"
                   className="w-12 h-12 rounded-xl object-contain bg-white p-1"
                 />
               ) : (

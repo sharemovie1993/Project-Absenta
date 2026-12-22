@@ -84,6 +84,8 @@ export const PublicPortalHero: React.FC<PublicPortalHeroProps> = ({
         <img
           src={heroImage}
           alt={profile.nama}
+          fetchPriority="high"
+          decoding="async"
           className="w-full h-full object-cover opacity-25 scale-105 filter blur-[1px] animate-pulse-slow"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/80 to-transparent" />

@@ -88,6 +88,8 @@ export const PublicPortalStaff: React.FC<PublicPortalStaffProps> = ({ staff }) =
                   <img
                     src={resolveProfilePhotoUrl(member.foto)}
                     alt={member.nama_guru}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover object-top"
                   />
                 ) : (

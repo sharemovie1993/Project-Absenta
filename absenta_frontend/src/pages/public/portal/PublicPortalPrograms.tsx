@@ -66,6 +66,8 @@ export const PublicPortalPrograms: React.FC<PublicPortalProgramsProps> = ({ prog
                         <img
                           src={resolvedLogo}
                           alt={`Logo ${prog.nama}`}
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-contain group-hover:scale-105 transition-transform"
                         />
                       </div>

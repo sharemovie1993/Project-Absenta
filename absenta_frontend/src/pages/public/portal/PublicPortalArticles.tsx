@@ -119,6 +119,8 @@ export const PublicPortalArticles: React.FC<PublicPortalArticlesProps> = ({
                             : 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=800&q=80'
                         }
                         alt={art.title}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                       <span

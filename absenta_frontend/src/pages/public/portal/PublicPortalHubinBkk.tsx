@@ -433,6 +433,8 @@ export const PublicPortalHubinBkk: React.FC<PublicPortalHubinBkkProps> = ({
                     <img
                       src={resolveProfilePhotoUrl(m.logo_url)}
                       alt={m.nama}
+                      loading="lazy"
+                      decoding="async"
                       className="w-12 h-12 object-contain filter grayscale hover:grayscale-0 transition-all"
                     />
                   ) : (

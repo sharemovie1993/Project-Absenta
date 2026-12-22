@@ -67,6 +67,8 @@ export const PublicPortalHeadmaster: React.FC<PublicPortalHeadmasterProps> = ({ 
               <img
                 src={fotoKepsek}
                 alt={kepsekName}
+                loading="lazy"
+                decoding="async"
                 className="w-full h-full object-cover object-top hover:scale-105 transition-transform duration-300"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-slate-900/40 via-transparent to-transparent" />
