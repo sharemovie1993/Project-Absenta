@@ -1,5 +1,3 @@
-import * as XLSX from 'xlsx';
-
 export interface RawExcelRow {
   NO?: number | string;
   NIS?: number | string;
@@ -190,7 +188,7 @@ export interface ParsedWorkbookResult {
  * Membaca file Excel dan mengembalikan daftar sheet serta baris dari sheet yang dipilih
  */
 export async function parseExcelWorkbook(file: File, targetSheetName?: string): Promise<ParsedWorkbookResult> {
-  const buffer = await file.arrayBuffer();
+  const [XLSX, buffer] = await Promise.all([import('xlsx'), file.arrayBuffer()]);
   const wb = XLSX.read(buffer, { type: 'array' });
   const sheetNames = wb.SheetNames;
 

@@ -7,7 +7,6 @@ import { SectionCard } from '../../components/ui/SectionCard';
 import { InfraErrorBoundary } from '@/components/superadmin/infra/InfraErrorBoundary';
 import React, { useEffect, useState, useMemo, useCallback, Suspense, lazy } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import * as XLSX from 'xlsx';
 import api from '../../lib/axiosInstance';
 import Table from '../../components/ui/Table';
 import type { Column } from '../../components/ui/Table';
@@ -362,7 +361,7 @@ const Accounting: React.FC<AccountingProps> = React.memo(({ hideLayout = false }
         return sum;
     }, [savingCategories, visibleColumns, hasLoans, showLoans]);
 
-    const handleExportExcel = useCallback((filteredData?: PayrollItem[]) => {
+    const handleExportExcel = useCallback(async (filteredData?: PayrollItem[]) => {
         setIsExporting(true);
         try {
             const targetData = filteredData && filteredData.length > 0 ? filteredData : (payrollData || []);
@@ -470,6 +469,7 @@ const Accounting: React.FC<AccountingProps> = React.memo(({ hideLayout = false }
                 totalRow
             ];
             
+            const XLSX = await import('xlsx');
             const workbook = XLSX.utils.book_new();
             const worksheet = XLSX.utils.aoa_to_sheet(worksheetData);
             

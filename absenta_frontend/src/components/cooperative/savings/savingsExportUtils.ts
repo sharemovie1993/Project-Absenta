@@ -1,6 +1,5 @@
 import XLSX from 'xlsx-js-style';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import type { jsPDF as JsPDFInstance } from 'jspdf';
 import toast from 'react-hot-toast';
 import api from '../../../lib/axiosInstance';
 import {
@@ -13,7 +12,7 @@ import {
 } from '../../../utils/cooperative/coopDocUtils';
 import type { Saving, Transaction } from './types';
 
-interface AutoTableDoc extends jsPDF {
+interface AutoTableDoc extends JsPDFInstance {
   lastAutoTable?: {
     finalY: number;
   };
@@ -151,6 +150,7 @@ export const printThermalSlip = async (txData: PrintThermalSlipData, operatorNam
       console.warn('Failed to load coop settings for slip', e);
     }
 
+    const { jsPDF } = await import('jspdf');
     const doc = new jsPDF({
       orientation: 'p',
       unit: 'mm',
@@ -287,6 +287,7 @@ export const printUnifiedThermalSlip = async (data: PrintUnifiedThermalSlipData)
       console.warn('Failed to load coop settings for slip', e);
     }
 
+    const { jsPDF } = await import('jspdf');
     const calculatedHeight = Math.max(120, 95 + data.items.length * 9);
     const doc = new jsPDF({
       orientation: 'p',
@@ -634,6 +635,10 @@ export const exportTransactions = async (
         base64Logo = await getBase64ImageFromUrl(absoluteLogoUrl);
       }
 
+      const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+        import('jspdf'),
+        import('jspdf-autotable'),
+      ]);
       const doc = new jsPDF('p', 'mm', 'a4');
       let startY = drawCoopPDFHeader(doc, coopSettings, base64Logo, 15);
       doc.setFont('Helvetica', 'bold');
@@ -793,6 +798,10 @@ export const exportSingleSavingPdf = async (saving: Saving, logoUrl?: string) =>
     const res = await api.get(`/cooperative/savings/${saving.id}`);
     const targetTransactions: Transaction[] = res.data.transactions || [];
 
+    const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+      import('jspdf'),
+      import('jspdf-autotable'),
+    ]);
     const doc = new jsPDF('p', 'mm', 'a4');
     const effectiveLogo = coopLogoUrl || logoUrl;
 
@@ -971,6 +980,10 @@ export const exportAllSavingsPdf = async (saving: Saving, savingsList: Saving[],
     const bendaharaName = coopSettings.signatures.bendahara || 'Bendahara';
     const ketuaName = coopSettings.signatures.ketua || 'Ketua';
 
+    const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+      import('jspdf'),
+      import('jspdf-autotable'),
+    ]);
     const doc = new jsPDF('p', 'mm', 'a4');
     const effectiveLogo = coopLogoUrl || logoUrl;
 

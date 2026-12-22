@@ -7,8 +7,6 @@ import {
   PrintHeader,
   usePrintHeaderData,
 } from '@/components/ui/PrintHeader';
-import html2canvas from 'html2canvas-pro';
-import { jsPDF } from 'jspdf';
 import { toast } from 'react-hot-toast';
 import { placeCanvasProportionallyOnPdf } from '@/utils/print/capturePrintSheetsToPdf';
 import { SlidersHorizontal, UserCheck, RotateCcw, X } from 'lucide-react';
@@ -305,6 +303,10 @@ export const RekapPresensiPklPrintModal: React.FC<RekapPresensiPklPrintModalProp
         return;
       }
 
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import('html2canvas-pro'),
+        import('jspdf'),
+      ]);
       const isLandscape = orientation === 'landscape';
       const pdf = new jsPDF({
         orientation: isLandscape ? 'landscape' : 'portrait',

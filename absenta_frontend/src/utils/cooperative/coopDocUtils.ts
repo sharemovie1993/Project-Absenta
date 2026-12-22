@@ -1,4 +1,4 @@
-import { jsPDF } from 'jspdf';
+import type { jsPDF } from 'jspdf';
 import api from '../../lib/axiosInstance';
 import toast from 'react-hot-toast';
 

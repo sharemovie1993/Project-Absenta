@@ -8,8 +8,6 @@ import { useQuery } from '@tanstack/react-query';
 import { getStrukturTree, getStrukturList } from '@/api/academic/strukturOrganisasi.api';
 import { sekolahApi } from '@/api/academic/sekolah.api';
 import { useCapabilities } from '@/hooks/useCapabilities';
-import html2canvas from 'html2canvas-pro';
-import { jsPDF } from 'jspdf';
 import { toast } from 'react-hot-toast';
 import { Edit3, RotateCcw, Layers } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -85,6 +83,10 @@ export async function exportStrukturKurikulumPdf({
     }
     await new Promise((r) => setTimeout(r, 120));
 
+    const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+      import('html2canvas-pro'),
+      import('jspdf'),
+    ]);
     const pdf = new jsPDF({
       orientation: 'portrait',
       unit: 'mm',

@@ -12,8 +12,6 @@ import { sekolahApi } from '@/api/academic/sekolah.api';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useTahunPelajaranOptions } from '@/hooks/useTahunPelajaranOptions';
 import { useSemesterOptions } from '@/hooks/useSemesterOptions';
-import html2canvas from 'html2canvas-pro';
-import { jsPDF } from 'jspdf';
 import { toast } from 'react-hot-toast';
 import { Edit3, RotateCcw } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -430,6 +428,10 @@ export const DistribusiJamPelajaranPrintModal: React.FC<DistribusiJamPelajaranPr
         return;
       }
 
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import('html2canvas-pro'),
+        import('jspdf'),
+      ]);
       const pdf = new jsPDF({
         orientation: 'portrait',
         unit: 'mm',

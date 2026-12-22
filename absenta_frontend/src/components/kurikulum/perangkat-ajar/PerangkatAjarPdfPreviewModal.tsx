@@ -6,8 +6,6 @@ import { SendDocumentWaButton } from '../../ui/SendDocumentWaModal';
 import { useAuthStore } from '../../../store/authStore';
 import { sekolahApi, type Sekolah } from '../../../api/academic/sekolah.api';
 import { getTenantById } from '../../../api/tenants.api';
-import html2canvas from 'html2canvas-pro';
-import { jsPDF } from 'jspdf';
 import { toast } from 'sonner';
 
 

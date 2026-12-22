@@ -1,6 +1,5 @@
 import React from 'react';
-import { jsPDF } from 'jspdf';
-import html2canvas from 'html2canvas-pro';
+import type { jsPDF as JsPDFInstance } from 'jspdf';
 import {
   SertifikatPklPrintData,
   buildSidangAspectRows,
@@ -737,7 +736,7 @@ export const SertifikatPklModernBackSheet: React.FC<SertifikatModernRenderProps>
  * True WYSIWYG 300-DPI PDF Exporter for Modern & Custom Blanko certificate sheets.
  * Captures every `.cert-modern-page` inside `containerEl` into an A4 Landscape PDF.
  */
-export async function exportSertifikatDomToPdf(containerEl: HTMLElement): Promise<jsPDF> {
+export async function exportSertifikatDomToPdf(containerEl: HTMLElement): Promise<JsPDFInstance> {
   const pages = Array.from(containerEl.querySelectorAll<HTMLElement>('.cert-modern-page'));
   if (pages.length === 0) {
     throw new Error('Elemen halaman sertifikat tidak ditemukan untuk ekspor PDF.');
@@ -760,6 +759,10 @@ export async function exportSertifikatDomToPdf(containerEl: HTMLElement): Promis
   }
   await new Promise<void>((resolve) => setTimeout(resolve, 120));
 
+  const [{ jsPDF }, { default: html2canvas }] = await Promise.all([
+    import('jspdf'),
+    import('html2canvas-pro'),
+  ]);
   const doc = new jsPDF({
     orientation: 'landscape',
     unit: 'mm',

@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import * as XLSX from 'xlsx';
 import {
   History,
   X,
@@ -78,11 +77,12 @@ export const CbtRemedialHistoryModal: React.FC<CbtRemedialHistoryModalProps> = (
 
   if (!isOpen || !remedialJadwalId) return null;
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     if (!data || filteredRows.length === 0) {
       toast.info('Tidak ada data untuk diekspor.');
       return;
     }
+    const XLSX = await import('xlsx');
     const exportRows = filteredRows.map((r, i) => ({
       No: i + 1,
       NIS: r.nis,

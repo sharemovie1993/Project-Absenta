@@ -1,5 +1,3 @@
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import { drawKopSurat } from '../../../utils/print/pdfGeneric';
 import type { AsesmenSiswa } from '../../../api/bpbk.api';
 import type { Tenant } from '../../../api/tenants.api';
@@ -14,7 +12,7 @@ interface Student {
   };
 }
 
-export function printAsesmenBlankSheet(
+export async function printAsesmenBlankSheet(
   tenantInfo: Tenant | null,
   sekolah: Sekolah | null,
   logoDaerahBase64: string | null,
@@ -23,6 +21,10 @@ export function printAsesmenBlankSheet(
   printKelas: string,
   printSiswa: Student | null
 ) {
+  const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+    import('jspdf'),
+    import('jspdf-autotable'),
+  ]);
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -349,7 +351,7 @@ export function printAsesmenBlankSheet(
   window.open(blobUrl, '_blank');
 }
 
-export function printAsesmenResult(
+export async function printAsesmenResult(
   tenantInfo: Tenant | null,
   sekolah: Sekolah | null,
   logoDaerahBase64: string | null,
@@ -357,6 +359,7 @@ export function printAsesmenResult(
   item: AsesmenSiswa,
   userFullname: string
 ) {
+  const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',

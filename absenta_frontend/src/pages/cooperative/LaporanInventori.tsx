@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState, lazy, Suspense } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
-import * as XLSX from 'xlsx';
 import api from '../../lib/axiosInstance';
 import { AcademicPageLayout } from '../../components/academic/AcademicPageLayout';
 import { SectionCard, Card, Button } from '../../components/ui';
@@ -146,10 +145,11 @@ const LaporanInventori: React.FC<LaporanInventoriProps> = React.memo(({ hideLayo
 
   // ─── Export Excel ────────────────────────────────────────────────────────
 
-  const exportStockExcel = () => {
+  const exportStockExcel = async () => {
     if (isExporting) return;
     try {
       setIsExporting(true);
+      const XLSX = await import('xlsx');
       const parsed = inventoryFilterSchema.safeParse({ categoryFilter, lowStockOnly });
       const rows = (filteredStockItems ?? [])?.map((item, idx) => ({
         'No': idx + 1, 'Kode': item.code, 'Nama Produk': item.name,
@@ -170,10 +170,11 @@ const LaporanInventori: React.FC<LaporanInventoriProps> = React.memo(({ hideLayo
     }
   };
 
-  const exportValuationExcel = () => {
+  const exportValuationExcel = async () => {
     if (isExporting) return;
     try {
       setIsExporting(true);
+      const XLSX = await import('xlsx');
       const rows = (valuationRows ?? [])?.map((r, idx) => ({
         'No': idx + 1, 'Kategori': r.category, 'Jumlah SKU': r.sku,
         'Total Stok (pcs)': r.totalStock, 'Total Nilai Modal (Rp)': r.totalValue,
@@ -192,10 +193,11 @@ const LaporanInventori: React.FC<LaporanInventoriProps> = React.memo(({ hideLayo
     }
   };
 
-  const exportPurchasesExcel = () => {
+  const exportPurchasesExcel = async () => {
     if (isExporting) return;
     try {
       setIsExporting(true);
+      const XLSX = await import('xlsx');
       const rows = (purchaseRows ?? [])?.map((r, idx) => ({
         'No': idx + 1,
         'Tanggal': formatDate(r.date, { day: '2-digit', month: 'short', year: 'numeric' }),

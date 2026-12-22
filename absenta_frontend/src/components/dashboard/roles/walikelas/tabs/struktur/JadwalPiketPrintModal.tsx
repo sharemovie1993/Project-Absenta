@@ -5,8 +5,6 @@ import {
   PrintHeader,
   usePrintHeaderData,
 } from '@/components/ui/PrintHeader';
-import html2canvas from 'html2canvas-pro';
-import { jsPDF } from 'jspdf';
 import { toast } from 'sonner';
 import { SlidersHorizontal, UserCheck, RotateCcw, X } from 'lucide-react';
 import type { PiketDaySlot } from './strukturTypes';
@@ -190,6 +188,10 @@ export const JadwalPiketPrintModal: React.FC<JadwalPiketPrintModalProps> = ({
         return;
       }
 
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import('html2canvas-pro'),
+        import('jspdf'),
+      ]);
       const canvas = await html2canvas(sheetElement, {
         scale: 2,
         useCORS: true,

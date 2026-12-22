@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import * as XLSX from 'xlsx';
 import {
   AlertTriangle,
   BarChart3,
@@ -211,7 +210,8 @@ export const SaranManagePanel: React.FC<SaranManagePanelProps> = React.memo(
       }
     };
 
-    const handleExportExcel = () => {
+    const handleExportExcel = async () => {
+      const XLSX = await import('xlsx');
       const rows = inboxItems?.map((it, i) => {
         const schema = it.Kotak?.form_schema || [];
         const jawabanSummary =

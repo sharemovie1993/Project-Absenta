@@ -1,5 +1,4 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import * as XLSX from 'xlsx';
 import { 
   Printer, 
   Download, 
@@ -114,7 +113,8 @@ export const TrialBalanceSection: React.FC<TrialBalanceSectionProps> = React.mem
   }, []);
 
   // Handler Ekspor Excel Neraca Saldo
-  const handleExportExcel = useCallback(() => {
+  const handleExportExcel = useCallback(async () => {
+    const XLSX = await import('xlsx');
     const rows = filteredAccounts.map((acc, idx) => ({
       'No.': idx + 1,
       'Kode Akun': acc.code,

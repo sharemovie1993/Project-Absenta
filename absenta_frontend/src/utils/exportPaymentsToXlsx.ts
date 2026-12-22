@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx';
 import type { PaymentRecord } from '../types/payments';
 import type { Invoice } from '../types/invoice';
 import type { TenantItem } from '../api/user.api';
@@ -19,11 +18,11 @@ interface ExportData {
   'Updated Pada': string;
 }
 
-export const exportPaymentsToXlsx = (
+export const exportPaymentsToXlsx = async (
   payments: PaymentRecord[],
   invoices: Invoice[],
   tenants: TenantItem[]
-): void => {
+): Promise<void> => {
   // 1. Prepare Data
   const data: ExportData[] = payments.map((payment) => {
     // Try to find the invoice related to this payment
@@ -95,6 +94,7 @@ export const exportPaymentsToXlsx = (
   });
 
   // 2. Create Worksheet
+  const XLSX = await import('xlsx');
   const worksheet = XLSX.utils.json_to_sheet(data);
 
   // 3. Create Workbook

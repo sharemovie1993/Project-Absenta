@@ -1,8 +1,6 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { UniversalDocumentModal, usePrintHeaderData } from '@/components/ui/PrintHeader';
-import html2canvas from 'html2canvas-pro';
-import { jsPDF } from 'jspdf';
 import { toast } from 'react-hot-toast';
 import { SlidersHorizontal } from 'lucide-react';
 import { KunjunganPrintSignersDrawer } from './KunjunganPrintSignersDrawer';
@@ -266,6 +264,10 @@ export const KunjunganMitraPrintModal: React.FC<KunjunganMitraPrintModalProps> =
         return;
       }
 
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import('html2canvas-pro'),
+        import('jspdf'),
+      ]);
       const pdf = new jsPDF({
         orientation: 'portrait',
         unit: 'mm',

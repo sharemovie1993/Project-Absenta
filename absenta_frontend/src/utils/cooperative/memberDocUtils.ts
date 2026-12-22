@@ -1,7 +1,6 @@
 // @ts-ignore
 import XLSX from 'xlsx-js-style';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import type { jsPDF as JsPDFInstance } from 'jspdf';
 import QRCode from 'qrcode';
 import toast from 'react-hot-toast';
 
@@ -15,7 +14,7 @@ import {
 import { generateImportTemplate } from '../export.utils';
 import type { ExcelColumnConfig } from '../export.utils';
 
-interface AutoTableJsPDF extends jsPDF {
+interface AutoTableJsPDF extends JsPDFInstance {
   lastAutoTable?: {
     finalY: number;
   };
@@ -81,6 +80,10 @@ export const handleExportPdf = async (members: Member[], subscription: any) => {
     const ketuaName = coopSettings.signatures.ketua;
     const kepsekName = coopSettings.signatures.kepsek;
 
+    const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+      import('jspdf'),
+      import('jspdf-autotable'),
+    ]);
     const doc = new jsPDF('l', 'mm', 'a4');
     const schoolLogo = (subscription as { logo_url?: string } | null)?.logo_url || '/logo.png';
     const effectiveLogo = coopLogoUrl || schoolLogo;
@@ -268,6 +271,10 @@ export const handleExportSinglePdf = async (m: Member, subscription: any) => {
     const ketuaName = coopSettings.signatures.ketua;
     const kepsekName = coopSettings.signatures.kepsek;
 
+    const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+      import('jspdf'),
+      import('jspdf-autotable'),
+    ]);
     const doc = new jsPDF('p', 'mm', 'a4');
     const schoolLogo = (subscription as { logo_url?: string } | null)?.logo_url || '/logo.png';
     const effectiveLogo = coopLogoUrl || schoolLogo;
@@ -649,6 +656,7 @@ export const handleExportExcel = async (members: Member[]) => {
 
 export const handleDownloadCardPdf = async (m: Member, coopName: string, coopProfile: CoopProfile) => {
   try {
+    const { jsPDF } = await import('jspdf');
     const doc = new jsPDF({
       orientation: 'landscape',
       unit: 'mm',
@@ -792,6 +800,7 @@ export const handleDownloadBulkCardsPdf = async (params: {
   const toastId = toast.loading(`Sedang memproses ${filteredMembers.length} kartu anggota...`);
 
   try {
+    const { jsPDF } = await import('jspdf');
     const doc = new jsPDF({
       orientation: 'landscape',
       unit: 'mm',
