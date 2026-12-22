@@ -63,6 +63,7 @@ export const CAPABILITY_DOMAIN_MAP: Record<string, string> = {
   "correspondence.inbox.manage": "ORGANIZATIONAL",
   "correspondence.outbox.view": "ORGANIZATIONAL",
   "correspondence.outbox.manage": "ORGANIZATIONAL",
+  "correspondence.template.view": "ORGANIZATIONAL",
   "correspondence.template.manage": "ORGANIZATIONAL",
   "documents.view.list": "ORGANIZATIONAL",
   "documents.view.detail": "ORGANIZATIONAL",

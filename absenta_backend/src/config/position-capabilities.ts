@@ -128,7 +128,14 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     // Surat Keluar & Template Dinas
     'correspondence.outbox.view',
     'correspondence.outbox.manage',
+    'correspondence.template.view',
     'correspondence.template.manage',
+
+    // Referensi Data Siswa, Guru & Profil Sekolah (Auto-isi Surat & Kop Resmi)
+    'core.sekolah.view.profile',
+    'academic.students.view.list',
+    'academic.students.view.detail',
+    'academic.teachers.view.list',
 
     // Pengarsipan Dokumen Digital
     'documents.view.list',
@@ -937,6 +944,8 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'correspondence.outbox.view',
     'correspondence.outbox.manage',
     'correspondence.outbox.sign',           // TTD Resmi Surat Dinas
+    'correspondence.template.view',
+    'correspondence.template.manage',
 
     // Data Induk Siswa & Guru
     'academic.students.view.list', 'academic.students.view.detail', 'academic.students.create', 'academic.students.update', 'academic.students.delete', 'academic.students.manage',
@@ -996,6 +1005,7 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'correspondence.inbox.view',
     'correspondence.outbox.view',
     'correspondence.outbox.sign',           // ✍️ Penandatanganan Elektronik Kepsek
+    'correspondence.template.view',
 
     // Konfigurasi & Persetujuan Kalender Akademik & Transisi Siswa
     'academic.years.view.list', 'academic.years.view.detail', 'academic.years.create', 'academic.years.update', 'academic.years.set.active',

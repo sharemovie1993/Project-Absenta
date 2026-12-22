@@ -3,18 +3,25 @@ import { requireCapability } from '../../../middlewares/requireCapability';
 import { determineDataScope } from '@/middlewares/dataScope';
 
 export async function templateSuratRoutes(fastify: any) {
+  const canReadTemplate = [
+    'correspondence.template.view',
+    'correspondence.template.manage',
+    'correspondence.outbox.view',
+    'correspondence.outbox.manage',
+  ];
+
   // Daftar variabel sistem (referensi untuk UI builder)
   fastify.get('/system-variables', {
-    preHandler: [requireCapability('correspondence.template.view'), determineDataScope()]
+    preHandler: [requireCapability(canReadTemplate), determineDataScope()]
   }, TemplateSuratController.getSystemVariables);
 
   // CRUD Template
   fastify.get('/', {
-    preHandler: [requireCapability('correspondence.template.view'), determineDataScope()]
+    preHandler: [requireCapability(canReadTemplate), determineDataScope()]
   }, TemplateSuratController.getAll);
 
   fastify.get('/:id', {
-    preHandler: [requireCapability('correspondence.template.view'), determineDataScope()]
+    preHandler: [requireCapability(canReadTemplate), determineDataScope()]
   }, TemplateSuratController.getById);
 
   fastify.post('/', {
@@ -31,7 +38,7 @@ export async function templateSuratRoutes(fastify: any) {
 
   // Render template dengan variabel
   fastify.post('/render', {
-    preHandler: [requireCapability('correspondence.template.view'), determineDataScope()]
+    preHandler: [requireCapability(canReadTemplate), determineDataScope()]
   }, TemplateSuratController.render);
 
   // Seed bank template surat sekolah siap pakai
