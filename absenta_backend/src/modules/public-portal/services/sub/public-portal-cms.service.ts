@@ -19,6 +19,7 @@ const VALID_DIVISIONS: readonly ArticleDivisionSource[] = [
   'SARPRAS',
   'BPBK',
   'KAPROG',
+  'EKSKUL',
   'TU',
   'KEPSEK',
 ];

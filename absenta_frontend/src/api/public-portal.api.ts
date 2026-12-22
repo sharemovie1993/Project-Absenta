@@ -167,6 +167,7 @@ export type ArticleDivisionSource =
   | 'SARPRAS'
   | 'BPBK'
   | 'KAPROG'
+  | 'EKSKUL'
   | 'TU'
   | 'KEPSEK';
 

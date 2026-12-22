@@ -69,6 +69,11 @@ export const DIVISION_META: Record<
     defaultAuthor: 'Ketua Program Keahlian',
     badgeClass: 'bg-teal-100 text-teal-700 border-teal-200',
   },
+  EKSKUL: {
+    label: 'Ekstrakurikuler & Jurnalistik',
+    defaultAuthor: 'Pembina Ekstrakurikuler',
+    badgeClass: 'bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200',
+  },
   TU: {
     label: 'Tata Usaha',
     defaultAuthor: 'Tata Usaha Sekolah',

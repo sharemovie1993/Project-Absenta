@@ -10,10 +10,10 @@ function mapStrukturCodeToDivision(code: string): ArticleDivisionSource | null {
   if (c === 'KEPALA_SEKOLAH') return 'KEPSEK';
   if (c.includes('HUBIN') || c.includes('BKK') || c.includes('PKL')) return 'HUBIN';
   if (c.includes('KURIKULUM')) return 'KURIKULUM';
+  if (c.includes('ESKUL') || c.includes('EKSKUL')) return 'EKSKUL';
   if (
     c.includes('KESISWAAN') ||
     c.includes('OSIS') ||
-    c.includes('EKSKUL') ||
     c.includes('TARUNA') ||
     c.includes('EKOLOGI') ||
     c.includes('DHUHA')

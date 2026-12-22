@@ -616,6 +616,8 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'attendance.sessions.view.list',
     'attendance.sessions.create',
     'attendance.sessions.update',
+    // Pengajuan Draft Berita Kegiatan Eskul (ACC Humas)
+    'public.portal.articles.manage',
     'attendance.sessions.tap',
 
     // Pencatatan Prestasi Lomba

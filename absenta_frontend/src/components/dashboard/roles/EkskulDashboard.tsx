@@ -15,6 +15,7 @@ import {
   GitBranch,
   BookOpen,
   Trophy,
+  Newspaper,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
@@ -40,6 +41,9 @@ const EkskulAnggotaTab = lazy(() => import('./ekskul/tabs/EkskulAnggotaTab').the
 const EkskulNilaiTab = lazy(() => import('./ekskul/tabs/EkskulNilaiTab').then((m) => ({ default: m.EkskulNilaiTab })));
 const EkskulJadwalTab = lazy(() => import('./ekskul/tabs/EkskulJadwalTab').then((m) => ({ default: m.EkskulJadwalTab })));
 const EkskulRekapTab = lazy(() => import('./ekskul/tabs/EkskulRekapTab').then((m) => ({ default: m.EkskulRekapTab })));
+const WebSekolahBeritaView = lazy(() =>
+  import('@/components/management/web-sekolah/WebSekolahBeritaView').then((m) => ({ default: m.WebSekolahBeritaView }))
+);
 const PrestasiView = lazy(() =>
   import('@/components/kesiswaan/prestasi').then((m) => ({ default: m.PrestasiView }))
 );
@@ -67,7 +71,7 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const subtabParam = searchParams.get('subtab') as EkskulTabId | null;
 
-  const validTabs: EkskulTabId[] = ['ringkasan', 'struktur', 'jurnal_proker', 'anggota', 'nilai', 'prestasi', 'jadwal', 'aturan_presensi', 'rekap'];
+  const validTabs: EkskulTabId[] = ['ringkasan', 'struktur', 'jurnal_proker', 'anggota', 'nilai', 'prestasi', 'jadwal', 'aturan_presensi', 'rekap', 'berita_web'];
   const [selectedPrestasiEskulId, setSelectedPrestasiEskulId] = useState<string | null>(null);
 
   // Mobile Filter Collapsible State
@@ -294,6 +298,7 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
       { id: 'jadwal', label: 'Jadwal', shortLabel: 'Jadwal', icon: Calendar, badge: stats.total_pembina },
       { id: 'aturan_presensi', label: 'Aturan Presensi Guru', shortLabel: 'Aturan Guru', icon: Shield },
       { id: 'rekap', label: 'Cetak', shortLabel: 'Cetak', icon: Printer },
+      { id: 'berita_web', label: 'Berita Web', shortLabel: 'Berita Web', icon: Newspaper },
     ],
     [stats.total_anggota, stats.total_pembina]
   );
@@ -313,6 +318,7 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
       case 'jadwal': return 'Jadwal Latihan';
       case 'aturan_presensi': return 'Aturan Presensi Guru Eskul';
       case 'rekap': return 'Cetak Nilai';
+      case 'berita_web': return 'Berita Web Sekolah (Ekskul & Jurnalistik)';
       default: return 'Beranda';
     }
   }, [activeTab]);
@@ -604,6 +610,24 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
                 <EkskulRekapTab
                   tpTahun={tpTahun}
                   semesterNama={semesterNama}
+                />
+              </div>
+            )}
+
+            {visitedTabs.has('berita_web') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'berita_web'}
+                className={cn('w-full min-w-0', activeTab === 'berita_web' ? 'block' : 'hidden')}
+              >
+                <WebSekolahBeritaView
+                  divisionScope="EKSKUL"
+                  unitLabel={
+                    stats.kegiatan_aktif?.[0]?.nama
+                      ? `Ekskul ${stats.kegiatan_aktif[0].nama}`
+                      : undefined
+                  }
+                  hideLayout={true}
                 />
               </div>
             )}
