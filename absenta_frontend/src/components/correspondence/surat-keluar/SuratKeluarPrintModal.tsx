@@ -484,44 +484,64 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
         />
 
         {/* 3. Blok Tanda Tangan Resmi SSOT (UniversalDocumentSignatures) */}
-        {signatureMode === 'dual_kuasa' && (
-          <UniversalDocumentSignatures
-            layout="dual_custom"
-            customDate={docData.tanggal_surat}
-            showTitimangsa={true}
-            spacingHeightMm={20}
-            className="mt-8"
-            signerLeft={receiverSigner}
-            signerRight={signers.kepsek}
-            overrideSignerLeft={{
-              headerPrefix: 'Penerima Kuasa,',
-            }}
-            overrideSignerRight={{
-              headerPrefix: 'Pemberi Kuasa,',
-            }}
-          />
-        )}
+        <div
+          className="surat-keluar-signatures-wrap"
+          style={{ fontFamily: "'Times New Roman', Times, Georgia, serif" }}
+        >
+          {signatureMode === 'dual_kuasa' && (
+            <UniversalDocumentSignatures
+              layout="dual_custom"
+              customDate={docData.tanggal_surat}
+              showTitimangsa={true}
+              spacingHeightMm={20}
+              className="mt-8"
+              fontFamilyClass=""
+              signerLeft={receiverSigner}
+              signerRight={signers.kepsek}
+              overrideSignerLeft={{
+                headerPrefix: 'Penerima Kuasa,',
+              }}
+              overrideSignerRight={{
+                headerPrefix: 'Pemberi Kuasa,',
+              }}
+            />
+          )}
 
-        {signatureMode === 'single_kepsek' && (
-          <UniversalDocumentSignatures
-            layout="single_kepsek"
-            customDate={docData.tanggal_surat}
-            showTitimangsa={true}
-            spacingHeightMm={20}
-            className="mt-8"
-          />
-        )}
+          {signatureMode === 'single_kepsek' && (
+            <UniversalDocumentSignatures
+              layout="single_kepsek"
+              customDate={docData.tanggal_surat}
+              showTitimangsa={true}
+              spacingHeightMm={20}
+              className="mt-8"
+              fontFamilyClass=""
+            />
+          )}
+        </div>
 
         <style>{`
+          .surat-keluar-body-content,
+          .surat-keluar-body-content *,
+          .surat-keluar-signatures-wrap,
+          .surat-keluar-signatures-wrap * {
+            font-family: 'Times New Roman', Times, Georgia, serif !important;
+          }
           .surat-keluar-body-content,
           .surat-keluar-body-content p,
           .surat-keluar-body-content div,
           .surat-keluar-body-content td,
           .surat-keluar-body-content th,
           .surat-keluar-body-content li {
-            font-family: 'Times New Roman', Times, Georgia, serif !important;
             font-size: 12pt;
             line-height: 1.55;
+            color: #0f172a;
+          }
+          .surat-keluar-signatures-wrap,
+          .surat-keluar-signatures-wrap p,
+          .surat-keluar-signatures-wrap div,
+          .surat-keluar-signatures-wrap span {
+            font-size: 12pt !important;
+            line-height: 1.45 !important;
             color: #0f172a;
           }
           .surat-keluar-body-content p {
