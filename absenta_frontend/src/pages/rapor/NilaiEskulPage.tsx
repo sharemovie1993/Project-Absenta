@@ -130,6 +130,7 @@ export const NilaiEskulPage: React.FC<NilaiEskulPageProps> = React.memo(({ hideL
   const { data: eskulOptionsData, isLoading: isLoadingOptions } = useQuery({
     queryKey: ['rapor-eskul-options', academicCtx.selectedTahunPelajaran],
     queryFn: () => raporApi.getEskulOptions(),
+    staleTime: 2 * 60 * 1000,
   });
 
   const rawEskulOptions: EskulOptionItem[] = eskulOptionsData?.data?.eskul_options || [];
@@ -231,6 +232,7 @@ export const NilaiEskulPage: React.FC<NilaiEskulPageProps> = React.memo(({ hideL
         semester_id: academicCtx.selectedSemester,
         kelas_id: selectedKelasFilter || undefined,
       }),
+    staleTime: 60 * 1000,
     enabled: Boolean(
       selectedEskul &&
         academicCtx.selectedTahunPelajaran &&

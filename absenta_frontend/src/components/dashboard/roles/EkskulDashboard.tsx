@@ -139,21 +139,25 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
   const { data: eskulListRes, refetch: refetchEskulList } = useQuery({
     queryKey: ['jenis-kegiatan-master-all'],
     queryFn: () => jenisKegiatanMasterApi.getAll({ limit: 200 }),
+    staleTime: 2 * 60 * 1000,
   });
 
   const { data: anggotaRes, refetch: refetchAnggota } = useQuery({
     queryKey: ['anggota-kegiatan-eskul-summary', activeTpId],
     queryFn: () => getAnggotaKegiatanEskul('ALL', activeTpId),
+    staleTime: 60 * 1000,
   });
 
   const { data: pembinaRes, refetch: refetchPembina } = useQuery({
     queryKey: ['pembina-kegiatan-eskul-summary', activeTpId],
     queryFn: () => getPembinaKegiatanEskul('ALL', activeTpId),
+    staleTime: 2 * 60 * 1000,
   });
 
   const { data: jadwalRes, refetch: refetchJadwal } = useQuery({
     queryKey: ['jadwal-kegiatan-summary'],
     queryFn: () => getJadwalKegiatan({ aktif: true }),
+    staleTime: 2 * 60 * 1000,
   });
 
   const handleRefresh = async () => {

@@ -1,5 +1,9 @@
 import { prisma } from '../../../../utils/prisma';
+import { cacheService } from '../../../../utils/cache.service';
 import { cacheInvalidationService } from '../../../../utils/cache-invalidation.service';
+
+const KETARUNAAN_SKEMA_TTL = 300; // 5 menit
+const KETARUNAAN_PROGRESS_TTL = 60; // 1 menit
 
 export interface SkemaConfigPayload {
   tahun_pelajaran_id: string;
@@ -25,6 +29,14 @@ export interface NilaiItemPayload {
 }
 
 export class KetarunaanPenilaianService {
+  async invalidateKetarunaanCache(tenantId: string): Promise<void> {
+    try {
+      await cacheService.deletePattern(`ketarunaan:${tenantId}:*`);
+    } catch {
+      // Abaikan kegagalan invalidasi cache
+    }
+  }
+
   /**
    * Mengambil konfigurasi skema dan bobot penilaian yang berlaku.
    * Prioritas: Khusus Jurusan -> Global Sekolah -> Default Preset.
@@ -38,6 +50,13 @@ export class KetarunaanPenilaianService {
     }
   ) {
     const { tahun_pelajaran_id, semester_id, jurusan_id } = params;
+    const cacheKey = `ketarunaan:${tenantId}:skema:${tahun_pelajaran_id}:${semester_id || 'NULL'}:${jurusan_id || 'GLOBAL'}`;
+    try {
+      const cached = await cacheService.get<any>(cacheKey);
+      if (cached) return cached;
+    } catch {
+      // Lanjutkan ke query database
+    }
 
     // 1. Coba cari konfigurasi khusus jurusan (jika jurusan_id disediakan)
     if (jurusan_id) {
@@ -49,7 +68,10 @@ export class KetarunaanPenilaianService {
           jurusan_id,
         },
       });
-      if (specific) return specific;
+      if (specific) {
+        try { await cacheService.set(cacheKey, specific, KETARUNAAN_SKEMA_TTL); } catch {}
+        return specific;
+      }
     }
 
     // 2. Coba cari konfigurasi global sekolah (jurusan_id is null)
@@ -61,10 +83,13 @@ export class KetarunaanPenilaianService {
         jurusan_id: null,
       },
     });
-    if (globalConfig) return globalConfig;
+    if (globalConfig) {
+      try { await cacheService.set(cacheKey, globalConfig, KETARUNAAN_SKEMA_TTL); } catch {}
+      return globalConfig;
+    }
 
     // 3. Fallback ke Default Preset (Semi Taruna)
-    return {
+    const fallback = {
       tenant_id: tenantId,
       tahun_pelajaran_id,
       semester_id: semester_id || null,
@@ -77,6 +102,8 @@ export class KetarunaanPenilaianService {
       active_sub_aspects: null,
       is_default: true,
     };
+    try { await cacheService.set(cacheKey, fallback, KETARUNAAN_SKEMA_TTL); } catch {}
+    return fallback;
   }
 
   /**
@@ -106,7 +133,7 @@ export class KetarunaanPenilaianService {
     });
 
     if (existing) {
-      return prisma.ketarunaanSkemaConfig.update({
+      const updated = await prisma.ketarunaanSkemaConfig.update({
         where: { id: existing.id },
         data: {
           mode_pelatihan: payload.mode_pelatihan,
@@ -117,9 +144,11 @@ export class KetarunaanPenilaianService {
           active_sub_aspects: payload.active_sub_aspects ?? undefined,
         },
       });
+      await this.invalidateKetarunaanCache(tenantId);
+      return updated;
     }
 
-    return prisma.ketarunaanSkemaConfig.create({
+    const created = await prisma.ketarunaanSkemaConfig.create({
       data: {
         tenant_id: tenantId,
         tahun_pelajaran_id: payload.tahun_pelajaran_id,
@@ -133,6 +162,8 @@ export class KetarunaanPenilaianService {
         active_sub_aspects: payload.active_sub_aspects ?? undefined,
       },
     });
+    await this.invalidateKetarunaanCache(tenantId);
+    return created;
   }
 
   /**
@@ -799,6 +830,8 @@ export class KetarunaanPenilaianService {
       } catch (e) {}
     }
 
+    await this.invalidateKetarunaanCache(tenantId);
+
     return {
       success: true,
       saved_count: results.length,
@@ -955,6 +988,8 @@ export class KetarunaanPenilaianService {
       } catch (e) {}
     }
 
+    await this.invalidateKetarunaanCache(tenantId);
+
     return {
       success: true,
       locked_count: scores.length,
@@ -1060,6 +1095,8 @@ export class KetarunaanPenilaianService {
         });
       } catch (e) {}
     }
+
+    await this.invalidateKetarunaanCache(tenantId);
 
     return { success: true, message: 'Kunci nilai berhasil dibuka' };
   }
@@ -1366,6 +1403,14 @@ export class KetarunaanPenilaianService {
     tenantId: string,
     options?: { startUTC?: Date; endUTC?: Date }
   ) {
+    const cacheKey = `ketarunaan:${tenantId}:progress:${options?.startUTC?.toISOString() || 'NONE'}:${options?.endUTC?.toISOString() || 'NONE'}`;
+    try {
+      const cached = await cacheService.get<any>(cacheKey);
+      if (cached) return cached;
+    } catch {
+      // Lanjutkan ke query database
+    }
+
     const activeTp = await prisma.tahunPelajaran.findFirst({
       where: { tenant_id: tenantId, is_active: true },
       select: { id: true, tahun: true },
@@ -1586,7 +1631,7 @@ export class KetarunaanPenilaianService {
     const rataRataMental =
       tarunaDinilai > 0 ? Number((sumMental / tarunaDinilai).toFixed(1)) : kehadiranLatihanPct;
 
-    return {
+    const progressPayload = {
       academicContext: `TP ${activeTp.tahun} • Semester ${targetSem.nama_semester}`,
       modePelatihan:
         (skemaConfig as any)?.mode_pelatihan === 'FULL_TARUNA' ? 'Full Taruna' : 'Semi Taruna',
@@ -1614,6 +1659,12 @@ export class KetarunaanPenilaianService {
       alpaLatihanCount,
       totalPresensiLatihan,
     };
+    try {
+      await cacheService.set(cacheKey, progressPayload, KETARUNAAN_PROGRESS_TTL);
+    } catch {
+      // Abaikan kegagalan penulisan cache
+    }
+    return progressPayload;
   }
 
   /**
@@ -1759,6 +1810,7 @@ export class KetarunaanPenilaianService {
     } catch {
       // ignore cache invalidation error
     }
+    await this.invalidateKetarunaanCache(tenantId);
 
     return {
       classes_processed: classesProcessed,

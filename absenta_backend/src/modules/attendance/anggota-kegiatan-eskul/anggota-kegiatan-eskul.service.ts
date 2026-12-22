@@ -1,5 +1,16 @@
 import { prisma } from '@/utils/prisma';
+import { cacheService } from '@/utils/cache.service';
 import { resolveUserEskulAccess } from '@/modules/academic/jenis-kegiatan-master/utils/eskul-access.helper';
+
+const ESKUL_MEMBERS_TTL = 120; // 2 menit
+
+async function invalidateEskulMembersCache(tenantId: string): Promise<void> {
+  try {
+    await cacheService.deletePattern(`eskul:${tenantId}:*`);
+  } catch {
+    // Abaikan kegagalan invalidasi cache
+  }
+}
 
 // Cooldown 5 menit per tenant agar sinkronisasi biodata -> AnggotaKegiatanEskul tidak mengeksekusi
 // ratusan query pada setiap request GET (menghemat >99% beban DB saat ratusan siswa membuka tab Ekskul).
@@ -172,6 +183,14 @@ export const anggotaKegiatanEskulService = {
   },
 
   async getMembers(tenantId: string, jenisKegiatanId: string, tahunPelajaranId?: string) {
+    const cacheKey = `eskul:${tenantId}:members:${jenisKegiatanId}:${tahunPelajaranId || 'ALL'}`;
+    try {
+      const cached = await cacheService.get<any>(cacheKey);
+      if (cached) return cached;
+    } catch {
+      // Lanjutkan ke query database
+    }
+
     // Auto-sync any student biodata choices into AnggotaKegiatanEskul table
     await this.syncSiswaBiodataEskul(tenantId);
 
@@ -211,7 +230,7 @@ export const anggotaKegiatanEskulService = {
       }
     });
 
-    return members.map(m => ({
+    const result = members.map(m => ({
       id: m.id,
       siswa_id: m.SiswaAkademik.siswa_id,
       siswa_akademik_id: m.siswa_akademik_id,
@@ -226,6 +245,13 @@ export const anggotaKegiatanEskulService = {
       eskul_nama: m.JenisKegiatanMaster?.nama || '-',
       joined_at: m.created_at,
     }));
+
+    try {
+      await cacheService.set(cacheKey, result, ESKUL_MEMBERS_TTL);
+    } catch {
+      // Abaikan kegagalan penulisan cache
+    }
+    return result;
   },
 
   /**
@@ -304,6 +330,7 @@ export const anggotaKegiatanEskulService = {
     );
 
     const added = results.filter(r => r.status === 'fulfilled').length;
+    await invalidateEskulMembersCache(tenantId);
     return { added, total: siswaAkademikIds.length };
   },
 
@@ -350,6 +377,7 @@ export const anggotaKegiatanEskulService = {
       }
     }
 
+    await invalidateEskulMembersCache(tenantId);
     return { success: true };
   },
 
@@ -470,6 +498,7 @@ export const anggotaKegiatanEskulService = {
       }
     });
 
+    await invalidateEskulMembersCache(tenantId);
     return {
       moved: movedCount,
       skipped: skippedCount,
@@ -615,6 +644,7 @@ export const anggotaKegiatanEskulService = {
       }
     });
 
+    await invalidateEskulMembersCache(tenantId);
     return {
       affected: affectedCount,
       skipped: skippedCount,

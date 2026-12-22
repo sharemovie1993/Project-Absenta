@@ -1,5 +1,8 @@
 import { prisma } from '@/utils/prisma';
+import { cacheService } from '@/utils/cache.service';
 import { anggotaKegiatanEskulService } from '../../attendance/anggota-kegiatan-eskul/anggota-kegiatan-eskul.service';
+
+const ESKUL_GRADES_TTL = 60; // 1 menit
 import { resolveUserEskulAccess } from '../../academic/jenis-kegiatan-master/utils/eskul-access.helper';
 import type { SaveNilaiEskulDto } from './eskul.schema';
 import { RaporFinalizationService } from './rapor-finalization.service';
@@ -74,6 +77,14 @@ export class EskulService {
       kelas_id?: string;
     }
   ) {
+    const cacheKey = `eskul:${tenantId}:grades:${params.jenis_kegiatan_id}:${params.tahun_pelajaran_id}:${params.semester_id}:${params.kelas_id || 'ALL'}`;
+    try {
+      const cached = await cacheService.get<any>(cacheKey);
+      if (cached) return cached;
+    } catch {
+      // Lanjutkan ke query database
+    }
+
     // 1. Pastikan sinkronisasi pilihan eskul dari biodata siswa berjalan
     await anggotaKegiatanEskulService.syncSiswaBiodataEskul(tenantId).catch(() => {});
 
@@ -180,7 +191,7 @@ export class EskulService {
       })
       .filter((m): m is NonNullable<typeof m> => !!m);
 
-    return {
+    const result = {
       eskul: {
         id: eskulMaster.id,
         nama: eskulMaster.nama,
@@ -189,6 +200,13 @@ export class EskulService {
       total_anggota: members.length,
       members,
     };
+
+    try {
+      await cacheService.set(cacheKey, result, ESKUL_GRADES_TTL);
+    } catch {
+      // Abaikan kegagalan penulisan cache
+    }
+    return result;
   }
 
   /**
@@ -314,6 +332,12 @@ export class EskulService {
         });
       })
     );
+
+    try {
+      await cacheService.deletePattern(`eskul:${tenantId}:*`);
+    } catch {
+      // Abaikan kegagalan invalidasi cache
+    }
 
     return {
       success: true,

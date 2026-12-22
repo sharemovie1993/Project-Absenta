@@ -1,6 +1,10 @@
 import { prisma } from '@/utils/prisma';
+import { cacheService } from '@/utils/cache.service';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { unifiedKegiatanService, UnifiedTapPayload } from '@/modules/attendance/unified-kegiatan/services/unified-kegiatan.service';
+
+const KETARUNAAN_STATS_TTL = 60; // 1 menit
+const KETARUNAAN_PANITIA_TTL = 120; // 2 menit
 
 /**
  * ProgramKetarunaanService
@@ -22,8 +26,18 @@ export class ProgramKetarunaanService {
     return unifiedKegiatanService.getPendamping(tenantId, { ...params, jenis_kegiatan: 'KETARUNAAN' });
   }
 
+  async invalidateKetarunaanCache(tenantId: string): Promise<void> {
+    try {
+      await cacheService.deletePattern(`ketarunaan:${tenantId}:*`);
+    } catch {
+      // Abaikan kegagalan invalidasi cache
+    }
+  }
+
   async tapPendamping(tenantId: string, payload: UnifiedTapPayload) {
-    return unifiedKegiatanService.tapPendamping(tenantId, payload);
+    const res = await unifiedKegiatanService.tapPendamping(tenantId, payload);
+    await this.invalidateKetarunaanCache(tenantId);
+    return res;
   }
 
   async getStats(
@@ -37,7 +51,21 @@ export class ProgramKetarunaanService {
       mode_agenda?: 'SEMUA_SIKLUS' | 'APEL_PAGI' | 'UPACARA' | 'KETARUNAAN' | 'LATIHAN_KETARUNAAN' | 'DUHA' | 'APEL_SORE';
     }
   ) {
-    return unifiedKegiatanService.getStats(tenantId, { ...params, jenis_kegiatan: 'KETARUNAAN' });
+    const cacheKey = `ketarunaan:${tenantId}:stats:${params?.tahun_pelajaran_id || 'ACTIVE'}:${params?.semester_id || 'ACTIVE'}:${params?.jadwal_kegiatan_id || 'ALL'}:${params?.scope_periode || 'DEFAULT'}:${params?.bulan_ym || ''}:${params?.mode_agenda || 'ALL'}`;
+    try {
+      const cached = await cacheService.get<any>(cacheKey);
+      if (cached) return cached;
+    } catch {
+      // Lanjutkan ke query database
+    }
+
+    const result = await unifiedKegiatanService.getStats(tenantId, { ...params, jenis_kegiatan: 'KETARUNAAN' });
+    try {
+      await cacheService.set(cacheKey, result, KETARUNAAN_STATS_TTL);
+    } catch {
+      // Abaikan kegagalan penulisan cache
+    }
+    return result;
   }
 
   async getLaporanTim(tenantId: string, params: { tanggal?: string; sesi_id?: string; jadwal_kegiatan_id?: string }) {
@@ -62,6 +90,14 @@ export class ProgramKetarunaanService {
   }
 
   async getKepanitiaan(tenantId: string, tahunPelajaranId?: string) {
+    const cacheKey = `ketarunaan:${tenantId}:panitia:${tahunPelajaranId || 'ACTIVE'}`;
+    try {
+      const cached = await cacheService.get<any>(cacheKey);
+      if (cached) return cached;
+    } catch {
+      // Lanjutkan ke query database
+    }
+
     const targetTpId = await this.resolveTargetTpId(tenantId, tahunPelajaranId);
     const tpFilter = targetTpId
       ? { OR: [{ tahun_pelajaran_id: targetTpId }, { tahun_pelajaran_id: null }] }
@@ -241,7 +277,7 @@ export class ProgramKetarunaanService {
       };
     });
 
-    return {
+    const payload = {
       tahun_pelajaran_id: targetTpId,
       panitia: formattedPanitia,
       ex_officio: {
@@ -260,6 +296,12 @@ export class ProgramKetarunaanService {
       },
       positions: [posKetua, posAnggota],
     };
+    try {
+      await cacheService.set(cacheKey, payload, KETARUNAAN_PANITIA_TTL);
+    } catch {
+      // Abaikan kegagalan penulisan cache
+    }
+    return payload;
   }
 
   async assignPanitia(tenantId: string, payload: {
@@ -367,6 +409,7 @@ export class ProgramKetarunaanService {
     try {
       await cacheInvalidationService.invalidateStrukturTree(tenantId, [guru.user_id]);
     } catch {}
+    await this.invalidateKetarunaanCache(tenantId);
 
     return {
       success: true,
@@ -405,6 +448,7 @@ export class ProgramKetarunaanService {
         await cacheInvalidationService.invalidateStrukturTree(tenantId, [existing.user_id]);
       }
     } catch {}
+    await this.invalidateKetarunaanCache(tenantId);
 
     return {
       success: true,

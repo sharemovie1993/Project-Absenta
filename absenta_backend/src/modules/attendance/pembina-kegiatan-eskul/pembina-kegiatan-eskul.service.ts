@@ -1,6 +1,17 @@
 import { prisma } from '@/utils/prisma';
+import { cacheService } from '@/utils/cache.service';
 import { organizationalContextCache } from '../../auth/services/organizational-context-cache';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
+
+const ESKUL_PEMBINA_TTL = 180; // 3 menit
+
+export async function invalidateEskulCache(tenantId: string): Promise<void> {
+  try {
+    await cacheService.deletePattern(`eskul:${tenantId}:*`);
+  } catch {
+    // Abaikan kegagalan invalidasi cache
+  }
+}
 
 export const pembinaKegiatanEskulService = {
 
@@ -9,6 +20,14 @@ export const pembinaKegiatanEskulService = {
    * Diambil langsung dari tabel OrganizationalAssignment dengan posisi PEMBINA_ESKUL
    */
   async getPembinas(tenantId: string, jenisKegiatanId: string, tahunPelajaranId?: string) {
+    const cacheKey = `eskul:${tenantId}:pembinas:${jenisKegiatanId}:${tahunPelajaranId || 'ALL'}`;
+    try {
+      const cached = await cacheService.get<any>(cacheKey);
+      if (cached) return cached;
+    } catch {
+      // Lanjutkan ke query database
+    }
+
     const isAll = jenisKegiatanId === 'ALL';
     let tpFilter: any = {};
     if (tahunPelajaranId) {
@@ -62,7 +81,7 @@ export const pembinaKegiatanEskulService = {
       }
     });
 
-    return assigns
+    const result = assigns
       .filter((a: any) => a.User?.Guru)
       .map((a: any) => ({
         id: a.id, // ID assignment sebagai ID baris
@@ -83,6 +102,13 @@ export const pembinaKegiatanEskulService = {
         if (!a.is_leader && b.is_leader) return 1;
         return String(a.nama_guru || '').localeCompare(String(b.nama_guru || ''), 'id');
       });
+
+    try {
+      await cacheService.set(cacheKey, result, ESKUL_PEMBINA_TTL);
+    } catch {
+      // Abaikan kegagalan penulisan cache
+    }
+    return result;
   },
 
   /**
@@ -185,6 +211,7 @@ export const pembinaKegiatanEskulService = {
     if (affectedUserIds.length > 0) {
       await cacheInvalidationService.invalidateStrukturTree(tenantId, affectedUserIds);
     }
+    await invalidateEskulCache(tenantId);
 
     const added = results.filter(r => r.status === 'fulfilled').length;
     return { added, total: guruIds.length };
@@ -213,6 +240,7 @@ export const pembinaKegiatanEskulService = {
 
     await organizationalContextCache.invalidateUser(String(existing.user_id));
     await cacheInvalidationService.invalidateStrukturTree(tenantId, [String(existing.user_id)]);
+    await invalidateEskulCache(tenantId);
     return { success: true };
   },
 
