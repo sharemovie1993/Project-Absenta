@@ -40,6 +40,9 @@ const JadwalKegiatanView = lazy(() =>
     default: m.JadwalKegiatanView,
   }))
 );
+const ProkerDivisiView = lazy(() =>
+  import('@/components/proker/ProkerDivisiView').then((m) => ({ default: m.ProkerDivisiView }))
+);
 
 const HARI_LABEL: Record<string, string> = {
   SENIN: 'Senin',
@@ -57,7 +60,7 @@ function formatWaktu(w?: string | null) {
   return w.length === 5 ? w : w.slice(0, 5);
 }
 
-export type DhuhaSubtabId = 'statistik' | 'laporan_kelas' | 'laporan_tim' | 'kepanitiaan' | 'aturan_presensi';
+export type DhuhaSubtabId = 'statistik' | 'laporan_kelas' | 'laporan_tim' | 'kepanitiaan' | 'aturan_presensi' | 'proker_divisi';
 
 const TAB_OPTIONS = [
   { id: 'statistik', label: 'Performa & Jamaah', icon: BarChart2 },
@@ -65,6 +68,7 @@ const TAB_OPTIONS = [
   { id: 'laporan_tim', label: 'Laporan Pendamping', icon: FileText },
   { id: 'kepanitiaan', label: 'Terminal Presensi & POS', icon: Users },
   { id: 'aturan_presensi', label: 'Jadwal & Aturan Guru', icon: Shield },
+  { id: 'proker_divisi', label: 'Program Kerja', icon: FileText },
 ];
 
 export interface DhuhaDashboardProps {
@@ -81,7 +85,7 @@ export const DhuhaDashboard: React.FC<DhuhaDashboardProps> = React.memo(() => {
   const [searchParams, setSearchParams] = useSearchParams();
   const subtabParam = searchParams.get('subtab') as DhuhaSubtabId | null;
 
-  const validTabs: DhuhaSubtabId[] = ['statistik', 'laporan_kelas', 'laporan_tim', 'kepanitiaan', 'aturan_presensi'];
+  const validTabs: DhuhaSubtabId[] = ['statistik', 'laporan_kelas', 'laporan_tim', 'kepanitiaan', 'aturan_presensi', 'proker_divisi'];
 
   const [activeTab, setActiveTab] = useState<DhuhaSubtabId>(() => {
     if (subtabParam && validTabs.includes(subtabParam)) {
@@ -416,6 +420,12 @@ export const DhuhaDashboard: React.FC<DhuhaDashboardProps> = React.memo(() => {
                     onScheduleChanged={handleRefresh}
                   />
                   <KegiatanWajibPolicyPanel scope="DHUHA" />
+                </div>
+              )}
+
+              {activeTab === 'proker_divisi' && (
+                <div className="p-4 sm:p-6">
+                  <ProkerDivisiView divisionScope="DHUHA" hideLayout={true} />
                 </div>
               )}
             </Suspense>

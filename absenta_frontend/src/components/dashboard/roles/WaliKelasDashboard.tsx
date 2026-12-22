@@ -70,6 +70,11 @@ const DenahSpasialView = React.lazy(() =>
     default: m.DenahSpasialView,
   }))
 );
+const ProkerDivisiView = React.lazy(() =>
+  import('@/components/proker/ProkerDivisiView').then((m) => ({
+    default: m.ProkerDivisiView,
+  }))
+);
 
 export interface WaliKelasDashboardProps {
   waliKelasNama?: string;
@@ -91,7 +96,7 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
   const subtabParam = searchParams.get('subtab') as WaliKelasTabId | null;
 
   const validTabs: WaliKelasTabId[] = [
-    'ringkasan', 'analitik', 'siswa', 'cek-dapodik', 'struktur', 'presensi', 'kegiatan', 'deteksi', 'ketuntasan', 'jurnal', 'izin', 'disiplin', 'prestasi', 'kaih', 'ekologi', 'rapor', 'denah'
+    'ringkasan', 'analitik', 'siswa', 'cek-dapodik', 'struktur', 'presensi', 'kegiatan', 'deteksi', 'ketuntasan', 'jurnal', 'izin', 'disiplin', 'prestasi', 'kaih', 'ekologi', 'rapor', 'denah', 'proker_divisi'
   ];
 
   // Mobile Filter Collapsible State
@@ -771,6 +776,23 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
                         eventName="Denah Sekolah & Pembagian Rapor"
                       />
                     </div>
+                  </React.Suspense>
+                </div>
+              )}
+
+              {visitedTabs.has('proker_divisi') && (
+                <div
+                  key="tab-proker_divisi"
+                  className={cn('w-full', activeTab === 'proker_divisi' ? 'block animate-in fade-in duration-100' : 'hidden')}
+                >
+                  <React.Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
+                    <ProkerDivisiView
+                      divisionScope="WALIKELAS"
+                      unitId={activeKelasId || undefined}
+                      unitLabel={activeKelasNama ? `Wali Kelas ${activeKelasNama}` : undefined}
+                      tahunPelajaranId={academicFilter.values.tahunPelajaranId || undefined}
+                      hideLayout={true}
+                    />
                   </React.Suspense>
                 </div>
               )}

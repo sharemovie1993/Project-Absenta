@@ -49,6 +49,7 @@ export const EKOLOGI_SUBTAB_TITLES: Record<EkologiSubTabId, string> = {
   kader_aksi: 'Kader & Verifikasi Aksi',
   rekap: 'Rekap Rapor & Config',
   kepanitiaan: 'Tim & Kepanitiaan',
+  proker_divisi: 'Program Kerja',
 };
 
 export function getEkologiNavTabs(pendingAksiCount?: number): EkologiNavTabItem[] {
@@ -98,6 +99,15 @@ export function getEkologiNavTabs(pendingAksiCount?: number): EkologiNavTabItem[
       icon: Network,
       targetPath: '/dashboard?tab=ekologi&subtab=kepanitiaan',
       color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400',
+    },
+    {
+      id: 'proker_divisi',
+      label: 'Program Kerja',
+      shortLabel: 'Proker',
+      category: 'tata_kelola',
+      icon: Award,
+      targetPath: '/dashboard?tab=ekologi&subtab=proker_divisi',
+      color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400',
     },
   ];
 }

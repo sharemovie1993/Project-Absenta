@@ -8,22 +8,22 @@ import {
 function mapPositionCodeToProkerDivision(code: string): ProkerDivisionCode | null {
   const c = code.toUpperCase();
   if (c === 'KEPALA_SEKOLAH') return 'KEPSEK';
+  if (c.includes('BKK')) return 'BKK';
+  if (c.includes('BENDAHARA') || c === 'TU_KEUANGAN') return 'BENDAHARA';
+  if (c.includes('TOOLMAN') || c.includes('BENGKEL') || c.includes('LAB')) return 'TOOLMAN';
+  if (c.includes('WALI_KELAS') || c.includes('WALAS')) return 'WALIKELAS';
+  if (c.includes('KOPERASI')) return 'KOPERASI';
+  if (c.includes('TARUNA')) return 'KETARUNAAN';
+  if (c.includes('EKOLOGI') || c.includes('ADIWIYATA')) return 'EKOLOGI';
+  if (c.includes('DHUHA') || c.includes('ROHIS') || c.includes('KEAGAMAAN')) return 'DHUHA';
   if (c.includes('KURIKULUM')) return 'KURIKULUM';
-  if (
-    c.includes('KESISWAAN') ||
-    c.includes('OSIS') ||
-    c.includes('ESKUL') ||
-    c.includes('EKSKUL') ||
-    c.includes('TARUNA') ||
-    c.includes('EKOLOGI') ||
-    c.includes('DHUHA')
-  ) {
+  if (c.includes('KESISWAAN') || c.includes('OSIS') || c.includes('ESKUL') || c.includes('EKSKUL')) {
     return 'KESISWAAN';
   }
-  if (c.includes('HUBIN') || c.includes('BKK') || c.includes('PKL')) return 'HUBIN';
-  if (c.includes('SARPRAS') || c.includes('TOOLMAN') || c.includes('LAB')) return 'SARPRAS';
+  if (c.includes('HUBIN') || c.includes('PKL')) return 'HUBIN';
+  if (c.includes('SARPRAS')) return 'SARPRAS';
   if (c.includes('BK') || c.includes('KONSEL')) return 'BPBK';
-  if (c.includes('KAPROG') || c.includes('KAJUR') || c.includes('BENGKEL')) return 'KAPROG';
+  if (c.includes('KAPROG') || c.includes('KAJUR')) return 'KAPROG';
   if (c.startsWith('TU_')) return 'TU';
   return null;
 }

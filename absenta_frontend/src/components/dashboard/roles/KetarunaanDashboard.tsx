@@ -116,7 +116,12 @@ export type KetarunaanSubtabId =
   | 'struktur_organisasi'
   | 'ploting_panitia'
   | 'aturan_presensi'
-  | 'backfill_presensi';
+  | 'backfill_presensi'
+  | 'proker_divisi';
+
+const ProkerDivisiView = lazy(() =>
+  import('@/components/proker/ProkerDivisiView').then((m) => ({ default: m.ProkerDivisiView }))
+);
 
 function normalizeKetarunaanSubtab(raw: string | null): KetarunaanSubtabId {
   if (!raw) return 'terminal_absensi';
@@ -145,6 +150,8 @@ function normalizeKetarunaanSubtab(raw: string | null): KetarunaanSubtabId {
     case 'staging_presensi':
     case 'backfill':
       return 'backfill_presensi';
+    case 'proker_divisi':
+      return 'proker_divisi';
     default:
       return 'terminal_absensi';
   }
@@ -428,6 +435,12 @@ export const KetarunaanDashboard: React.FC<KetarunaanDashboardProps> = React.mem
         badge: 'Guard',
         badgeColor: 'bg-amber-500 text-white',
       },
+      {
+        id: 'proker_divisi',
+        label: 'Program Kerja',
+        shortLabel: 'Proker',
+        icon: FileSpreadsheet,
+      },
     ];
   }, [stats, sesiId, academicFilter.selectedKelasLabel]);
 
@@ -451,6 +464,8 @@ export const KetarunaanDashboard: React.FC<KetarunaanDashboardProps> = React.mem
         return 'Jadwal Kegiatan & Aturan Presensi Guru';
       case 'backfill_presensi':
         return 'Rekap Backfill & Staging Presensi (Event Resmi)';
+      case 'proker_divisi':
+        return 'Program Kerja Ketarunaan';
       default:
         return 'Dashboard Ketarunaan';
     }
@@ -863,6 +878,22 @@ export const KetarunaanDashboard: React.FC<KetarunaanDashboardProps> = React.mem
                           queryClient.invalidateQueries({ queryKey: ['ketarunaan-sesi-hari-ini'] });
                           queryClient.invalidateQueries({ queryKey: ['ketarunaan-penilaian'] });
                         }}
+                      />
+                    </Suspense>
+                  </div>
+                )}
+
+                {visitedTabs.has('proker_divisi') && (
+                  <div
+                    role="tabpanel"
+                    aria-hidden={activeTab !== 'proker_divisi'}
+                    className={cn('w-full min-w-0 p-4 sm:p-6', activeTab === 'proker_divisi' ? 'block' : 'hidden')}
+                  >
+                    <Suspense fallback={<div className="py-12 text-center text-xs text-slate-400">Memuat Program Kerja...</div>}>
+                      <ProkerDivisiView
+                        divisionScope="KETARUNAAN"
+                        tahunPelajaranId={selectedTpId || undefined}
+                        hideLayout={true}
                       />
                     </Suspense>
                   </div>

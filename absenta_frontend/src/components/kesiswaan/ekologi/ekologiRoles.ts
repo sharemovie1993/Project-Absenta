@@ -1,4 +1,4 @@
-export type EkologiSubTabId = 'overview' | 'transaksi' | 'kader_aksi' | 'rekap' | 'kepanitiaan';
+export type EkologiSubTabId = 'overview' | 'transaksi' | 'kader_aksi' | 'rekap' | 'kepanitiaan' | 'proker_divisi';
 
 export type EkologiRoleMode =
   | 'koordinator'
@@ -24,7 +24,7 @@ export interface EkologiPermissions {
 }
 
 export const EKOLOGI_ROLE_VISIBLE_TABS: Record<EkologiRoleMode, EkologiSubTabId[]> = {
-  koordinator: ['overview', 'transaksi', 'kader_aksi', 'rekap', 'kepanitiaan'],
+  koordinator: ['overview', 'transaksi', 'kader_aksi', 'rekap', 'kepanitiaan', 'proker_divisi'],
   kesiswaan: ['overview', 'transaksi', 'kader_aksi', 'rekap', 'kepanitiaan'],
   walas: ['overview', 'kader_aksi', 'rekap'],
   kaprog: ['overview', 'transaksi', 'kader_aksi', 'rekap'],

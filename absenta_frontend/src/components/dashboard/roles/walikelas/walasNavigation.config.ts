@@ -85,6 +85,7 @@ export const WALAS_SUBTABS_BASE: WalasTabDefinition[] = [
   { id: 'jurnal', label: 'Jurnal', shortLabel: 'Jurnal', category: 'pelaporan', icon: BookOpen, targetPath: '/dashboard?tab=binaan&subtab=jurnal', color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400' },
   { id: 'rapor', label: 'Rapor', shortLabel: 'Rapor', category: 'pelaporan', icon: Printer, targetPath: '/dashboard?tab=binaan&subtab=rapor', color: 'bg-violet-50 dark:bg-violet-950/70 text-violet-600 dark:text-violet-400' },
   { id: 'denah', label: 'Denah Sekolah', shortLabel: 'Denah', category: 'pelaporan', icon: MapPin, targetPath: '/dashboard?tab=binaan&subtab=denah', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
+  { id: 'proker_divisi', label: 'Program Kerja', shortLabel: 'Proker', category: 'pelaporan', icon: FileSpreadsheet, targetPath: '/dashboard?tab=binaan&subtab=proker_divisi', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400' },
 ];
 
 export interface WalasTabBadges {

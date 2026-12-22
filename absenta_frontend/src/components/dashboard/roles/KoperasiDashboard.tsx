@@ -52,6 +52,9 @@ const ServiceCenterView = lazy(() => import('@/pages/billing/ServiceCenterPage')
 const KoperasiAuditLogTab = lazy(() =>
   import('./koperasi/tabs/KoperasiAuditLogTab').then((m) => ({ default: m.KoperasiAuditLogTab }))
 );
+const ProkerDivisiView = lazy(() =>
+  import('@/components/proker/ProkerDivisiView').then((m) => ({ default: m.ProkerDivisiView }))
+);
 
 const SubtabFallbackSkeleton: React.FC = () => (
   <div className="space-y-4 w-full animate-pulse p-4">
@@ -897,6 +900,19 @@ export const KoperasiDashboard: React.FC<KoperasiDashboardProps> = () => {
               >
                 <Suspense fallback={<SubtabFallbackSkeleton />}>
                   <KoperasiAuditLogTab />
+                </Suspense>
+              </div>
+            )}
+
+            {/* TAB 22: PROGRAM KERJA KOPERASI SEKOLAH */}
+            {allowedTabIds.has('proker_divisi') && visitedTabs.has('proker_divisi') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'proker_divisi'}
+                className={cn('w-full min-w-0', activeTab === 'proker_divisi' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<SubtabFallbackSkeleton />}>
+                  <ProkerDivisiView divisionScope="KOPERASI" hideLayout={true} />
                 </Suspense>
               </div>
             )}

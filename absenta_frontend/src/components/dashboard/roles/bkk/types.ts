@@ -2,6 +2,7 @@ import React from 'react';
 
 export type BkkTabId = 'ringkasan' | 'analitik' | 'loker' | 'pelamar' | 'tracer' | 'mitra' | 'rekap'
   | 'struktur_organisasi'
+  | 'proker_divisi'
   | 'langganan';
 
 export interface BkkNavTabItem {

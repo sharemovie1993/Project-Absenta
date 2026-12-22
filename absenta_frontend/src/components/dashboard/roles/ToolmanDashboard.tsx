@@ -45,13 +45,17 @@ export interface ToolmanDashboardProps {
   };
 }
 
+const ProkerDivisiView = React.lazy(() =>
+  import('@/components/proker/ProkerDivisiView').then((m) => ({ default: m.ProkerDivisiView }))
+);
+
 export const ToolmanDashboard: React.FC<ToolmanDashboardProps> = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const subtabParam = searchParams.get('subtab') as ToolmanTabId | null;
 
-  const validTabs: ToolmanTabId[] = ['ringkasan', 'pinjam', 'servis', 'alat', 'rekap'];
+  const validTabs: ToolmanTabId[] = ['ringkasan', 'pinjam', 'servis', 'alat', 'rekap', 'proker_divisi'];
 
   // Mobile Filter Collapsible State & Quick Scan Modal
   const [showMobileFilter, setShowMobileFilter] = useState(false);
@@ -203,6 +207,12 @@ export const ToolmanDashboard: React.FC<ToolmanDashboardProps> = () => {
         label: 'Cetak',
         shortLabel: 'Cetak',
         icon: Printer,
+      },
+      {
+        id: 'proker_divisi',
+        label: 'Program Kerja',
+        shortLabel: 'Proker',
+        icon: Layers,
       },
     ],
     [stats]
@@ -443,6 +453,19 @@ export const ToolmanDashboard: React.FC<ToolmanDashboardProps> = () => {
                 className={cn('w-full min-w-0', activeTab === 'rekap' ? 'block' : 'hidden')}
               >
                 <ToolmanRekapTab />
+              </div>
+            )}
+
+            {/* TAB 6: PROGRAM KERJA TOOLMAN / BENGKEL */}
+            {visitedTabs.has('proker_divisi') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'proker_divisi'}
+                className={cn('w-full min-w-0', activeTab === 'proker_divisi' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Program Kerja...</div>}>
+                  <ProkerDivisiView divisionScope="TOOLMAN" hideLayout={true} />
+                </Suspense>
               </div>
             )}
           </main>

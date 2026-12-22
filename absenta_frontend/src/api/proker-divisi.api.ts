@@ -9,7 +9,15 @@ export type ProkerDivisionCode =
   | 'BPBK'
   | 'KAPROG'
   | 'TU'
-  | 'KEPSEK';
+  | 'KEPSEK'
+  | 'BKK'
+  | 'BENDAHARA'
+  | 'TOOLMAN'
+  | 'WALIKELAS'
+  | 'KOPERASI'
+  | 'KETARUNAAN'
+  | 'EKOLOGI'
+  | 'DHUHA';
 
 export type ProkerApprovalStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
 export type ProkerExecutionStatus = 'BELUM_MULAI' | 'BERJALAN' | 'SELESAI' | 'DITUNDA';

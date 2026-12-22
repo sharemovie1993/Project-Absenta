@@ -17,6 +17,14 @@ const DIVISION_LABELS: Record<ProkerDivisionCode, string> = {
   KAPROG: 'Program Keahlian (Kaprog)',
   TU: 'Tata Usaha Sekolah',
   KEPSEK: 'Kepala Sekolah & Manajemen',
+  BKK: 'Bursa Kerja Khusus (BKK)',
+  BENDAHARA: 'Bendahara & Keuangan Sekolah',
+  TOOLMAN: 'Toolman / Bengkel & Lab',
+  WALIKELAS: 'Wali Kelas',
+  KOPERASI: 'Koperasi Sekolah',
+  KETARUNAAN: 'Ketarunaan & Kedisiplinan',
+  EKOLOGI: 'Ekologi & Adiwiyata',
+  DHUHA: 'Pembiasaan Dhuha & Keagamaan',
 };
 
 interface ProkerPresetPickerModalProps {

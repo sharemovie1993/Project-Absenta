@@ -8,7 +8,15 @@ export type ProkerDivisionCode =
   | 'BPBK'
   | 'KAPROG'
   | 'TU'
-  | 'KEPSEK';
+  | 'KEPSEK'
+  | 'BKK'
+  | 'BENDAHARA'
+  | 'TOOLMAN'
+  | 'WALIKELAS'
+  | 'KOPERASI'
+  | 'KETARUNAAN'
+  | 'EKOLOGI'
+  | 'DHUHA';
 
 export type ProkerApprovalStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
 
@@ -28,6 +36,14 @@ const VALID_DIVISIONS: readonly ProkerDivisionCode[] = [
   'KAPROG',
   'TU',
   'KEPSEK',
+  'BKK',
+  'BENDAHARA',
+  'TOOLMAN',
+  'WALIKELAS',
+  'KOPERASI',
+  'KETARUNAAN',
+  'EKOLOGI',
+  'DHUHA',
 ];
 
 function normalizeDivision(raw?: string | null, fallback: ProkerDivisionCode = 'KURIKULUM'): ProkerDivisionCode {

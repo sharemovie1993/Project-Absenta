@@ -311,6 +311,15 @@ export const KOPERASI_SUBTABS_BASE: KoperasiTabDefinition[] = [
     ],
   },
   {
+    id: 'proker_divisi',
+    label: 'Program Kerja',
+    shortLabel: 'Proker',
+    category: 'organisasi',
+    icon: ClipboardList,
+    targetPath: '/dashboard?tab=koperasi&subtab=proker_divisi',
+    color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400',
+  },
+  {
     id: 'pengumuman',
     label: 'Pengumuman',
     shortLabel: 'Pengumuman',

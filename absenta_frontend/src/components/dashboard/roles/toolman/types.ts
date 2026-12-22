@@ -1,6 +1,6 @@
 import React from 'react';
 
-export type ToolmanTabId = 'ringkasan' | 'pinjam' | 'servis' | 'alat' | 'rekap';
+export type ToolmanTabId = 'ringkasan' | 'pinjam' | 'servis' | 'alat' | 'rekap' | 'proker_divisi';
 
 export interface ToolmanNavTabItem {
   id: ToolmanTabId;

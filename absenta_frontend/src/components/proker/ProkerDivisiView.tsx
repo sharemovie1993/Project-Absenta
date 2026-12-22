@@ -76,6 +76,46 @@ export const PROKER_DIVISION_META: Record<
     roleTitle: 'Kepala Sekolah',
     badgeClass: 'bg-rose-100 text-rose-700 border-rose-200',
   },
+  BKK: {
+    label: 'Bursa Kerja Khusus (BKK)',
+    roleTitle: 'Ketua Bursa Kerja Khusus (BKK)',
+    badgeClass: 'bg-sky-100 text-sky-700 border-sky-200',
+  },
+  BENDAHARA: {
+    label: 'Bendahara & Keuangan Sekolah',
+    roleTitle: 'Bendahara Sekolah',
+    badgeClass: 'bg-lime-100 text-lime-800 border-lime-200',
+  },
+  TOOLMAN: {
+    label: 'Toolman / Bengkel & Lab',
+    roleTitle: 'Kepala Bengkel / Toolman',
+    badgeClass: 'bg-orange-100 text-orange-800 border-orange-200',
+  },
+  WALIKELAS: {
+    label: 'Wali Kelas',
+    roleTitle: 'Wali Kelas',
+    badgeClass: 'bg-indigo-100 text-indigo-700 border-indigo-200',
+  },
+  KOPERASI: {
+    label: 'Koperasi Sekolah',
+    roleTitle: 'Pengurus Koperasi Sekolah',
+    badgeClass: 'bg-yellow-100 text-yellow-800 border-yellow-200',
+  },
+  KETARUNAAN: {
+    label: 'Ketarunaan & Kedisiplinan',
+    roleTitle: 'Koordinator Ketarunaan',
+    badgeClass: 'bg-red-100 text-red-700 border-red-200',
+  },
+  EKOLOGI: {
+    label: 'Ekologi & Adiwiyata',
+    roleTitle: 'Koordinator Ekologi & Adiwiyata',
+    badgeClass: 'bg-green-100 text-green-800 border-green-200',
+  },
+  DHUHA: {
+    label: 'Pembiasaan Dhuha & Keagamaan',
+    roleTitle: 'Koordinator Pembiasaan & Keagamaan',
+    badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+  },
 };
 
 const ACADEMIC_MONTHS = [

@@ -44,14 +44,17 @@ const PerencanaanSekolahView = lazy(() =>
   }))
 );
 const BkuPrintModal = lazy(() => import('@/components/bendahara/BkuPrintModal'));
+const ProkerDivisiView = lazy(() =>
+  import('@/components/proker/ProkerDivisiView').then((m) => ({ default: m.ProkerDivisiView }))
+);
 
 export interface BendaharaDashboardProps {
   defaultFundScope?: 'ALL' | 'BOS' | 'BOPD';
 }
 
-type BendaharaTab = 'ringkasan' | 'bku' | 'pajak' | 'rkas';
+type BendaharaTab = 'ringkasan' | 'bku' | 'pajak' | 'rkas' | 'proker_divisi';
 
-const VALID_TABS: BendaharaTab[] = ['ringkasan', 'bku', 'pajak', 'rkas'];
+const VALID_TABS: BendaharaTab[] = ['ringkasan', 'bku', 'pajak', 'rkas', 'proker_divisi'];
 
 const BULAN_OPTIONS = [
   { value: 1, label: 'Januari' },
@@ -310,6 +313,13 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
         id: 'rkas',
         label: 'RKJM / RKT / RKAS',
         shortLabel: 'RKAS',
+        category: 'penatausahaan',
+        icon: FileSpreadsheet,
+      },
+      {
+        id: 'proker_divisi',
+        label: 'Program Kerja',
+        shortLabel: 'Proker',
         category: 'penatausahaan',
         icon: FileSpreadsheet,
       },
@@ -994,6 +1004,19 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
             <div className={cn(activeTab === 'rkas' ? 'block' : 'hidden')}>
               <Suspense fallback={<Loader text="Memuat RKJM / RKT / RKAS..." />}>
                 <PerencanaanSekolahView hideLayout tahunPelajaranId={effectiveTpId} />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB 4: PROGRAM KERJA BENDAHARA */}
+          {visitedTabs.has('proker_divisi') && (
+            <div className={cn(activeTab === 'proker_divisi' ? 'block' : 'hidden')}>
+              <Suspense fallback={<Loader text="Memuat Program Kerja..." />}>
+                <ProkerDivisiView
+                  divisionScope="BENDAHARA"
+                  tahunPelajaranId={effectiveTpId || undefined}
+                  hideLayout={true}
+                />
               </Suspense>
             </div>
           )}

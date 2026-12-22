@@ -39,6 +39,9 @@ export interface EkologiDashboardProps {
 }
 
 const VALID_SUBTABS = new Set<EkologiSubTabId>(EKOLOGI_ROLE_VISIBLE_TABS.koordinator);
+const ProkerDivisiView = React.lazy(() =>
+  import('@/components/proker/ProkerDivisiView').then((m) => ({ default: m.ProkerDivisiView }))
+);
 
 export const EkologiDashboard: React.FC<EkologiDashboardProps> = React.memo(() => {
   const queryClient = useQueryClient();
@@ -369,21 +372,31 @@ export const EkologiDashboard: React.FC<EkologiDashboardProps> = React.memo(() =
 
           {/* Right Wide Main Content Canvas (100% DRY via Universal EkologiMonitoringView) */}
           <main className="min-w-0">
-            <EkologiMonitoringView
-              roleMode="koordinator"
-              tahunPelajaranId={effectiveTpId}
-              semesterId={effectiveSemesterId}
-              kelasId={effectiveKelasId}
-              kelasNama={filter.selectedKelasLabel}
-              externalKelasOptions={filter.kelasOptions}
-              controlledSubTab={activeTab}
-              onSelectSubTab={handleTabSelect}
-              hideHeader
-              hideFilterToolbar
-              hideSubTabs
-              externalPrintOpen={isPrintOpen}
-              onExternalPrintClose={() => setIsPrintOpen(false)}
-            />
+            {activeTab === 'proker_divisi' ? (
+              <React.Suspense fallback={<div className="py-12 text-center text-xs text-slate-400">Memuat Program Kerja...</div>}>
+                <ProkerDivisiView
+                  divisionScope="EKOLOGI"
+                  tahunPelajaranId={effectiveTpId || undefined}
+                  hideLayout={true}
+                />
+              </React.Suspense>
+            ) : (
+              <EkologiMonitoringView
+                roleMode="koordinator"
+                tahunPelajaranId={effectiveTpId}
+                semesterId={effectiveSemesterId}
+                kelasId={effectiveKelasId}
+                kelasNama={filter.selectedKelasLabel}
+                externalKelasOptions={filter.kelasOptions}
+                controlledSubTab={activeTab}
+                onSelectSubTab={handleTabSelect}
+                hideHeader
+                hideFilterToolbar
+                hideSubTabs
+                externalPrintOpen={isPrintOpen}
+                onExternalPrintClose={() => setIsPrintOpen(false)}
+              />
+            )}
           </main>
         </div>
       </div>

@@ -35,6 +35,9 @@ const BkkHolisticTalentTab = lazy(() =>
 const ServiceCenterView = lazy(() =>
   import('@/pages/billing/ServiceCenterPage').then((m) => ({ default: m.ServiceCenterView }))
 );
+const ProkerDivisiView = lazy(() =>
+  import('@/components/proker/ProkerDivisiView').then((m) => ({ default: m.ProkerDivisiView }))
+);
 import { DivisiStrukturOrganisasiView } from '@/components/academic/struktur/DivisiStrukturOrganisasiView';
 import { 
   UniversalMobileSubtabSidebar, 
@@ -69,6 +72,7 @@ export const BkkDashboard: React.FC<BkkDashboardProps> = () => {
     'mitra',
     'rekap',
     'struktur_organisasi',
+    'proker_divisi',
     'langganan',
   ];
 
@@ -492,6 +496,23 @@ export const BkkDashboard: React.FC<BkkDashboardProps> = () => {
                   divisionTitle="Struktur Organisasi Bursa Kerja Khusus (BKK)"
                   hideLayout={true}
                 />
+              </div>
+            )}
+
+            {/* TAB 7B: PROGRAM KERJA BKK */}
+            {visitedTabs.has('proker_divisi') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'proker_divisi'}
+                className={cn('w-full min-w-0', activeTab === 'proker_divisi' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Program Kerja...</div>}>
+                  <ProkerDivisiView
+                    divisionScope="BKK"
+                    tahunPelajaranId={academicFilter.values.tahunPelajaranId || undefined}
+                    hideLayout={true}
+                  />
+                </Suspense>
               </div>
             )}
 
