@@ -29,10 +29,15 @@ export function applyGuruVariablesToHtml(html: string, guru: Guru): string {
     .replace(/\{\{\s*(alamat_guru|alamat_penerima_kuasa)\s*\}\}/gi, alamat)
     // Bracketed placeholders from built-in Surat Kuasa & Surat Tugas templates
     .replace(/\[Isi Nama Penerima Kuasa Sesuai KTP\]/gi, nama)
+    .replace(/\[Isi Nama Pengelola Sesuai KTP\]/gi, nama)
+    .replace(/\[Isi Nama Penerima Kuasa\]/gi, nama)
     .replace(/\[Isi 16 Digit NIK\]/gi, nik)
+    .replace(/\[Isi NIK\]/gi, nik)
     .replace(/\[Staf IT \/ Operator \/ Guru Pengelola Web Sekolah\]/gi, jabatan)
+    .replace(/\[Operator IT \/ Guru Pengelola Web Sekolah\]/gi, jabatan)
     .replace(/\[Isi Nomor HP Aktif\]/gi, noHp)
     .replace(/\[Isi Email Aktif\]/gi, email)
+    .replace(/\[Isi Email Resmi\]/gi, email)
     .replace(/\[Nama Pegawai \/ Guru\]/gi, nama)
     .replace(/\[Isi NIP\]/gi, nip);
 }

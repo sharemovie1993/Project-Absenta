@@ -509,8 +509,12 @@ export const SuratKeluarTemplateManagerModal: React.FC<SuratKeluarTemplateManage
                           color: #0f172a;
                           box-sizing: border-box;
                         }
-                        table { width: 100%; border-collapse: collapse; margin: 10px 0; }
-                        th, td { border: 1px solid #334155; padding: 6px 8px; }
+                        table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+                        table:not(.surat-kv-table):not(.surat-ttd-table):not([data-borderless="true"]) th,
+                        table:not(.surat-kv-table):not(.surat-ttd-table):not([data-borderless="true"]) td { border: 1px solid #334155; padding: 6px 8px; vertical-align: top; }
+                        table.surat-kv-table, table.surat-kv-table td,
+                        table.surat-ttd-table, table.surat-ttd-table td,
+                        table[data-borderless="true"], table[data-borderless="true"] td { border: none !important; vertical-align: top; }
                         @media (max-width: 900px) {
                           html, body { padding: 12px 16px !important; }
                         }

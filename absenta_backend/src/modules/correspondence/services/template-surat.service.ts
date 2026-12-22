@@ -198,12 +198,6 @@ export class TemplateSuratService {
    * Seed Bank Template Surat Sekolah Siap Pakai (idempoten per tenant).
    */
   static async seedDefaults(tenantId: string, userId: string) {
-    const existing = await prisma.templateSurat.findMany({
-      where: { tenant_id: tenantId },
-      select: { nama_template: true },
-    });
-    const existingNames = new Set(existing.map((e) => e.nama_template.toLowerCase()));
-
     const DEFAULT_TEMPLATES = [
       {
         nama_template: 'Undangan Rapat Orang Tua / Wali Murid',
@@ -711,44 +705,62 @@ Penerima Kuasa,                     Pemberi Kuasa,
           'tanggal',
           'kepala_sekolah',
           'nip_kepala',
+          'nama_guru',
+          'nik_guru',
+          'jabatan_guru',
+          'no_hp_guru',
+          'email_guru',
         ],
-        isi_template: `Nomor    : {{nomor_surat}}
-Lampiran : 1 (Satu) Berkas Fotokopi KTP
-Perihal  : Permohonan Pendaftaran / Verifikasi Domain Sekolah ({{nama_domain}})
+        isi_template: `<table class="surat-kv-table" data-borderless="true" style="width:100%;border-collapse:collapse;border:none;margin:4px 0 14px 0;">
+  <tr><td style="width:95px;border:none;padding:2px 0;">Nomor</td><td style="width:14px;border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;">{{nomor_surat}}</td><td style="text-align:right;border:none;padding:2px 0;">{{tanggal}}</td></tr>
+  <tr><td style="border:none;padding:2px 0;">Lampiran</td><td style="border:none;padding:2px 0;">:</td><td colspan="2" style="border:none;padding:2px 0;">1 (Satu) Berkas Fotokopi KTP &amp; SK</td></tr>
+  <tr><td style="border:none;padding:2px 0;">Perihal</td><td style="border:none;padding:2px 0;">:</td><td colspan="2" style="border:none;padding:2px 0;"><strong>Permohonan Pendaftaran / Verifikasi Domain Sekolah ({{nama_domain}})</strong></td></tr>
+</table>
 
-Kepada Yth.
-Pengelola Nama Domain Indonesia (PANDI) / Registrar (PT Rumahweb Indonesia)
-di Tempat
+<p style="margin:0 0 12px 0;">Kepada Yth.<br/><strong>Pengelola Nama Domain Indonesia (PANDI) / Registrar Resmi</strong><br/>di Tempat</p>
 
-Dengan hormat,
+<p style="margin:0 0 10px 0;">Dengan hormat,</p>
 
-Yang bertanda tangan di bawah ini:
-Nama Kepala Sekolah : {{kepala_sekolah}}
-NIP                 : {{nip_kepala}}
-Jabatan             : Kepala {{nama_sekolah}}
-NPSN                : {{npsn}}
-Alamat Sekolah      : {{alamat_sekolah}}
+<p style="margin:0 0 8px 0;text-align:justify;">Yang bertanda tangan di bawah ini:</p>
+<table class="surat-kv-table" data-borderless="true" style="width:100%;border-collapse:collapse;border:none;margin:0 0 12px 18px;">
+  <tr><td style="width:155px;border:none;padding:2px 0;">Nama Kepala Sekolah</td><td style="width:14px;border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;"><strong>{{kepala_sekolah}}</strong></td></tr>
+  <tr><td style="border:none;padding:2px 0;">NIP</td><td style="border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;">{{nip_kepala}}</td></tr>
+  <tr><td style="border:none;padding:2px 0;">Jabatan</td><td style="border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;">Kepala {{nama_sekolah}}</td></tr>
+  <tr><td style="border:none;padding:2px 0;">NPSN</td><td style="border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;">{{npsn}}</td></tr>
+  <tr><td style="border:none;padding:2px 0;">Alamat Sekolah</td><td style="border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;">{{alamat_sekolah}}</td></tr>
+</table>
 
-Dengan ini mengajukan permohonan pendaftaran / verifikasi dokumen untuk nama domain resmi sekolah:
-Nama Domain : {{nama_domain}}
-Tujuan      : Portal Web Resmi Sekolah & Layanan Informasi Pendidikan
+<p style="margin:0 0 8px 0;text-align:justify;">Dengan ini mengajukan permohonan pendaftaran / verifikasi dokumen untuk nama domain resmi sekolah:</p>
+<table class="surat-kv-table" data-borderless="true" style="width:100%;border-collapse:collapse;border:none;margin:0 0 12px 18px;">
+  <tr><td style="width:155px;border:none;padding:2px 0;">Nama Domain</td><td style="width:14px;border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;"><strong>{{nama_domain}}</strong></td></tr>
+  <tr><td style="border:none;padding:2px 0;">Tujuan Penggunaan</td><td style="border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;">Portal Website Resmi Sekolah &amp; Layanan Informasi Pendidikan</td></tr>
+</table>
 
-Adapun penanggung jawab administratif/teknis pengelola domain tersebut adalah:
-Nama Lengkap : [Isi Nama Pengelola Sesuai KTP]
-Jabatan      : [Operator IT / Guru Pengelola Web Sekolah]
-NIK (No. KTP): [Isi 16 Digit NIK]
-No. HP / WA  : [Isi Nomor HP Aktif]
-Email        : [Isi Email Resmi]
+<p style="margin:0 0 8px 0;text-align:justify;">Adapun penanggung jawab administratif/teknis pengelola domain tersebut adalah:</p>
+<table class="surat-kv-table" data-borderless="true" style="width:100%;border-collapse:collapse;border:none;margin:0 0 12px 18px;">
+  <tr><td style="width:155px;border:none;padding:2px 0;">Nama Lengkap</td><td style="width:14px;border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;">{{nama_guru}}</td></tr>
+  <tr><td style="border:none;padding:2px 0;">Jabatan</td><td style="border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;">{{jabatan_guru}}</td></tr>
+  <tr><td style="border:none;padding:2px 0;">NIK (No. KTP)</td><td style="border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;">{{nik_guru}}</td></tr>
+  <tr><td style="border:none;padding:2px 0;">No. HP / WA</td><td style="border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;">{{no_hp_guru}}</td></tr>
+  <tr><td style="border:none;padding:2px 0;">Email</td><td style="border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;">{{email_guru}}</td></tr>
+</table>
 
-Domain tersebut akan digunakan sepenuhnya untuk kepentingan resmi institusi pendidikan {{nama_sekolah}} serta tunduk pada seluruh syarat dan ketentuan pendaftaran domain .sch.id (PANDI).
+<p style="margin:0 0 10px 0;text-align:justify;">Domain tersebut akan digunakan sepenuhnya untuk kepentingan resmi institusi pendidikan {{nama_sekolah}} serta tunduk pada seluruh syarat dan ketentuan pendaftaran domain <strong>.sch.id</strong> (PANDI).</p>
 
-Demikian surat permohonan ini kami buat dengan sebenarnya untuk dapat dipergunakan sebagai kelengkapan persyaratan administrasi pendaftaran domain. Atas perhatian dan kerja samanya, kami ucapkan terima kasih.
+<p style="margin:0 0 18px 0;text-align:justify;">Demikian surat permohonan ini kami buat dengan sebenarnya untuk dapat dipergunakan sebagai kelengkapan persyaratan administrasi pendaftaran domain. Atas perhatian dan kerja samanya, kami ucapkan terima kasih.</p>
 
-{{tanggal}}
-Kepala {{nama_sekolah}},
-
-{{kepala_sekolah}}
-NIP. {{nip_kepala}}`,
+<table class="surat-ttd-table" data-borderless="true" style="width:100%;border-collapse:collapse;border:none;margin-top:16px;">
+  <tr>
+    <td style="width:52%;border:none;"></td>
+    <td style="width:48%;border:none;text-align:left;vertical-align:top;">
+      <div>{{tanggal}}</div>
+      <div>Kepala {{nama_sekolah}},</div>
+      <div style="height:64px;"></div>
+      <div><strong style="text-decoration:underline;">{{kepala_sekolah}}</strong></div>
+      <div>NIP. {{nip_kepala}}</div>
+    </td>
+  </tr>
+</table>`,
       },
       {
         nama_template: 'Surat Kuasa Pengelolaan & Registrasi Domain (.sch.id)',
@@ -762,54 +774,101 @@ NIP. {{nip_kepala}}`,
           'tanggal',
           'kepala_sekolah',
           'nip_kepala',
+          'nama_guru',
+          'nik_guru',
+          'jabatan_guru',
+          'no_hp_guru',
+          'email_guru',
         ],
-        isi_template: `SURAT KUASA PENGELOLAAN DOMAIN (.SCH.ID)
-Nomor: {{nomor_surat}}
+        isi_template: `<div style="text-align:center;margin:8px 0 18px 0;">
+  <div style="font-size:13pt;font-weight:700;text-decoration:underline;letter-spacing:0.4px;">SURAT KUASA PENGELOLAAN DOMAIN (.SCH.ID)</div>
+  <div style="font-size:11pt;margin-top:2px;">Nomor: {{nomor_surat}}</div>
+</div>
 
-Yang bertanda tangan di bawah ini:
-Nama    : {{kepala_sekolah}}
-NIP     : {{nip_kepala}}
-Jabatan : Kepala {{nama_sekolah}} (NPSN: {{npsn}})
-Alamat  : {{alamat_sekolah}}
+<p style="margin:0 0 8px 0;text-align:justify;">Yang bertanda tangan di bawah ini:</p>
+<table class="surat-kv-table" data-borderless="true" style="width:100%;border-collapse:collapse;border:none;margin:0 0 12px 18px;">
+  <tr><td style="width:140px;border:none;padding:2px 0;">Nama</td><td style="width:14px;border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;"><strong>{{kepala_sekolah}}</strong></td></tr>
+  <tr><td style="border:none;padding:2px 0;">NIP</td><td style="border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;">{{nip_kepala}}</td></tr>
+  <tr><td style="border:none;padding:2px 0;">Jabatan</td><td style="border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;">Kepala {{nama_sekolah}} (NPSN: {{npsn}})</td></tr>
+  <tr><td style="border:none;padding:2px 0;">Alamat</td><td style="border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;">{{alamat_sekolah}}</td></tr>
+</table>
 
-Selanjutnya disebut sebagai PIHAK PERTAMA (Pemberi Kuasa), dengan ini memberikan kuasa penuh kepada:
-Nama Lengkap : [Isi Nama Penerima Kuasa Sesuai KTP]
-NIK (No. KTP): [Isi 16 Digit NIK]
-Jabatan      : [Staf IT / Operator / Guru Pengelola Web Sekolah]
-No. HP / WA  : [Isi Nomor HP Aktif]
-Email        : [Isi Email Aktif]
+<p style="margin:0 0 8px 0;text-align:justify;">Selanjutnya disebut sebagai <strong>PIHAK PERTAMA (Pemberi Kuasa)</strong>, dengan ini memberikan kuasa penuh kepada:</p>
+<table class="surat-kv-table" data-borderless="true" style="width:100%;border-collapse:collapse;border:none;margin:0 0 12px 18px;">
+  <tr><td style="width:140px;border:none;padding:2px 0;">Nama Lengkap</td><td style="width:14px;border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;"><strong>{{nama_guru}}</strong></td></tr>
+  <tr><td style="border:none;padding:2px 0;">NIK (No. KTP)</td><td style="border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;">{{nik_guru}}</td></tr>
+  <tr><td style="border:none;padding:2px 0;">Jabatan</td><td style="border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;">{{jabatan_guru}}</td></tr>
+  <tr><td style="border:none;padding:2px 0;">No. HP / WA</td><td style="border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;">{{no_hp_guru}}</td></tr>
+  <tr><td style="border:none;padding:2px 0;">Email</td><td style="border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;">{{email_guru}}</td></tr>
+</table>
 
-Selanjutnya disebut sebagai PIHAK KEDUA (Penerima Kuasa), untuk melakukan pendaftaran, unggah dokumen persyaratan (KTP dan Surat Kepala Sekolah), verifikasi, perpanjangan, serta pengelolaan teknis nama domain resmi sekolah:
-Nama Domain : {{nama_domain}}
-Registrar   : [PT Rumahweb Indonesia / PANDI]
+<p style="margin:0 0 8px 0;text-align:justify;">Selanjutnya disebut sebagai <strong>PIHAK KEDUA (Penerima Kuasa)</strong>, untuk melakukan pendaftaran, unggah dokumen persyaratan (KTP dan Surat Kepala Sekolah), verifikasi, perpanjangan, serta pengelolaan teknis nama domain resmi sekolah:</p>
+<table class="surat-kv-table" data-borderless="true" style="width:100%;border-collapse:collapse;border:none;margin:0 0 14px 18px;">
+  <tr><td style="width:140px;border:none;padding:2px 0;">Nama Domain</td><td style="width:14px;border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;"><strong>{{nama_domain}}</strong></td></tr>
+  <tr><td style="border:none;padding:2px 0;">Registrar</td><td style="border:none;padding:2px 0;">:</td><td style="border:none;padding:2px 0;">PANDI / Registrar Resmi (.sch.id)</td></tr>
+</table>
 
-Demikian surat kuasa ini dibuat dengan penuh tanggung jawab untuk dipergunakan sebagaimana mestinya.
+<p style="margin:0 0 22px 0;text-align:justify;">Demikian surat kuasa ini dibuat dengan penuh tanggung jawab untuk dapat dipergunakan sebagaimana mestinya.</p>
 
-{{tanggal}}
-Penerima Kuasa,                     Pemberi Kuasa,
-                                    Kepala {{nama_sekolah}},
-
-([Isi Nama Penerima Kuasa])         ({{kepala_sekolah}})
-NIK. [Isi NIK]                      NIP. {{nip_kepala}}`,
+<table class="surat-ttd-table" data-borderless="true" style="width:100%;border-collapse:collapse;border:none;margin-top:16px;">
+  <tr>
+    <td style="width:50%;border:none;text-align:center;vertical-align:top;padding:0 12px;">
+      <div>&nbsp;</div>
+      <div>Penerima Kuasa,</div>
+      <div>&nbsp;</div>
+      <div style="height:64px;"></div>
+      <div><strong style="text-decoration:underline;">{{nama_guru}}</strong></div>
+      <div>NIK. {{nik_guru}}</div>
+    </td>
+    <td style="width:50%;border:none;text-align:center;vertical-align:top;padding:0 12px;">
+      <div>{{tanggal}}</div>
+      <div>Pemberi Kuasa,</div>
+      <div>Kepala {{nama_sekolah}},</div>
+      <div style="height:64px;"></div>
+      <div><strong style="text-decoration:underline;">{{kepala_sekolah}}</strong></div>
+      <div>NIP. {{nip_kepala}}</div>
+    </td>
+  </tr>
+</table>`,
       },
     ];
 
-    const toCreate = DEFAULT_TEMPLATES.filter((t) => !existingNames.has(t.nama_template.toLowerCase()));
+    const existingList = await prisma.templateSurat.findMany({
+      where: { tenant_id: tenantId },
+      select: { id: true, nama_template: true, isi_template: true },
+    });
+    const existingByName = new Map(existingList.map((e) => [e.nama_template.toLowerCase(), e]));
     let insertedCount = 0;
 
-    for (const tmpl of toCreate) {
-      await prisma.templateSurat.create({
-        data: {
-          tenant_id: tenantId,
-          created_by_id: userId,
-          nama_template: tmpl.nama_template,
-          kategori: tmpl.kategori,
-          isi_template: tmpl.isi_template,
-          variabel_list: JSON.stringify(tmpl.variabel_list),
-          is_active: true,
-        },
-      });
-      insertedCount++;
+    for (const tmpl of DEFAULT_TEMPLATES) {
+      const match = existingByName.get(tmpl.nama_template.toLowerCase());
+      if (!match) {
+        await prisma.templateSurat.create({
+          data: {
+            tenant_id: tenantId,
+            created_by_id: userId,
+            nama_template: tmpl.nama_template,
+            kategori: tmpl.kategori,
+            isi_template: tmpl.isi_template,
+            variabel_list: JSON.stringify(tmpl.variabel_list),
+            is_active: true,
+          },
+        });
+        insertedCount++;
+      } else if (
+        /<table/i.test(tmpl.isi_template) &&
+        !/<table/i.test(match.isi_template || '')
+      ) {
+        // Auto-upgrade legacy plain-text domain templates to formatted Tata Naskah Dinas HTML on Sync
+        await prisma.templateSurat.update({
+          where: { id: match.id },
+          data: {
+            isi_template: tmpl.isi_template,
+            variabel_list: JSON.stringify(tmpl.variabel_list),
+          },
+        });
+        insertedCount++;
+      }
     }
 
     return { insertedCount, totalAvailable: DEFAULT_TEMPLATES.length };

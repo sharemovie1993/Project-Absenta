@@ -249,18 +249,38 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
         />
 
         <style>{`
+          .surat-keluar-body-content,
+          .surat-keluar-body-content p,
+          .surat-keluar-body-content div,
+          .surat-keluar-body-content td,
+          .surat-keluar-body-content th,
+          .surat-keluar-body-content li {
+            font-family: 'Times New Roman', Times, Georgia, serif !important;
+            font-size: 12pt;
+            line-height: 1.5;
+            color: #0f172a;
+          }
           .surat-keluar-body-content p {
             margin: 0 0 8px 0;
           }
           .surat-keluar-body-content table {
             width: 100%;
             border-collapse: collapse;
-            margin: 10px 0;
+            margin: 8px 0;
           }
-          .surat-keluar-body-content th,
-          .surat-keluar-body-content td {
+          .surat-keluar-body-content table:not(.surat-kv-table):not(.surat-ttd-table):not([data-borderless="true"]) th,
+          .surat-keluar-body-content table:not(.surat-kv-table):not(.surat-ttd-table):not([data-borderless="true"]) td {
             border: 1px solid #334155;
             padding: 5px 8px;
+            vertical-align: top;
+          }
+          .surat-keluar-body-content table.surat-kv-table,
+          .surat-keluar-body-content table.surat-kv-table td,
+          .surat-keluar-body-content table.surat-ttd-table,
+          .surat-keluar-body-content table.surat-ttd-table td,
+          .surat-keluar-body-content table[data-borderless="true"],
+          .surat-keluar-body-content table[data-borderless="true"] td {
+            border: none !important;
             vertical-align: top;
           }
           .surat-keluar-body-content ul,
