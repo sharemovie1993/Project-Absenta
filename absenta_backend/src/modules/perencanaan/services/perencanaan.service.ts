@@ -1,5 +1,16 @@
 import { z } from 'zod';
 import { prisma } from '@/utils/prisma';
+import { cacheService } from '@/utils/cache.service';
+
+const PERENCANAAN_CACHE_TTL = 120; // 2 menit
+
+export async function invalidatePerencanaanCache(tenantId: string): Promise<void> {
+  try {
+    await cacheService.deletePattern(`perencanaan:${tenantId}:*`);
+  } catch {
+    // Abaikan kegagalan invalidasi cache agar mutasi tetap berhasil
+  }
+}
 
 export class PerencanaanError extends Error {
   status: number;
@@ -149,6 +160,14 @@ export async function getPerencanaanWorkspace(
   tenantId: string,
   params: { tahunPelajaranId?: string; kodeSnp?: string; sumberDana?: string }
 ) {
+  const cacheKey = `perencanaan:${tenantId}:ws:${params.tahunPelajaranId || 'ACTIVE'}:${params.kodeSnp || 'ALL'}:${params.sumberDana || 'ALL'}`;
+  try {
+    const cached = await cacheService.get<any>(cacheKey);
+    if (cached) return cached;
+  } catch {
+    // Lanjutkan ke query database jika cache gagal
+  }
+
   const tp = await resolveActiveTahunPelajaranId(tenantId, params.tahunPelajaranId);
   const tpId = tp?.id || '';
 
@@ -214,7 +233,7 @@ export async function getPerencanaanWorkspace(
 
   const rktTerlaksana = rktList.filter((r) => r.status === 'TERLAKSANA').length;
 
-  return {
+  const result = {
     tahun_pelajaran: tp,
     summary: {
       total_rkjm: rkjmList.length,
@@ -231,12 +250,27 @@ export async function getPerencanaanWorkspace(
     rkt: rktList,
     rkas: rkasList,
   };
+
+  try {
+    await cacheService.set(cacheKey, result, PERENCANAAN_CACHE_TTL);
+  } catch {
+    // Abaikan kegagalan penulisan cache
+  }
+  return result;
 }
 
 /**
  * Helper SSOT untuk Pilar 2 PKKS (dipanggil oleh pkks.service.ts)
  */
 export async function getPerencanaanPkksSummary(tenantId: string, tahunPelajaranId: string) {
+  const cacheKey = `perencanaan:${tenantId}:pkks:${tahunPelajaranId}`;
+  try {
+    const cached = await cacheService.get<any>(cacheKey);
+    if (cached) return cached;
+  } catch {
+    // Lanjutkan ke query database
+  }
+
   const [totalRkjm, totalRkt, rktTerlaksana, rkasAgg] = await Promise.all([
     prisma.rkjmProgram.count({ where: { tenant_id: tenantId, status: 'AKTIF' } }),
     prisma.rktKegiatan.count({ where: { tenant_id: tenantId, tahun_pelajaran_id: tahunPelajaranId } }),
@@ -250,7 +284,7 @@ export async function getPerencanaanPkksSummary(tenantId: string, tahunPelajaran
     }),
   ]);
 
-  return {
+  const summary = {
     total_rkjm: totalRkjm,
     total_rkt: totalRkt,
     rkt_terlaksana: rktTerlaksana,
@@ -259,6 +293,13 @@ export async function getPerencanaanPkksSummary(tenantId: string, tahunPelajaran
     total_realisasi: rkasAgg._sum.realisasi || 0,
     tersedia: totalRkjm > 0 || totalRkt > 0 || (rkasAgg._count.id || 0) > 0,
   };
+
+  try {
+    await cacheService.set(cacheKey, summary, PERENCANAAN_CACHE_TTL);
+  } catch {
+    // Abaikan kegagalan penulisan cache
+  }
+  return summary;
 }
 
 // ── RKJM CRUD ──
@@ -271,7 +312,7 @@ export async function createRkjm(tenantId: string, rawBody: unknown, actor: Pere
   if (d.periode_selesai <= d.periode_mulai) {
     throw new PerencanaanError('Tahun selesai periode RKJM harus lebih besar dari tahun mulai.', 400);
   }
-  return prisma.rkjmProgram.create({
+  const created = await prisma.rkjmProgram.create({
     data: {
       tenant_id: tenantId,
       periode_mulai: d.periode_mulai,
@@ -290,6 +331,8 @@ export async function createRkjm(tenantId: string, rawBody: unknown, actor: Pere
       created_by: actor.userId || null,
     },
   });
+  await invalidatePerencanaanCache(tenantId);
+  return created;
 }
 
 export async function updateRkjm(tenantId: string, id: string, rawBody: unknown) {
@@ -299,16 +342,19 @@ export async function updateRkjm(tenantId: string, id: string, rawBody: unknown)
   if (!parsed.success) {
     throw new PerencanaanError(parsed.error.issues[0]?.message || 'Data RKJM tidak valid.', 400);
   }
-  return prisma.rkjmProgram.update({
+  const updated = await prisma.rkjmProgram.update({
     where: { id },
     data: parsed.data,
   });
+  await invalidatePerencanaanCache(tenantId);
+  return updated;
 }
 
 export async function deleteRkjm(tenantId: string, id: string) {
   const existing = await prisma.rkjmProgram.findFirst({ where: { id, tenant_id: tenantId } });
   if (!existing) throw new PerencanaanError('Program RKJM tidak ditemukan.', 404);
   await prisma.rkjmProgram.delete({ where: { id } });
+  await invalidatePerencanaanCache(tenantId);
   return { deleted: true };
 }
 
@@ -325,7 +371,7 @@ export async function createRkt(tenantId: string, rawBody: unknown, actor: Peren
     });
     if (!prog) throw new PerencanaanError('Program RKJM induk tidak ditemukan.', 404);
   }
-  return prisma.rktKegiatan.create({
+  const created = await prisma.rktKegiatan.create({
     data: {
       tenant_id: tenantId,
       tahun_pelajaran_id: d.tahun_pelajaran_id,
@@ -341,6 +387,8 @@ export async function createRkt(tenantId: string, rawBody: unknown, actor: Peren
       created_by: actor.userId || null,
     },
   });
+  await invalidatePerencanaanCache(tenantId);
+  return created;
 }
 
 export async function updateRkt(tenantId: string, id: string, rawBody: unknown) {
@@ -350,16 +398,19 @@ export async function updateRkt(tenantId: string, id: string, rawBody: unknown) 
   if (!parsed.success) {
     throw new PerencanaanError(parsed.error.issues[0]?.message || 'Data RKT tidak valid.', 400);
   }
-  return prisma.rktKegiatan.update({
+  const updated = await prisma.rktKegiatan.update({
     where: { id },
     data: parsed.data,
   });
+  await invalidatePerencanaanCache(tenantId);
+  return updated;
 }
 
 export async function deleteRkt(tenantId: string, id: string) {
   const existing = await prisma.rktKegiatan.findFirst({ where: { id, tenant_id: tenantId } });
   if (!existing) throw new PerencanaanError('Kegiatan RKT tidak ditemukan.', 404);
   await prisma.rktKegiatan.delete({ where: { id } });
+  await invalidatePerencanaanCache(tenantId);
   return { deleted: true };
 }
 
@@ -379,7 +430,7 @@ export async function createRkas(tenantId: string, rawBody: unknown, actor: Pere
   const hasTw = (d.tw1 || 0) + (d.tw2 || 0) + (d.tw3 || 0) + (d.tw4 || 0) > 0;
   const tw1 = hasTw ? d.tw1 : totalAnggaran;
 
-  return prisma.rkasAnggaran.create({
+  const created = await prisma.rkasAnggaran.create({
     data: {
       tenant_id: tenantId,
       tahun_pelajaran_id: d.tahun_pelajaran_id,
@@ -401,6 +452,8 @@ export async function createRkas(tenantId: string, rawBody: unknown, actor: Pere
       created_by: actor.userId || null,
     },
   });
+  await invalidatePerencanaanCache(tenantId);
+  return created;
 }
 
 export async function updateRkas(tenantId: string, id: string, rawBody: unknown) {
@@ -415,19 +468,22 @@ export async function updateRkas(tenantId: string, id: string, rawBody: unknown)
   const harga = d.harga_satuan ?? existing.harga_satuan;
   const totalAnggaran = Math.round(vol * harga);
 
-  return prisma.rkasAnggaran.update({
+  const updated = await prisma.rkasAnggaran.update({
     where: { id },
     data: {
       ...d,
       total_anggaran: totalAnggaran,
     },
   });
+  await invalidatePerencanaanCache(tenantId);
+  return updated;
 }
 
 export async function deleteRkas(tenantId: string, id: string) {
   const existing = await prisma.rkasAnggaran.findFirst({ where: { id, tenant_id: tenantId } });
   if (!existing) throw new PerencanaanError('Rincian RKAS tidak ditemukan.', 404);
   await prisma.rkasAnggaran.delete({ where: { id } });
+  await invalidatePerencanaanCache(tenantId);
   return { deleted: true };
 }
 
@@ -462,6 +518,14 @@ export async function getBkuWorkspace(
   tenantId: string,
   params: { tahunPelajaranId?: string; sumberDana?: string; triwulan?: number; month?: number }
 ) {
+  const cacheKey = `perencanaan:${tenantId}:bku:${params.tahunPelajaranId || 'ACTIVE'}:${params.sumberDana || 'ALL'}:${params.triwulan || 'ALL'}:${params.month || 'ALL'}`;
+  try {
+    const cached = await cacheService.get<any>(cacheKey);
+    if (cached) return cached;
+  } catch {
+    // Lanjutkan ke query database
+  }
+
   const tp = await resolveActiveTahunPelajaranId(tenantId, params.tahunPelajaranId);
   const tpId = tp?.id || '';
 
@@ -567,7 +631,7 @@ export async function getBkuWorkspace(
   const totalPaguRkas = rkasItems.reduce((acc, r) => acc + (r.total_anggaran || 0), 0);
   const totalRealisasiRkas = rkasItems.reduce((acc, r) => acc + (r.realisasi || 0), 0);
 
-  return {
+  const result = {
     tahun_pelajaran: tp,
     summary: {
       total_penerimaan: totalPenerimaan,
@@ -589,6 +653,13 @@ export async function getBkuWorkspace(
     transactions: ledger,
     rkas_options: rkasItems,
   };
+
+  try {
+    await cacheService.set(cacheKey, result, PERENCANAAN_CACHE_TTL);
+  } catch {
+    // Abaikan kegagalan penulisan cache
+  }
+  return result;
 }
 
 export async function createBkuTransaksi(tenantId: string, rawBody: unknown, actor: PerencanaanActor) {
@@ -602,7 +673,7 @@ export async function createBkuTransaksi(tenantId: string, rawBody: unknown, act
     throw new PerencanaanError('Format tanggal transaksi tidak valid.', 400);
   }
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     let resolvedSumberDana = d.sumber_dana;
     if (d.rkas_anggaran_id) {
       const rkas = await tx.rkasAnggaran.findFirst({
@@ -656,6 +727,8 @@ export async function createBkuTransaksi(tenantId: string, rawBody: unknown, act
 
     return created;
   });
+  await invalidatePerencanaanCache(tenantId);
+  return result;
 }
 
 const bkuUpdateSchema = bkuSchema.partial();
@@ -667,7 +740,7 @@ export async function updateBkuTransaksi(tenantId: string, id: string, rawBody: 
   }
   const d = parsed.data;
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const existing = await tx.bkuTransaksi.findFirst({ where: { id, tenant_id: tenantId } });
     if (!existing) throw new PerencanaanError('Transaksi BKU tidak ditemukan.', 404);
 
@@ -740,10 +813,12 @@ export async function updateBkuTransaksi(tenantId: string, id: string, rawBody: 
 
     return updated;
   });
+  await invalidatePerencanaanCache(tenantId);
+  return result;
 }
 
 export async function deleteBkuTransaksi(tenantId: string, id: string) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const existing = await tx.bkuTransaksi.findFirst({ where: { id, tenant_id: tenantId } });
     if (!existing) throw new PerencanaanError('Transaksi BKU tidak ditemukan.', 404);
 
@@ -770,6 +845,8 @@ export async function deleteBkuTransaksi(tenantId: string, id: string) {
 
     return { deleted: true };
   });
+  await invalidatePerencanaanCache(tenantId);
+  return result;
 }
 
 // ── PRESET RKJM / RKT / RKAS SIAP PAKAI (8 SNP, JENJANG-AWARE, ANTI-DUPLIKAT) ──
@@ -1413,7 +1490,7 @@ export async function applyPerencanaanPreset(
 
   const catalog = buildPresetCatalog(jenjang);
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const existingRkjms = await tx.rkjmProgram.findMany({
       where: { tenant_id: tenantId },
       select: { id: true, nama_program: true, kode_snp: true },
@@ -1563,4 +1640,6 @@ export async function applyPerencanaanPreset(
       skipped,
     };
   });
+  await invalidatePerencanaanCache(tenantId);
+  return result;
 }
