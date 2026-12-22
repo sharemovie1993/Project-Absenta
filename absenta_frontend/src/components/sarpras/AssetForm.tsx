@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, lazy, Suspense } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { 
   Package, 
@@ -6,7 +6,9 @@ import {
   Wand2,
   RefreshCw,
   Save,
-  X
+  X,
+  ShoppingBag,
+  FileEdit
 } from 'lucide-react';
 import { Button, Input, Label, Textarea, SearchableSelect, ModalFooter, Loader, Alert } from '../ui';
 import { sarprasApi } from '../../api/sarpras.api';
@@ -15,6 +17,11 @@ import { useAuthStore } from '../../store/authStore';
 import { isModuleUnlocked } from '../../utils/subscriptionUtils';
 import { useSarprasKategoriOptions } from '../../hooks/useSarprasKategoriOptions';
 import { useRuanganOptions } from '../../hooks/useRuanganOptions';
+import type { CatalogItemShape } from './SarprasAssetMarketplaceCatalog';
+
+const SarprasAssetMarketplaceCatalog = lazy(() =>
+  import('./SarprasAssetMarketplaceCatalog').then((m) => ({ default: m.SarprasAssetMarketplaceCatalog }))
+);
 
 interface AssetFormProps {
   assetId?: string;
@@ -46,6 +53,11 @@ const AssetForm: React.FC<AssetFormProps> = React.memo(({ assetId, onSuccess, on
   // Gating Logic
   const isLocked = !isModuleUnlocked(subscription, 'SARPRAS');
   const isEnabled = subscription !== undefined;
+  const [entryMode, setEntryMode] = useState<'catalog' | 'manual'>(assetId ? 'manual' : 'catalog');
+
+  useEffect(() => {
+    setEntryMode(assetId ? 'manual' : 'catalog');
+  }, [assetId]);
 
   const [formData, setFormData] = useState({
     nama: '',
@@ -183,7 +195,55 @@ const AssetForm: React.FC<AssetFormProps> = React.memo(({ assetId, onSuccess, on
   if (assetId && isLoadingDetail) return <div className="p-12 flex justify-center"><Loader size="lg" /></div>;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {!assetId && (
+        <div className="flex items-center gap-2 p-1 bg-slate-100 dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800">
+          <button
+            type="button"
+            onClick={() => setEntryMode('catalog')}
+            className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+              entryMode === 'catalog'
+                ? 'bg-white dark:bg-slate-950 text-indigo-700 dark:text-indigo-300 shadow-xs'
+                : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+            }`}
+          >
+            <ShoppingBag size={15} />
+            <span>Katalog Aset (Marketplace)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setEntryMode('manual')}
+            className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+              entryMode === 'manual'
+                ? 'bg-white dark:bg-slate-950 text-indigo-700 dark:text-indigo-300 shadow-xs'
+                : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+            }`}
+          >
+            <FileEdit size={15} />
+            <span>Input Manual / Custom</span>
+          </button>
+        </div>
+      )}
+
+      {!assetId && entryMode === 'catalog' ? (
+        <Suspense fallback={<div className="p-10 flex justify-center"><Loader size="md" /></div>}>
+          <SarprasAssetMarketplaceCatalog
+            categoriesList={categoriesList}
+            locationOptions={locationOptions}
+            sumberDanaOptions={SUMBER_DANA_OPTIONS}
+            kondisiOptions={KONDISI_OPTIONS}
+            isLocked={isLocked}
+            onSuccess={onSuccess}
+            onCancel={onCancel}
+            onSwitchToManual={(prefill?: CatalogItemShape) => {
+              if (prefill) {
+                handleSelectSuggestion(prefill);
+              }
+              setEntryMode('manual');
+            }}
+          />
+        </Suspense>
+      ) : (
       <form onSubmit={handleSubmit} className="space-y-6">
         {isLocked && (
           <Alert variant="warning">
@@ -413,6 +473,7 @@ const AssetForm: React.FC<AssetFormProps> = React.memo(({ assetId, onSuccess, on
           </Button>
         </ModalFooter>
       </form>
+      )}
     </div>
   );
 });
