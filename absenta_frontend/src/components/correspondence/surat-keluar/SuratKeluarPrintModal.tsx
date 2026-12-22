@@ -295,10 +295,14 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
     [docData?.isi_ringkas]
   );
 
-  const safeBodyHtml = useMemo(
-    () => formatLetterBodyForUniversalPrint(docData?.isi_ringkas, useUniversalSignatures),
-    [docData?.isi_ringkas, useUniversalSignatures]
-  );
+  const safeBodyHtml = useMemo(() => {
+    let raw = docData?.isi_ringkas || '';
+    const finalNomor = (docData?.nomor_surat || '').trim();
+    if (finalNomor && raw) {
+      raw = raw.replace(/\{\{\s*nomor_surat\s*\}\}|\[Nomor\s+Surat\]/gi, finalNomor);
+    }
+    return formatLetterBodyForUniversalPrint(raw, useUniversalSignatures);
+  }, [docData?.isi_ringkas, docData?.nomor_surat, useUniversalSignatures]);
 
   const buildPdfBlob = useCallback(async (): Promise<Blob | null> => {
     const deskCanvas = document.getElementById('print-desk-canvas-area');

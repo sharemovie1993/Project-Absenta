@@ -701,7 +701,22 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
                   <Input
                     placeholder="Kosongkan untuk otomatisasi nomor"
                     value={formData.nomor_surat}
-                    onChange={(e) => setFormData((prev) => ({ ...prev, nomor_surat: e.target.value }))}
+                    onChange={(e) => {
+                      const nextNomor = e.target.value;
+                      setFormData((prev) => {
+                        const prevNomor = prev.nomor_surat;
+                        let nextHtml = prev.isi_ringkas || '';
+                        if (nextHtml) {
+                          const displayNext = nextNomor.trim() || '[Nomor Surat]';
+                          nextHtml = nextHtml.replace(/\{\{\s*nomor_surat\s*\}\}|\[Nomor\s+Surat\]/gi, displayNext);
+                          if (prevNomor.trim() && prevNomor.trim() !== displayNext) {
+                            const escapedPrev = prevNomor.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                            nextHtml = nextHtml.replace(new RegExp(escapedPrev, 'g'), displayNext);
+                          }
+                        }
+                        return { ...prev, nomor_surat: nextNomor, isi_ringkas: nextHtml };
+                      });
+                    }}
                     className="h-9 text-xs border-slate-200/80 dark:border-slate-800 rounded-xl bg-slate-50 dark:bg-slate-800"
                   />
                 </div>

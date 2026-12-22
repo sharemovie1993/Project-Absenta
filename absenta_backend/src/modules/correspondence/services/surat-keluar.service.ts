@@ -124,7 +124,10 @@ export class SuratKeluarService {
     siswa_id?: string;
   }) {
     const kategori = data.kategori_surat || 'Dinas';
-    const nomor = data.nomor_surat || await this.generateNomorSurat(tenantId, kategori);
+    const nomor = (data.nomor_surat || '').trim() || await this.generateNomorSurat(tenantId, kategori);
+    const syncedIsiRingkas = data.isi_ringkas
+      ? data.isi_ringkas.replace(/\{\{\s*nomor_surat\s*\}\}|\[Nomor\s+Surat\]/gi, nomor)
+      : null;
 
     return prisma.suratKeluar.create({
       data: {
@@ -133,7 +136,7 @@ export class SuratKeluarService {
         judul: data.judul,
         tujuan_surat: data.tujuan_surat || null,
         tanggal_surat: data.tanggal_surat ? new Date(data.tanggal_surat) : new Date(),
-        isi_ringkas: data.isi_ringkas || null,
+        isi_ringkas: syncedIsiRingkas,
         dokumen_url: data.dokumen_url || null,
         kategori_surat: kategori,
         siswa_id: data.siswa_id || null,
@@ -159,6 +162,14 @@ export class SuratKeluarService {
 
     const existing = await prisma.suratKeluar.findFirst({ where: { id, tenant_id: tenantId } });
     if (!existing) throw new Error('Surat Keluar tidak ditemukan');
+
+    const finalNomor = (data.nomor_surat || existing.nomor_surat || '').trim();
+    if (finalNomor && typeof updateData.isi_ringkas === 'string') {
+      updateData.isi_ringkas = updateData.isi_ringkas.replace(
+        /\{\{\s*nomor_surat\s*\}\}|\[Nomor\s+Surat\]/gi,
+        finalNomor
+      );
+    }
 
     return prisma.suratKeluar.update({
       where: { id },
