@@ -699,18 +699,19 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
                     placeholder="Ketik judul berita / pengumuman di sini..."
                     className="w-full px-4 py-2.5 text-lg font-bold text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/30"
                   />
-                  <div className="flex-1 min-h-[420px] rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700">
+                  <div className="flex-1 min-h-[460px] rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700">
                     <Editor
-                      tinymceScriptSrc="/tinymce/tinymce.min.js"
-                      licenseKey="gpl"
+                      tinymceScriptSrc="https://cdnjs.cloudflare.com/ajax/libs/tinymce/6.8.2/tinymce.min.js"
                       value={content}
                       onEditorChange={(val) => setContent(val)}
                       init={{
-                        height: '100%',
-                        min_height: 420,
+                        height: 460,
+                        min_height: 460,
                         menubar: false,
+                        promotion: false,
                         branding: false,
-                        plugins: ['lists', 'link', 'image', 'table', 'wordcount', 'code'],
+                        resize: true,
+                        plugins: ['advlist', 'autolink', 'lists', 'link', 'image', 'table', 'wordcount', 'code', 'preview'],
                         toolbar:
                           'undo redo | blocks | bold italic underline | alignleft aligncenter alignright alignjustify | bullist numlist | link image table | removeformat',
                         content_style:
