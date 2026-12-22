@@ -11,6 +11,7 @@ import {
   Scale,
   MessageCircle,
   ClipboardCheck,
+  Newspaper,
   type LucideIcon,
 } from 'lucide-react';
 import type { HubinTabId, HubinNavTabItem } from './types';
@@ -68,6 +69,7 @@ export const HUBIN_SUBTABS_BASE: HubinTabDefinition[] = [
   { id: 'ppid', label: 'Layanan PPID', shortLabel: 'PPID', category: 'administrasi', icon: Scale, targetPath: '/dashboard?tab=hubin&subtab=ppid', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
   { id: 'kotak_saran', label: 'Kotak Saran', shortLabel: 'Kotak Saran', category: 'administrasi', icon: MessageCircle, targetPath: '/dashboard?tab=hubin&subtab=kotak_saran', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
   { id: 'pkks', label: 'Portofolio PKKS', shortLabel: 'PKKS', category: 'administrasi', icon: ClipboardCheck, targetPath: '/dashboard?tab=hubin&subtab=pkks', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
+  { id: 'berita_web', label: 'Berita Web', shortLabel: 'Berita Web', category: 'administrasi', icon: Newspaper, targetPath: '/dashboard?tab=hubin&subtab=berita_web', color: 'bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400' },
   { id: 'langganan', label: 'Paket Langganan', shortLabel: 'Langganan', category: 'administrasi', icon: CreditCard, targetPath: '/dashboard?tab=hubin&subtab=langganan', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
 ];
 

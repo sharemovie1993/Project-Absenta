@@ -26,6 +26,7 @@ import {
   Scale,
   MessageCircle,
   ClipboardCheck,
+  Newspaper,
   type LucideIcon,
 } from 'lucide-react';
 import type { KurikulumTabId, KurikulumCategory, KurikulumNavTabItem } from './types';
@@ -126,6 +127,7 @@ export const KURIKULUM_SUBTABS_BASE: KurikulumTabDefinition[] = [
   { id: 'kotak_saran', label: 'Kotak Saran', shortLabel: 'Kotak Saran', category: 'tata_kelola', icon: MessageCircle, targetPath: '/dashboard?tab=kurikulum&subtab=kotak_saran', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
   { id: 'pkks', label: 'Portofolio PKKS', shortLabel: 'PKKS', category: 'tata_kelola', icon: ClipboardCheck, targetPath: '/dashboard?tab=kurikulum&subtab=pkks', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
   { id: 'perencanaan', label: 'RKJM / RKT / RKAS', shortLabel: 'RKJM/RKAS', category: 'tata_kelola', icon: FileText, targetPath: '/dashboard?tab=kurikulum&subtab=perencanaan', color: 'bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400' },
+  { id: 'berita_web', label: 'Berita Web', shortLabel: 'Berita Web', category: 'tata_kelola', icon: Newspaper, targetPath: '/dashboard?tab=kurikulum&subtab=berita_web', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400' },
 ];
 
 export interface KurikulumTabBadges {

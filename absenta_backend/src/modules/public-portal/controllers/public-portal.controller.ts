@@ -1,4 +1,31 @@
 import { publicPortalService } from '../services/public-portal.service';
+import { prisma } from '@/utils/prisma';
+import type { ArticleActorContext, ArticleDivisionSource } from '../types/public-portal.types';
+
+const MODERATOR_STRUKTUR_CODES = new Set(['TU_HUMAS', 'TU_KEPALA', 'KEPALA_SEKOLAH']);
+
+function mapStrukturCodeToDivision(code: string): ArticleDivisionSource | null {
+  const c = code.toUpperCase();
+  if (c === 'TU_HUMAS') return 'HUMAS';
+  if (c === 'KEPALA_SEKOLAH') return 'KEPSEK';
+  if (c.includes('HUBIN') || c.includes('BKK') || c.includes('PKL')) return 'HUBIN';
+  if (c.includes('KURIKULUM')) return 'KURIKULUM';
+  if (
+    c.includes('KESISWAAN') ||
+    c.includes('OSIS') ||
+    c.includes('EKSKUL') ||
+    c.includes('TARUNA') ||
+    c.includes('EKOLOGI') ||
+    c.includes('DHUHA')
+  ) {
+    return 'KESISWAAN';
+  }
+  if (c.includes('SARPRAS') || c.includes('TOOLMAN') || c.includes('LAB')) return 'SARPRAS';
+  if (c.includes('BK') || c.includes('KONSEL')) return 'BPBK';
+  if (c.includes('KAPROG') || c.includes('KAJUR') || c.includes('BENGKEL')) return 'KAPROG';
+  if (c.startsWith('TU_')) return 'TU';
+  return null;
+}
 
 export class PublicPortalController {
   private async getResolvedTenant(request: any, reply: any) {
@@ -191,6 +218,7 @@ export class PublicPortalController {
     const query = request.query || {};
     const articles = await publicPortalService.getArticles(tenant.id, {
       category: query?.category,
+      source_division: query?.source_division,
       page: query?.page ? parseInt(query.page, 10) : 1,
       limit: query?.limit ? parseInt(query.limit, 10) : 9,
       search: query?.search,
@@ -391,14 +419,118 @@ export class PublicPortalController {
     return reply.send({ success: true, message: 'Pengaturan Web Sekolah berhasil diperbarui' });
   }
 
+  private async resolveArticleActor(request: any, tenantId: string): Promise<ArticleActorContext> {
+    const user = request.user || {};
+    const userId: string | null = user.id || user.userId || null;
+    const fullName: string | null = user.full_name || user.fullName || user.username || null;
+    const roleUpper = String(user.role || '').toUpperCase();
+
+    if (
+      roleUpper === 'SUPERADMIN' ||
+      roleUpper === 'SUPER_ADMIN' ||
+      roleUpper === 'ADMIN' ||
+      roleUpper === 'ADMIN_SEKOLAH'
+    ) {
+      return { userId, fullName, canApprove: true, allowedDivisions: 'ALL' };
+    }
+
+    const caps: string[] = Array.isArray(request.userCapabilities)
+      ? request.userCapabilities
+      : Array.isArray(user.capabilities)
+      ? user.capabilities
+      : [];
+    if (caps.includes('public.portal.articles.approve') || caps.includes('tu.humas.guestbook.manage')) {
+      return { userId, fullName, canApprove: true, allowedDivisions: 'ALL' };
+    }
+
+    const divisions = new Set<ArticleDivisionSource>();
+    let canApprove = false;
+
+    if (userId) {
+      try {
+        const assignments = await prisma.organizationalAssignment.findMany({
+          where: { tenant_id: tenantId, user_id: userId, is_active: true },
+          include: { Position: { select: { code: true } } },
+        });
+        for (const asg of assignments) {
+          const kode = String(asg.Position?.code || '').toUpperCase();
+          if (!kode) continue;
+          if (MODERATOR_STRUKTUR_CODES.has(kode)) {
+            canApprove = true;
+          }
+          const div = mapStrukturCodeToDivision(kode);
+          if (div) divisions.add(div);
+        }
+      } catch {
+        // fallback ke role jika query assignment gagal
+      }
+    }
+
+    if (canApprove) {
+      return { userId, fullName, canApprove: true, allowedDivisions: 'ALL' };
+    }
+
+    if (divisions.size === 0) {
+      if (roleUpper.includes('TU')) divisions.add('TU');
+      else if (roleUpper.includes('KEPSEK')) {
+        return { userId, fullName, canApprove: true, allowedDivisions: 'ALL' };
+      }
+    }
+
+    return {
+      userId,
+      fullName,
+      canApprove: false,
+      allowedDivisions: divisions.size > 0 ? Array.from(divisions) : ['HUMAS'],
+    };
+  }
+
+  public async getManageArticles(request: any, reply: any) {
+    const tenantId = this.resolveCmsTenantId(request);
+    if (!tenantId) {
+      return reply.status(400).send({ success: false, message: 'Tenant ID tidak teridentifikasi' });
+    }
+
+    const actor = await this.resolveArticleActor(request, tenantId);
+    const query = request.query || {};
+    const result = await publicPortalService.getManageArticles(
+      tenantId,
+      {
+        source_division: query?.source_division,
+        approval_status: query?.approval_status,
+        category: query?.category,
+        search: query?.search,
+        page: query?.page ? parseInt(query.page, 10) : 1,
+        limit: query?.limit ? parseInt(query.limit, 10) : 25,
+      },
+      actor
+    );
+
+    return reply.send({
+      success: true,
+      ...result,
+      actor: {
+        can_approve: actor.canApprove,
+        allowed_divisions: actor.allowedDivisions,
+      },
+    });
+  }
+
   public async createArticle(request: any, reply: any) {
     const tenantId = this.resolveCmsTenantId(request);
     if (!tenantId) {
       return reply.status(400).send({ success: false, message: 'Tenant ID tidak teridentifikasi' });
     }
 
-    const article = await publicPortalService.createArticle(tenantId, request.body || {});
-    return reply.status(201).send({ success: true, data: article, message: 'Warta berhasil diterbitkan' });
+    const actor = await this.resolveArticleActor(request, tenantId);
+    const article = await publicPortalService.createArticle(tenantId, request.body || {}, actor);
+    const msg =
+      article.approval_status === 'APPROVED'
+        ? 'Warta berhasil diterbitkan ke Web Sekolah'
+        : article.approval_status === 'PENDING_REVIEW'
+        ? 'Warta berhasil diajukan ke Humas untuk ACC publikasi'
+        : 'Draft warta berhasil disimpan';
+    return reply.status(201).send({ success: true, data: article, message: msg });
   }
 
   public async updateArticle(request: any, reply: any) {
@@ -407,9 +539,69 @@ export class PublicPortalController {
       return reply.status(400).send({ success: false, message: 'Tenant ID tidak teridentifikasi' });
     }
     const { id } = request.params || {};
+    const actor = await this.resolveArticleActor(request, tenantId);
 
-    const article = await publicPortalService.updateArticle(tenantId, id, request.body || {});
-    return reply.send({ success: true, data: article, message: 'Warta berhasil diperbarui' });
+    try {
+      const article = await publicPortalService.updateArticle(tenantId, id, request.body || {}, actor);
+      return reply.send({ success: true, data: article, message: 'Warta berhasil diperbarui' });
+    } catch (err: any) {
+      return reply.status(err?.statusCode || 400).send({ success: false, message: err?.message || 'Gagal memperbarui warta' });
+    }
+  }
+
+  public async submitArticleForReview(request: any, reply: any) {
+    const tenantId = this.resolveCmsTenantId(request);
+    if (!tenantId) {
+      return reply.status(400).send({ success: false, message: 'Tenant ID tidak teridentifikasi' });
+    }
+    const { id } = request.params || {};
+    const actor = await this.resolveArticleActor(request, tenantId);
+
+    try {
+      const article = await publicPortalService.submitArticleForReview(tenantId, id, actor);
+      return reply.send({
+        success: true,
+        data: article,
+        message: 'Draft berita berhasil diajukan ke Humas untuk persetujuan (ACC)',
+      });
+    } catch (err: any) {
+      return reply.status(err?.statusCode || 400).send({ success: false, message: err?.message || 'Gagal mengajukan warta' });
+    }
+  }
+
+  public async reviewArticle(request: any, reply: any) {
+    const tenantId = this.resolveCmsTenantId(request);
+    if (!tenantId) {
+      return reply.status(400).send({ success: false, message: 'Tenant ID tidak teridentifikasi' });
+    }
+    const { id } = request.params || {};
+    const body = request.body || {};
+    const action = String(body.action || '').toUpperCase();
+    if (action !== 'APPROVE' && action !== 'REJECT') {
+      return reply.status(400).send({ success: false, message: 'Aksi review harus APPROVE atau REJECT' });
+    }
+
+    const actor = await this.resolveArticleActor(request, tenantId);
+
+    try {
+      const article = await publicPortalService.reviewArticle(
+        tenantId,
+        id,
+        action as 'APPROVE' | 'REJECT',
+        body.rejection_note,
+        actor
+      );
+      return reply.send({
+        success: true,
+        data: article,
+        message:
+          action === 'APPROVE'
+            ? 'Berita disetujui (ACC) dan langsung tayang di Web Sekolah'
+            : 'Berita dikembalikan ke divisi pengirim untuk revisi',
+      });
+    } catch (err: any) {
+      return reply.status(err?.statusCode || 400).send({ success: false, message: err?.message || 'Gagal memproses review berita' });
+    }
   }
 
   public async deleteArticle(request: any, reply: any) {
@@ -418,9 +610,14 @@ export class PublicPortalController {
       return reply.status(400).send({ success: false, message: 'Tenant ID tidak teridentifikasi' });
     }
     const { id } = request.params || {};
+    const actor = await this.resolveArticleActor(request, tenantId);
 
-    await publicPortalService.deleteArticle(tenantId, id);
-    return reply.send({ success: true, message: 'Warta berhasil dihapus' });
+    try {
+      await publicPortalService.deleteArticle(tenantId, id, actor);
+      return reply.send({ success: true, message: 'Warta berhasil dihapus' });
+    } catch (err: any) {
+      return reply.status(err?.statusCode || 400).send({ success: false, message: err?.message || 'Gagal menghapus warta' });
+    }
   }
 }
 

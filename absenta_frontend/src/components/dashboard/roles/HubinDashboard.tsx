@@ -53,6 +53,9 @@ const ServiceCenterView = lazy(() => import('@/pages/billing/ServiceCenterPage')
 const PpidManagementView = lazy(() => import('@/components/ppid/PpidManagementView').then((m) => ({ default: m.PpidManagementView })));
 const KotakSaranView = lazy(() => import('@/components/saran/KotakSaranView').then((m) => ({ default: m.KotakSaranView })));
 const PkksPortfolioView = lazy(() => import('@/components/pkks/PkksPortfolioView').then((m) => ({ default: m.PkksPortfolioView })));
+const WebSekolahBeritaView = lazy(() =>
+  import('@/components/management/web-sekolah/WebSekolahBeritaView').then((m) => ({ default: m.WebSekolahBeritaView }))
+);
 
 const VALID_HUBIN_TABS: readonly HubinTabId[] = [
   'ringkasan',
@@ -67,6 +70,7 @@ const VALID_HUBIN_TABS: readonly HubinTabId[] = [
   'ppid',
   'kotak_saran',
   'pkks',
+  'berita_web',
   'langganan',
 ] as const;
 
@@ -504,6 +508,19 @@ export const HubinDashboard: React.FC<HubinDashboardProps> = () => {
               >
                 <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Layanan PPID...</div>}>
                   <PpidManagementView roleContext="HUBIN" />
+                </Suspense>
+              </div>
+            )}
+
+            {/* TAB: PENGELOLA BERITA WEB SEKOLAH (DIVISI HUBIN) */}
+            {visitedTabs.has('berita_web') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'berita_web'}
+                className={cn('w-full min-w-0', activeTab === 'berita_web' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Pengelola Berita Web...</div>}>
+                  <WebSekolahBeritaView divisionScope="HUBIN" hideLayout={true} />
                 </Suspense>
               </div>
             )}

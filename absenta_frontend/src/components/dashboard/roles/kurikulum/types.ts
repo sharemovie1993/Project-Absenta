@@ -32,7 +32,8 @@ export type KurikulumTabId =
   | 'ppid'
   | 'kotak_saran'
   | 'pkks'
-  | 'perencanaan';
+  | 'perencanaan'
+  | 'berita_web';
 
 export type KurikulumCategory = 'kbm' | 'mutu' | 'asesmen_rapor' | 'plotting' | 'tata_kelola';
 

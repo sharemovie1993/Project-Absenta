@@ -158,6 +158,26 @@ export interface PublicFacility {
   image_url: string | null;
 }
 
+export type ArticleDivisionSource =
+  | 'HUMAS'
+  | 'HUBIN'
+  | 'KURIKULUM'
+  | 'KESISWAAN'
+  | 'SARPRAS'
+  | 'BPBK'
+  | 'KAPROG'
+  | 'TU'
+  | 'KEPSEK';
+
+export type ArticleApprovalStatus = 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
+
+export interface ArticleActorContext {
+  userId?: string | null;
+  fullName?: string | null;
+  canApprove: boolean;
+  allowedDivisions: ArticleDivisionSource[] | 'ALL';
+}
+
 export interface PublicArticleSummary {
   id: string;
   slug: string;
@@ -165,10 +185,19 @@ export interface PublicArticleSummary {
   excerpt: string | null;
   cover_image: string | null;
   category: string;
+  source_division?: string;
+  approval_status?: ArticleApprovalStatus;
+  rejection_note?: string | null;
+  is_published?: boolean;
   author_name: string;
+  created_by_id?: string | null;
+  reviewed_by_id?: string | null;
+  reviewed_at?: string | null;
   published_at: string;
   event_date: string | null;
   views_count: number;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface PublicArticleDetail extends PublicArticleSummary {

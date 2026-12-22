@@ -94,6 +94,11 @@ const ExpoGuestbookView = React.lazy(() =>
     default: m.ExpoGuestbookView,
   }))
 );
+const WebSekolahBeritaView = React.lazy(() =>
+  import('@/components/management/web-sekolah/WebSekolahBeritaView').then((m) => ({
+    default: m.WebSekolahBeritaView,
+  }))
+);
 
 export interface KaprogDashboardProps {
   user?: {
@@ -1013,6 +1018,20 @@ export const KaprogDashboard: React.FC<KaprogDashboardProps> = ({
               >
                 <Suspense fallback={<div className="py-10 flex justify-center"><Loader /></div>}>
                   <ExpoGuestbookView jurusanId={resolvedJurusan?.id} hideLayout />
+                </Suspense>
+              </div>
+            )}
+
+            {visitedTabs.has('berita_web') && (
+              <div
+                className={cn('w-full', activeTab === 'berita_web' ? 'block animate-in fade-in duration-100' : 'hidden')}
+              >
+                <Suspense fallback={<div className="py-10 flex justify-center"><Loader /></div>}>
+                  <WebSekolahBeritaView
+                    divisionScope="KAPROG"
+                    unitLabel={resolvedJurusan?.nama ? `Program Keahlian ${resolvedJurusan.nama}` : undefined}
+                    hideLayout={true}
+                  />
                 </Suspense>
               </div>
             )}

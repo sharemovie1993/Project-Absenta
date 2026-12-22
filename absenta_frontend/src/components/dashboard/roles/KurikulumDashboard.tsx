@@ -68,6 +68,9 @@ const KurikulumBerandaTab = React.lazy(() => import('./kurikulum/tabs/KurikulumB
 const PpidManagementView = React.lazy(() => import('@/components/ppid/PpidManagementView').then((m) => ({ default: m.PpidManagementView })));
 const KotakSaranView = React.lazy(() => import('@/components/saran/KotakSaranView').then((m) => ({ default: m.KotakSaranView })));
 const PkksPortfolioView = React.lazy(() => import('@/components/pkks/PkksPortfolioView').then((m) => ({ default: m.PkksPortfolioView })));
+const WebSekolahBeritaView = React.lazy(() =>
+  import('@/components/management/web-sekolah/WebSekolahBeritaView').then((m) => ({ default: m.WebSekolahBeritaView }))
+);
 const PerencanaanSekolahView = React.lazy(() => import('@/components/perencanaan/PerencanaanSekolahView').then((m) => ({ default: m.PerencanaanSekolahView })));
 const KurikulumJadwalTab = React.lazy(() => import('./kurikulum/tabs/KurikulumJadwalTab').then((m) => ({ default: m.KurikulumJadwalTab })));
 const KurikulumGuruMapelTab = React.lazy(() => import('./kurikulum/tabs/KurikulumGuruMapelTab').then((m) => ({ default: m.KurikulumGuruMapelTab })));
@@ -178,6 +181,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
     'kotak_saran',
     'pkks',
     'perencanaan',
+    'berita_web',
   ];
 
   // Mobile Filter Collapsible State
@@ -516,6 +520,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
       case 'kotak_saran': return 'Kotak Saran';
       case 'pkks': return 'Portofolio & Siklus PKKS';
       case 'perencanaan': return 'Perencanaan Sekolah (RKJM • RKT • RKAS)';
+      case 'berita_web': return 'Berita Web Sekolah (Kurikulum)';
       case 'rekap_mapel': return 'Rekap Mapel';
       case 'settings': return 'Pengaturan';
       default: return 'Beranda';
@@ -1215,6 +1220,19 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
             >
               <Suspense fallback={<TabFallback label="Memuat Usulan PPID..." />}>
                 <PpidManagementView roleContext="KURIKULUM" mode="proposer" />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: PENGELOLA BERITA WEB SEKOLAH (DIVISI KURIKULUM) */}
+          {visitedTabs.has('berita_web') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'berita_web'}
+              className={cn('w-full min-w-0', activeTab === 'berita_web' ? 'block' : 'hidden')}
+            >
+              <Suspense fallback={<TabFallback label="Memuat Berita Web Sekolah..." />}>
+                <WebSekolahBeritaView divisionScope="KURIKULUM" hideLayout={true} />
               </Suspense>
             </div>
           )}

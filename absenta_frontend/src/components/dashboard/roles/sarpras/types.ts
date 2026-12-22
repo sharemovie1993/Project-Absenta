@@ -12,6 +12,7 @@ export type SarprasTabId =
   | 'struktur_organisasi'
   | 'kotak_saran'
   | 'pkks'
+  | 'berita_web'
   | 'langganan';
 
 export interface SarprasNavTabItem {

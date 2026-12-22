@@ -46,6 +46,9 @@ const KotakSaranView = lazy(() =>
 const PkksPortfolioView = lazy(() =>
   import('@/components/pkks/PkksPortfolioView').then((m) => ({ default: m.PkksPortfolioView }))
 );
+const WebSekolahBeritaView = lazy(() =>
+  import('@/components/management/web-sekolah/WebSekolahBeritaView').then((m) => ({ default: m.WebSekolahBeritaView }))
+);
 const PerencanaanSekolahView = lazy(() =>
   import('@/components/perencanaan/PerencanaanSekolahView').then((m) => ({
     default: m.PerencanaanSekolahView,
@@ -764,6 +767,22 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
             <div className={activeTab === 'ppid' ? 'block animate-in fade-in duration-100' : 'hidden'}>
               <Suspense fallback={<div className="py-20 flex justify-center"><Loader /></div>}>
                 <PpidManagementView roleContext="TU" />
+              </Suspense>
+            </div>
+          )}
+
+          {allowedTabIds.has('berita_web') && visitedTabs.has('berita_web') && (
+            <div className={activeTab === 'berita_web' ? 'block animate-in fade-in duration-100' : 'hidden'}>
+              <Suspense fallback={<div className="py-20 flex justify-center"><Loader /></div>}>
+                <WebSekolahBeritaView
+                  divisionScope={
+                    isAdmin || isTUKepala || isTUHumas || can('public.portal.articles.approve')
+                      ? 'ALL'
+                      : 'TU'
+                  }
+                  isModerator={isAdmin || isTUKepala || isTUHumas || can('public.portal.articles.approve')}
+                  hideLayout={true}
+                />
               </Suspense>
             </div>
           )}

@@ -62,6 +62,9 @@ const KotakSaranView = React.lazy(() =>
 const PkksPortfolioView = React.lazy(() =>
   import('@/components/pkks/PkksPortfolioView').then((m) => ({ default: m.PkksPortfolioView }))
 );
+const WebSekolahBeritaView = React.lazy(() =>
+  import('@/components/management/web-sekolah/WebSekolahBeritaView').then((m) => ({ default: m.WebSekolahBeritaView }))
+);
 
 export interface KesiswaanDashboardProps {
   user?: {
@@ -619,6 +622,18 @@ export const KesiswaanDashboard: React.FC<KesiswaanDashboardProps> = ({ user }) 
                   tahunPelajaranId={academicFilter.values.tahunPelajaranId || undefined}
                   semesterId={academicFilter.values.semesterId || undefined}
                 />
+              </Suspense>
+            </div>
+          )}
+
+          {visitedTabs.has('berita_web') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'berita_web'}
+              className={cn('w-full min-w-0', activeTab === 'berita_web' ? 'block' : 'hidden')}
+            >
+              <Suspense fallback={<div className="py-12 text-center text-xs text-slate-400">Memuat Berita Web Sekolah...</div>}>
+                <WebSekolahBeritaView divisionScope="KESISWAAN" hideLayout={true} />
               </Suspense>
             </div>
           )}

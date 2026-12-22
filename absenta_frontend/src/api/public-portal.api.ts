@@ -159,6 +159,19 @@ export interface PublicFacility {
   image_url: string | null;
 }
 
+export type ArticleDivisionSource =
+  | 'HUMAS'
+  | 'HUBIN'
+  | 'KURIKULUM'
+  | 'KESISWAAN'
+  | 'SARPRAS'
+  | 'BPBK'
+  | 'KAPROG'
+  | 'TU'
+  | 'KEPSEK';
+
+export type ArticleApprovalStatus = 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
+
 export interface PublicArticleSummary {
   id: string;
   slug: string;
@@ -166,14 +179,42 @@ export interface PublicArticleSummary {
   excerpt: string | null;
   cover_image: string | null;
   category: string;
+  source_division?: string;
+  approval_status?: ArticleApprovalStatus;
+  rejection_note?: string | null;
+  is_published?: boolean;
   author_name: string;
+  created_by_id?: string | null;
+  reviewed_by_id?: string | null;
+  reviewed_at?: string | null;
   published_at: string;
   event_date: string | null;
   views_count: number;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface PublicArticleDetail extends PublicArticleSummary {
   content: string;
+}
+
+export interface ManageArticlesResponse {
+  success: boolean;
+  data: PublicArticleDetail[];
+  total: number;
+  page: number;
+  total_pages: number;
+  summary: {
+    total: number;
+    draft: number;
+    pending_review: number;
+    approved: number;
+    rejected: number;
+  };
+  actor?: {
+    can_approve: boolean;
+    allowed_divisions: ArticleDivisionSource[] | 'ALL';
+  };
 }
 
 export interface DocumentVerificationResult {
@@ -779,11 +820,24 @@ export const publicPortalApi = {
       'publicPortalApi.submitAspirasi'
     ),
 
-  // ── CMS Management API (Admin & Humas) ──
+  // ── CMS Management API (Admin, Humas & Divisi Sekolah) ──
   saveWebConfig: (data: any) =>
     standardApiCall<{ success: boolean; message: string }>(
       () => axiosInstance.post('/public/portal/manage/config', data),
       'publicPortalApi.saveWebConfig'
+    ),
+
+  getManageArticles: (params?: {
+    source_division?: string;
+    approval_status?: string;
+    category?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }) =>
+    standardApiCall<ManageArticlesResponse>(
+      () => axiosInstance.get('/public/portal/manage/articles', { params }),
+      'publicPortalApi.getManageArticles'
     ),
 
   createArticle: (data: any) =>
@@ -796,6 +850,18 @@ export const publicPortalApi = {
     standardApiCall<{ success: boolean; data: any; message: string }>(
       () => axiosInstance.put(`/public/portal/manage/articles/${id}`, data),
       'publicPortalApi.updateArticle'
+    ),
+
+  submitArticleForReview: (id: string) =>
+    standardApiCall<{ success: boolean; data: any; message: string }>(
+      () => axiosInstance.post(`/public/portal/manage/articles/${id}/submit`),
+      'publicPortalApi.submitArticleForReview'
+    ),
+
+  reviewArticle: (id: string, payload: { action: 'APPROVE' | 'REJECT'; rejection_note?: string }) =>
+    standardApiCall<{ success: boolean; data: any; message: string }>(
+      () => axiosInstance.post(`/public/portal/manage/articles/${id}/review`, payload),
+      'publicPortalApi.reviewArticle'
     ),
 
   deleteArticle: (id: string) =>

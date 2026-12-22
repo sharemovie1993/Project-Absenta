@@ -46,6 +46,9 @@ const ServiceCenterView = React.lazy(() =>
 const KotakSaranView = React.lazy(() =>
   import('@/components/saran/KotakSaranView').then((m) => ({ default: m.KotakSaranView }))
 );
+const WebSekolahBeritaView = React.lazy(() =>
+  import('@/components/management/web-sekolah/WebSekolahBeritaView').then((m) => ({ default: m.WebSekolahBeritaView }))
+);
 const PkksPortfolioView = React.lazy(() =>
   import('@/components/pkks/PkksPortfolioView').then((m) => ({ default: m.PkksPortfolioView }))
 );
@@ -497,6 +500,19 @@ export const SarprasDashboard: React.FC<SarprasDashboardProps> = ({ user }) => {
               >
                 <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Kotak Saran...</div>}>
                   <KotakSaranView hideLayout defaultMode="kelola" defaultUnitFilter={['SARPRAS']} />
+                </Suspense>
+              </div>
+            )}
+
+            {/* TAB: PENGELOLA BERITA WEB SEKOLAH (DIVISI SARPRAS) */}
+            {visitedTabs.has('berita_web') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'berita_web'}
+                className={cn('w-full min-w-0', activeTab === 'berita_web' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Berita Web Sekolah...</div>}>
+                  <WebSekolahBeritaView divisionScope="SARPRAS" hideLayout={true} />
                 </Suspense>
               </div>
             )}

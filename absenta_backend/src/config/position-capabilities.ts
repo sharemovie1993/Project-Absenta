@@ -130,6 +130,7 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'correspondence.outbox.manage',
     'correspondence.template.view',
     'correspondence.template.manage',
+    'public.portal.articles.manage',
 
     // Referensi Data Siswa, Guru & Profil Sekolah (Auto-isi Surat & Kop Resmi)
     'core.sekolah.view.profile',
@@ -377,6 +378,8 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'documents.delete',
     'tu.humas.guestbook.view',
     'tu.humas.guestbook.manage',
+    'public.portal.articles.manage',
+    'public.portal.articles.approve',
   ],
 
   // Teknisi IT & Operator CBT/ANBK
@@ -946,6 +949,8 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'correspondence.outbox.sign',           // TTD Resmi Surat Dinas
     'correspondence.template.view',
     'correspondence.template.manage',
+    'public.portal.articles.manage',
+    'public.portal.articles.approve',
 
     // Data Induk Siswa & Guru
     'academic.students.view.list', 'academic.students.view.detail', 'academic.students.create', 'academic.students.update', 'academic.students.delete', 'academic.students.manage',
@@ -1006,6 +1011,8 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'correspondence.outbox.view',
     'correspondence.outbox.sign',           // ✍️ Penandatanganan Elektronik Kepsek
     'correspondence.template.view',
+    'public.portal.articles.manage',
+    'public.portal.articles.approve',
 
     // Konfigurasi & Persetujuan Kalender Akademik & Transisi Siswa
     'academic.years.view.list', 'academic.years.view.detail', 'academic.years.create', 'academic.years.update', 'academic.years.set.active',

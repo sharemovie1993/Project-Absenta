@@ -70,6 +70,9 @@ const BpbkPlotingTab = lazy(() =>
 const KotakSaranView = lazy(() =>
   import('@/components/saran/KotakSaranView').then((m) => ({ default: m.KotakSaranView }))
 );
+const WebSekolahBeritaView = lazy(() =>
+  import('@/components/management/web-sekolah/WebSekolahBeritaView').then((m) => ({ default: m.WebSekolahBeritaView }))
+);
 
 export interface BpbkDashboardProps {
   user?: {
@@ -628,6 +631,19 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
               >
                 <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Kotak Saran &amp; Disposisi SRA...</div>}>
                   <KotakSaranView hideLayout defaultMode="kelola" defaultUnitFilter={['BPBK', 'BPBK_SRA', 'BK']} />
+                </Suspense>
+              </div>
+            )}
+
+            {/* TAB 9C: PENGELOLA BERITA WEB SEKOLAH (DIVISI BP/BK) */}
+            {visitedTabs.has('berita_web') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'berita_web'}
+                className={cn('w-full min-w-0', activeTab === 'berita_web' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Berita Web Sekolah...</div>}>
+                  <WebSekolahBeritaView divisionScope="BPBK" hideLayout={true} />
                 </Suspense>
               </div>
             )}

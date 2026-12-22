@@ -13,7 +13,8 @@ export type HubinTabId =
   | 'langganan'
   | 'ppid'
   | 'kotak_saran'
-  | 'pkks';
+  | 'pkks'
+  | 'berita_web';
 
 export interface HubinNavTabItem {
   id: HubinTabId;

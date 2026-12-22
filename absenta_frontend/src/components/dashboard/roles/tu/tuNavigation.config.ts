@@ -19,6 +19,7 @@ import {
   Scale,
   MessageCircle,
   ClipboardCheck,
+  Newspaper,
   type LucideIcon,
 } from 'lucide-react';
 import type { TuTabId, TuNavTabItem } from './types';
@@ -115,6 +116,15 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     icon: Scale,
     targetPath: '/dashboard?tab=kepegawaian&subtab=ppid',
     color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400',
+  },
+  {
+    id: 'berita_web',
+    label: 'Berita Web (Humas)',
+    shortLabel: 'Berita Web',
+    category: 'persuratan',
+    icon: Newspaper,
+    targetPath: '/dashboard?tab=kepegawaian&subtab=berita_web',
+    color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400',
   },
   {
     id: 'kotak_saran',

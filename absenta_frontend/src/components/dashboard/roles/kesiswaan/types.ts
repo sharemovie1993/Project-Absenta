@@ -15,7 +15,8 @@ export type KesiswaanTabId =
   | 'aturan_absensi'
   | 'struktur_organisasi'
   | 'kotak_saran'
-  | 'pkks';
+  | 'pkks'
+  | 'berita_web';
 
 export interface KesiswaanNavTabItem {
   id: KesiswaanTabId;

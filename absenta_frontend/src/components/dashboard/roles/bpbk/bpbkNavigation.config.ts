@@ -14,6 +14,7 @@ import {
   CreditCard,
   GraduationCap,
   MessageCircle,
+  Newspaper,
   type LucideIcon,
 } from 'lucide-react';
 import type { BpbkTabId, BpbkNavTabItem } from './types';
@@ -74,6 +75,7 @@ export const BPBK_SUBTABS_BASE: BpbkTabDefinition[] = [
   { id: 'ploting', label: 'Ploting & Delegasi', shortLabel: 'Ploting BK', category: 'intervensi', icon: Users, targetPath: '/dashboard?tab=bpbk&subtab=ploting', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
   { id: 'struktur_organisasi', label: 'Organisasi', shortLabel: 'Organisasi', category: 'intervensi', icon: Network, targetPath: '/dashboard?tab=bpbk&subtab=struktur_organisasi', color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400' },
   { id: 'kotak_saran', label: 'Disposisi Saran & SRA', shortLabel: 'Kotak Saran', category: 'intervensi', icon: MessageCircle, targetPath: '/dashboard?tab=bpbk&subtab=kotak_saran', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
+  { id: 'berita_web', label: 'Berita Web', shortLabel: 'Berita Web', category: 'intervensi', icon: Newspaper, targetPath: '/dashboard?tab=bpbk&subtab=berita_web', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400' },
   { id: 'langganan', label: 'Paket Langganan', shortLabel: 'Langganan', category: 'intervensi', icon: CreditCard, targetPath: '/dashboard?tab=bpbk&subtab=langganan', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
 ];
 

@@ -95,9 +95,17 @@ export class PublicPortalService {
 
   public getArticles(
     tenantId: string,
-    params: { category?: string; page?: number; limit?: number; search?: string }
+    params: { category?: string; source_division?: string; page?: number; limit?: number; search?: string }
   ) {
     return publicPortalCmsService.getArticles(tenantId, params);
+  }
+
+  public getManageArticles(
+    tenantId: string,
+    params: Parameters<typeof publicPortalCmsService.getManageArticles>[1],
+    actor: Parameters<typeof publicPortalCmsService.getManageArticles>[2]
+  ) {
+    return publicPortalCmsService.getManageArticles(tenantId, params, actor);
   }
 
   public getArticleBySlug(tenantId: string, slug: string) {
@@ -108,16 +116,47 @@ export class PublicPortalService {
     return publicPortalCmsService.saveWebConfig(tenantId, payload);
   }
 
-  public createArticle(tenantId: string, payload: any) {
-    return publicPortalCmsService.createArticle(tenantId, payload);
+  public createArticle(
+    tenantId: string,
+    payload: any,
+    actor?: Parameters<typeof publicPortalCmsService.createArticle>[2]
+  ) {
+    return publicPortalCmsService.createArticle(tenantId, payload, actor);
   }
 
-  public updateArticle(tenantId: string, id: string, payload: any) {
-    return publicPortalCmsService.updateArticle(tenantId, id, payload);
+  public updateArticle(
+    tenantId: string,
+    id: string,
+    payload: any,
+    actor?: Parameters<typeof publicPortalCmsService.updateArticle>[3]
+  ) {
+    return publicPortalCmsService.updateArticle(tenantId, id, payload, actor);
   }
 
-  public deleteArticle(tenantId: string, id: string) {
-    return publicPortalCmsService.deleteArticle(tenantId, id);
+  public submitArticleForReview(
+    tenantId: string,
+    id: string,
+    actor: Parameters<typeof publicPortalCmsService.submitArticleForReview>[2]
+  ) {
+    return publicPortalCmsService.submitArticleForReview(tenantId, id, actor);
+  }
+
+  public reviewArticle(
+    tenantId: string,
+    id: string,
+    action: 'APPROVE' | 'REJECT',
+    rejectionNote: string | undefined,
+    actor: Parameters<typeof publicPortalCmsService.reviewArticle>[4]
+  ) {
+    return publicPortalCmsService.reviewArticle(tenantId, id, action, rejectionNote, actor);
+  }
+
+  public deleteArticle(
+    tenantId: string,
+    id: string,
+    actor?: Parameters<typeof publicPortalCmsService.deleteArticle>[2]
+  ) {
+    return publicPortalCmsService.deleteArticle(tenantId, id, actor);
   }
 }
 

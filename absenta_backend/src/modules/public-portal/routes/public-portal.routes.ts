@@ -64,11 +64,14 @@ export async function publicPortalRoutes(fastify: any) {
   fastify.post('/guestbook', { config: publicConfig }, publicPortalController.submitGuestBook.bind(publicPortalController));
   fastify.post('/aspirasi', { config: publicConfig }, publicPortalController.submitAspirasi.bind(publicPortalController));
 
-  // ── CMS Management Endpoints (Admin / Humas) ──
+  // ── CMS Management Endpoints (Admin / Humas / Divisi Pengirim Berita) ──
   fastify.post('/manage/config', publicPortalController.saveConfig.bind(publicPortalController));
   fastify.get('/manage/insight', publicPortalController.getInsightToggles.bind(publicPortalController));
   fastify.post('/manage/insight', publicPortalController.saveInsightToggles.bind(publicPortalController));
+  fastify.get('/manage/articles', publicPortalController.getManageArticles.bind(publicPortalController));
   fastify.post('/manage/articles', publicPortalController.createArticle.bind(publicPortalController));
   fastify.put('/manage/articles/:id', publicPortalController.updateArticle.bind(publicPortalController));
+  fastify.post('/manage/articles/:id/submit', publicPortalController.submitArticleForReview.bind(publicPortalController));
+  fastify.post('/manage/articles/:id/review', publicPortalController.reviewArticle.bind(publicPortalController));
   fastify.delete('/manage/articles/:id', publicPortalController.deleteArticle.bind(publicPortalController));
 }

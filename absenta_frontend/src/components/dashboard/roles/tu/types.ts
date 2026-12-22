@@ -22,7 +22,8 @@ export type TuTabId =
   | 'ppid'
   | 'kotak_saran'
   | 'pkks'
-  | 'perencanaan';
+  | 'perencanaan'
+  | 'berita_web';
 
 export interface TuNavTabItem {
   id: TuTabId;
