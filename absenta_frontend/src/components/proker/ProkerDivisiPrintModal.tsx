@@ -1,9 +1,11 @@
 import React, { useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
-import { UniversalDocumentModal } from '@/components/ui/UniversalDocumentModal';
-import { PrintDocumentSheet } from '@/components/ui/PrintDocumentSheet';
-import { PrintHeader } from '@/components/ui/PrintHeader';
-import { UniversalDocumentSignatures } from '@/components/ui/UniversalDocumentSignatures';
+import {
+  UniversalDocumentModal,
+  PrintDocumentSheet,
+  PrintHeader,
+  UniversalDocumentSignatures,
+} from '@/components/ui/PrintHeader';
 import type { ProkerDivisiItem } from '@/api/proker-divisi.api';
 
 interface ProkerDivisiPrintModalProps {
