@@ -1,5 +1,4 @@
 import React, { useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -355,28 +354,20 @@ export const RoleDashboardSwitcherSheet: React.FC = () => {
     return currentTab === dash.tabKey;
   };
 
-  return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex items-end justify-center pointer-events-auto">
-          {/* Backdrop */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={onClose}
-            className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs"
-          />
+  if (!isOpen) return null;
 
-          {/* Bottom Sheet Modal (Shopee-Grade High-Density) */}
-          <motion.div
-            initial={{ y: '100%' }}
-            animate={{ y: 0 }}
-            exit={{ y: '100%' }}
-            transition={{ type: 'spring', damping: 28, stiffness: 320 }}
-            className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-t-3xl border-t border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col max-h-[85vh] relative z-10 overflow-hidden"
-          >
+  return (
+    <div className="lg:hidden fixed inset-0 z-50 flex items-end justify-center pointer-events-auto animate-in fade-in duration-150">
+      {/* Backdrop */}
+      <div
+        onClick={onClose}
+        className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs"
+      />
+
+      {/* Bottom Sheet Modal (Shopee-Grade High-Density) */}
+      <div
+        className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-t-3xl border-t border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col max-h-[85vh] relative z-10 overflow-hidden transform-gpu animate-in slide-in-from-bottom duration-200"
+      >
             {/* Grabber Handle */}
             <div className="pt-2.5 pb-1 flex justify-center">
               <div className="w-10 h-1.2 rounded-full bg-slate-300 dark:bg-slate-700" />
@@ -475,9 +466,7 @@ export const RoleDashboardSwitcherSheet: React.FC = () => {
                 Tutup
               </button>
             </div>
-          </motion.div>
+          </div>
         </div>
-      )}
-    </AnimatePresence>
   );
 };

@@ -4,7 +4,6 @@ import { useQuery } from '@tanstack/react-query';
 import { fetchActiveSystemConfig } from '@/services/systemConfig';
 import absentaLogo from '@/assets/absenta-logo.svg';
 import { Button } from '@/components/ui';
-import { motion, AnimatePresence } from 'framer-motion';
 import { Menu, X, ChevronRight } from 'lucide-react';
 import axiosInstance from '@/lib/axiosInstance';
 
@@ -159,14 +158,10 @@ export const Navbar: React.FC = () => {
       </div>
 
       {/* Mobile Menu Overlay */}
-      <AnimatePresence>
-        {!hideAllLinks && isMobileMenuOpen && (
-          <motion.div
-             initial={{ opacity: 0, y: -20 }}
-             animate={{ opacity: 1, y: 0 }}
-             exit={{ opacity: 0, y: -20 }}
-             className="absolute top-full left-0 right-0 bg-white dark:bg-slate-950 border-b border-slate-100 dark:border-slate-800 p-6 space-y-4 md:hidden shadow-2xl"
-          >
+      {!hideAllLinks && isMobileMenuOpen && (
+        <div
+          className="absolute top-full left-0 right-0 bg-white dark:bg-slate-950 border-b border-slate-100 dark:border-slate-800 p-6 space-y-4 md:hidden shadow-2xl transform-gpu animate-in fade-in slide-in-from-top-2 duration-150"
+        >
             {navLinks.map((link) => (
               <button
                 key={link.name}
@@ -201,9 +196,8 @@ export const Navbar: React.FC = () => {
                  Mulai Gratis
                </Button>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+        </div>
+      )}
     </header>
   );
 };

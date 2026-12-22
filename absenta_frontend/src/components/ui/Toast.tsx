@@ -1,5 +1,4 @@
 import React from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { X, CheckCircle2, AlertCircle, AlertTriangle, Info, BellRing } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Toast as ToastType } from '@/hooks/useToast';
@@ -61,25 +60,20 @@ const toastConfig = {
 export function ToastContainer({ toasts, onRemove, className }: ToastProps) {
   return (
     <div className={cn('fixed top-6 right-6 z-[999999] flex flex-col gap-3 max-w-sm w-full pointer-events-none', className)}>
-      <AnimatePresence mode="popLayout">
-        {toasts.map((toast) => {
-          const config = toastConfig[toast.type];
-          const Icon = config.icon;
-          
-          return (
-            <motion.div
-              key={toast.id}
-              layout
-              initial={{ opacity: 0, x: 50, scale: 0.9, filter: 'blur(10px)' }}
-              animate={{ opacity: 1, x: 0, scale: 1, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, scale: 0.85, x: 20, transition: { duration: 0.2 } }}
-              className={cn(
-                'relative flex items-center gap-4 p-4 pr-12 rounded-2xl border shadow-2xl backdrop-blur-md pointer-events-auto',
-                'transition-all duration-300 group overflow-hidden',
-                config.bg,
-                config.border
-              )}
-            >
+      {toasts.map((toast) => {
+        const config = toastConfig[toast.type];
+        const Icon = config.icon;
+        
+        return (
+          <div
+            key={toast.id}
+            className={cn(
+              'relative flex items-center gap-4 p-4 pr-12 rounded-2xl border shadow-2xl backdrop-blur-md pointer-events-auto',
+              'transition-all duration-300 group overflow-hidden transform-gpu animate-in fade-in slide-in-from-right-4 duration-200',
+              config.bg,
+              config.border
+            )}
+          >
               {/* Glass Reflection Effect */}
               <div className="absolute inset-0 rounded-2xl bg-gradient-to-tr from-white/30 to-transparent pointer-events-none opacity-50" />
               
@@ -116,17 +110,13 @@ export function ToastContainer({ toasts, onRemove, className }: ToastProps) {
 
               {/* Progress Bar Loader */}
               <div className="absolute bottom-0 left-0 right-0 h-[3px] bg-black/5 dark:bg-white/5 overflow-hidden">
-                <motion.div 
-                   initial={{ width: '0%' }}
-                   animate={{ width: '100%' }}
-                   transition={{ duration: (toast.duration || 3000) / 1000, ease: 'linear' }}
-                   className={cn('h-full opacity-40', config.iconBg.split(' ')[0])}
+                <div
+                  className={cn('h-full w-full opacity-40', config.iconBg.split(' ')[0])}
                 />
               </div>
-            </motion.div>
+            </div>
           );
         })}
-      </AnimatePresence>
     </div>
   );
 }

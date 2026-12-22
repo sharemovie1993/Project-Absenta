@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { 
   User, 
   Moon, 
@@ -100,27 +99,18 @@ export const MobileAccountSheet: React.FC<MobileAccountSheetProps> = ({
 
   return (
     <>
-      <AnimatePresence>
-        {isOpen && (
-          <div className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end">
-            {/* Backdrop Overlay */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              onClick={onClose}
-              className="fixed inset-0 bg-black/60 backdrop-blur-xs cursor-pointer"
-            />
+      {isOpen && (
+        <div className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end animate-in fade-in duration-150">
+          {/* Backdrop Overlay */}
+          <div
+            onClick={onClose}
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs cursor-pointer"
+          />
 
-            {/* Bottom Sheet Modal Container */}
-            <motion.div
-              initial={{ y: '100%' }}
-              animate={{ y: 0 }}
-              exit={{ y: '100%' }}
-              transition={{ type: 'spring', damping: 28, stiffness: 320 }}
-              className="relative z-50 w-full bg-white dark:bg-slate-900 rounded-t-3xl border-t border-slate-200/80 dark:border-slate-800 shadow-2xl flex flex-col max-h-[85vh] overflow-hidden"
-            >
+          {/* Bottom Sheet Modal Container */}
+          <div
+            className="relative z-50 w-full bg-white dark:bg-slate-900 rounded-t-3xl border-t border-slate-200/80 dark:border-slate-800 shadow-2xl flex flex-col max-h-[85vh] overflow-hidden transform-gpu animate-in slide-in-from-bottom duration-200"
+          >
               {/* Sheet Drag Pill & Header */}
               <div className="pt-3 pb-2 px-4 flex flex-col items-center border-b border-slate-100 dark:border-slate-800/80">
                 <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mb-3" />
@@ -326,10 +316,9 @@ export const MobileAccountSheet: React.FC<MobileAccountSheetProps> = ({
                   <span>Keluar dari Akun (Logout)</span>
                 </button>
               </div>
-            </motion.div>
+            </div>
           </div>
         )}
-      </AnimatePresence>
 
       {/* Modal Dialog Konfirmasi Logout */}
       <ConfirmModal

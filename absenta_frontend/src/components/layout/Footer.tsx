@@ -1,7 +1,6 @@
 import React from 'react';
 import { useSystemConfig } from '@/hooks/useSystemConfig';
 import { Facebook, Twitter, Instagram, Linkedin, Phone, Mail, ArrowRight, Heart } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { DEFAULT_SUPPORT_EMAIL } from '@/config/env-config';
 
 export const Footer: React.FC = () => {

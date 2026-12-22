@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Search, 
   ArrowRight, 
@@ -96,23 +95,17 @@ export function CommandPalette() {
     }
   };
 
+  if (!isOpen) return null;
+
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <>
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm z-[60]"
-            onClick={() => setIsOpen(false)}
-          />
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="fixed top-[20%] left-1/2 -translate-x-1/2 w-full max-w-2xl z-[70] px-4"
-          >
+    <>
+      <div
+        className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm z-[60] animate-in fade-in duration-150"
+        onClick={() => setIsOpen(false)}
+      />
+      <div
+        className="fixed top-[20%] left-1/2 -translate-x-1/2 w-full max-w-2xl z-[70] px-4 transform-gpu animate-in fade-in zoom-in-95 duration-150"
+      >
             <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-gray-100 dark:border-gray-800 overflow-hidden">
               <div className="p-6 flex items-center gap-4 border-b border-gray-100 dark:border-gray-800">
                 <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-900/20 flex items-center justify-center text-indigo-600">
@@ -172,9 +165,9 @@ export function CommandPalette() {
                             </p>
                           </div>
                           {isActive && (
-                            <motion.div layoutId="arrow" initial={{ x: -10 }} animate={{ x: 0 }}>
+                            <div className="transition-transform duration-150">
                               <ArrowRight size={18} className="text-indigo-400" />
-                            </motion.div>
+                            </div>
                           )}
                         </button>
                       );
@@ -200,9 +193,7 @@ export function CommandPalette() {
                 </div>
               </div>
             </div>
-          </motion.div>
+          </div>
         </>
-      )}
-    </AnimatePresence>
   );
 }
