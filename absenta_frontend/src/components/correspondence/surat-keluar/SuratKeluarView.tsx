@@ -12,19 +12,15 @@ import { Badge } from '@/components/ui/Badge';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { correspondenceApi, type SuratKeluar } from '@/api/correspondence.api';
 import { SuratKeluarTemplatePicker } from './SuratKeluarTemplatePicker';
-import { sekolahApi } from '@/api/academic/sekolah.api';
-import { getStrukturList } from '@/api/academic/strukturOrganisasi.api';
-import { getTenantById } from '@/api/tenants.api';
-import { useAuthStore } from '@/store/authStore';
-import { generateGenericPdf } from '@/utils/print/pdfGeneric';
-import { useDebounce } from '@/hooks/useDebounce';
+import { SuratKeluarPrintModal, type SuratKeluarPrintDocument } from './SuratKeluarPrintModal';
+import { SuratKeluarTemplateManagerModal } from './SuratKeluarTemplateManagerModal';
 import useConfirm from '@/hooks/useConfirm';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { MobileAcademicList } from '@/components/academic/shared/MobileAcademicList';
 import toast from 'react-hot-toast';
 import { Editor } from '@tinymce/tinymce-react';
 import { PrintHeader } from '@/components/ui/PrintHeader';
-import { Search, Plus, Edit2, Trash2, Send, CheckSquare, Clock, Award, ShieldAlert, Printer, Maximize2, X, FileText } from 'lucide-react';
+import { Plus, Edit2, Trash2, Send, CheckSquare, Clock, Award, ShieldAlert, Printer, X, FileText, Settings2 } from 'lucide-react';
 
 const Modal = lazy(() => import('@/components/ui/Modal').then((m) => ({ default: m.Modal })));
 const WordEditorModal = lazy(() =>
@@ -55,7 +51,6 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
   onClose,
 }) => {
   const queryClient = useQueryClient();
-  const { user } = useAuthStore();
   const [search, setSearch] = useState('');
 
   // Reset pagination saat search berubah
@@ -70,21 +65,8 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
 
   const [modalOpen, setModalOpen] = useState(false);
   const [isWordFullscreenOpen, setIsWordFullscreenOpen] = useState(false);
-
-  const { data: liveTenantHeaderInfo } = useQuery({
-    queryKey: ['surat-keluar-live-kop', user?.tenant_id],
-    queryFn: async () => {
-      const [sekolah, tenantRes] = await Promise.all([
-        sekolahApi.getProfile().catch(() => null),
-        user?.tenant_id ? getTenantById(user.tenant_id).catch(() => null) : Promise.resolve(null),
-      ]);
-      const tData = (tenantRes?.success ? tenantRes.data : {}) as Record<string, unknown>;
-      const sData = (sekolah || {}) as Record<string, unknown>;
-      return { ...tData, ...sData };
-    },
-    enabled: modalOpen,
-    staleTime: 5 * 60_000,
-  });
+  const [templateManagerOpen, setTemplateManagerOpen] = useState(false);
+  const [printPreviewDoc, setPrintPreviewDoc] = useState<SuratKeluarPrintDocument | null>(null);
   const [signModalOpen, setSignModalOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedStudent, setSelectedStudent] = useState<any>(null);
@@ -246,106 +228,18 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
     [selectedId, fetchData]
   );
 
-  const handlePrintPdf = useCallback(
-    async (item: SuratKeluar) => {
-      const toastId = toast.loading('Menyiapkan dokumen PDF...');
-      try {
-        const [sekolah, tenantRes] = await Promise.all([
-          sekolahApi.getProfile().catch(() => null),
-          user?.tenant_id ? getTenantById(user.tenant_id).catch(() => null) : Promise.resolve(null),
-        ]);
-
-        const tenantInfo = tenantRes?.success ? tenantRes.data : null;
-
-        const getBase64 = async (url: string) => {
-          try {
-            const res = await fetch(url);
-            const blob = await res.blob();
-            return new Promise<string>((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onloadend = () => resolve(reader.result as string);
-              reader.onerror = reject;
-              reader.readAsDataURL(blob);
-            });
-          } catch {
-            return null;
-          }
-        };
-
-        const logoDaerahUrl = sekolah?.logo_url || tenantInfo?.logo_url;
-        const logoSekolahUrl = tenantInfo?.logo_url;
-
-        const [logoDaerahBase64, logoSekolahBase64] = await Promise.all([
-          logoDaerahUrl ? getBase64(logoDaerahUrl) : Promise.resolve(null),
-          logoSekolahUrl ? getBase64(logoSekolahUrl) : Promise.resolve(null),
-        ]);
-
-        let targetModule: 'bpbk' | 'attendance' | 'kesiswaan' = 'bpbk';
-        let targetPrintType = 'letter_bk_call';
-
-        let agenda = item.isi_ringkas || '';
-        if (agenda.startsWith('Digenerasikan dari modul BP/BK - Pemanggilan Orang Tua. Alasan: ')) {
-          agenda = agenda.replace('Digenerasikan dari modul BP/BK - Pemanggilan Orang Tua. Alasan: ', '');
-        } else if (agenda.startsWith('Digenerasikan dari modul Cetak Berkas (kesiswaan). Agenda: ')) {
-          agenda = agenda.replace('Digenerasikan dari modul Cetak Berkas (kesiswaan). Agenda: ', '');
-          targetModule = 'kesiswaan';
-          targetPrintType = 'letter_summons';
-        } else if (agenda.startsWith('Digenerasikan dari modul Cetak Berkas (attendance). Agenda: ')) {
-          agenda = agenda.replace('Digenerasikan dari modul Cetak Berkas (attendance). Agenda: ', '');
-          targetModule = 'attendance';
-          targetPrintType = 'attendance_warning';
-        }
-
-        const isSummons = item.kategori_surat === 'Panggilan';
-        const isWarning = item.kategori_surat === 'Peringatan';
-
-        if (isWarning) {
-          targetModule = 'attendance';
-          targetPrintType = 'attendance_warning';
-        } else if (isSummons) {
-          if (targetModule !== 'kesiswaan') {
-            targetModule = 'bpbk';
-            targetPrintType = 'letter_bk_call';
-          }
-        }
-
-        const structuresRes = await getStrukturList({ is_active: true }).catch(() => null);
-        const structuresList = structuresRes?.success ? structuresRes.data : [];
-
-        const blob = await generateGenericPdf({
-          module: targetModule,
-          printType: targetPrintType,
-          selectedClassId: (item.Siswa?.Kelas as Record<string, unknown>)?.id as string || '',
-          sekolah,
-          tenantInfo,
-          strukturList: structuresList || [],
-          logoDaerahBase64,
-          logoSekolahBase64,
-          includeSchoolLogo: true,
-          selectedStudentId: item.siswa_id || undefined,
-          isSigned: item.status === 'DIKIRIM',
-          eventDetails: {
-            nomorSurat: item.nomor_surat,
-            tanggalPertemuan: item.tanggal_surat,
-            agendaPertemuan: agenda,
-          },
-          filterData: {
-            selectedStudent: item.Siswa,
-            classes: item.Siswa?.Kelas ? [item.Siswa.Kelas] : [],
-            students: item.Siswa ? [item.Siswa] : [],
-          },
-        });
-
-        const pdfUrl = URL.createObjectURL(blob);
-        window.open(pdfUrl, '_blank');
-        toast.success('Surat berhasil dibuka!', { id: toastId });
-      } catch (e) {
-        console.error('Failed to generate PDF:', e);
-        toast.error('Gagal memuat dokumen surat', { id: toastId });
-      }
-    },
-    [user]
-  );
+  const handlePrintPdf = useCallback((item: SuratKeluar) => {
+    setPrintPreviewDoc({
+      id: item.id,
+      nomor_surat: item.nomor_surat,
+      judul: item.judul,
+      tujuan_surat: item.tujuan_surat,
+      tanggal_surat: item.tanggal_surat,
+      kategori_surat: item.kategori_surat,
+      isi_ringkas: item.isi_ringkas,
+      status: item.status,
+    });
+  }, []);
 
   const statusBadge = (status: string) => {
     switch (status) {
@@ -642,17 +536,28 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
             />
           </div>
           {!readOnly && (
-            <Button
-              variant="toolbarPrimary"
-              size="toolbar"
-              onClick={() => {
-                resetForm();
-                setModalOpen(true);
-              }}
-            >
-              <Plus className="w-3.5 h-3.5 mr-1" />
-              Buat Draft Surat
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="toolbar"
+                onClick={() => setTemplateManagerOpen(true)}
+              >
+                <Settings2 className="w-3.5 h-3.5 mr-1 text-emerald-600" />
+                Kelola Template
+              </Button>
+              <Button
+                variant="toolbarPrimary"
+                size="toolbar"
+                onClick={() => {
+                  resetForm();
+                  setModalOpen(true);
+                }}
+              >
+                <Plus className="w-3.5 h-3.5 mr-1" />
+                Buat Draft Surat
+              </Button>
+            </div>
           )}
         </div>
 
@@ -729,11 +634,21 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => setIsWordFullscreenOpen(true)}
-                className="hidden sm:flex items-center gap-1.5 text-xs font-bold text-indigo-600 border-indigo-200 hover:bg-indigo-50 rounded-xl"
+                onClick={() =>
+                  setPrintPreviewDoc({
+                    id: selectedId || undefined,
+                    nomor_surat: formData.nomor_surat,
+                    judul: formData.judul || 'Pratinjau Surat Keluar',
+                    tujuan_surat: formData.tujuan_surat,
+                    tanggal_surat: formData.tanggal_surat,
+                    kategori_surat: formData.kategori_surat,
+                    isi_ringkas: formData.isi_ringkas,
+                  })
+                }
+                className="hidden sm:flex items-center gap-1.5 text-xs font-bold text-emerald-700 border-emerald-200 hover:bg-emerald-50 rounded-xl"
               >
-                <Maximize2 className="w-3.5 h-3.5" />
-                <span>Pratinjau Kertas + Kop Surat</span>
+                <Printer className="w-3.5 h-3.5" />
+                <span>Pratinjau Cetak (Kop Resmi)</span>
               </Button>
               <Button
                 type="button"
@@ -764,6 +679,7 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
                     isi_ringkas: renderedContent,
                   }));
                 }}
+                onManageTemplates={() => setTemplateManagerOpen(true)}
                 nomorSurat={formData.nomor_surat}
               />
 
@@ -893,9 +809,9 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
             {/* Right Full-Height Live A4 Word Canvas (Kop Surat + Body WYSIWYG) */}
             <section className="flex-1 overflow-y-auto bg-slate-300/80 dark:bg-slate-950 p-4 sm:p-6">
               <div className="w-full max-w-[210mm] min-h-[297mm] mx-auto bg-white text-slate-900 shadow-2xl rounded-sm overflow-hidden flex flex-col">
-                {/* Live Kop Surat Resmi Sekolah */}
+                {/* Live Kop Surat Bawaan Universal Document Printing */}
                 <div className="px-6 sm:px-[22mm] pt-6 sm:pt-[15mm] pb-2 bg-white select-none">
-                  <PrintHeader variant="portrait" tenantInfo={liveTenantHeaderInfo} />
+                  <PrintHeader variant="portrait" />
                 </div>
 
                 {/* Seamless Body Editor */}
@@ -1025,6 +941,28 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
           />
         )}
       </Suspense>
+
+      {/* Universal Document Printing Modal (Kop Bawaan + Redaksi Hasil Edit + PDF WYSIWYG) */}
+      <SuratKeluarPrintModal
+        isOpen={Boolean(printPreviewDoc)}
+        onClose={() => setPrintPreviewDoc(null)}
+        document={printPreviewDoc}
+        onEdit={
+          !readOnly && printPreviewDoc?.id && !modalOpen
+            ? () => {
+                const target = data.find((d: any) => d.id === printPreviewDoc.id);
+                setPrintPreviewDoc(null);
+                if (target) handleEdit(target);
+              }
+            : undefined
+        }
+      />
+
+      {/* Manager & Editor Redaksi Bank Template Surat */}
+      <SuratKeluarTemplateManagerModal
+        isOpen={templateManagerOpen}
+        onClose={() => setTemplateManagerOpen(false)}
+      />
     </div>
   );
 });
