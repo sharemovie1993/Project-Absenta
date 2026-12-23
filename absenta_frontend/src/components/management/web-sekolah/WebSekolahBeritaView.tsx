@@ -21,6 +21,7 @@ import {
   Upload,
   Loader2,
   X,
+  ExternalLink,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 const WebSekolahSocialAutoPostModal = lazy(() =>
@@ -177,7 +178,9 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
       phase: 'confirm_repost' | 'loading' | 'done';
       status?: 'SUCCESS' | 'PARTIAL' | 'FAILED' | 'SKIPPED';
       fb_post_id?: string | null;
+      fb_post_url?: string | null;
       ig_media_id?: string | null;
+      ig_post_url?: string | null;
       logs?: string[];
       message?: string;
     } | null>(null);
@@ -331,7 +334,9 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
                 phase: 'done',
                 status,
                 fb_post_id: resData.fb_post_id ?? null,
+                fb_post_url: resData.fb_post_url ?? (resData.fb_post_id ? `https://www.facebook.com/${resData.fb_post_id}` : null),
                 ig_media_id: resData.ig_media_id ?? null,
+                ig_post_url: resData.ig_post_url ?? null,
                 logs,
                 message: msg,
               }
@@ -1137,6 +1142,33 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
                         )}
                       </div>
                     </div>
+
+                    {(socialPublishDialog.fb_post_url || socialPublishDialog.ig_post_url) && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {socialPublishDialog.fb_post_url && (
+                          <a
+                            href={socialPublishDialog.fb_post_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex-1 min-w-[140px] px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition"
+                          >
+                            <span>Lihat di Facebook</span>
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+                        {socialPublishDialog.ig_post_url && (
+                          <a
+                            href={socialPublishDialog.ig_post_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex-1 min-w-[140px] px-3.5 py-2 rounded-xl bg-gradient-to-r from-fuchsia-600 to-pink-600 hover:opacity-95 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition"
+                          >
+                            <span>Lihat di Instagram</span>
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+                      </div>
+                    )}
 
                     <div className="flex justify-end">
                       <button

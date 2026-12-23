@@ -24,7 +24,9 @@ export interface SocialAutoPostConfig {
 export interface SocialPublishResult {
   status: 'SUCCESS' | 'PARTIAL' | 'FAILED' | 'SKIPPED';
   fb_post_id: string | null;
+  fb_post_url?: string | null;
   ig_media_id: string | null;
+  ig_post_url?: string | null;
   logs: string[];
   message: string;
 }
@@ -400,7 +402,9 @@ export class PublicPortalSocialService {
     const wantIg = options?.instagram !== false && Boolean(igAccountId);
 
     let fbPostId: string | null = article.fb_post_id || null;
+    let fbPostUrl: string | null = null;
     let igMediaId: string | null = article.ig_media_id || null;
+    let igPostUrl: string | null = null;
     let successCount = 0;
     let attemptCount = 0;
     const logs: string[] = [];
@@ -422,6 +426,13 @@ export class PublicPortalSocialService {
         });
         if (fbRes.ok && (fbRes.data?.post_id || fbRes.data?.id)) {
           fbPostId = String(fbRes.data.post_id || fbRes.data.id);
+          fbPostUrl = `https://www.facebook.com/${fbPostId}`;
+          const permRes = await metaGraphFetch(
+            `${GRAPH_API_BASE}/${encodeURIComponent(fbPostId)}?fields=permalink_url&access_token=${encodeURIComponent(pageToken)}`
+          );
+          if (permRes.ok && permRes.data?.permalink_url) {
+            fbPostUrl = String(permRes.data.permalink_url);
+          }
           successCount++;
           logs.push(`Facebook Page: berhasil terposting (ID: ${fbPostId})`);
         } else {
@@ -439,6 +450,13 @@ export class PublicPortalSocialService {
         });
         if (fbRes.ok && fbRes.data?.id) {
           fbPostId = String(fbRes.data.id);
+          fbPostUrl = `https://www.facebook.com/${fbPostId}`;
+          const permRes = await metaGraphFetch(
+            `${GRAPH_API_BASE}/${encodeURIComponent(fbPostId)}?fields=permalink_url&access_token=${encodeURIComponent(pageToken)}`
+          );
+          if (permRes.ok && permRes.data?.permalink_url) {
+            fbPostUrl = String(permRes.data.permalink_url);
+          }
           successCount++;
           logs.push(`Facebook Page (teks/link): berhasil terposting (ID: ${fbPostId})`);
         } else {
@@ -489,6 +507,19 @@ export class PublicPortalSocialService {
 
           if (publishRes.ok && publishRes.data?.id) {
             igMediaId = String(publishRes.data.id);
+            const igPermRes = await metaGraphFetch(
+              `${GRAPH_API_BASE}/${encodeURIComponent(igMediaId)}?fields=permalink&access_token=${encodeURIComponent(token)}`
+            );
+            if (igPermRes.ok && igPermRes.data?.permalink) {
+              igPostUrl = String(igPermRes.data.permalink);
+            } else {
+              const igUserRes = await metaGraphFetch(
+                `${GRAPH_API_BASE}/${encodeURIComponent(igAccountId)}?fields=username&access_token=${encodeURIComponent(token)}`
+              );
+              if (igUserRes.ok && igUserRes.data?.username) {
+                igPostUrl = `https://www.instagram.com/${igUserRes.data.username}/`;
+              }
+            }
             successCount++;
             logs.push(`Instagram: berhasil terposting (Media ID: ${igMediaId})`);
           } else {
@@ -529,7 +560,9 @@ export class PublicPortalSocialService {
     return {
       status,
       fb_post_id: fbPostId,
+      fb_post_url: fbPostUrl,
       ig_media_id: igMediaId,
+      ig_post_url: igPostUrl,
       logs,
       message,
     };
