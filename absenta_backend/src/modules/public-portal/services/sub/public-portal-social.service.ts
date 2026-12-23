@@ -57,14 +57,43 @@ function extractFirstImageFromHtml(html: string): string | null {
   return m?.[1]?.trim() || null;
 }
 
-function resolvePublicHttpsUrl(rawUrl: string | null | undefined, siteBaseUrl: string): string | null {
+function resolvePublicHttpsUrl(rawUrl: string | null | undefined, absentaBaseUrl: string): string | null {
   const u = (rawUrl || '').trim();
-  if (!u) return null;
-  if (/^https?:\/\//i.test(u)) return u;
-  if (u.startsWith('/') && siteBaseUrl) {
-    return `${siteBaseUrl.replace(/\/+$/, '')}${u}`;
+  if (!u || /^data:/i.test(u)) return null;
+  if (/^https:\/\//i.test(u)) return u;
+  if (/^http:\/\//i.test(u)) {
+    // Jika URL masih http:// di domain Absenta/sekolah, coba upgrade ke https:// agar lolos syarat Meta IG
+    return u.replace(/^http:\/\//i, 'https://');
   }
-  return null;
+  const cleanBase = absentaBaseUrl.replace(/\/+$/, '');
+  if (!cleanBase) return null;
+  if (u.startsWith('/')) {
+    return `${cleanBase}${u}`;
+  }
+  return `${cleanBase}/${u}`;
+}
+
+/**
+ * Meta Graph API mewajibkan Page Access Token (bukan System User Token langsung)
+ * saat melakukan POST ke /{page_id}/feed atau /{page_id}/photos.
+ * Helper ini otomatis menukar System User Token -> Page Access Token via
+ * GET /{page_id}?fields=access_token, lalu fallback ke token asli jika sudah berupa Page Token.
+ */
+async function resolveFacebookPageAccessToken(
+  fbPageId: string,
+  token: string
+): Promise<{ pageToken: string; exchanged: boolean; error?: string }> {
+  const res = await metaGraphFetch(
+    `${GRAPH_API_BASE}/${encodeURIComponent(fbPageId)}?fields=id,name,access_token&access_token=${encodeURIComponent(token)}`
+  );
+  if (res.ok && typeof res.data?.access_token === 'string' && res.data.access_token.trim()) {
+    return { pageToken: res.data.access_token.trim(), exchanged: true };
+  }
+  return {
+    pageToken: token,
+    exchanged: false,
+    error: res.ok ? undefined : res.errorMessage,
+  };
 }
 
 async function metaGraphFetch(url: string, init?: RequestInit): Promise<{ ok: boolean; data: any; errorMessage?: string }> {
@@ -305,25 +334,31 @@ export class PublicPortalSocialService {
       throw err;
     }
 
-    const rawWebsite = (sekolah?.website || '').trim();
-    const normalizedWebsite = rawWebsite
-      ? /^https?:\/\//i.test(rawWebsite)
-        ? rawWebsite.replace(/\/+$/, '')
-        : `https://${rawWebsite.replace(/\/+$/, '')}`
-      : tenant?.custom_domain
+    const absentaBaseUrl = tenant?.custom_domain
       ? `https://${tenant.custom_domain.replace(/^https?:\/\//i, '').replace(/\/+$/, '')}`
       : tenant?.subdomain
       ? `https://${tenant.subdomain}.absenta.id`
       : '';
 
-    const articleUrl = normalizedWebsite
+    const rawWebsite = (sekolah?.website || '').trim();
+    const normalizedWebsite = absentaBaseUrl
+      ? absentaBaseUrl
+      : rawWebsite
+      ? /^https?:\/\//i.test(rawWebsite)
+        ? rawWebsite.replace(/\/+$/, '')
+        : `https://${rawWebsite.replace(/\/+$/, '')}`
+      : '';
+
+    const articleUrl = tenant?.custom_domain
+      ? `${absentaBaseUrl}/berita/${article.slug}`
+      : tenant?.subdomain
+      ? `${absentaBaseUrl}/portal/${tenant.subdomain}/berita/${article.slug}`
+      : normalizedWebsite
       ? `${normalizedWebsite}/berita/${article.slug}`
       : '';
 
-    const imageUrl = resolvePublicHttpsUrl(
-      article.cover_image || extractFirstImageFromHtml(article.content || ''),
-      normalizedWebsite
-    );
+    const rawImageCandidate = article.cover_image || extractFirstImageFromHtml(article.content || '');
+    const imageUrl = resolvePublicHttpsUrl(rawImageCandidate, absentaBaseUrl || normalizedWebsite);
 
     const caption = this.buildCaption({
       title: article.title,
@@ -344,14 +379,16 @@ export class PublicPortalSocialService {
     let attemptCount = 0;
     const logs: string[] = [];
 
-    // 1. Facebook Page Post
+    // 1. Facebook Page Post (otomatis tukar System User Token -> Page Access Token)
     if (wantFb) {
       attemptCount++;
+      const { pageToken } = await resolveFacebookPageAccessToken(fbPageId, token);
+
       if (imageUrl) {
         const body = new URLSearchParams({
           url: imageUrl,
           caption,
-          access_token: token,
+          access_token: pageToken,
         });
         const fbRes = await metaGraphFetch(`${GRAPH_API_BASE}/${encodeURIComponent(fbPageId)}/photos`, {
           method: 'POST',
@@ -367,7 +404,7 @@ export class PublicPortalSocialService {
       } else {
         const params: Record<string, string> = {
           message: caption,
-          access_token: token,
+          access_token: pageToken,
         };
         if (articleUrl) params.link = articleUrl;
         const fbRes = await metaGraphFetch(`${GRAPH_API_BASE}/${encodeURIComponent(fbPageId)}/feed`, {
@@ -388,7 +425,11 @@ export class PublicPortalSocialService {
     if (wantIg) {
       attemptCount++;
       if (!imageUrl || !/^https:\/\//i.test(imageUrl)) {
-        logs.push('Instagram dilewati: Instagram mewajibkan Foto Sampul berupa URL HTTPS publik');
+        logs.push(
+          rawImageCandidate
+            ? `Instagram dilewati: URL Foto Sampul tidak valid HTTPS publik (${rawImageCandidate})`
+            : 'Instagram dilewati: Berita ini belum memiliki Foto Sampul (upload foto sampul agar bisa diposting ke Instagram)'
+        );
       } else {
         const containerRes = await metaGraphFetch(
           `${GRAPH_API_BASE}/${encodeURIComponent(igAccountId)}/media`,
