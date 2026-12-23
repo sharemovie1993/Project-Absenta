@@ -226,7 +226,11 @@ export class PublicPortalController {
       });
     }
 
-    const detail = await publicPortalService.getEskulDetail(tenant.id, rawKey);
+    const query = request.query || {};
+    const detail = await publicPortalService.getEskulDetail(tenant.id, rawKey, {
+      range: typeof query.range === 'string' ? query.range : undefined,
+      month: typeof query.month === 'string' ? query.month : undefined,
+    });
     if (!detail) {
       return reply.status(404).send({
         success: false,

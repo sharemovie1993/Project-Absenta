@@ -46,8 +46,8 @@ export class PublicPortalService {
     return publicPortalJurusanService.getJurusanDetail(tenantId, jurusanKey);
   }
 
-  public getEskulDetail(tenantId: string, eskulKey: string) {
-    return publicPortalEskulService.getEskulDetail(tenantId, eskulKey);
+  public getEskulDetail(tenantId: string, eskulKey: string, options?: { range?: string; month?: string }) {
+    return publicPortalEskulService.getEskulDetail(tenantId, eskulKey, options);
   }
 
   public getAchievements(tenantId: string, limit = 12) {

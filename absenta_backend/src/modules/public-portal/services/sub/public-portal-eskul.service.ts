@@ -42,7 +42,13 @@ export interface PublicEskulJurnal {
   pembina_nama: string | null;
 }
 
+export type PembiasaanRange = 'month' | 'semester' | 'year';
+
 export interface PublicPembiasaanAnalytics {
+  active_range: PembiasaanRange;
+  active_month: string | null;
+  period_label: string;
+  available_months: Array<{ value: string; label: string }>;
   total_sesi: number;
   total_record: number;
   hadir_count: number;
@@ -244,7 +250,11 @@ function parseStrukturOrganisasi(raw: unknown, memberByName: Map<string, PublicE
 }
 
 export class PublicPortalEskulService {
-  public async getEskulDetail(tenantId: string, eskulKey: string): Promise<PublicEskulDetail | null> {
+  public async getEskulDetail(
+    tenantId: string,
+    eskulKey: string,
+    options?: { range?: string; month?: string }
+  ): Promise<PublicEskulDetail | null> {
     let decoded = String(eskulKey || '');
     try {
       decoded = decodeURIComponent(decoded);
@@ -254,7 +264,13 @@ export class PublicPortalEskulService {
     const cleanKey = decoded.replace(/[\u0000-\u001F\u007F]/g, '').trim();
     if (!cleanKey || cleanKey.length > 120) return null;
 
-    const cacheKey = `public-portal:${tenantId}:eskul:v2:${cleanKey.toLowerCase()}`;
+    const rawRange = String(options?.range || 'semester').toLowerCase();
+    const activeRange: PembiasaanRange =
+      rawRange === 'month' || rawRange === 'year' || rawRange === 'semester' ? rawRange : 'semester';
+    const rawMonth = String(options?.month || '').trim();
+    const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonth) ? rawMonth : null;
+
+    const cacheKey = `public-portal:${tenantId}:eskul:v3:${cleanKey.toLowerCase()}:${activeRange}:${validMonth || 'auto'}`;
     return cacheService.getOrSet(cacheKey, async () => {
       // 1. Cari JenisKegiatanMaster berdasarkan ID, nama exact, atau slug
       const allEskul: any[] = await prisma.jenisKegiatanMaster.findMany({
@@ -287,7 +303,18 @@ export class PublicPortalEskulService {
         articleRows,
       ] = await Promise.all([
         prisma.tahunPelajaran
-          .findFirst({ where: { tenant_id: tenantId, is_active: true }, select: { id: true } })
+          .findFirst({
+            where: { tenant_id: tenantId, is_active: true },
+            select: {
+              id: true,
+              tahun: true,
+              Semester: {
+                where: { is_active: true },
+                select: { id: true, nama_semester: true },
+                take: 1,
+              },
+            },
+          })
           .catch(() => null),
 
         (prisma.organizationalAssignment.findMany({
@@ -682,8 +709,10 @@ export class PublicPortalEskulService {
           .sort((a, b) => a.nama.localeCompare(b.nama));
 
         const isKetarunaan = /taruna|ketarunaan|samapta|pbb/i.test(target.nama || '');
+        const activeSemester = (activeTp as any)?.Semester?.[0] || null;
 
-        const [sesiRows, ketarunaanRows] = await Promise.all([
+        // Ambil seluruh sesi tahun pelajaran aktif agar available_months akurat & filter range tepat
+        const [allYearSesiRows, ketarunaanRows] = await Promise.all([
           (prisma.sesiAbsensi.findMany({
             where: {
               tenant_id: tenantId,
@@ -693,11 +722,12 @@ export class PublicPortalEskulService {
             select: {
               id: true,
               tanggal: true,
+              semester_id: true,
               kelas_id: true,
               Kelas: { select: { nama_kelas: true, tingkat: true } },
             },
             orderBy: { tanggal: 'desc' },
-            take: 600,
+            take: 1200,
           }) as Promise<any[]>).catch(() => []),
 
           isKetarunaan
@@ -705,6 +735,7 @@ export class PublicPortalEskulService {
                 where: {
                   tenant_id: tenantId,
                   ...(activeTp ? { tahun_pelajaran_id: activeTp.id } : {}),
+                  ...(activeRange === 'semester' && activeSemester ? { semester_id: activeSemester.id } : {}),
                 },
                 select: {
                   nilai_samapta: true,
@@ -718,6 +749,51 @@ export class PublicPortalEskulService {
               }) as Promise<any[]>).catch(() => [])
             : Promise.resolve([]),
         ]);
+
+        // Kumpulkan bulan-bulan yang tersedia (YYYY-MM) dari sesi di tahun pelajaran aktif
+        const monthSet = new Set<string>();
+        for (const s of allYearSesiRows) {
+          if (!s.tanggal) continue;
+          const ym = new Date(s.tanggal).toISOString().slice(0, 7);
+          if (/^\d{4}-\d{2}$/.test(ym)) monthSet.add(ym);
+        }
+        const nowYm = new Date().toISOString().slice(0, 7);
+        const sortedMonths = Array.from(monthSet).sort((a, b) => b.localeCompare(a)).slice(0, 12);
+        const formatMonthLabel = (ym: string) => {
+          const [y, m] = ym.split('-').map(Number);
+          return new Date(y, (m || 1) - 1, 1).toLocaleDateString('id-ID', {
+            month: 'long',
+            year: 'numeric',
+          });
+        };
+        const availableMonths = sortedMonths.map((ym) => ({ value: ym, label: formatMonthLabel(ym) }));
+
+        // Tentukan bulan aktif untuk mode 'month' (pilihan user -> bulan berjalan jika ada -> bulan terbaru)
+        const resolvedMonth =
+          activeRange === 'month'
+            ? validMonth || (monthSet.has(nowYm) ? nowYm : sortedMonths[0] || nowYm)
+            : null;
+
+        // Filter sesi sesuai range terpilih
+        let sesiRows = allYearSesiRows;
+        let periodLabel = activeTp?.tahun ? `Tahun Pelajaran ${activeTp.tahun}` : '1 Tahun Pelajaran';
+        if (activeRange === 'month' && resolvedMonth) {
+          sesiRows = allYearSesiRows.filter((s) => {
+            if (!s.tanggal) return false;
+            return new Date(s.tanggal).toISOString().slice(0, 7) === resolvedMonth;
+          });
+          periodLabel = `Bulan ${formatMonthLabel(resolvedMonth)}`;
+        } else if (activeRange === 'semester') {
+          if (activeSemester?.id) {
+            sesiRows = allYearSesiRows.filter((s) => s.semester_id === activeSemester.id);
+            periodLabel = `Semester ${activeSemester.nama_semester}${activeTp?.tahun ? ` • ${activeTp.tahun}` : ''}`;
+          } else {
+            const sixMonthsAgo = new Date();
+            sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+            sesiRows = allYearSesiRows.filter((s) => s.tanggal && new Date(s.tanggal) >= sixMonthsAgo);
+            periodLabel = '1 Semester Terakhir';
+          }
+        }
 
         const sesiIds = sesiRows.map((s) => s.id);
         const sesiMeta = new Map<string, { dateKey: string; kelasNama: string; tingkat: number | null }>();
@@ -856,6 +932,10 @@ export class PublicPortalEskulService {
         }
 
         pembiasaanAnalytics = {
+          active_range: activeRange,
+          active_month: resolvedMonth,
+          period_label: periodLabel,
+          available_months: availableMonths,
           total_sesi: sesiRows.length,
           total_record: totalRecord,
           hadir_count: hadirCount,

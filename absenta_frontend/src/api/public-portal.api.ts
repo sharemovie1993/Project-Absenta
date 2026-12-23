@@ -378,7 +378,13 @@ export interface PublicEskulJurnal {
   pembina_nama: string | null;
 }
 
+export type PembiasaanRange = 'month' | 'semester' | 'year';
+
 export interface PublicPembiasaanAnalytics {
+  active_range: PembiasaanRange;
+  active_month: string | null;
+  period_label: string;
+  available_months: Array<{ value: string; label: string }>;
   total_sesi: number;
   total_record: number;
   hadir_count: number;
@@ -1186,9 +1192,19 @@ export const publicPortalApi = {
       'publicPortalApi.getJurusanDetail'
     ),
 
-  getEskulDetail: (slug: string, eskulKey: string) =>
+  getEskulDetail: (
+    slug: string,
+    eskulKey: string,
+    params?: { range?: PembiasaanRange; month?: string | null }
+  ) =>
     standardApiCall<{ success: boolean; data: PublicEskulDetail }>(
-      () => axiosInstance.get(`/public/portal/${slug}/eskul/${encodeURIComponent(eskulKey)}`),
+      () =>
+        axiosInstance.get(`/public/portal/${slug}/eskul/${encodeURIComponent(eskulKey)}`, {
+          params: {
+            ...(params?.range ? { range: params.range } : {}),
+            ...(params?.month ? { month: params.month } : {}),
+          },
+        }),
       'publicPortalApi.getEskulDetail'
     ),
 

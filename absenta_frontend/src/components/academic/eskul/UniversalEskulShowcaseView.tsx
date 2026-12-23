@@ -22,7 +22,7 @@ import {
   CheckCircle2,
   Camera,
 } from 'lucide-react';
-import { publicPortalApi } from '@/api/public-portal.api';
+import { publicPortalApi, type PembiasaanRange } from '@/api/public-portal.api';
 import { resolveProfilePhotoUrl, cn } from '@/lib/utils';
 import { PembiasaanAnalyticsView } from './PembiasaanAnalyticsView';
 
@@ -58,22 +58,29 @@ export const UniversalEskulShowcaseView: React.FC<UniversalEskulShowcaseViewProp
     const [memberSearch, setMemberSearch] = useState('');
     const [visibleMembers, setVisibleMembers] = useState(MEMBER_PAGE_SIZE);
     const [prokerStatus, setProkerStatus] = useState<'ALL' | 'TERLAKSANA' | 'BERJALAN' | 'RENCANA'>('ALL');
+    const [pembiasaanRange, setPembiasaanRange] = useState<PembiasaanRange>('semester');
+    const [pembiasaanMonth, setPembiasaanMonth] = useState<string | null>(null);
     const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
     const {
       data: detail,
       isLoading: loading,
+      isFetching,
       error: queryError,
     } = useQuery({
-      queryKey: ['public-eskul-detail', tenantSlug, eskulKey],
+      queryKey: ['public-eskul-detail', tenantSlug, eskulKey, pembiasaanRange, pembiasaanMonth],
       queryFn: async () => {
-        const res = await publicPortalApi.getEskulDetail(tenantSlug, eskulKey);
+        const res = await publicPortalApi.getEskulDetail(tenantSlug, eskulKey, {
+          range: pembiasaanRange,
+          month: pembiasaanRange === 'month' ? pembiasaanMonth : null,
+        });
         if (!res.success || !res.data) {
           throw new Error('Data ekstrakurikuler tidak ditemukan.');
         }
         return res.data;
       },
       enabled: Boolean(tenantSlug && eskulKey),
+      placeholderData: (prev) => prev,
       staleTime: 3 * 60 * 1000,
       gcTime: 10 * 60 * 1000,
       retry: 1,
@@ -156,6 +163,17 @@ export const UniversalEskulShowcaseView: React.FC<UniversalEskulShowcaseViewProp
         <PembiasaanAnalyticsView
           tenantSlug={tenantSlug}
           detail={detail}
+          activeRange={pembiasaanRange}
+          activeMonth={pembiasaanMonth}
+          isFetching={isFetching}
+          onChangeRange={(r) => {
+            setPembiasaanRange(r);
+            if (r !== 'month') setPembiasaanMonth(null);
+          }}
+          onChangeMonth={(m) => {
+            setPembiasaanRange('month');
+            setPembiasaanMonth(m);
+          }}
           hideLayout={hideLayout}
           isModal={isModal}
           onBack={onBack}

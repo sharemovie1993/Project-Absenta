@@ -14,13 +14,19 @@ import {
   ChevronRight,
   Calendar,
   Camera,
+  Loader2,
 } from 'lucide-react';
-import type { PublicEskulDetail } from '@/api/public-portal.api';
+import type { PublicEskulDetail, PembiasaanRange } from '@/api/public-portal.api';
 import { resolveProfilePhotoUrl, cn } from '@/lib/utils';
 
 export interface PembiasaanAnalyticsViewProps {
   tenantSlug: string;
   detail: PublicEskulDetail;
+  activeRange?: PembiasaanRange;
+  activeMonth?: string | null;
+  isFetching?: boolean;
+  onChangeRange?: (range: PembiasaanRange) => void;
+  onChangeMonth?: (month: string) => void;
   hideLayout?: boolean;
   isModal?: boolean;
   onBack?: () => void;
@@ -32,7 +38,19 @@ export interface PembiasaanAnalyticsViewProps {
  * Dipecah spesifik per jenis kegiatan, tanpa daftar anggota klub / pengurus ekskul (karena melibatkan seluruh siswa).
  */
 export const PembiasaanAnalyticsView: React.FC<PembiasaanAnalyticsViewProps> = React.memo(
-  ({ tenantSlug, detail, hideLayout = false, isModal = false, onBack, onSelectArticle }) => {
+  ({
+    tenantSlug,
+    detail,
+    activeRange = 'semester',
+    activeMonth = null,
+    isFetching = false,
+    onChangeRange,
+    onChangeMonth,
+    hideLayout = false,
+    isModal = false,
+    onBack,
+    onSelectArticle,
+  }) => {
     const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
     const { eskul, jadwal, pembiasaan_analytics: analytics, jurnal_list, articles } = detail;
 
@@ -42,6 +60,10 @@ export const PembiasaanAnalyticsView: React.FC<PembiasaanAnalyticsViewProps> = R
     const totalKelas = analytics?.total_kelas_terlibat ?? 0;
     const siblings = analytics?.sibling_pembiasaan ?? [];
     const pillars = analytics?.ketarunaan_pillars ?? null;
+    const availableMonths = analytics?.available_months ?? [];
+    const currentRange: PembiasaanRange = analytics?.active_range || activeRange;
+    const currentMonthValue = activeMonth || analytics?.active_month || availableMonths[0]?.value || '';
+    const periodLabel = analytics?.period_label || 'Semester Berjalan';
 
     const hadirPct = totalRecord > 0 ? Math.round(((analytics?.hadir_count || 0) / totalRecord) * 100) : 0;
     const sakitPct = totalRecord > 0 ? Math.round(((analytics?.sakit_count || 0) / totalRecord) * 100) : 0;
@@ -50,31 +72,90 @@ export const PembiasaanAnalyticsView: React.FC<PembiasaanAnalyticsViewProps> = R
 
     return (
       <div className={cn('space-y-6 sm:space-y-7 overflow-x-hidden', isModal && 'p-2 sm:p-4', hideLayout && 'space-y-5')}>
-        {/* 1. Quick Switcher Antar Jenis Kegiatan Pembiasaan */}
-        {siblings.length > 1 && (
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 shrink-0 mr-1">
-              Jenis Pembiasaan:
-            </span>
-            {siblings.map((sib) => {
-              const isActive = sib.id === eskul.id;
-              return (
-                <Link
-                  key={sib.id}
-                  to={`/portal/${encodeURIComponent(tenantSlug)}/eskul/${encodeURIComponent(sib.slug)}`}
-                  className={cn(
-                    'min-h-[36px] inline-flex items-center px-3.5 py-1.5 rounded-xl text-xs font-bold border transition whitespace-nowrap shrink-0',
-                    isActive
-                      ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
-                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-amber-400 hover:text-amber-700'
-                  )}
+        {/* 1. Toolbar Atas: Switcher Jenis Pembiasaan + Filter Rentang Periode (Bulan | Semester | Tahun) */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          {siblings.length > 1 ? (
+            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 shrink-0 mr-1">
+                Jenis Pembiasaan:
+              </span>
+              {siblings.map((sib) => {
+                const isActive = sib.id === eskul.id;
+                return (
+                  <Link
+                    key={sib.id}
+                    to={`/portal/${encodeURIComponent(tenantSlug)}/eskul/${encodeURIComponent(sib.slug)}`}
+                    className={cn(
+                      'min-h-[36px] inline-flex items-center px-3.5 py-1.5 rounded-xl text-xs font-bold border transition whitespace-nowrap shrink-0',
+                      isActive
+                        ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-amber-400 hover:text-amber-700'
+                    )}
+                  >
+                    {sib.nama}
+                  </Link>
+                );
+              })}
+            </div>
+          ) : (
+            <div />
+          )}
+
+          {/* Switcher Periode: Per Bulan | 1 Semester | 1 Tahun */}
+          {onChangeRange && (
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div
+                role="group"
+                aria-label="Filter rentang periode analitik pembiasaan"
+                className="inline-flex items-center gap-1 p-1 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs"
+              >
+                {(
+                  [
+                    { key: 'month', label: 'Per Bulan' },
+                    { key: 'semester', label: '1 Semester' },
+                    { key: 'year', label: '1 Tahun' },
+                  ] as Array<{ key: PembiasaanRange; label: string }>
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    aria-pressed={currentRange === opt.key}
+                    onClick={() => onChangeRange(opt.key)}
+                    className={cn(
+                      'min-h-[34px] px-3 py-1 rounded-xl text-xs font-bold transition cursor-pointer',
+                      currentRange === opt.key
+                        ? 'bg-slate-900 dark:bg-amber-600 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {currentRange === 'month' && availableMonths.length > 0 && onChangeMonth && (
+                <select
+                  aria-label="Pilih bulan pembiasaan"
+                  value={currentMonthValue}
+                  onChange={(e) => onChangeMonth(e.target.value)}
+                  className="min-h-[42px] px-3 py-1.5 rounded-2xl text-xs font-bold bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-2xs focus:outline-none focus:border-amber-500"
                 >
-                  {sib.nama}
-                </Link>
-              );
-            })}
-          </div>
-        )}
+                  {availableMonths.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {isFetching && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                </span>
+              )}
+            </div>
+          )}
+        </div>
 
         {/* 2. Hero Analitik Pembiasaan (High-Contrast Dark Slate + Amber Accent) */}
         <div className="relative rounded-3xl overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800 text-white p-6 sm:p-8 shadow-lg border border-slate-800">
@@ -104,6 +185,10 @@ export const PembiasaanAnalyticsView: React.FC<PembiasaanAnalyticsViewProps> = R
                   )}
                   <span className="px-2.5 py-0.5 rounded-full bg-amber-500/25 text-amber-200 text-[11px] font-extrabold uppercase tracking-wider">
                     Ringkasan Analitik Pembiasaan
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 text-slate-200 text-[11px] font-semibold">
+                    <Calendar className="w-3 h-3 text-amber-300" />
+                    {periodLabel}
                   </span>
                 </div>
 
