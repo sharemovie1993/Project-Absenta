@@ -6,6 +6,7 @@ import { publicPortalEcosystemService } from './sub/public-portal-ecosystem.serv
 import { publicPortalInteractiveService } from './sub/public-portal-interactive.service';
 import { publicPortalCmsService } from './sub/public-portal-cms.service';
 import { publicPortalSocialService } from './sub/public-portal-social.service';
+import { publicPortalJurusanService } from './sub/public-portal-jurusan.service';
 
 /**
  * Facade tipis untuk Portal Web Sekolah Publik (kompatibel 100% dengan seluruh controller).
@@ -38,6 +39,10 @@ export class PublicPortalService {
 
   public getPrograms(tenantId: string) {
     return publicPortalAcademicService.getPrograms(tenantId);
+  }
+
+  public getJurusanDetail(tenantId: string, jurusanKey: string) {
+    return publicPortalJurusanService.getJurusanDetail(tenantId, jurusanKey);
   }
 
   public getAchievements(tenantId: string, limit = 12) {

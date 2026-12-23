@@ -315,7 +315,11 @@ export const PublicPortalPage: React.FC = () => {
       {/* 5. Programs / Jurusan */}
       {programs.length > 0 && (
         <Suspense fallback={null}>
-          <PublicPortalPrograms programs={programs} profile={profile} />
+          <PublicPortalPrograms
+            programs={programs}
+            profile={profile}
+            tenantSlug={resolvedSlug}
+          />
         </Suspense>
       )}
 

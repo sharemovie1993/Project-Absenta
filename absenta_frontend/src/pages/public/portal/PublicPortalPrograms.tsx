@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { Award, BookOpen, Layers, Users, Sparkles } from 'lucide-react';
 import { PublicProgram, PublicSchoolProfile } from '../../../api/public-portal.api';
 import { resolveProfilePhotoUrl } from '../../../lib/utils';
@@ -6,9 +7,14 @@ import { resolveProfilePhotoUrl } from '../../../lib/utils';
 interface PublicPortalProgramsProps {
   programs: PublicProgram[];
   profile: PublicSchoolProfile;
+  tenantSlug?: string;
 }
 
-export const PublicPortalPrograms: React.FC<PublicPortalProgramsProps> = ({ programs, profile }) => {
+export const PublicPortalPrograms: React.FC<PublicPortalProgramsProps> = ({
+  programs,
+  profile,
+  tenantSlug,
+}) => {
   const isSmk = profile.jenjang === 'SMK';
 
   return (
@@ -45,11 +51,16 @@ export const PublicPortalPrograms: React.FC<PublicPortalProgramsProps> = ({ prog
                 .join('') ||
               'JURUSAN';
             const resolvedLogo = prog.logo_url ? resolveProfilePhotoUrl(prog.logo_url) : null;
+            const jurusanKey = encodeURIComponent(prog.kode?.trim() || prog.singkatan?.trim() || prog.id);
+            const detailPath = tenantSlug
+              ? `/portal/${encodeURIComponent(tenantSlug)}/jurusan/${jurusanKey}`
+              : `/jurusan/${jurusanKey}`;
 
             return (
-              <div
+              <Link
                 key={prog.id}
-                className="group relative bg-white rounded-2xl p-6 border border-slate-200/90 hover:border-slate-300 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between overflow-hidden"
+                to={detailPath}
+                className="group relative bg-white rounded-2xl p-6 border border-slate-200/90 hover:border-blue-300 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between overflow-hidden cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/40"
               >
                 {/* Accent Top Border */}
                 <div
@@ -121,10 +132,10 @@ export const PublicPortalPrograms: React.FC<PublicPortalProgramsProps> = ({ prog
                     <span>{prog.jumlah_kelas} Rombel Aktif</span>
                   </span>
                   <span className="text-blue-600 group-hover:translate-x-1 transition-transform inline-flex items-center gap-0.5 font-semibold text-[11px]">
-                    Kurikulum Industri &rarr;
+                    Profil &amp; Formasi Kelas &rarr;
                   </span>
                 </div>
-              </div>
+              </Link>
             );
           })}
         </div>

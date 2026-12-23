@@ -191,6 +191,21 @@ export class PublicPortalController {
     return reply.send({ success: true, data: programs, count: programs.length });
   }
 
+  public async getJurusanDetail(request: any, reply: any) {
+    const tenant = await this.getResolvedTenant(request, reply);
+    if (!tenant) return;
+
+    const { jurusanKey } = request.params || {};
+    const detail = await publicPortalService.getJurusanDetail(tenant.id, String(jurusanKey || ''));
+    if (!detail) {
+      return reply.status(404).send({
+        success: false,
+        message: 'Konsentrasi keahlian / jurusan tidak ditemukan.',
+      });
+    }
+    return reply.send({ success: true, data: detail });
+  }
+
   public async getAchievements(request: any, reply: any) {
     const tenant = await this.getResolvedTenant(request, reply);
     if (!tenant) return;

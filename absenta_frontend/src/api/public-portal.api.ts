@@ -165,6 +165,79 @@ export interface PublicProgram {
   jumlah_kelas: number;
 }
 
+export interface PublicJurusanStudentSeat {
+  id: string;
+  nama: string;
+  jenis_kelamin: string | null;
+  foto: string | null;
+}
+
+export interface PublicJurusanRombel {
+  id: string;
+  nama_kelas: string;
+  tingkat: number;
+  wali_kelas: { nama: string; foto: string | null } | null;
+  total_siswa: number;
+  laki: number;
+  perempuan: number;
+  students: PublicJurusanStudentSeat[];
+}
+
+export interface PublicJurusanDetail {
+  jurusan: {
+    id: string;
+    nama: string;
+    kode: string | null;
+    singkatan: string | null;
+    warna: string | null;
+    logo_url: string | null;
+    brochure_url: string | null;
+    durasi_jurusan: string | null;
+    program_keahlian: string | null;
+  };
+  summary: {
+    total_rombel: number;
+    total_siswa: number;
+    siswa_laki: number;
+    siswa_perempuan: number;
+    total_guru: number;
+    total_fasilitas: number;
+  };
+  pengelola: Array<{
+    nama: string;
+    jabatan: string;
+    kode_jabatan: string;
+    foto: string | null;
+  }>;
+  guru_produktif: Array<{
+    id: string;
+    nama: string;
+    foto: string | null;
+    mapel: string[];
+  }>;
+  mapel_produktif: Array<{
+    nama: string;
+    kode: string | null;
+  }>;
+  rombel_list: PublicJurusanRombel[];
+  fasilitas: Array<{
+    id: string;
+    nama: string;
+    deskripsi: string | null;
+    total_aset: number;
+    sample_assets: string[];
+  }>;
+  articles: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    category: string;
+    cover_image: string | null;
+    excerpt: string | null;
+    published_at: string;
+  }>;
+}
+
 export interface PublicAchievement {
   id: string;
   nama_prestasi: string;
@@ -850,6 +923,12 @@ export const publicPortalApi = {
     standardApiCall<{ success: boolean; data: PublicProgram[]; count: number }>(
       () => axiosInstance.get(`/public/portal/${slug}/programs`),
       'publicPortalApi.getPrograms'
+    ),
+
+  getJurusanDetail: (slug: string, jurusanKey: string) =>
+    standardApiCall<{ success: boolean; data: PublicJurusanDetail }>(
+      () => axiosInstance.get(`/public/portal/${slug}/jurusan/${encodeURIComponent(jurusanKey)}`),
+      'publicPortalApi.getJurusanDetail'
     ),
 
   getAchievements: (slug: string, limit = 12) =>

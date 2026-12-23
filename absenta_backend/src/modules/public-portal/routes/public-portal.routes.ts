@@ -27,6 +27,7 @@ export async function publicPortalRoutes(fastify: any) {
   fastify.get('/:tenantSlug/track-ticket/:code', { config: publicConfig }, publicPortalController.trackTicket.bind(publicPortalController));
   fastify.get('/:tenantSlug/staff', { config: publicConfig }, publicPortalController.getStaff.bind(publicPortalController));
   fastify.get('/:tenantSlug/programs', { config: publicConfig }, publicPortalController.getPrograms.bind(publicPortalController));
+  fastify.get('/:tenantSlug/jurusan/:jurusanKey', { config: publicConfig }, publicPortalController.getJurusanDetail.bind(publicPortalController));
   fastify.get('/:tenantSlug/achievements', { config: publicConfig }, publicPortalController.getAchievements.bind(publicPortalController));
   fastify.get('/:tenantSlug/hubin', { config: publicConfig }, publicPortalController.getHubin.bind(publicPortalController));
   fastify.get('/:tenantSlug/facilities', { config: publicConfig }, publicPortalController.getFacilities.bind(publicPortalController));
@@ -54,6 +55,7 @@ export async function publicPortalRoutes(fastify: any) {
   fastify.get('/track-ticket/:code', { config: publicConfig }, publicPortalController.trackTicket.bind(publicPortalController));
   fastify.get('/staff', { config: publicConfig }, publicPortalController.getStaff.bind(publicPortalController));
   fastify.get('/programs', { config: publicConfig }, publicPortalController.getPrograms.bind(publicPortalController));
+  fastify.get('/jurusan/:jurusanKey', { config: publicConfig }, publicPortalController.getJurusanDetail.bind(publicPortalController));
   fastify.get('/achievements', { config: publicConfig }, publicPortalController.getAchievements.bind(publicPortalController));
   fastify.get('/hubin', { config: publicConfig }, publicPortalController.getHubin.bind(publicPortalController));
   fastify.get('/facilities', { config: publicConfig }, publicPortalController.getFacilities.bind(publicPortalController));
