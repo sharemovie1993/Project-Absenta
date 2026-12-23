@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Building2, Check, Link2, Share2 } from 'lucide-react';
-import { publicPortalApi, PublicSchoolProfile } from '../../../api/public-portal.api';
+import { publicPortalApi } from '../../../api/public-portal.api';
 import { resolveProfilePhotoUrl } from '../../../lib/utils';
 import { UniversalJurusanShowcaseView } from '../../../components/academic/jurusan/UniversalJurusanShowcaseView';
 
@@ -25,27 +26,35 @@ export const PublicJurusanDetailPage: React.FC = () => {
     (cleanHost.endsWith('.absenta.id') ? cleanHost.split('.')[0] : null) ||
     'smkn1pld';
 
-  const [profile, setProfile] = useState<PublicSchoolProfile | null>(null);
   const [copied, setCopied] = useState(false);
+
+  const { data: profile } = useQuery({
+    queryKey: ['public-portal-profile', resolvedSlug],
+    queryFn: async () => {
+      const res = await publicPortalApi.getProfile(resolvedSlug);
+      return res.success ? res.data : null;
+    },
+    enabled: Boolean(resolvedSlug),
+    staleTime: 5 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
+    retry: 1,
+  });
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [jurusanKey]);
 
   useEffect(() => {
-    if (!resolvedSlug) return;
-    publicPortalApi
-      .getProfile(resolvedSlug)
-      .then((res) => {
-        if (res.success && res.data) {
-          setProfile(res.data);
-          document.title = `Jurusan ${decodeURIComponent(jurusanKey || '')} - ${res.data.nama}`;
-        }
-      })
-      .catch(() => {
-        // Tetap tampilkan showcase jurusan meskipun profil header gagal dimuat
-      });
-  }, [resolvedSlug, jurusanKey]);
+    if (profile?.nama) {
+      let decoded = jurusanKey || '';
+      try {
+        decoded = decodeURIComponent(decoded);
+      } catch {
+        // ignore malformed URI
+      }
+      document.title = `Jurusan ${decoded} - ${profile.nama}`;
+    }
+  }, [profile?.nama, jurusanKey]);
 
   const handleBack = () => {
     if (tenantSlug) {
@@ -74,7 +83,7 @@ export const PublicJurusanDetailPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50 overflow-x-hidden">
       {/* Sticky Top Header */}
       <header className="sticky top-0 z-40 bg-slate-950/95 backdrop-blur-md border-b border-slate-800 py-3 px-4 sm:px-8">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">

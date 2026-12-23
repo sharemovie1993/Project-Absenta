@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
-  Users,
   BookOpen,
   Building2,
   GraduationCap,
@@ -8,15 +8,15 @@ import {
   Award,
   Newspaper,
   ChevronRight,
-  Loader2,
   AlertCircle,
   ArrowLeft,
   Wrench,
   UserCheck,
 } from 'lucide-react';
-import { publicPortalApi, type PublicJurusanDetail } from '@/api/public-portal.api';
+import { publicPortalApi } from '@/api/public-portal.api';
 import { resolveProfilePhotoUrl, cn } from '@/lib/utils';
 import { ClassroomSeatingLayout } from '../shared/ClassroomSeatingLayout';
+import { JurusanAlumniSection } from './JurusanAlumniSection';
 
 export interface UniversalJurusanShowcaseViewProps {
   tenantSlug: string;
@@ -35,44 +35,41 @@ export interface UniversalJurusanShowcaseViewProps {
  */
 export const UniversalJurusanShowcaseView: React.FC<UniversalJurusanShowcaseViewProps> = React.memo(
   ({ tenantSlug, jurusanKey, hideLayout = false, isModal = false, onBack, onSelectArticle }) => {
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    const [detail, setDetail] = useState<PublicJurusanDetail | null>(null);
     const [activeTingkat, setActiveTingkat] = useState<number | 'ALL'>('ALL');
     const [selectedRombelId, setSelectedRombelId] = useState<string | null>(null);
+    const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+
+    const {
+      data: detail,
+      isLoading: loading,
+      error: queryError,
+    } = useQuery({
+      queryKey: ['public-jurusan-detail', tenantSlug, jurusanKey],
+      queryFn: async () => {
+        const res = await publicPortalApi.getJurusanDetail(tenantSlug, jurusanKey);
+        if (!res.success || !res.data) {
+          throw new Error('Data konsentrasi keahlian tidak ditemukan.');
+        }
+        return res.data;
+      },
+      enabled: Boolean(tenantSlug && jurusanKey),
+      staleTime: 3 * 60 * 1000,
+      gcTime: 10 * 60 * 1000,
+      retry: 1,
+    });
+
+    const error = queryError instanceof Error ? queryError.message : null;
 
     useEffect(() => {
-      if (!tenantSlug || !jurusanKey) return;
-      let cancelled = false;
-      setLoading(true);
-      setError(null);
-
-      publicPortalApi
-        .getJurusanDetail(tenantSlug, jurusanKey)
-        .then((res) => {
-          if (cancelled) return;
-          if (res.success && res.data) {
-            setDetail(res.data);
-            if (res.data.rombel_list.length > 0) {
-              setSelectedRombelId(res.data.rombel_list[0].id);
-            }
-          } else {
-            setError('Data konsentrasi keahlian tidak ditemukan.');
-          }
-        })
-        .catch((err: any) => {
-          if (!cancelled) {
-            setError(err?.message || 'Gagal memuat detail jurusan.');
-          }
-        })
-        .finally(() => {
-          if (!cancelled) setLoading(false);
-        });
-
-      return () => {
-        cancelled = true;
-      };
-    }, [tenantSlug, jurusanKey]);
+      if (detail?.rombel_list?.length) {
+        setSelectedRombelId((prev) =>
+          prev && detail.rombel_list.some((r) => r.id === prev) ? prev : detail.rombel_list[0].id
+        );
+      } else {
+        setSelectedRombelId(null);
+      }
+      setActiveTingkat('ALL');
+    }, [detail?.jurusan?.id]);
 
     const availableTingkat = useMemo(() => {
       if (!detail) return [];
@@ -96,9 +93,30 @@ export const UniversalJurusanShowcaseView: React.FC<UniversalJurusanShowcaseView
 
     if (loading) {
       return (
-        <div className="py-20 flex flex-col items-center justify-center gap-3 text-slate-500">
-          <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-          <p className="text-xs font-semibold">Memuat profil &amp; formasi kelas jurusan...</p>
+        <div className={cn('space-y-6 animate-pulse', isModal && 'p-2 sm:p-4')} aria-busy="true">
+          {/* Pre-Allocated Hero Skeleton (CLS ~0.00) */}
+          <div className="min-h-[168px] rounded-3xl bg-slate-200 dark:bg-slate-800 p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="flex items-center gap-4">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-slate-300 dark:bg-slate-700 shrink-0" />
+              <div className="space-y-2.5">
+                <div className="h-4 w-32 rounded-full bg-slate-300 dark:bg-slate-700" />
+                <div className="h-7 w-60 rounded-xl bg-slate-300 dark:bg-slate-700" />
+                <div className="h-4 w-44 rounded-lg bg-slate-300 dark:bg-slate-700" />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full lg:w-auto">
+              {[1, 2, 3, 4].map((n) => (
+                <div key={n} className="h-16 sm:w-24 rounded-2xl bg-slate-300 dark:bg-slate-700" />
+              ))}
+            </div>
+          </div>
+          {/* Pre-Allocated Rombel & Seating Skeleton */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="h-20 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+            ))}
+          </div>
+          <div className="min-h-[320px] rounded-3xl bg-slate-200/80 dark:bg-slate-800/80" />
         </div>
       );
     }
@@ -122,13 +140,21 @@ export const UniversalJurusanShowcaseView: React.FC<UniversalJurusanShowcaseView
       );
     }
 
-    const { jurusan, summary, pengelola, guru_produktif, mapel_produktif, fasilitas, articles } = detail;
+    const { jurusan, summary, pengelola, guru_produktif, mapel_produktif, fasilitas, articles, alumni } = detail;
     const accent = jurusan.warna && jurusan.warna.toLowerCase() !== '#ffffff' ? jurusan.warna : '#2563EB';
-    const logoSrc = jurusan.logo_url ? resolveProfilePhotoUrl(jurusan.logo_url) : null;
+    const logoSrc = jurusan.logo_url && !brokenImages['hero-logo'] ? resolveProfilePhotoUrl(jurusan.logo_url) : null;
     const badgeCode = jurusan.kode || jurusan.singkatan || 'JURUSAN';
+    const kpiItems = [
+      { label: 'Rombel Aktif', val: summary.total_rombel },
+      { label: 'Siswa Aktif', val: summary.total_siswa },
+      { label: 'Guru Produktif', val: summary.total_guru },
+      ...(summary.total_alumni > 0
+        ? [{ label: 'Alumni', val: summary.total_alumni }]
+        : [{ label: 'Lab & Bengkel', val: summary.total_fasilitas }]),
+    ];
 
     return (
-      <div className={cn('space-y-8', isModal && 'p-2 sm:p-4', hideLayout && 'space-y-6')}>
+      <div className={cn('space-y-8 overflow-x-hidden', isModal && 'p-2 sm:p-4', hideLayout && 'space-y-6')}>
         {/* 1. Hero Profil Jurusan */}
         <div
           className="relative rounded-3xl overflow-hidden text-white p-6 sm:p-8 shadow-lg"
@@ -140,7 +166,13 @@ export const UniversalJurusanShowcaseView: React.FC<UniversalJurusanShowcaseView
             <div className="flex items-start gap-4 sm:gap-5">
               {logoSrc ? (
                 <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white p-2.5 flex items-center justify-center shrink-0 shadow-md">
-                  <img src={logoSrc} alt={jurusan.nama} className="w-full h-full object-contain" />
+                  <img
+                    src={logoSrc}
+                    alt={jurusan.nama}
+                    decoding="async"
+                    onError={() => setBrokenImages((prev) => ({ ...prev, 'hero-logo': true }))}
+                    className="w-full h-full object-contain"
+                  />
                 </div>
               ) : (
                 <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center shrink-0 text-lg font-black uppercase">
@@ -182,17 +214,12 @@ export const UniversalJurusanShowcaseView: React.FC<UniversalJurusanShowcaseView
 
             {/* 4 Ringkasan KPI */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 shrink-0">
-              {[
-                { label: 'Rombel Aktif', val: summary.total_rombel },
-                { label: 'Siswa Aktif', val: summary.total_siswa },
-                { label: 'Guru Produktif', val: summary.total_guru },
-                { label: 'Lab & Bengkel', val: summary.total_fasilitas },
-              ].map((s) => (
+              {kpiItems.map((s) => (
                 <div
                   key={s.label}
                   className="px-3.5 py-2.5 rounded-2xl bg-white/12 backdrop-blur-xs border border-white/20 text-center"
                 >
-                  <div className="text-xl sm:text-2xl font-black leading-none">{s.val}</div>
+                  <div className="text-xl sm:text-2xl font-black leading-none">{s.val.toLocaleString('id-ID')}</div>
                   <div className="text-[10px] font-semibold text-white/80 mt-1">{s.label}</div>
                 </div>
               ))}
@@ -307,6 +334,9 @@ export const UniversalJurusanShowcaseView: React.FC<UniversalJurusanShowcaseView
           )}
         </section>
 
+        {/* 2b. Alumni & Jejak Lulusan (Tracer Study BMW) */}
+        <JurusanAlumniSection alumni={alumni} jurusanNama={jurusan.nama} />
+
         {/* 3. Pengelola Jurusan & Tim Guru Produktif */}
         {(pengelola.length > 0 || guru_produktif.length > 0) && (
           <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -322,10 +352,13 @@ export const UniversalJurusanShowcaseView: React.FC<UniversalJurusanShowcaseView
                       key={`${p.nama}-${idx}`}
                       className="flex items-center gap-3 p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70"
                     >
-                      {p.foto ? (
+                      {p.foto && !brokenImages[`p-${idx}`] ? (
                         <img
                           src={resolveProfilePhotoUrl(p.foto)}
                           alt={p.nama}
+                          loading="lazy"
+                          decoding="async"
+                          onError={() => setBrokenImages((prev) => ({ ...prev, [`p-${idx}`]: true }))}
                           className="w-11 h-11 rounded-xl object-cover border border-slate-200 shrink-0"
                         />
                       ) : (
@@ -360,10 +393,13 @@ export const UniversalJurusanShowcaseView: React.FC<UniversalJurusanShowcaseView
                       key={g.id}
                       className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-700/60"
                     >
-                      {g.foto ? (
+                      {g.foto && !brokenImages[`g-${g.id}`] ? (
                         <img
                           src={resolveProfilePhotoUrl(g.foto)}
                           alt={g.nama}
+                          loading="lazy"
+                          decoding="async"
+                          onError={() => setBrokenImages((prev) => ({ ...prev, [`g-${g.id}`]: true }))}
                           className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0"
                         />
                       ) : (
@@ -474,11 +510,13 @@ export const UniversalJurusanShowcaseView: React.FC<UniversalJurusanShowcaseView
                   onClick={() => onSelectArticle?.(art.slug)}
                   className="text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden hover:border-blue-400 hover:shadow-md transition cursor-pointer flex flex-col"
                 >
-                  {art.cover_image && (
+                  {art.cover_image && !brokenImages[`art-${art.id}`] && (
                     <img
                       src={resolveProfilePhotoUrl(art.cover_image)}
                       alt={art.title}
                       loading="lazy"
+                      decoding="async"
+                      onError={() => setBrokenImages((prev) => ({ ...prev, [`art-${art.id}`]: true }))}
                       className="w-full h-36 object-cover"
                     />
                   )}

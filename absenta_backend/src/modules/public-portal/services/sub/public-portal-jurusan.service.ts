@@ -19,6 +19,33 @@ export interface PublicJurusanRombel {
   students: PublicJurusanStudentSeat[];
 }
 
+export interface PublicJurusanAlumniItem {
+  id: string;
+  nama: string;
+  foto: string | null;
+  kelas_terakhir: string | null;
+  tahun_lulus: number | null;
+  status_bmw: 'BEKERJA' | 'KULIAH' | 'WIRAUSAHA' | 'MENCARI_KERJA' | 'ALUMNI';
+  status_label: string;
+  instansi: string | null;
+  posisi_atau_prodi: string | null;
+}
+
+export interface PublicJurusanAlumniSection {
+  total_alumni: number;
+  total_tracer: number;
+  bekerja_count: number;
+  kuliah_count: number;
+  wirausaha_count: number;
+  mencari_kerja_count: number;
+  bekerja_pct: number;
+  kuliah_pct: number;
+  wirausaha_pct: number;
+  serapan_total_pct: number;
+  tahun_lulus_options: number[];
+  items: PublicJurusanAlumniItem[];
+}
+
 export interface PublicJurusanDetail {
   jurusan: {
     id: string;
@@ -38,6 +65,7 @@ export interface PublicJurusanDetail {
     siswa_perempuan: number;
     total_guru: number;
     total_fasilitas: number;
+    total_alumni: number;
   };
   pengelola: Array<{
     nama: string;
@@ -72,14 +100,21 @@ export interface PublicJurusanDetail {
     excerpt: string | null;
     published_at: string;
   }>;
+  alumni: PublicJurusanAlumniSection;
 }
 
 export class PublicPortalJurusanService {
   public async getJurusanDetail(tenantId: string, jurusanKey: string): Promise<PublicJurusanDetail | null> {
-    const cleanKey = decodeURIComponent(String(jurusanKey || '')).trim();
-    if (!cleanKey) return null;
+    let decoded = String(jurusanKey || '');
+    try {
+      decoded = decodeURIComponent(decoded);
+    } catch {
+      // Abaikan URI malformed agar tidak memicu URIError 500
+    }
+    const cleanKey = decoded.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+    if (!cleanKey || cleanKey.length > 120) return null;
 
-    const cacheKey = `public-portal:${tenantId}:jurusan:${cleanKey.toLowerCase()}`;
+    const cacheKey = `public-portal:${tenantId}:jurusan:v2:${cleanKey.toLowerCase()}`;
     return cacheService.getOrSet(cacheKey, async () => {
       // 1. Cari jurusan berdasarkan ID, kode, singkatan, atau nama
       const allJurusan: any[] = await prisma.jurusan.findMany({
@@ -98,8 +133,21 @@ export class PublicPortalJurusanService {
 
       if (!target) return null;
 
-      // 2. Ambil seluruh data paralel milik jurusan ini
-      const [kelasRows, orgRows, guruMapelRows, locationRows, articleRows] = await Promise.all([
+      // 2. Ambil seluruh data paralel milik jurusan ini (Zero N+1)
+      const jurusanSiswaFilter = {
+        OR: [{ jurusan_id: target.id }, { Kelas: { jurusan_id: target.id } }],
+      };
+
+      const [
+        kelasRows,
+        orgRows,
+        guruMapelRows,
+        locationRows,
+        articleRows,
+        alumniSiswaCount,
+        alumniSiswaRows,
+        tracerRows,
+      ] = await Promise.all([
         prisma.kelas.findMany({
           where: {
             tenant_id: tenantId,
@@ -200,6 +248,63 @@ export class PublicPortalJurusanService {
             take: 30,
           })
           .catch(() => []),
+
+        prisma.siswa
+          .count({
+            where: {
+              tenant_id: tenantId,
+              status: { in: ['LULUS', 'ALUMNI'] },
+              ...jurusanSiswaFilter,
+            },
+          })
+          .catch(() => 0),
+
+        (prisma.siswa.findMany({
+          where: {
+            tenant_id: tenantId,
+            status: { in: ['LULUS', 'ALUMNI'] },
+            ...jurusanSiswaFilter,
+          },
+          select: {
+            id: true,
+            nama_siswa: true,
+            foto: true,
+            tanggal_keluar: true,
+            Kelas: { select: { nama_kelas: true } },
+          },
+          orderBy: [{ tanggal_keluar: 'desc' }, { nama_siswa: 'asc' }],
+          take: 60,
+        }) as Promise<any[]>).catch(() => []),
+
+        (prisma.hubinTracerStudy.findMany({
+          where: {
+            tenant_id: tenantId,
+            deleted_at: null,
+            Siswa: jurusanSiswaFilter,
+          },
+          select: {
+            id: true,
+            siswa_id: true,
+            tahun_lulus: true,
+            status_alumni: true,
+            perusahaan_nama: true,
+            posisi: true,
+            universitas_nama: true,
+            program_studi: true,
+            usaha_nama: true,
+            usaha_bidang: true,
+            Siswa: {
+              select: {
+                id: true,
+                nama_siswa: true,
+                foto: true,
+                Kelas: { select: { nama_kelas: true } },
+              },
+            },
+          },
+          orderBy: [{ tahun_lulus: 'desc' }, { created_at: 'desc' }],
+          take: 150,
+        }) as Promise<any[]>).catch(() => []),
       ]);
 
       // Format Rombel & Siswa (Privacy-safe: hanya Nama, Gender, Foto)
@@ -329,6 +434,85 @@ export class PublicPortalJurusanService {
           published_at: art.published_at instanceof Date ? art.published_at.toISOString() : String(art.published_at || ''),
         }));
 
+      // Format Alumni & Tracer Study BMW per Jurusan (Privacy-safe: tanpa gaji, HP, NIK, alamat)
+      let bekerjaCount = 0;
+      let kuliahCount = 0;
+      let wirausahaCount = 0;
+      let mencariKerjaCount = 0;
+
+      const tahunSet = new Set<number>();
+      const seenSiswaIds = new Set<string>();
+      const alumniItems: PublicJurusanAlumniItem[] = [];
+
+      for (const tr of tracerRows) {
+        const st = String(tr.status_alumni || '').trim().toUpperCase();
+        let statusBmw: PublicJurusanAlumniItem['status_bmw'] = 'ALUMNI';
+        let statusLabel = 'Alumni';
+        if (st.includes('KERJA') && !st.includes('MENCARI')) {
+          bekerjaCount++;
+          statusBmw = 'BEKERJA';
+          statusLabel = 'Bekerja';
+        } else if (st.includes('KULIAH') || st.includes('STUDI') || st.includes('MELANJUTKAN')) {
+          kuliahCount++;
+          statusBmw = 'KULIAH';
+          statusLabel = 'Melanjutkan Kuliah';
+        } else if (st.includes('USAHA') || st.includes('WIRAUSAHA')) {
+          wirausahaCount++;
+          statusBmw = 'WIRAUSAHA';
+          statusLabel = 'Wirausaha';
+        } else {
+          mencariKerjaCount++;
+          statusBmw = 'MENCARI_KERJA';
+          statusLabel = 'Mencari Kerja';
+        }
+
+        const tahun = Number(tr.tahun_lulus) || null;
+        if (tahun && tahun >= 1990 && tahun <= 2100) tahunSet.add(tahun);
+
+        if (tr.siswa_id) seenSiswaIds.add(tr.siswa_id);
+
+        if (alumniItems.length < 80) {
+          alumniItems.push({
+            id: tr.id,
+            nama: tr.Siswa?.nama_siswa || 'Alumni',
+            foto: tr.Siswa?.foto || null,
+            kelas_terakhir: tr.Siswa?.Kelas?.nama_kelas || null,
+            tahun_lulus: tahun,
+            status_bmw: statusBmw,
+            status_label: statusLabel,
+            instansi: tr.perusahaan_nama || tr.universitas_nama || tr.usaha_nama || null,
+            posisi_atau_prodi: tr.posisi || tr.program_studi || tr.usaha_bidang || null,
+          });
+        }
+      }
+
+      // Lengkapi dengan lulusan dari tabel Siswa yang belum tercatat di tracer (maks total 80 item)
+      for (const s of alumniSiswaRows) {
+        if (seenSiswaIds.has(s.id)) continue;
+        const tahun = s.tanggal_keluar ? new Date(s.tanggal_keluar).getFullYear() : null;
+        if (tahun && tahun >= 1990 && tahun <= 2100) tahunSet.add(tahun);
+        if (alumniItems.length < 80) {
+          alumniItems.push({
+            id: s.id,
+            nama: s.nama_siswa,
+            foto: s.foto || null,
+            kelas_terakhir: s.Kelas?.nama_kelas || null,
+            tahun_lulus: tahun,
+            status_bmw: 'ALUMNI',
+            status_label: 'Lulusan',
+            instansi: null,
+            posisi_atau_prodi: null,
+          });
+        }
+      }
+
+      const totalTracer = tracerRows.length;
+      const totalAlumni = Math.max(alumniSiswaCount, totalTracer);
+      const bekerjaPct = totalTracer > 0 ? Math.round((bekerjaCount / totalTracer) * 100) : 0;
+      const kuliahPct = totalTracer > 0 ? Math.round((kuliahCount / totalTracer) * 100) : 0;
+      const wirausahaPct = totalTracer > 0 ? Math.round((wirausahaCount / totalTracer) * 100) : 0;
+      const serapanTotalPct = totalTracer > 0 ? Math.min(100, bekerjaPct + kuliahPct + wirausahaPct) : 0;
+
       return {
         jurusan: {
           id: target.id,
@@ -348,6 +532,7 @@ export class PublicPortalJurusanService {
           siswa_perempuan: siswaPerempuan,
           total_guru: guruProduktif.length,
           total_fasilitas: fasilitas.length,
+          total_alumni: totalAlumni,
         },
         pengelola: Array.from(pengelolaMap.values()),
         guru_produktif: guruProduktif,
@@ -355,6 +540,20 @@ export class PublicPortalJurusanService {
         rombel_list: rombelList,
         fasilitas,
         articles: relatedArticles,
+        alumni: {
+          total_alumni: totalAlumni,
+          total_tracer: totalTracer,
+          bekerja_count: bekerjaCount,
+          kuliah_count: kuliahCount,
+          wirausaha_count: wirausahaCount,
+          mencari_kerja_count: mencariKerjaCount,
+          bekerja_pct: bekerjaPct,
+          kuliah_pct: kuliahPct,
+          wirausaha_pct: wirausahaPct,
+          serapan_total_pct: serapanTotalPct,
+          tahun_lulus_options: Array.from(tahunSet).sort((a, b) => b - a),
+          items: alumniItems,
+        },
       };
     }, 180);
   }

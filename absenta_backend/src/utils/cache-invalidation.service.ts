@@ -277,6 +277,7 @@ export class CacheInvalidationService {
   async invalidateHubinCache(tenantId: string, siswaId?: string) {
     await cacheService.deletePattern(`hubin:${tenantId}:*`);
     await cacheService.deletePattern(`pub:hubin:${tenantId}*`);
+    await cacheService.deletePattern(`public-portal:${tenantId}:jurusan:*`);
     if (siswaId) {
       await cacheService.deletePattern(`hubin:${tenantId}:siswa:${siswaId}*`);
     }

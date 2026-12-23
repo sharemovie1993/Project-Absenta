@@ -36,6 +36,8 @@ function getInitials(name: string): string {
 export const ClassroomSeatingLayout: React.FC<ClassroomSeatingLayoutProps> = React.memo(
   ({ kelasNama, tingkat, waliKelas, students, accentColor = '#2563eb', className }) => {
     const [search, setSearch] = useState('');
+    const [brokenPhotos, setBrokenPhotos] = useState<Record<string, boolean>>({});
+    const [walasPhotoBroken, setWalasPhotoBroken] = useState(false);
 
     const filteredStudents = useMemo(() => {
       const q = search.trim().toLowerCase();
@@ -77,7 +79,7 @@ export const ClassroomSeatingLayout: React.FC<ClassroomSeatingLayoutProps> = Rea
 
       const jk = String(student.jenis_kelamin || '').trim().toUpperCase();
       const isFemale = jk === 'P' || jk.startsWith('PEREMPUAN');
-      const photoUrl = student.foto ? resolveProfilePhotoUrl(student.foto) : '';
+      const photoUrl = student.foto && !brokenPhotos[student.id] ? resolveProfilePhotoUrl(student.foto) : '';
 
       return (
         <div className="flex-1 min-w-0 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700 p-2 flex flex-col items-center text-center gap-1.5 shadow-2xs hover:border-blue-400 transition">
@@ -88,6 +90,7 @@ export const ClassroomSeatingLayout: React.FC<ClassroomSeatingLayoutProps> = Rea
                 alt={student.nama}
                 loading="lazy"
                 decoding="async"
+                onError={() => setBrokenPhotos((prev) => ({ ...prev, [student.id]: true }))}
                 className="w-11 h-11 rounded-full object-cover border-2 border-slate-100 dark:border-slate-800 shadow-2xs"
               />
             ) : (
@@ -157,10 +160,11 @@ export const ClassroomSeatingLayout: React.FC<ClassroomSeatingLayoutProps> = Rea
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
+              aria-label={`Cari nama siswa di kelas ${kelasNama}`}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari nama siswa di kelas..."
-              className="w-full pl-8 pr-3 py-2 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+              className="w-full min-h-[38px] pl-8 pr-3 py-2 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500"
             />
           </div>
         </div>
@@ -175,10 +179,13 @@ export const ClassroomSeatingLayout: React.FC<ClassroomSeatingLayoutProps> = Rea
           </div>
 
           <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 shrink-0 w-full sm:w-auto">
-            {waliKelas?.foto ? (
+            {waliKelas?.foto && !walasPhotoBroken ? (
               <img
                 src={resolveProfilePhotoUrl(waliKelas.foto)}
                 alt={waliKelas.nama}
+                loading="lazy"
+                decoding="async"
+                onError={() => setWalasPhotoBroken(true)}
                 className="w-9 h-9 rounded-full object-cover border border-amber-300 shrink-0"
               />
             ) : (

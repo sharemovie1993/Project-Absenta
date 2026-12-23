@@ -183,6 +183,33 @@ export interface PublicJurusanRombel {
   students: PublicJurusanStudentSeat[];
 }
 
+export interface PublicJurusanAlumniItem {
+  id: string;
+  nama: string;
+  foto: string | null;
+  kelas_terakhir: string | null;
+  tahun_lulus: number | null;
+  status_bmw: 'BEKERJA' | 'KULIAH' | 'WIRAUSAHA' | 'MENCARI_KERJA' | 'ALUMNI';
+  status_label: string;
+  instansi: string | null;
+  posisi_atau_prodi: string | null;
+}
+
+export interface PublicJurusanAlumniSection {
+  total_alumni: number;
+  total_tracer: number;
+  bekerja_count: number;
+  kuliah_count: number;
+  wirausaha_count: number;
+  mencari_kerja_count: number;
+  bekerja_pct: number;
+  kuliah_pct: number;
+  wirausaha_pct: number;
+  serapan_total_pct: number;
+  tahun_lulus_options: number[];
+  items: PublicJurusanAlumniItem[];
+}
+
 export interface PublicJurusanDetail {
   jurusan: {
     id: string;
@@ -202,6 +229,7 @@ export interface PublicJurusanDetail {
     siswa_perempuan: number;
     total_guru: number;
     total_fasilitas: number;
+    total_alumni: number;
   };
   pengelola: Array<{
     nama: string;
@@ -236,6 +264,7 @@ export interface PublicJurusanDetail {
     excerpt: string | null;
     published_at: string;
   }>;
+  alumni?: PublicJurusanAlumniSection;
 }
 
 export interface PublicAchievement {

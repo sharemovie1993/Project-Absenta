@@ -195,14 +195,22 @@ export class PublicPortalController {
     const tenant = await this.getResolvedTenant(request, reply);
     if (!tenant) return;
 
-    const { jurusanKey } = request.params || {};
-    const detail = await publicPortalService.getJurusanDetail(tenant.id, String(jurusanKey || ''));
+    const rawKey = String(request.params?.jurusanKey || '').trim();
+    if (!rawKey || rawKey.length > 120) {
+      return reply.status(400).send({
+        success: false,
+        message: 'Parameter jurusan tidak valid.',
+      });
+    }
+
+    const detail = await publicPortalService.getJurusanDetail(tenant.id, rawKey);
     if (!detail) {
       return reply.status(404).send({
         success: false,
         message: 'Konsentrasi keahlian / jurusan tidak ditemukan.',
       });
     }
+    reply.header('Cache-Control', 'public, max-age=120, stale-while-revalidate=300');
     return reply.send({ success: true, data: detail });
   }
 

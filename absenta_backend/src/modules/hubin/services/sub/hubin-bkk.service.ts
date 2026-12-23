@@ -263,6 +263,7 @@ export class HubinBkkService extends HubinCommonHelper {
           status_alumni: 'BEKERJA', 
           auto: true 
         });
+        await cacheInvalidationService.invalidateHubinCache(tenantId, current.siswa_id);
       } catch (err) {
         console.error('[BKK-Tracer-Otomasi] Gagal update tracer study:', err);
       }
