@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { publicPortalApi } from '@/api/public-portal.api';
 import { resolveProfilePhotoUrl, cn } from '@/lib/utils';
+import { PembiasaanAnalyticsView } from './PembiasaanAnalyticsView';
 
 export interface UniversalEskulShowcaseViewProps {
   tenantSlug: string;
@@ -145,6 +146,21 @@ export const UniversalEskulShowcaseView: React.FC<UniversalEskulShowcaseViewProp
             </button>
           )}
         </div>
+      );
+    }
+
+    // Program berjenis PEMBIASAAN (Ketarunaan, Apel Pagi, Sholat Dhuha, Literasi, dll.)
+    // menggunakan tampilan Ringkasan Analitik khusus per jenis kegiatan (tanpa daftar anggota klub).
+    if (String(detail.eskul.tipe || '').toUpperCase() === 'PEMBIASAAN') {
+      return (
+        <PembiasaanAnalyticsView
+          tenantSlug={tenantSlug}
+          detail={detail}
+          hideLayout={hideLayout}
+          isModal={isModal}
+          onBack={onBack}
+          onSelectArticle={onSelectArticle}
+        />
       );
     }
 

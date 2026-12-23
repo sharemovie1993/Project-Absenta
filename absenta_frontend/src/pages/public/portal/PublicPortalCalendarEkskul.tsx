@@ -366,14 +366,14 @@ export const PublicPortalCalendarEkskul: React.FC<PublicPortalCalendarEkskulProp
                                     grp.isPembiasaan ? 'text-amber-600' : 'text-blue-600'
                                   }`}
                                 />
-                                {ek.jumlah_anggota} Anggota
+                                {grp.isPembiasaan ? 'Program Sekolah' : `${ek.jumlah_anggota} Anggota`}
                               </span>
                               <span
                                 className={`font-bold text-[11px] group-hover:translate-x-0.5 transition-transform ${
                                   grp.isPembiasaan ? 'text-amber-700' : 'text-blue-600'
                                 }`}
                               >
-                                Profil &amp; Anggota &rarr;
+                                {grp.isPembiasaan ? 'Ringkasan Analitik →' : 'Profil & Anggota →'}
                               </span>
                             </div>
                           </Link>

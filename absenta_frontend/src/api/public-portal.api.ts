@@ -378,6 +378,51 @@ export interface PublicEskulJurnal {
   pembina_nama: string | null;
 }
 
+export interface PublicPembiasaanAnalytics {
+  total_sesi: number;
+  total_record: number;
+  hadir_count: number;
+  sakit_count: number;
+  izin_count: number;
+  alpa_count: number;
+  kehadiran_pct: number;
+  total_kelas_terlibat: number;
+  trend_harian: Array<{
+    tanggal: string;
+    label: string;
+    hadir: number;
+    total: number;
+    kehadiran_pct: number;
+  }>;
+  sebaran_tingkat: Array<{
+    tingkat: number;
+    label: string;
+    hadir: number;
+    total: number;
+    kehadiran_pct: number;
+  }>;
+  top_kelas: Array<{
+    nama_kelas: string;
+    hadir: number;
+    total: number;
+    kehadiran_pct: number;
+  }>;
+  ketarunaan_pillars: {
+    total_dinilai: number;
+    avg_samapta: number;
+    avg_pbb: number;
+    avg_disiplin: number;
+    avg_mental: number;
+    avg_akhir: number;
+    predikat_pct: { A: number; B: number; C: number; D: number };
+  } | null;
+  sibling_pembiasaan: Array<{
+    id: string;
+    nama: string;
+    slug: string;
+  }>;
+}
+
 export interface PublicEskulDetail {
   eskul: {
     id: string;
@@ -445,6 +490,7 @@ export interface PublicEskulDetail {
     excerpt: string | null;
     published_at: string;
   }>;
+  pembiasaan_analytics?: PublicPembiasaanAnalytics | null;
 }
 
 export interface PublicAchievement {

@@ -42,6 +42,51 @@ export interface PublicEskulJurnal {
   pembina_nama: string | null;
 }
 
+export interface PublicPembiasaanAnalytics {
+  total_sesi: number;
+  total_record: number;
+  hadir_count: number;
+  sakit_count: number;
+  izin_count: number;
+  alpa_count: number;
+  kehadiran_pct: number;
+  total_kelas_terlibat: number;
+  trend_harian: Array<{
+    tanggal: string;
+    label: string;
+    hadir: number;
+    total: number;
+    kehadiran_pct: number;
+  }>;
+  sebaran_tingkat: Array<{
+    tingkat: number;
+    label: string;
+    hadir: number;
+    total: number;
+    kehadiran_pct: number;
+  }>;
+  top_kelas: Array<{
+    nama_kelas: string;
+    hadir: number;
+    total: number;
+    kehadiran_pct: number;
+  }>;
+  ketarunaan_pillars: {
+    total_dinilai: number;
+    avg_samapta: number;
+    avg_pbb: number;
+    avg_disiplin: number;
+    avg_mental: number;
+    avg_akhir: number;
+    predikat_pct: { A: number; B: number; C: number; D: number };
+  } | null;
+  sibling_pembiasaan: Array<{
+    id: string;
+    nama: string;
+    slug: string;
+  }>;
+}
+
 export interface PublicEskulDetail {
   eskul: {
     id: string;
@@ -109,6 +154,7 @@ export interface PublicEskulDetail {
     excerpt: string | null;
     published_at: string;
   }>;
+  pembiasaan_analytics?: PublicPembiasaanAnalytics | null;
 }
 
 function slugifyEskul(text: string): string {
@@ -208,7 +254,7 @@ export class PublicPortalEskulService {
     const cleanKey = decoded.replace(/[\u0000-\u001F\u007F]/g, '').trim();
     if (!cleanKey || cleanKey.length > 120) return null;
 
-    const cacheKey = `public-portal:${tenantId}:eskul:v1:${cleanKey.toLowerCase()}`;
+    const cacheKey = `public-portal:${tenantId}:eskul:v2:${cleanKey.toLowerCase()}`;
     return cacheService.getOrSet(cacheKey, async () => {
       // 1. Cari JenisKegiatanMaster berdasarkan ID, nama exact, atau slug
       const allEskul: any[] = await prisma.jenisKegiatanMaster.findMany({
@@ -623,6 +669,209 @@ export class PublicPortalEskulService {
           published_at: art.published_at ? new Date(art.published_at).toISOString() : new Date().toISOString(),
         }));
 
+      // 11. Khusus tipe PEMBIASAAN: hitung analitik spesifik per jenis kegiatan (SesiAbsensi + AbsenSiswa + 4 Pilar Ketarunaan)
+      let pembiasaanAnalytics: PublicPembiasaanAnalytics | null = null;
+      if (String(target.tipe || '').toUpperCase() === 'PEMBIASAAN') {
+        const siblingPembiasaan = allEskul
+          .filter((e) => String(e.tipe || '').toUpperCase() === 'PEMBIASAAN')
+          .map((e) => ({
+            id: e.id,
+            nama: e.nama,
+            slug: slugifyEskul(e.nama),
+          }))
+          .sort((a, b) => a.nama.localeCompare(b.nama));
+
+        const isKetarunaan = /taruna|ketarunaan|samapta|pbb/i.test(target.nama || '');
+
+        const [sesiRows, ketarunaanRows] = await Promise.all([
+          (prisma.sesiAbsensi.findMany({
+            where: {
+              tenant_id: tenantId,
+              jenis_kegiatan: { equals: target.nama, mode: 'insensitive' },
+              ...(activeTp ? { tahun_pelajaran_id: activeTp.id } : {}),
+            },
+            select: {
+              id: true,
+              tanggal: true,
+              kelas_id: true,
+              Kelas: { select: { nama_kelas: true, tingkat: true } },
+            },
+            orderBy: { tanggal: 'desc' },
+            take: 600,
+          }) as Promise<any[]>).catch(() => []),
+
+          isKetarunaan
+            ? (prisma.ketarunaanNilaiSiswa.findMany({
+                where: {
+                  tenant_id: tenantId,
+                  ...(activeTp ? { tahun_pelajaran_id: activeTp.id } : {}),
+                },
+                select: {
+                  nilai_samapta: true,
+                  nilai_pbb: true,
+                  nilai_disiplin: true,
+                  nilai_mental: true,
+                  nilai_akhir: true,
+                  predikat: true,
+                },
+                take: 2500,
+              }) as Promise<any[]>).catch(() => [])
+            : Promise.resolve([]),
+        ]);
+
+        const sesiIds = sesiRows.map((s) => s.id);
+        const sesiMeta = new Map<string, { dateKey: string; kelasNama: string; tingkat: number | null }>();
+        const kelasSet = new Set<string>();
+        for (const s of sesiRows) {
+          const dateKey = s.tanggal ? new Date(s.tanggal).toISOString().split('T')[0] : '';
+          const kelasNama = s.Kelas?.nama_kelas || 'Kelas';
+          const tingkat = s.Kelas?.tingkat ? Number(s.Kelas.tingkat) : null;
+          sesiMeta.set(s.id, { dateKey, kelasNama, tingkat });
+          if (s.kelas_id) kelasSet.add(s.kelas_id);
+        }
+
+        const absenGrouped: Array<{ sesi_id: string; status: string; _count: { _all: number } }> =
+          sesiIds.length > 0
+            ? await ((prisma.absenSiswa.groupBy as any)({
+                by: ['sesi_id', 'status'],
+                where: {
+                  tenant_id: tenantId,
+                  sesi_id: { in: sesiIds },
+                },
+                _count: { _all: true },
+              }) as Promise<any[]>).catch(() => [])
+            : [];
+
+        let totalRecord = 0;
+        let hadirCount = 0;
+        let sakitCount = 0;
+        let izinCount = 0;
+        let alpaCount = 0;
+
+        const trendMap = new Map<string, { hadir: number; total: number }>();
+        const tingkatAgg = new Map<number, { hadir: number; total: number }>();
+        const kelasAgg = new Map<string, { hadir: number; total: number }>();
+
+        for (const row of absenGrouped) {
+          const cnt = Number(row._count?._all || 0);
+          const st = String(row.status || '').trim().toUpperCase();
+          const isHadir = st === 'HADIR' || st === 'H' || st === 'TERLAMBAT' || st === 'DISPENSASI';
+          totalRecord += cnt;
+          if (isHadir) hadirCount += cnt;
+          else if (st === 'SAKIT' || st === 'S') sakitCount += cnt;
+          else if (st === 'IZIN' || st === 'I') izinCount += cnt;
+          else alpaCount += cnt;
+
+          const meta = sesiMeta.get(row.sesi_id);
+          if (!meta) continue;
+          if (meta.dateKey) {
+            const curD = trendMap.get(meta.dateKey) || { hadir: 0, total: 0 };
+            curD.total += cnt;
+            if (isHadir) curD.hadir += cnt;
+            trendMap.set(meta.dateKey, curD);
+          }
+          if (meta.tingkat) {
+            const curT = tingkatAgg.get(meta.tingkat) || { hadir: 0, total: 0 };
+            curT.total += cnt;
+            if (isHadir) curT.hadir += cnt;
+            tingkatAgg.set(meta.tingkat, curT);
+          }
+          if (meta.kelasNama) {
+            const curK = kelasAgg.get(meta.kelasNama) || { hadir: 0, total: 0 };
+            curK.total += cnt;
+            if (isHadir) curK.hadir += cnt;
+            kelasAgg.set(meta.kelasNama, curK);
+          }
+        }
+
+        const trendHarian = Array.from(trendMap.entries())
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .slice(-14)
+          .map(([tanggal, v]) => ({
+            tanggal,
+            label: new Date(tanggal).toLocaleDateString('id-ID', { day: '2-digit', month: 'short' }),
+            hadir: v.hadir,
+            total: v.total,
+            kehadiran_pct: v.total > 0 ? Math.round((v.hadir / v.total) * 100) : 0,
+          }));
+
+        const pembiasaanTingkat = Array.from(tingkatAgg.entries())
+          .sort((a, b) => a[0] - b[0])
+          .map(([t, v]) => ({
+            tingkat: t,
+            label: t === 10 ? 'Kelas X' : t === 11 ? 'Kelas XI' : t === 12 ? 'Kelas XII' : `Tingkat ${t}`,
+            hadir: v.hadir,
+            total: v.total,
+            kehadiran_pct: v.total > 0 ? Math.round((v.hadir / v.total) * 100) : 0,
+          }));
+
+        const topKelas = Array.from(kelasAgg.entries())
+          .map(([nama_kelas, v]) => ({
+            nama_kelas,
+            hadir: v.hadir,
+            total: v.total,
+            kehadiran_pct: v.total > 0 ? Math.round((v.hadir / v.total) * 100) : 0,
+          }))
+          .sort((a, b) => b.kehadiran_pct - a.kehadiran_pct || b.hadir - a.hadir)
+          .slice(0, 8);
+
+        let ketarunaanPillars: PublicPembiasaanAnalytics['ketarunaan_pillars'] = null;
+        if (ketarunaanRows.length > 0) {
+          const n = ketarunaanRows.length;
+          let sumSamapta = 0,
+            sumPbb = 0,
+            sumDisiplin = 0,
+            sumMental = 0,
+            sumAkhir = 0;
+          let pA = 0,
+            pB = 0,
+            pC = 0,
+            pD = 0;
+          for (const k of ketarunaanRows) {
+            sumSamapta += Number(k.nilai_samapta || 0);
+            sumPbb += Number(k.nilai_pbb || 0);
+            sumDisiplin += Number(k.nilai_disiplin || 0);
+            sumMental += Number(k.nilai_mental || 0);
+            sumAkhir += Number(k.nilai_akhir || 0);
+            const pr = String(k.predikat || 'B').trim().toUpperCase();
+            if (pr.startsWith('A')) pA++;
+            else if (pr.startsWith('B')) pB++;
+            else if (pr.startsWith('C')) pC++;
+            else pD++;
+          }
+          ketarunaanPillars = {
+            total_dinilai: n,
+            avg_samapta: Math.round((sumSamapta / n) * 10) / 10,
+            avg_pbb: Math.round((sumPbb / n) * 10) / 10,
+            avg_disiplin: Math.round((sumDisiplin / n) * 10) / 10,
+            avg_mental: Math.round((sumMental / n) * 10) / 10,
+            avg_akhir: Math.round((sumAkhir / n) * 10) / 10,
+            predikat_pct: {
+              A: Math.round((pA / n) * 100),
+              B: Math.round((pB / n) * 100),
+              C: Math.round((pC / n) * 100),
+              D: Math.round((pD / n) * 100),
+            },
+          };
+        }
+
+        pembiasaanAnalytics = {
+          total_sesi: sesiRows.length,
+          total_record: totalRecord,
+          hadir_count: hadirCount,
+          sakit_count: sakitCount,
+          izin_count: izinCount,
+          alpa_count: alpaCount,
+          kehadiran_pct: totalRecord > 0 ? Math.round((hadirCount / totalRecord) * 100) : 0,
+          total_kelas_terlibat: kelasSet.size,
+          trend_harian: trendHarian,
+          sebaran_tingkat: pembiasaanTingkat,
+          top_kelas: topKelas,
+          ketarunaan_pillars: ketarunaanPillars,
+          sibling_pembiasaan: siblingPembiasaan,
+        };
+      }
+
       return {
         eskul: {
           id: target.id,
@@ -663,6 +912,7 @@ export class PublicPortalEskulService {
         predikat_pct: predikatPct,
         prestasi,
         articles,
+        pembiasaan_analytics: pembiasaanAnalytics,
       };
     }, 180);
   }
