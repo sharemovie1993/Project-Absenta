@@ -12,11 +12,13 @@ import {
   ArrowLeft,
   Wrench,
   UserCheck,
+  FileDown,
 } from 'lucide-react';
 import { publicPortalApi } from '@/api/public-portal.api';
 import { resolveProfilePhotoUrl, cn } from '@/lib/utils';
 import { ClassroomSeatingLayout } from '../shared/ClassroomSeatingLayout';
 import { JurusanAlumniSection } from './JurusanAlumniSection';
+import { JurusanEcosystemBlocks } from './JurusanEcosystemBlocks';
 
 export interface UniversalJurusanShowcaseViewProps {
   tenantSlug: string;
@@ -150,6 +152,11 @@ export const UniversalJurusanShowcaseView: React.FC<UniversalJurusanShowcaseView
       fasilitas,
       articles,
       alumni,
+      dudi_pkl,
+      prestasi,
+      ukk,
+      tefa,
+      eskul_binaan,
     } = detail;
     const rawColor = (jurusan.warna || '').trim();
     const isValidHex6 = /^#[0-9a-fA-F]{6}$/.test(rawColor) && rawColor.toLowerCase() !== '#ffffff';
@@ -298,6 +305,19 @@ export const UniversalJurusanShowcaseView: React.FC<UniversalJurusanShowcaseView
                     <BookOpen className="w-3.5 h-3.5 shrink-0" />
                     <span>Bidang Keahlian: {jurusan.program_keahlian}</span>
                   </p>
+                )}
+                {jurusan.brochure_url && (
+                  <div className="pt-1.5">
+                    <a
+                      href={resolveProfilePhotoUrl(jurusan.brochure_url)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 min-h-[34px] px-3.5 py-1.5 rounded-xl bg-white text-slate-900 hover:bg-slate-100 text-xs font-extrabold shadow-sm transition"
+                    >
+                      <FileDown className="w-3.5 h-3.5 text-blue-600" />
+                      <span>Unduh Brosur Jurusan (PDF)</span>
+                    </a>
+                  </div>
                 )}
               </div>
             </div>
@@ -540,6 +560,17 @@ export const UniversalJurusanShowcaseView: React.FC<UniversalJurusanShowcaseView
 
         {/* 2b. Alumni & Jejak Lulusan (Tracer Study BMW) */}
         <JurusanAlumniSection alumni={alumni} jurusanNama={jurusan.nama} />
+
+        {/* 2c. Ekosistem Jurusan: Mitra DUDI & PKL, Sertifikasi UKK, Prestasi, TEFA, & Eskul Binaan */}
+        <JurusanEcosystemBlocks
+          tenantSlug={tenantSlug}
+          jurusanNama={jurusan.nama}
+          dudiPkl={dudi_pkl}
+          prestasi={prestasi}
+          ukk={ukk}
+          tefa={tefa}
+          eskulBinaan={eskul_binaan}
+        />
 
         {/* 3. Pengelola Jurusan & Tim Guru Produktif */}
         {(pengelola.length > 0 || guru_produktif.length > 0) && (

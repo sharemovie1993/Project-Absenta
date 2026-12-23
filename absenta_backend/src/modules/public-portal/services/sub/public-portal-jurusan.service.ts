@@ -29,6 +29,51 @@ export interface PublicJurusanKurikulumItem {
   urutan: number;
 }
 
+export interface PublicJurusanDudiItem {
+  id: string;
+  nama: string;
+  bidang: string | null;
+  logo_url: string | null;
+  alamat: string | null;
+  siswa_aktif: number;
+  siswa_selesai: number;
+  kuota_pkl: number;
+}
+
+export interface PublicJurusanPrestasiItem {
+  id: string;
+  nama_prestasi: string;
+  kategori: string;
+  tanggal: string;
+  nama_siswa: string;
+  nama_kelas: string | null;
+  keterangan: string | null;
+  foto_url: string | null;
+}
+
+export interface PublicJurusanUkkSummary {
+  total_peserta: number;
+  kompeten_count: number;
+  sangat_kompeten_count: number;
+  kompeten_pct: number;
+  mitra_penguji: string[];
+}
+
+export interface PublicJurusanTefaItem {
+  id: string;
+  nama_proyek: string;
+  deskripsi: string | null;
+  status_proyek: string;
+  mitra_nama: string | null;
+}
+
+export interface PublicJurusanEskulItem {
+  id: string;
+  nama: string;
+  slug: string;
+  total_anggota: number;
+}
+
 export interface PublicJurusanAlumniItem {
   id: string;
   nama: string;
@@ -113,6 +158,19 @@ export interface PublicJurusanDetail {
     published_at: string;
   }>;
   alumni: PublicJurusanAlumniSection;
+  dudi_pkl: {
+    total_mitra: number;
+    total_siswa_pkl_aktif: number;
+    total_siswa_pkl_selesai: number;
+    mitra_list: PublicJurusanDudiItem[];
+  };
+  prestasi: PublicJurusanPrestasiItem[];
+  ukk: PublicJurusanUkkSummary;
+  tefa: {
+    whatsapp: string | null;
+    projects: PublicJurusanTefaItem[];
+  };
+  eskul_binaan: PublicJurusanEskulItem[];
 }
 
 export class PublicPortalJurusanService {
@@ -126,7 +184,7 @@ export class PublicPortalJurusanService {
     const cleanKey = decoded.replace(/[\u0000-\u001F\u007F]/g, '').trim();
     if (!cleanKey || cleanKey.length > 120) return null;
 
-    const cacheKey = `public-portal:${tenantId}:jurusan:v3:${cleanKey.toLowerCase()}`;
+    const cacheKey = `public-portal:${tenantId}:jurusan:v4:${cleanKey.toLowerCase()}`;
     return cacheService.getOrSet(cacheKey, async () => {
       // 1. Cari jurusan berdasarkan ID, kode, singkatan, atau nama
       const allJurusan: any[] = await prisma.jurusan.findMany({
@@ -160,6 +218,13 @@ export class PublicPortalJurusanService {
         alumniSiswaRows,
         tracerRows,
         activeTp,
+        mitraRows,
+        siswaPklRows,
+        prestasiRows,
+        ukkRows,
+        tefaRows,
+        eskulBinaanRows,
+        tenantRow,
       ] = await Promise.all([
         prisma.kelas.findMany({
           where: {
@@ -325,6 +390,112 @@ export class PublicPortalJurusanService {
             select: { id: true },
           })
           .catch(() => null),
+
+        (prisma.mitraIndustri.findMany({
+          where: { tenant_id: tenantId, mou_status: 'AKTIF' },
+          select: {
+            id: true,
+            nama: true,
+            bidang: true,
+            logo_url: true,
+            alamat: true,
+            kompetensi_keahlian: true,
+            kuota_pkl: true,
+          },
+          orderBy: { nama: 'asc' },
+          take: 200,
+        }) as Promise<any[]>).catch(() => []),
+
+        (prisma.siswaPkl.findMany({
+          where: {
+            tenant_id: tenantId,
+            Siswa: jurusanSiswaFilter,
+          },
+          select: {
+            id: true,
+            mitra_id: true,
+            status: true,
+            Mitra: {
+              select: {
+                id: true,
+                nama: true,
+                bidang: true,
+                logo_url: true,
+                alamat: true,
+                kuota_pkl: true,
+              },
+            },
+          },
+          take: 500,
+        }) as Promise<any[]>).catch(() => []),
+
+        (prisma.prestasiSiswa.findMany({
+          where: {
+            tenant_id: tenantId,
+            Siswa: jurusanSiswaFilter,
+          },
+          select: {
+            id: true,
+            nama_prestasi: true,
+            tanggal: true,
+            keterangan: true,
+            foto_url: true,
+            Siswa: { select: { nama_siswa: true } },
+            Kelas: { select: { nama_kelas: true } },
+            Jenis: { select: { nama_prestasi: true, kategori: true } },
+          },
+          orderBy: { tanggal: 'desc' },
+          take: 12,
+        }) as Promise<any[]>).catch(() => []),
+
+        (prisma.sertifikatUkk.findMany({
+          where: {
+            tenant_id: tenantId,
+            Siswa: jurusanSiswaFilter,
+          },
+          select: {
+            predikat: true,
+            asesor_eksternal: true,
+            MitraIndustri: { select: { nama: true } },
+          },
+          take: 500,
+        }) as Promise<any[]>).catch(() => []),
+
+        (prisma.hubinTefaOrder.findMany({
+          where: { tenant_id: tenantId, deleted_at: null },
+          select: {
+            id: true,
+            nama_proyek: true,
+            deskripsi: true,
+            status_proyek: true,
+            Mitra: { select: { nama: true, kompetensi_keahlian: true } },
+          },
+          orderBy: { created_at: 'desc' },
+          take: 40,
+        }) as Promise<any[]>).catch(() => []),
+
+        (prisma.jenisKegiatanMaster.findMany({
+          where: {
+            tenant_id: tenantId,
+            jurusan_id: target.id,
+            aktif: true,
+          },
+          select: {
+            id: true,
+            nama: true,
+            _count: { select: { AnggotaKegiatanEskul: true } },
+          },
+          orderBy: { nama: 'asc' },
+          take: 20,
+        }) as Promise<any[]>).catch(() => []),
+
+        (prisma.tenant.findUnique({
+          where: { id: tenantId },
+          select: {
+            config: { where: { key: 'web_tefa_whatsapp' }, select: { value: true } },
+            sekolah: { select: { telepon: true }, take: 1 },
+          },
+        }) as Promise<any>).catch(() => null),
       ]);
 
       // Ambil Struktur Kurikulum resmi (JP per tingkat X/XI/XII) untuk jurusan ini
@@ -605,6 +776,124 @@ export class PublicPortalJurusanService {
       const wirausahaPct = totalTracer > 0 ? Math.round((wirausahaCount / totalTracer) * 100) : 0;
       const serapanTotalPct = totalTracer > 0 ? Math.min(100, bekerjaPct + kuliahPct + wirausahaPct) : 0;
 
+      // 3. Mitra Industri (DUDI) & Sebaran PKL Jurusan
+      const dudiMap = new Map<string, PublicJurusanDudiItem>();
+      let totalPklAktif = 0;
+      let totalPklSelesai = 0;
+
+      for (const pkl of siswaPklRows) {
+        const st = String(pkl.status || '').toUpperCase();
+        if (st === 'BATAL') continue;
+        const isAktif = st === 'AKTIF';
+        if (isAktif) totalPklAktif++;
+        else totalPklSelesai++;
+
+        const m = pkl.Mitra;
+        if (!m?.id) continue;
+        const existing = dudiMap.get(m.id) || {
+          id: m.id,
+          nama: m.nama,
+          bidang: m.bidang || null,
+          logo_url: m.logo_url || null,
+          alamat: m.alamat || null,
+          siswa_aktif: 0,
+          siswa_selesai: 0,
+          kuota_pkl: Number(m.kuota_pkl || 0),
+        };
+        if (isAktif) existing.siswa_aktif++;
+        else existing.siswa_selesai++;
+        dudiMap.set(m.id, existing);
+      }
+
+      // Lengkapi dengan MitraIndustri MoU aktif yang kompetensi_keahlian-nya cocok dengan jurusan ini
+      for (const m of mitraRows) {
+        if (dudiMap.has(m.id)) continue;
+        const kk = String(m.kompetensi_keahlian || '').toLowerCase();
+        if (!kk) continue;
+        if (tokens.some((tok) => tok.length >= 2 && kk.includes(tok))) {
+          dudiMap.set(m.id, {
+            id: m.id,
+            nama: m.nama,
+            bidang: m.bidang || null,
+            logo_url: m.logo_url || null,
+            alamat: m.alamat || null,
+            siswa_aktif: 0,
+            siswa_selesai: 0,
+            kuota_pkl: Number(m.kuota_pkl || 0),
+          });
+        }
+      }
+
+      const dudiList = Array.from(dudiMap.values())
+        .sort((a, b) => (b.siswa_aktif + b.siswa_selesai) - (a.siswa_aktif + a.siswa_selesai) || a.nama.localeCompare(b.nama))
+        .slice(0, 24);
+
+      // 4. Prestasi Siswa Jurusan
+      const prestasiList: PublicJurusanPrestasiItem[] = prestasiRows.map((p: any) => ({
+        id: p.id,
+        nama_prestasi: p.nama_prestasi || p.Jenis?.nama_prestasi || 'Prestasi Siswa',
+        kategori: p.Jenis?.kategori || 'PRESTASI',
+        tanggal: p.tanggal ? new Date(p.tanggal).toISOString().split('T')[0] : '',
+        nama_siswa: p.Siswa?.nama_siswa || 'Siswa',
+        nama_kelas: p.Kelas?.nama_kelas || null,
+        keterangan: p.keterangan || null,
+        foto_url: p.foto_url || null,
+      }));
+
+      // 5. Sertifikasi Kompetensi & Ringkasan UKK (Privacy-safe agregat)
+      let ukkKompeten = 0;
+      let ukkSangatKompeten = 0;
+      const pengujiSet = new Set<string>();
+      for (const u of ukkRows) {
+        const pred = String(u.predikat || '').toUpperCase();
+        if (pred.includes('SANGAT')) {
+          ukkSangatKompeten++;
+          ukkKompeten++;
+        } else if (pred.includes('KOMPETEN') && !pred.includes('BELUM') && !pred.includes('TIDAK')) {
+          ukkKompeten++;
+        }
+        const penguji = u.MitraIndustri?.nama || u.asesor_eksternal;
+        if (penguji && String(penguji).trim()) pengujiSet.add(String(penguji).trim());
+      }
+      const ukkTotal = ukkRows.length;
+      const ukkSummary: PublicJurusanUkkSummary = {
+        total_peserta: ukkTotal,
+        kompeten_count: ukkKompeten,
+        sangat_kompeten_count: ukkSangatKompeten,
+        kompeten_pct: ukkTotal > 0 ? Math.round((ukkKompeten / ukkTotal) * 100) : 0,
+        mitra_penguji: Array.from(pengujiSet).slice(0, 8),
+      };
+
+      // 6. Proyek Teaching Factory (TEFA) yang relevan dengan jurusan
+      const tefaWhatsapp: string | null =
+        tenantRow?.config?.[0]?.value || tenantRow?.sekolah?.[0]?.telepon || null;
+      const tefaProjects: PublicJurusanTefaItem[] = tefaRows
+        .filter((t: any) => {
+          const hay = `${t.nama_proyek || ''} ${t.deskripsi || ''} ${t.Mitra?.kompetensi_keahlian || ''} ${t.Mitra?.nama || ''}`.toLowerCase();
+          return tokens.some((tok) => tok.length >= 2 && hay.includes(tok));
+        })
+        .slice(0, 6)
+        .map((t: any) => ({
+          id: t.id,
+          nama_proyek: t.nama_proyek,
+          deskripsi: t.deskripsi || null,
+          status_proyek: t.status_proyek,
+          mitra_nama: t.Mitra?.nama || null,
+        }));
+
+      // 7. Ekstrakurikuler Binaan Jurusan
+      const slugify = (text: string) =>
+        text
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '');
+      const eskulBinaan: PublicJurusanEskulItem[] = eskulBinaanRows.map((e: any) => ({
+        id: e.id,
+        nama: e.nama,
+        slug: slugify(e.nama),
+        total_anggota: Number(e._count?.AnggotaKegiatanEskul || 0),
+      }));
+
       return {
         jurusan: {
           id: target.id,
@@ -647,6 +936,19 @@ export class PublicPortalJurusanService {
           tahun_lulus_options: Array.from(tahunSet).sort((a, b) => b - a),
           items: alumniItems,
         },
+        dudi_pkl: {
+          total_mitra: dudiMap.size,
+          total_siswa_pkl_aktif: totalPklAktif,
+          total_siswa_pkl_selesai: totalPklSelesai,
+          mitra_list: dudiList,
+        },
+        prestasi: prestasiList,
+        ukk: ukkSummary,
+        tefa: {
+          whatsapp: tefaWhatsapp,
+          projects: tefaProjects,
+        },
+        eskul_binaan: eskulBinaan,
       };
     }, 180);
   }

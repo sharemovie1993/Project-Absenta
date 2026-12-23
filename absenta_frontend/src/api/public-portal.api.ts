@@ -193,6 +193,51 @@ export interface PublicJurusanKurikulumItem {
   urutan: number;
 }
 
+export interface PublicJurusanDudiItem {
+  id: string;
+  nama: string;
+  bidang: string | null;
+  logo_url: string | null;
+  alamat: string | null;
+  siswa_aktif: number;
+  siswa_selesai: number;
+  kuota_pkl: number;
+}
+
+export interface PublicJurusanPrestasiItem {
+  id: string;
+  nama_prestasi: string;
+  kategori: string;
+  tanggal: string;
+  nama_siswa: string;
+  nama_kelas: string | null;
+  keterangan: string | null;
+  foto_url: string | null;
+}
+
+export interface PublicJurusanUkkSummary {
+  total_peserta: number;
+  kompeten_count: number;
+  sangat_kompeten_count: number;
+  kompeten_pct: number;
+  mitra_penguji: string[];
+}
+
+export interface PublicJurusanTefaItem {
+  id: string;
+  nama_proyek: string;
+  deskripsi: string | null;
+  status_proyek: string;
+  mitra_nama: string | null;
+}
+
+export interface PublicJurusanEskulItem {
+  id: string;
+  nama: string;
+  slug: string;
+  total_anggota: number;
+}
+
 export interface PublicJurusanAlumniItem {
   id: string;
   nama: string;
@@ -277,6 +322,19 @@ export interface PublicJurusanDetail {
     published_at: string;
   }>;
   alumni?: PublicJurusanAlumniSection;
+  dudi_pkl?: {
+    total_mitra: number;
+    total_siswa_pkl_aktif: number;
+    total_siswa_pkl_selesai: number;
+    mitra_list: PublicJurusanDudiItem[];
+  };
+  prestasi?: PublicJurusanPrestasiItem[];
+  ukk?: PublicJurusanUkkSummary;
+  tefa?: {
+    whatsapp: string | null;
+    projects: PublicJurusanTefaItem[];
+  };
+  eskul_binaan?: PublicJurusanEskulItem[];
 }
 
 export interface PublicAchievement {
