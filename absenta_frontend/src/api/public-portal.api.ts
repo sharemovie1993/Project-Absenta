@@ -337,6 +337,116 @@ export interface PublicJurusanDetail {
   eskul_binaan?: PublicJurusanEskulItem[];
 }
 
+export interface PublicEskulMember {
+  id: string;
+  nama: string;
+  jenis_kelamin: string | null;
+  foto: string | null;
+  kelas: string | null;
+  tingkat: number | null;
+  jurusan: string | null;
+}
+
+export interface PublicEskulPengurus {
+  jabatan: string;
+  nama: string;
+  kelas?: string | null;
+  foto?: string | null;
+}
+
+export interface PublicEskulProker {
+  id: string;
+  judul: string;
+  kategori: string;
+  deskripsi: string | null;
+  tanggal_mulai: string;
+  tanggal_selesai: string | null;
+  lokasi: string | null;
+  penanggung_jawab: string | null;
+  status: string;
+  foto_url: string | null;
+}
+
+export interface PublicEskulJurnal {
+  id: string;
+  tanggal: string;
+  materi: string;
+  ringkasan: string | null;
+  lokasi: string | null;
+  jumlah_hadir: number;
+  foto_urls: string[];
+  pembina_nama: string | null;
+}
+
+export interface PublicEskulDetail {
+  eskul: {
+    id: string;
+    nama: string;
+    slug: string;
+    tipe: string;
+    is_registration_locked: boolean;
+    jurusan: { id: string; nama: string; kode: string | null; singkatan: string | null } | null;
+  };
+  jadwal: Array<{
+    hari: string[];
+    waktu_mulai: string;
+    waktu_selesai: string | null;
+  }>;
+  summary: {
+    total_anggota: number;
+    anggota_laki: number;
+    anggota_perempuan: number;
+    total_pertemuan: number;
+    avg_hadir: number | null;
+    proker_total: number;
+    proker_terlaksana: number;
+    proker_berjalan: number;
+    proker_rencana: number;
+    total_prestasi: number;
+  };
+  sebaran_tingkat: Array<{
+    tingkat: number;
+    label: string;
+    total: number;
+    laki: number;
+    perempuan: number;
+  }>;
+  sebaran_jurusan: Array<{
+    nama: string;
+    kode: string | null;
+    total: number;
+  }>;
+  pembina: Array<{
+    nama: string;
+    jabatan: string;
+    foto: string | null;
+  }>;
+  pengurus_siswa: PublicEskulPengurus[];
+  members: PublicEskulMember[];
+  proker_list: PublicEskulProker[];
+  jurnal_list: PublicEskulJurnal[];
+  pertemuan_trend: Array<{ tanggal: string; jumlah_hadir: number }>;
+  predikat_pct: { A: number; B: number; C: number; D: number } | null;
+  prestasi: Array<{
+    id: string;
+    nama_prestasi: string;
+    kategori: string;
+    tanggal: string;
+    nama_siswa: string;
+    nama_kelas: string | null;
+    keterangan: string | null;
+  }>;
+  articles: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    category: string;
+    cover_image: string | null;
+    excerpt: string | null;
+    published_at: string;
+  }>;
+}
+
 export interface PublicAchievement {
   id: string;
   nama_prestasi: string;
@@ -1028,6 +1138,12 @@ export const publicPortalApi = {
     standardApiCall<{ success: boolean; data: PublicJurusanDetail }>(
       () => axiosInstance.get(`/public/portal/${slug}/jurusan/${encodeURIComponent(jurusanKey)}`),
       'publicPortalApi.getJurusanDetail'
+    ),
+
+  getEskulDetail: (slug: string, eskulKey: string) =>
+    standardApiCall<{ success: boolean; data: PublicEskulDetail }>(
+      () => axiosInstance.get(`/public/portal/${slug}/eskul/${encodeURIComponent(eskulKey)}`),
+      'publicPortalApi.getEskulDetail'
     ),
 
   getAchievements: (slug: string, limit = 12) =>

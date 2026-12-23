@@ -380,7 +380,7 @@ export const JurusanEcosystemBlocks: React.FC<JurusanEcosystemBlocksProps> = Rea
                   {eskulBinaan.map((ek) => (
                     <Link
                       key={ek.id}
-                      to={`/portal/${encodeURIComponent(tenantSlug)}/program/eskul/${encodeURIComponent(ek.slug)}`}
+                      to={`/portal/${encodeURIComponent(tenantSlug)}/eskul/${encodeURIComponent(ek.slug)}`}
                       className="group flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 hover:border-violet-400 hover:bg-violet-50/40 dark:hover:bg-violet-950/20 transition"
                     >
                       <div className="min-w-0">
@@ -392,7 +392,7 @@ export const JurusanEcosystemBlocks: React.FC<JurusanEcosystemBlocksProps> = Rea
                         </div>
                       </div>
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-violet-600 shrink-0 group-hover:translate-x-0.5 transition-transform">
-                        Statistik <ChevronRight className="w-3.5 h-3.5" />
+                        Profil Ekskul <ChevronRight className="w-3.5 h-3.5" />
                       </span>
                     </Link>
                   ))}

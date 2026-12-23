@@ -63,6 +63,7 @@ const PerencanaanSekolahPage = lazy(() => import('./pages/perencanaan/Perencanaa
 const PublicDenahRaporPage = lazy(() => import('./pages/public/PublicDenahRaporPage'));
 const PublicArticleDetailPage = lazy(() => import('./pages/public/portal/PublicArticleDetailPage').then(m => ({ default: m.PublicArticleDetailPage })));
 const PublicJurusanDetailPage = lazy(() => import('./pages/public/portal/PublicJurusanDetailPage').then(m => ({ default: m.PublicJurusanDetailPage })));
+const PublicEskulShowcasePage = lazy(() => import('./pages/public/portal/PublicEskulShowcasePage').then(m => ({ default: m.PublicEskulShowcasePage })));
 const PublicKaihPage = lazy(() => import('./pages/public/portal/programs/PublicKaihPage'));
 const PublicKetarunaanPage = lazy(() => import('./pages/public/portal/programs/PublicKetarunaanPage'));
 const PublicEkologiPage = lazy(() => import('./pages/public/portal/programs/PublicEkologiPage'));
@@ -582,6 +583,8 @@ function App() {
                 <Route path="/portal/:tenantSlug/berita/:articleSlug" element={<PublicArticleDetailPage />} />
                 <Route path="/jurusan/:jurusanKey" element={<PublicJurusanDetailPage />} />
                 <Route path="/portal/:tenantSlug/jurusan/:jurusanKey" element={<PublicJurusanDetailPage />} />
+                <Route path="/eskul/:eskulKey" element={<PublicEskulShowcasePage />} />
+                <Route path="/portal/:tenantSlug/eskul/:eskulKey" element={<PublicEskulShowcasePage />} />
                 <Route path="/portal/:tenantSlug/program/kaih" element={<PublicKaihPage />} />
                 <Route path="/portal/:tenantSlug/program/ketarunaan" element={<PublicKetarunaanPage />} />
                 <Route path="/portal/:tenantSlug/program/ekologi" element={<PublicEkologiPage />} />
@@ -593,6 +596,7 @@ function App() {
                 <Route path="/denah-rapor/:tenantSlug" element={<PublicDenahRaporPage />} />
                 <Route path="/p/:tenantSlug/berita/:articleSlug" element={<PublicArticleDetailPage />} />
                 <Route path="/p/:tenantSlug/jurusan/:jurusanKey" element={<PublicJurusanDetailPage />} />
+                <Route path="/p/:tenantSlug/eskul/:eskulKey" element={<PublicEskulShowcasePage />} />
                 <Route path="/p/:tenantSlug/program/kaih" element={<PublicKaihPage />} />
                 <Route path="/p/:tenantSlug/program/ketarunaan" element={<PublicKetarunaanPage />} />
                 <Route path="/p/:tenantSlug/program/ekologi" element={<PublicEkologiPage />} />

@@ -330,7 +330,11 @@ export const PublicPortalPage: React.FC = () => {
 
       {/* 7. Kalender Akademik & Ekstrakurikuler */}
       <Suspense fallback={null}>
-        <PublicPortalCalendarEkskul data={calendarEkskul} schoolName={profile.nama} />
+        <PublicPortalCalendarEkskul
+          data={calendarEkskul}
+          schoolName={profile.nama}
+          tenantSlug={resolvedSlug}
+        />
       </Suspense>
 
       {/* 7b. Sekolah dalam Angka (agregat opt-in dari CMS, tanpa data pribadi) */}

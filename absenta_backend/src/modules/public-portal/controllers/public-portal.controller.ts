@@ -214,6 +214,29 @@ export class PublicPortalController {
     return reply.send({ success: true, data: detail });
   }
 
+  public async getEskulDetail(request: any, reply: any) {
+    const tenant = await this.getResolvedTenant(request, reply);
+    if (!tenant) return;
+
+    const rawKey = String(request.params?.eskulKey || '').trim();
+    if (!rawKey || rawKey.length > 120) {
+      return reply.status(400).send({
+        success: false,
+        message: 'Parameter ekstrakurikuler tidak valid.',
+      });
+    }
+
+    const detail = await publicPortalService.getEskulDetail(tenant.id, rawKey);
+    if (!detail) {
+      return reply.status(404).send({
+        success: false,
+        message: 'Ekstrakurikuler atau program pembiasaan tidak ditemukan.',
+      });
+    }
+    reply.header('Cache-Control', 'public, max-age=120, stale-while-revalidate=300');
+    return reply.send({ success: true, data: detail });
+  }
+
   public async getAchievements(request: any, reply: any) {
     const tenant = await this.getResolvedTenant(request, reply);
     if (!tenant) return;

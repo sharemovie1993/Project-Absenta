@@ -252,6 +252,8 @@ export class CacheInvalidationService {
   async invalidatePrestasiCache(tenantId: string, siswaId?: string) {
     await cacheService.deletePattern(`kesiswaan:prestasi:${tenantId}:*`);
     await cacheService.deletePattern(`kesiswaan:${tenantId}:*`);
+    await cacheService.deletePattern(`public-portal:${tenantId}:jurusan:*`);
+    await cacheService.deletePattern(`public-portal:${tenantId}:eskul:*`);
     if (siswaId) {
       await cacheService.deletePattern(`bpbk:${tenantId}:ews:${siswaId}*`);
       await cacheService.delete(`parent:${tenantId}:poin-catatan:${siswaId}`);

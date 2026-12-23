@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Calendar as CalendarIcon,
   Trophy,
@@ -15,6 +16,14 @@ import type { CalendarEvent } from '../../../components/kurikulum/kalender/Event
 interface PublicPortalCalendarEkskulProps {
   data: PublicCalendarAndEkskul | null;
   schoolName: string;
+  tenantSlug?: string;
+}
+
+function slugifyEskul(text: string): string {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }
 
 const DAY_ORDER: Record<string, number> = {
@@ -46,6 +55,7 @@ function getEarliestDayRank(days: string[] = []): number {
 export const PublicPortalCalendarEkskul: React.FC<PublicPortalCalendarEkskulProps> = ({
   data,
   schoolName,
+  tenantSlug,
 }) => {
   const defaultSemester = new Date().getMonth() >= 6 ? 'ganjil' : 'genap';
   const [selectedSemester, setSelectedSemester] = useState<'ganjil' | 'genap'>(defaultSemester);
@@ -278,10 +288,16 @@ export const PublicPortalCalendarEkskul: React.FC<PublicPortalCalendarEkskulProp
                             ek.waktu_mulai.trim() !== '-' &&
                             ek.waktu_mulai.trim() !== ''
                         );
+                        const eskulKey = encodeURIComponent(slugifyEskul(ek.nama) || ek.id);
+                        const detailPath = tenantSlug
+                          ? `/portal/${encodeURIComponent(tenantSlug)}/eskul/${eskulKey}`
+                          : `/eskul/${eskulKey}`;
+
                         return (
-                          <div
+                          <Link
                             key={ek.id}
-                            className={`group bg-white rounded-2xl p-5 border border-slate-200 shadow-sm hover:shadow-lg transition-all flex flex-col justify-between gap-4 ${
+                            to={detailPath}
+                            className={`group bg-white rounded-2xl p-5 border border-slate-200 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all flex flex-col justify-between gap-4 cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/40 ${
                               grp.isPembiasaan ? 'hover:border-amber-400' : 'hover:border-blue-400'
                             }`}
                           >
@@ -344,19 +360,23 @@ export const PublicPortalCalendarEkskul: React.FC<PublicPortalCalendarEkskulProp
                             </div>
 
                             <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                              <span className="text-slate-500 flex items-center gap-1">
+                              <span className="text-slate-600 font-semibold flex items-center gap-1">
                                 <Users
                                   className={`w-3.5 h-3.5 ${
                                     grp.isPembiasaan ? 'text-amber-600' : 'text-blue-600'
                                   }`}
                                 />
-                                Anggota Aktif
+                                {ek.jumlah_anggota} Anggota
                               </span>
-                              <span className="font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded-md">
-                                {ek.jumlah_anggota}+ Siswa
+                              <span
+                                className={`font-bold text-[11px] group-hover:translate-x-0.5 transition-transform ${
+                                  grp.isPembiasaan ? 'text-amber-700' : 'text-blue-600'
+                                }`}
+                              >
+                                Profil &amp; Anggota &rarr;
                               </span>
                             </div>
-                          </div>
+                          </Link>
                         );
                       })}
                     </div>
