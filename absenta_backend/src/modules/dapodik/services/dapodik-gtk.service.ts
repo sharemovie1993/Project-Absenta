@@ -176,7 +176,7 @@ export class DapodikGtkService {
     try {
       const key = this.getStagingKey(tenantId);
       if (!(await storageService.exists(key))) return null;
-      const buf = await storageService.readBuffer(key);
+      const buf = await storageService.readFileBuffer(key);
       const parsed = JSON.parse(buf.toString('utf-8'));
       if (!parsed || !Array.isArray(parsed.rows)) return null;
       return {
@@ -353,19 +353,19 @@ export class DapodikGtkService {
     }
 
     // Ambil seluruh data Guru & Staf Absenta di tenant ini
-    const absentaGurus = await prisma.guru.findMany({
+    const absentaGurus: any[] = await prisma.guru.findMany({
       where: { tenant_id: tenantId },
       include: {
-        User: { select: { email: true, is_active: true } },
+        User: { select: { email: true } },
       },
       orderBy: { nama_guru: 'asc' },
     });
 
     // Index pencarian cepat Absenta Guru (NIP -> NUPTK -> NIK -> Normalized Name)
-    const byNip = new Map<string, (typeof absentaGurus)[number]>();
-    const byNuptk = new Map<string, (typeof absentaGurus)[number]>();
-    const byNik = new Map<string, (typeof absentaGurus)[number]>();
-    const byName = new Map<string, (typeof absentaGurus)[number]>();
+    const byNip = new Map<string, any>();
+    const byNuptk = new Map<string, any>();
+    const byNik = new Map<string, any>();
+    const byName = new Map<string, any>();
 
     for (const g of absentaGurus) {
       const dNip = cleanDigits(g.nip);
@@ -405,7 +405,7 @@ export class DapodikGtkService {
       const dPangkat = String(row.pangkat_golongan_terakhir || row.pangkat_golongan || '').trim() || null;
       const dNamaIbu = String(row.nama_ibu_kandung || '').trim() || null;
 
-      let matched: (typeof absentaGurus)[number] | undefined;
+      let matched: any;
       let matchedBy: ReconciledGtk['matchedBy'] = null;
 
       if (dNip && dNip.length >= 10 && byNip.has(dNip)) {
