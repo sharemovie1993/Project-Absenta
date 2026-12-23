@@ -434,7 +434,7 @@ export class PublicPortalSocialService {
             fbPostUrl = String(permRes.data.permalink_url);
           }
           successCount++;
-          logs.push(`Facebook Page: berhasil terposting (ID: ${fbPostId})`);
+          logs.push(`Facebook Page: berhasil terposting (ID: ${fbPostId}) [FB_URL:${fbPostUrl}]`);
         } else {
           logs.push(`Facebook Page gagal: ${fbRes.errorMessage || 'Unknown error'}`);
         }
@@ -458,7 +458,7 @@ export class PublicPortalSocialService {
             fbPostUrl = String(permRes.data.permalink_url);
           }
           successCount++;
-          logs.push(`Facebook Page (teks/link): berhasil terposting (ID: ${fbPostId})`);
+          logs.push(`Facebook Page (teks/link): berhasil terposting (ID: ${fbPostId}) [FB_URL:${fbPostUrl}]`);
         } else {
           logs.push(`Facebook Page gagal: ${fbRes.errorMessage || 'Unknown error'}`);
         }
@@ -521,7 +521,11 @@ export class PublicPortalSocialService {
               }
             }
             successCount++;
-            logs.push(`Instagram: berhasil terposting (Media ID: ${igMediaId})`);
+            logs.push(
+              igPostUrl
+                ? `Instagram: berhasil terposting (Media ID: ${igMediaId}) [IG_URL:${igPostUrl}]`
+                : `Instagram: berhasil terposting (Media ID: ${igMediaId})`
+            );
           } else {
             logs.push(`Instagram publish gagal: ${publishRes.errorMessage || 'Unknown error'}`);
           }

@@ -250,7 +250,14 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
 
     const saveMutation = useMutation({
       mutationFn: async (submitAction: 'DRAFT' | 'SUBMIT_REVIEW' | 'PUBLISH') => {
-        const plainContent = content.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        const plainContent = content
+          .replace(/<[^>]+>/g, ' ')
+          .replace(/&nbsp;/gi, ' ')
+          .replace(/&amp;/gi, '&')
+          .replace(/&quot;/gi, '"')
+          .replace(/&#39;/gi, "'")
+          .replace(/\s+/g, ' ')
+          .trim();
         if (!title.trim() || !plainContent) {
           throw new Error('Judul dan isi berita wajib diisi');
         }
@@ -589,24 +596,48 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
                           <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                             {art.category}
                           </span>
-                          {art.fb_post_id && (
-                            <span
-                              title={`Facebook Post ID: ${art.fb_post_id}`}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200"
-                            >
-                              <CheckCircle2 className="w-2.5 h-2.5" />
-                              FB Terposting
-                            </span>
-                          )}
-                          {art.ig_media_id && (
-                            <span
-                              title={`Instagram Media ID: ${art.ig_media_id}`}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-fuchsia-100 text-fuchsia-800 border border-fuchsia-200"
-                            >
-                              <CheckCircle2 className="w-2.5 h-2.5" />
-                              IG Terposting
-                            </span>
-                          )}
+                          {art.fb_post_id && (() => {
+                            const fbLogMatch = (art.social_post_log || '').match(/\[FB_URL:(https?:\/\/[^\]]+)\]/i);
+                            const fbHref = fbLogMatch?.[1] || `https://www.facebook.com/${art.fb_post_id}`;
+                            return (
+                              <a
+                                href={fbHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={`Buka postingan di Facebook (ID: ${art.fb_post_id})`}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 hover:bg-blue-200 text-blue-800 border border-blue-200 transition"
+                              >
+                                <CheckCircle2 className="w-2.5 h-2.5" />
+                                <span>FB Terposting</span>
+                                <ExternalLink className="w-2.5 h-2.5" />
+                              </a>
+                            );
+                          })()}
+                          {art.ig_media_id && (() => {
+                            const igLogMatch = (art.social_post_log || '').match(/\[IG_URL:(https?:\/\/[^\]]+)\]/i);
+                            const igHref = igLogMatch?.[1] || null;
+                            return igHref ? (
+                              <a
+                                href={igHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={`Buka postingan di Instagram (Media ID: ${art.ig_media_id})`}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-fuchsia-100 hover:bg-fuchsia-200 text-fuchsia-800 border border-fuchsia-200 transition"
+                              >
+                                <CheckCircle2 className="w-2.5 h-2.5" />
+                                <span>IG Terposting</span>
+                                <ExternalLink className="w-2.5 h-2.5" />
+                              </a>
+                            ) : (
+                              <span
+                                title={`Instagram Media ID: ${art.ig_media_id}`}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-fuchsia-100 text-fuchsia-800 border border-fuchsia-200"
+                              >
+                                <CheckCircle2 className="w-2.5 h-2.5" />
+                                IG Terposting
+                              </span>
+                            );
+                          })()}
                           {art.social_post_status === 'SUCCESS' && !art.fb_post_id && !art.ig_media_id && (
                             <span
                               title={art.social_post_log || 'Terkirim ke FB & IG'}
@@ -634,7 +665,11 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
                           {art.title}
                         </h4>
                         <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1">
-                          {art.excerpt || 'Tanpa ringkasan'}
+                          {(art.excerpt || 'Tanpa ringkasan')
+                            .replace(/&nbsp;/gi, ' ')
+                            .replace(/&amp;/gi, '&')
+                            .replace(/&quot;/gi, '"')
+                            .replace(/&#39;/gi, "'")}
                         </p>
 
                         {statusKey === 'REJECTED' && art.rejection_note && (
@@ -1133,7 +1168,7 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
                           <ul className="space-y-1 text-[11px] pt-1">
                             {socialPublishDialog.logs.map((line, i) => (
                               <li key={i} className="leading-snug">
-                                • {line}
+                                • {line.replace(/\s*\[(FB_URL|IG_URL):[^\]]+\]/gi, '')}
                               </li>
                             ))}
                           </ul>
