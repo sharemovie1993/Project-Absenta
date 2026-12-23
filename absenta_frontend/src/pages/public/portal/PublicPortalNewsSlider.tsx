@@ -17,7 +17,7 @@ import {
   type PublicArticleDetail,
   type PublicArticleSummary,
 } from '../../../api/public-portal.api';
-import { resolveProfilePhotoUrl } from '../../../lib/utils';
+import { resolveProfilePhotoUrl, normalizeHtmlMediaUrls } from '../../../lib/utils';
 
 interface PublicPortalNewsSliderProps {
   articles: PublicArticleSummary[];
@@ -357,9 +357,11 @@ export const PublicPortalNewsSlider: React.FC<PublicPortalNewsSliderProps> = ({
                   )}
 
                   <div
-                    className="prose prose-sm sm:prose-base max-w-none text-slate-700 leading-relaxed [&_img]:rounded-xl [&_img]:my-4"
+                    className="prose prose-sm sm:prose-base max-w-none text-slate-700 leading-relaxed [&_img]:rounded-xl [&_img]:my-4 [&_img]:max-w-full [&_img]:h-auto"
                     dangerouslySetInnerHTML={{
-                      __html: sanitizeArticleHtml(expandedDetail.content || expandedDetail.excerpt || ''),
+                      __html: normalizeHtmlMediaUrls(
+                        sanitizeArticleHtml(expandedDetail.content || expandedDetail.excerpt || '')
+                      ),
                     }}
                   />
                 </>

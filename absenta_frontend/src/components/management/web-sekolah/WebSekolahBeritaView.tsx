@@ -31,7 +31,7 @@ import {
   type PublicArticleDetail,
 } from '@/api/public-portal.api';
 import { useAuthStore } from '@/store/authStore';
-import { cn } from '@/lib/utils';
+import { cn, resolveProfilePhotoUrl, normalizeHtmlMediaUrls } from '@/lib/utils';
 
 export const DIVISION_META: Record<
   ArticleDivisionSource,
@@ -180,15 +180,15 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
         toast.error('File sampul harus berupa gambar (JPG, PNG, WebP)');
         return;
       }
-      if (file.size > 5 * 1024 * 1024) {
-        toast.error('Ukuran gambar maksimal 5 MB');
+      if (file.size > 15 * 1024 * 1024) {
+        toast.error('Ukuran gambar maksimal 15 MB');
         return;
       }
       setUploadingCover(true);
       try {
         const uploadedUrl = await publicPortalApi.uploadArticleImage(file, file.name);
         setCover(uploadedUrl);
-        toast.success('Foto sampul berhasil diunggah ke Storage Server');
+        toast.success('Foto sampul otomatis dikompres & diunggah ke Storage Server');
       } catch (err: any) {
         toast.error(err?.message || 'Gagal mengunggah foto sampul');
       } finally {
@@ -336,7 +336,7 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
       );
       setCover(art.cover_image || '');
       setExcerpt(art.excerpt || '');
-      setContent(art.content || '');
+      setContent(normalizeHtmlMediaUrls(art.content || ''));
       setAuthor(art.author_name || defaultAuthorName);
       setModalOpen(true);
     };
@@ -487,7 +487,7 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
                     <div className="flex items-start gap-3.5 min-w-0">
                       {art.cover_image ? (
                         <img
-                          src={art.cover_image}
+                          src={resolveProfilePhotoUrl(art.cover_image)}
                           alt={art.title}
                           className="w-20 h-14 rounded-xl object-cover border border-slate-200 shrink-0"
                         />
@@ -754,6 +754,9 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
                         toolbar:
                           'undo redo | blocks | bold italic underline | alignleft aligncenter alignright alignjustify | bullist numlist | link image table | removeformat',
                         automatic_uploads: true,
+                        relative_urls: false,
+                        remove_script_host: false,
+                        convert_urls: false,
                         file_picker_types: 'image',
                         images_upload_handler: async (blobInfo: any) => {
                           const blob = blobInfo.blob();
@@ -848,7 +851,7 @@ export const WebSekolahBeritaView: React.FC<UniversalWebSekolahBeritaViewProps> 
                     />
                     {cover.trim() && (
                       <img
-                        src={cover}
+                        src={resolveProfilePhotoUrl(cover)}
                         alt="Pratinjau sampul"
                         className="mt-2 w-full h-28 object-cover rounded-xl border border-slate-200"
                       />

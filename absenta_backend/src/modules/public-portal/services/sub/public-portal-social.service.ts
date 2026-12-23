@@ -58,7 +58,7 @@ function extractFirstImageFromHtml(html: string): string | null {
 }
 
 function resolvePublicHttpsUrl(rawUrl: string | null | undefined, absentaBaseUrl: string): string | null {
-  const u = (rawUrl || '').trim();
+  const u = (rawUrl || '').trim().replace(/^(\.\.\/)+/, '/');
   if (!u || /^data:/i.test(u)) return null;
   if (/^https:\/\//i.test(u)) return u;
   if (/^http:\/\//i.test(u)) {

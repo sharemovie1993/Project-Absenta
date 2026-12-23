@@ -45,7 +45,7 @@ export function resolveProfilePhotoUrl(url?: string | null): string {
   if (!url) return '';
   if (url.startsWith('data:') || url.startsWith('blob:')) return url;
 
-  let targetPath = url.trim();
+  let targetPath = url.trim().replace(/^(\.\.\/)+/, '/');
 
   // If already absolute with http/https
   if (targetPath.startsWith('http://') || targetPath.startsWith('https://')) {
@@ -110,3 +110,19 @@ export function resolveProfilePhotoUrl(url?: string | null): string {
 }
 
 export const resolveMediaUrl = resolveProfilePhotoUrl;
+
+/**
+ * Menormalkan seluruh atribut src pada tag <img> di dalam konten HTML (mis. berita TinyMCE)
+ * agar path relatif seperti "/api/uploads/..." atau "../../api/uploads/..." selalu tampil
+ * sebagai URL absolut yang valid di semua rute portal & dashboard.
+ */
+export function normalizeHtmlMediaUrls(html?: string | null): string {
+  if (!html) return '';
+  return html.replace(
+    /(<img\b[^>]*?\bsrc=["'])([^"']+)(["'])/gi,
+    (_match, prefix: string, rawSrc: string, suffix: string) => {
+      const resolved = resolveProfilePhotoUrl(rawSrc);
+      return `${prefix}${resolved || rawSrc}${suffix}`;
+    }
+  );
+}

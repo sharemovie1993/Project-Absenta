@@ -11,7 +11,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { publicPortalApi, PublicArticleDetail, PublicSchoolProfile } from '../../../api/public-portal.api';
-import { resolveProfilePhotoUrl } from '../../../lib/utils';
+import { resolveProfilePhotoUrl, normalizeHtmlMediaUrls } from '../../../lib/utils';
 
 export const PublicArticleDetailPage: React.FC = () => {
   const { tenantSlug, articleSlug } = useParams<{ tenantSlug: string; articleSlug: string }>();
@@ -173,8 +173,8 @@ export const PublicArticleDetailPage: React.FC = () => {
         {/* Article Body Content */}
         <div className="bg-white rounded-3xl p-6 sm:p-10 shadow-sm border border-slate-200/80">
           <div
-            className="prose prose-slate max-w-none text-slate-700 text-sm sm:text-base leading-relaxed space-y-4"
-            dangerouslySetInnerHTML={{ __html: article.content }}
+            className="prose prose-slate max-w-none text-slate-700 text-sm sm:text-base leading-relaxed space-y-4 [&_img]:rounded-xl [&_img]:my-4 [&_img]:max-w-full [&_img]:h-auto"
+            dangerouslySetInnerHTML={{ __html: normalizeHtmlMediaUrls(article.content) }}
           />
         </div>
       </main>

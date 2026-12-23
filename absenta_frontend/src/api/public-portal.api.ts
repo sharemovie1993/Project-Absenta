@@ -1,5 +1,92 @@
 import axiosInstance from '../lib/axiosInstance';
+import { resolveProfilePhotoUrl } from '../lib/utils';
 import { standardApiCall } from './apiUtils';
+
+/**
+ * Kompresi gambar berita di sisi klien sebelum diunggah ke Storage Server:
+ * - Resize proporsional maks 1440px (hemat storage hingga ~85-95%)
+ * - Output JPEG (image/jpeg, quality 0.82) dengan latar putih agar 100% kompatibel
+ *   dengan Meta Instagram Graph API & Facebook Page.
+ * - GIF tidak dikompres agar animasi tetap terjaga.
+ */
+async function compressArticleImage(
+  input: File | Blob,
+  filename?: string,
+  maxDimension = 1440,
+  quality = 0.82
+): Promise<{ blob: Blob; filename: string }> {
+  const origName = filename || (input instanceof File ? input.name : `berita-${Date.now()}.jpg`);
+  const mime = (input.type || '').toLowerCase();
+
+  // Lewati GIF (agar animasi tidak hilang) atau file non-gambar
+  if (mime === 'image/gif' || (mime && !mime.startsWith('image/'))) {
+    return { blob: input, filename: origName };
+  }
+
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(input);
+    const img = new Image();
+
+    img.onload = () => {
+      try {
+        let { width, height } = img;
+        if (width > maxDimension || height > maxDimension) {
+          if (width >= height) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          } else {
+            width = Math.round((width * maxDimension) / height);
+            height = maxDimension;
+          }
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          URL.revokeObjectURL(objectUrl);
+          resolve({ blob: input, filename: origName });
+          return;
+        }
+
+        // Latar putih untuk PNG/WebP transparan agar konversi JPEG tetap bersih
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+
+        canvas.toBlob(
+          (compressed) => {
+            URL.revokeObjectURL(objectUrl);
+            if (!compressed) {
+              resolve({ blob: input, filename: origName });
+              return;
+            }
+            const baseName = origName.replace(/\.[^.]+$/, '') || `berita-${Date.now()}`;
+            // Jika input sudah JPEG dan hasil kompresi malah lebih besar, pakai yang lebih kecil
+            if (mime === 'image/jpeg' && compressed.size >= input.size) {
+              resolve({ blob: input, filename: `${baseName}.jpg` });
+              return;
+            }
+            resolve({ blob: compressed, filename: `${baseName}.jpg` });
+          },
+          'image/jpeg',
+          quality
+        );
+      } catch {
+        URL.revokeObjectURL(objectUrl);
+        resolve({ blob: input, filename: origName });
+      }
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve({ blob: input, filename: origName });
+    };
+
+    img.src = objectUrl;
+  });
+}
 
 export interface PublicSchoolProfile {
   id: string;
@@ -921,14 +1008,15 @@ export const publicPortalApi = {
     ),
 
   uploadArticleImage: async (file: File | Blob, filename?: string): Promise<string> => {
+    const processed = await compressArticleImage(file, filename, 1440, 0.82);
     const formData = new FormData();
-    formData.append('file', file, filename || (file instanceof File ? file.name : `berita-${Date.now()}.jpg`));
+    formData.append('file', processed.blob, processed.filename);
     const res = await axiosInstance.post('/upload', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
     const url = res.data?.data?.url || res.data?.url;
     if (!url) throw new Error('Gagal mendapatkan URL gambar dari Storage Service');
-    return url;
+    return resolveProfilePhotoUrl(url);
   },
 
   deleteArticle: (id: string) =>
