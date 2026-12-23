@@ -1,6 +1,6 @@
 import React, { useEffect, useState, lazy, Suspense } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { Loader2, AlertCircle } from 'lucide-react';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { Loader2, AlertCircle, Sparkles, Shield, Leaf, Users, ArrowRight, BarChart3 } from 'lucide-react';
 import {
   publicPortalApi,
   PublicSchoolProfile,
@@ -308,6 +308,103 @@ export const PublicPortalPage: React.FC = () => {
         onSelectArticle={handleSelectArticle}
         onViewAllClick={() => handleNavigate('berita')}
       />
+
+      {/* 3c. Akses Cepat Dashboard Program Unggulan & Statistik Publik (Ekskul, KAIH, Ketarunaan, Ekologi) */}
+      <section className="bg-slate-50/80 border-y border-slate-200/70 py-8 sm:py-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+            <div>
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 border border-blue-200/80 text-blue-700 text-[11px] font-bold mb-1.5">
+                <BarChart3 className="w-3.5 h-3.5" />
+                Transparansi &amp; Statistik Program Sekolah
+              </div>
+              <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">
+                Program Kesiswaan &amp; Pembinaan Karakter
+              </h2>
+            </div>
+            <p className="text-xs text-slate-500 max-w-md">
+              Pantau statistik keaktifan ekstrakurikuler, gerakan KAIH, ketarunaan, dan ekologi secara langsung.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            {[
+              {
+                title: 'Statistik Ekstrakurikuler',
+                desc:
+                  (calendarEkskul?.extracurriculars?.length || 0) > 0
+                    ? `${calendarEkskul!.extracurriculars.length} unit ekskul aktif • Sebaran anggota & jurnal`
+                    : 'Statistik global & per unit ekstrakurikuler sekolah',
+                to: `/portal/${resolvedSlug}/program/eskul`,
+                Icon: Users,
+                badge: 'Live Statistik',
+                accent: 'from-blue-600 to-indigo-600',
+                softBg: 'bg-blue-50 text-blue-700 border-blue-200/80',
+              },
+              {
+                title: 'Program KAIH',
+                desc: '7 Kebiasaan Anak Indonesia Hebat & jurnal karakter harian',
+                to: `/portal/${resolvedSlug}/program/kaih`,
+                Icon: Sparkles,
+                badge: 'Karakter',
+                accent: 'from-amber-500 to-orange-600',
+                softBg: 'bg-amber-50 text-amber-700 border-amber-200/80',
+              },
+              {
+                title: 'Ketarunaan',
+                desc: 'Pembinaan kedisiplinan, apel, & budaya positif taruna',
+                to: `/portal/${resolvedSlug}/program/ketarunaan`,
+                Icon: Shield,
+                badge: 'Kedisiplinan',
+                accent: 'from-slate-700 to-slate-900',
+                softBg: 'bg-slate-100 text-slate-700 border-slate-200',
+              },
+              {
+                title: 'Ekologi & Adiwiyata',
+                desc: 'Gerakan sekolah hijau, bank sampah, & peduli lingkungan',
+                to: `/portal/${resolvedSlug}/program/ekologi`,
+                Icon: Leaf,
+                badge: 'Adiwiyata',
+                accent: 'from-emerald-600 to-teal-600',
+                softBg: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
+              },
+            ].map((card) => {
+              const IconComp = card.Icon;
+              return (
+                <Link
+                  key={card.to}
+                  to={card.to}
+                  className="group relative rounded-2xl bg-white border border-slate-200/90 hover:border-blue-300 p-4 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div
+                        className={`w-10 h-10 rounded-xl bg-gradient-to-br ${card.accent} text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform`}
+                      >
+                        <IconComp className="w-5 h-5" />
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${card.softBg}`}>
+                        {card.badge}
+                      </span>
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-extrabold text-slate-900 group-hover:text-blue-700 transition-colors">
+                        {card.title}
+                      </h3>
+                      <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">{card.desc}</p>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold text-blue-600 group-hover:text-blue-700">
+                    <span>Buka Dashboard Publik</span>
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      </section>
 
       {/* 4. Headmaster Speech & Vision/Mission */}
       <PublicPortalHeadmaster profile={profile} />
