@@ -205,19 +205,25 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
         return;
       }
 
+      const cleanPayload = {
+        ...formData,
+        siswa_id: formData.siswa_id?.trim() ? formData.siswa_id.trim() : undefined,
+      };
+
       try {
         if (selectedId) {
-          await correspondenceApi.updateSuratKeluar(selectedId, formData);
+          await correspondenceApi.updateSuratKeluar(selectedId, cleanPayload);
           toast.success('Surat keluar berhasil diperbarui');
         } else {
-          await correspondenceApi.createSuratKeluar(formData);
+          await correspondenceApi.createSuratKeluar(cleanPayload);
           toast.success('Draft surat keluar berhasil dibuat');
         }
         setModalOpen(false);
         resetForm();
         queryClient.invalidateQueries({ queryKey: ['surat-keluar-list'] });
-      } catch {
-        toast.error('Gagal menyimpan surat keluar');
+      } catch (err: any) {
+        const msg = err?.response?.data?.message || err?.message || 'Gagal menyimpan surat keluar';
+        toast.error(msg);
       }
     },
     [selectedId, formData, resetForm, queryClient]

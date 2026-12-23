@@ -181,21 +181,51 @@ export class SuratKeluarService {
   static async update(tenantId: string, id: string, data: {
     nomor_surat?: string;
     judul?: string;
-    tujuan_surat?: string;
+    tujuan_surat?: string | null;
     tanggal_surat?: string;
-    isi_ringkas?: string;
-    dokumen_url?: string;
+    isi_ringkas?: string | null;
+    dokumen_url?: string | null;
     kategori_surat?: string;
-    siswa_id?: string;
+    siswa_id?: string | null;
     status?: string;
   }) {
-    const updateData: any = { ...data };
-    if (data.tanggal_surat) updateData.tanggal_surat = new Date(data.tanggal_surat);
-
     const existing = await prisma.suratKeluar.findFirst({ where: { id, tenant_id: tenantId } });
     if (!existing) throw new Error('Surat Keluar tidak ditemukan');
 
-    const finalNomor = (data.nomor_surat || existing.nomor_surat || '').trim();
+    const updateData: Record<string, any> = {};
+    if (data.nomor_surat !== undefined) {
+      updateData.nomor_surat = data.nomor_surat.trim() || existing.nomor_surat;
+    }
+    if (data.judul !== undefined) {
+      updateData.judul = data.judul;
+    }
+    if (data.tujuan_surat !== undefined) {
+      updateData.tujuan_surat = data.tujuan_surat ? data.tujuan_surat.trim() : null;
+    }
+    if (data.tanggal_surat !== undefined && data.tanggal_surat) {
+      const parsedDate = new Date(data.tanggal_surat);
+      if (!Number.isNaN(parsedDate.getTime())) {
+        updateData.tanggal_surat = parsedDate;
+      }
+    }
+    if (data.isi_ringkas !== undefined) {
+      updateData.isi_ringkas = data.isi_ringkas ?? null;
+    }
+    if (data.dokumen_url !== undefined) {
+      updateData.dokumen_url = data.dokumen_url ? data.dokumen_url.trim() : null;
+    }
+    if (data.kategori_surat !== undefined && data.kategori_surat) {
+      updateData.kategori_surat = data.kategori_surat;
+    }
+    if (data.siswa_id !== undefined) {
+      const cleanSiswaId = typeof data.siswa_id === 'string' ? data.siswa_id.trim() : '';
+      updateData.siswa_id = cleanSiswaId || null;
+    }
+    if (data.status !== undefined && data.status) {
+      updateData.status = data.status;
+    }
+
+    const finalNomor = (updateData.nomor_surat || existing.nomor_surat || '').trim();
     if (finalNomor && typeof updateData.isi_ringkas === 'string') {
       updateData.isi_ringkas = updateData.isi_ringkas.replace(
         /\{\{\s*nomor_surat\s*\}\}|\[Nomor\s+Surat\]/gi,
