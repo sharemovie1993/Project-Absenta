@@ -111,6 +111,8 @@ async function metaGraphFetch(url: string, init?: RequestInit): Promise<{ ok: bo
 }
 
 export class PublicPortalSocialService {
+  private static inFlightArticles = new Set<string>();
+
   private async readRawConfig(tenantId: string): Promise<Record<string, string>> {
     const rows = await prisma.config.findMany({
       where: {
@@ -292,6 +294,30 @@ export class PublicPortalSocialService {
   }
 
   public async publishArticleToSocialMedia(
+    tenantId: string,
+    articleId: string,
+    options?: { force?: boolean; facebook?: boolean; instagram?: boolean }
+  ): Promise<SocialPublishResult> {
+    const lockKey = `${tenantId}:${articleId}`;
+    if (PublicPortalSocialService.inFlightArticles.has(lockKey)) {
+      return {
+        status: 'SKIPPED',
+        fb_post_id: null,
+        ig_media_id: null,
+        logs: ['Proses posting untuk berita ini sedang berjalan — mencegah posting ganda.'],
+        message: 'Berita ini sedang dalam proses posting ke Facebook & Instagram, harap tunggu selesai.',
+      };
+    }
+
+    PublicPortalSocialService.inFlightArticles.add(lockKey);
+    try {
+      return await this.executePublishArticleToSocialMedia(tenantId, articleId, options);
+    } finally {
+      PublicPortalSocialService.inFlightArticles.delete(lockKey);
+    }
+  }
+
+  private async executePublishArticleToSocialMedia(
     tenantId: string,
     articleId: string,
     options?: { force?: boolean; facebook?: boolean; instagram?: boolean }
