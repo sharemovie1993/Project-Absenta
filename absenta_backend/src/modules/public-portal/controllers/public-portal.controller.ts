@@ -551,17 +551,13 @@ export class PublicPortalController {
     const body = request.body || {};
     const article = await publicPortalService.createArticle(tenantId, body, actor);
 
+    // Publikasi ke FB/IG dipicu secara manual melalui tombol "Post FB/IG" agar admin dapat
+    // memeriksa tampilan berita di Web Sekolah terlebih dahulu (tidak auto-post diam-diam).
     let socialResult: any = null;
-    if (article.approval_status === 'APPROVED') {
-      const cfg = await publicPortalService.getSocialConfig(tenantId);
-      const shouldAutoPost =
-        body.post_to_social === true ||
-        (body.post_to_social !== false && cfg.enabled && cfg.auto_on_approve);
-      if (shouldAutoPost) {
-        socialResult = await publicPortalService
-          .publishArticleToSocialMedia(tenantId, article.id, { force: body.post_to_social === true })
-          .catch(() => null);
-      }
+    if (article.approval_status === 'APPROVED' && body.post_to_social === true) {
+      socialResult = await publicPortalService
+        .publishArticleToSocialMedia(tenantId, article.id, { force: true })
+        .catch(() => null);
     }
 
     const msg =
@@ -634,17 +630,12 @@ export class PublicPortalController {
         actor
       );
 
+      // Publikasi ke FB/IG dipicu secara manual melalui tombol "Post FB/IG" (foreground modal)
       let socialResult: any = null;
-      if (action === 'APPROVE') {
-        const cfg = await publicPortalService.getSocialConfig(tenantId);
-        const shouldAutoPost =
-          body.post_to_social === true ||
-          (body.post_to_social !== false && cfg.enabled && cfg.auto_on_approve);
-        if (shouldAutoPost) {
-          socialResult = await publicPortalService
-            .publishArticleToSocialMedia(tenantId, id, { force: body.post_to_social === true })
-            .catch(() => null);
-        }
+      if (action === 'APPROVE' && body.post_to_social === true) {
+        socialResult = await publicPortalService
+          .publishArticleToSocialMedia(tenantId, id, { force: true })
+          .catch(() => null);
       }
 
       return reply.send({

@@ -142,7 +142,7 @@ export class PublicPortalSocialService {
     const token = (raw.web_meta_access_token || '').trim();
     return {
       enabled: raw.web_social_autopost_enabled === 'true',
-      auto_on_approve: raw.web_social_auto_on_approve !== 'false',
+      auto_on_approve: raw.web_social_auto_on_approve === 'true',
       fb_page_id: (raw.web_meta_fb_page_id || '').trim(),
       ig_account_id: (raw.web_meta_ig_account_id || '').trim(),
       has_access_token: Boolean(token),

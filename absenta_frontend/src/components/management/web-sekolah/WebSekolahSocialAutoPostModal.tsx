@@ -40,7 +40,7 @@ export const WebSekolahSocialAutoPostModal: React.FC<WebSekolahSocialAutoPostMod
   const [activeTab, setActiveTab] = useState<'config' | 'guide'>('config');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [enabled, setEnabled] = useState(false);
-  const [autoOnApprove, setAutoOnApprove] = useState(true);
+  const [autoOnApprove, setAutoOnApprove] = useState(false);
   const [fbPageId, setFbPageId] = useState('');
   const [igAccountId, setIgAccountId] = useState('');
   const [accessToken, setAccessToken] = useState('');
@@ -64,7 +64,7 @@ export const WebSekolahSocialAutoPostModal: React.FC<WebSekolahSocialAutoPostMod
     const cfg = cfgRes?.data;
     if (!cfg) return;
     setEnabled(Boolean(cfg.enabled));
-    setAutoOnApprove(cfg.auto_on_approve !== false);
+    setAutoOnApprove(Boolean(cfg.auto_on_approve));
     setFbPageId(cfg.fb_page_id || '');
     setIgAccountId(cfg.ig_account_id || '');
     setDefaultHashtags(cfg.default_hashtags || '#BeritaSekolah #InfoSekolah');
@@ -341,30 +341,19 @@ export const WebSekolahSocialAutoPostModal: React.FC<WebSekolahSocialAutoPostMod
           ) : (
             <>
               {/* Toggle Aktif */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3">
                 <label className="flex items-center justify-between p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 cursor-pointer">
                   <div>
-                    <p className="text-xs font-bold text-slate-800 dark:text-white">Aktifkan Auto-Post FB &amp; IG</p>
-                    <p className="text-[11px] text-slate-500">Hubungkan portal berita ke Meta Graph API</p>
+                    <p className="text-xs font-bold text-slate-800 dark:text-white">Aktifkan Integrasi FB &amp; IG (Meta Graph API)</p>
+                    <p className="text-[11px] text-slate-500">
+                      Berita tayang di Web Sekolah terlebih dahulu, lalu posting ke FB &amp; IG dipicu manual lewat tombol <strong>Post FB/IG</strong>.
+                    </p>
                   </div>
                   <input
                     type="checkbox"
                     checked={enabled}
                     onChange={(e) => setEnabled(e.target.checked)}
-                    className="w-4 h-4 accent-blue-600"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 cursor-pointer">
-                  <div>
-                    <p className="text-xs font-bold text-slate-800 dark:text-white">Otomatis saat Humas ACC</p>
-                    <p className="text-[11px] text-slate-500">Langsung posting begitu berita disetujui</p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={autoOnApprove}
-                    onChange={(e) => setAutoOnApprove(e.target.checked)}
-                    className="w-4 h-4 accent-emerald-600"
+                    className="w-4 h-4 accent-blue-600 shrink-0"
                   />
                 </label>
               </div>
