@@ -14,8 +14,24 @@ import { publicPortalApi, PublicArticleDetail, PublicSchoolProfile } from '../..
 import { resolveProfilePhotoUrl, normalizeHtmlMediaUrls } from '../../../lib/utils';
 
 export const PublicArticleDetailPage: React.FC = () => {
-  const { tenantSlug, articleSlug } = useParams<{ tenantSlug: string; articleSlug: string }>();
+  const { tenantSlug, articleSlug } = useParams<{ tenantSlug?: string; articleSlug: string }>();
   const navigate = useNavigate();
+
+  // Auto-resolve tenantSlug dari custom domain atau subdomain ketika diakses via /berita/:articleSlug
+  const queryParams = new URLSearchParams(window.location.search);
+  const querySlug = queryParams.get('tenant') || queryParams.get('sekolah') || queryParams.get('slug');
+  const cleanHost = window.location.hostname.toLowerCase().replace(/^www\./, '');
+  const isIpHost = /^\d{1,3}(\.\d{1,3}){3}$/.test(cleanHost);
+  const isLocalHost = cleanHost === 'localhost' || cleanHost === '127.0.0.1';
+
+  const resolvedSlug =
+    tenantSlug ||
+    querySlug ||
+    (!isLocalHost && !isIpHost && !cleanHost.endsWith('.absenta.id') && cleanHost !== 'absenta.id'
+      ? cleanHost
+      : null) ||
+    (cleanHost.endsWith('.absenta.id') ? cleanHost.split('.')[0] : null) ||
+    'smkn1pld';
 
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<PublicSchoolProfile | null>(null);
@@ -23,12 +39,12 @@ export const PublicArticleDetailPage: React.FC = () => {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (!tenantSlug || !articleSlug) return;
+    if (!resolvedSlug || !articleSlug) return;
     setLoading(true);
 
     Promise.all([
-      publicPortalApi.getProfile(tenantSlug),
-      publicPortalApi.getArticleDetail(tenantSlug, articleSlug),
+      publicPortalApi.getProfile(resolvedSlug),
+      publicPortalApi.getArticleDetail(resolvedSlug, articleSlug),
     ])
       .then(([profRes, artRes]) => {
         if (profRes.success) setProfile(profRes.data);
@@ -43,7 +59,7 @@ export const PublicArticleDetailPage: React.FC = () => {
       .finally(() => {
         setLoading(false);
       });
-  }, [tenantSlug, articleSlug]);
+  }, [resolvedSlug, articleSlug]);
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(window.location.href);
@@ -77,7 +93,7 @@ export const PublicArticleDetailPage: React.FC = () => {
             Artikel atau pengumuman yang Anda cari mungkin telah diarsipkan atau belum dipublikasikan.
           </p>
           <button
-            onClick={() => navigate(`/portal/${tenantSlug}`)}
+            onClick={() => navigate(`/portal/${resolvedSlug}`)}
             className="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition-colors"
           >
             Kembali ke Beranda Sekolah
@@ -93,7 +109,7 @@ export const PublicArticleDetailPage: React.FC = () => {
       <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200 py-3.5 px-4 sm:px-8">
         <div className="max-w-4xl mx-auto flex items-center justify-between">
           <button
-            onClick={() => navigate(`/portal/${tenantSlug}`)}
+            onClick={() => navigate(`/portal/${resolvedSlug}`)}
             className="flex items-center gap-2 text-xs font-bold text-slate-600 hover:text-blue-600 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />

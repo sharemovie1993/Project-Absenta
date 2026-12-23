@@ -577,6 +577,7 @@ function App() {
                 <Route path="/saran-publik/:boxSlug" element={<PublicKotakSaranPage />} />
                 <Route path="/visitasi-pkks/:token" element={<PublicPkksVisitasiPage />} />
                 <Route path="/public/pkks/:token" element={<PublicPkksVisitasiPage />} />
+                <Route path="/berita/:articleSlug" element={<PublicArticleDetailPage />} />
                 <Route path="/portal/:tenantSlug/berita/:articleSlug" element={<PublicArticleDetailPage />} />
                 <Route path="/portal/:tenantSlug/program/kaih" element={<PublicKaihPage />} />
                 <Route path="/portal/:tenantSlug/program/ketarunaan" element={<PublicKetarunaanPage />} />
