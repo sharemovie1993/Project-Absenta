@@ -53,4 +53,16 @@ export async function dapodikRoutes(fastify: any) {
     preHandler: [requireCapability('academic.dapodik.manage'), determineDataScope()],
     handler: dapodikController.syncStudents.bind(dapodikController),
   });
+
+  // 7. Jalankan Diff Engine / Komparasi Guru & Tendik (GTK) via /WebService/getGtk
+  fastify.get('/compare-gtk', {
+    preHandler: [requireCapability(dapodikViewCaps), determineDataScope()],
+    handler: dapodikController.compareGtk.bind(dapodikController),
+  });
+
+  // 8. Eksekusi Sinkronisasi / Impor Guru & Tendik (GTK) dari Dapodik
+  fastify.post('/sync-gtk', {
+    preHandler: [requireCapability('academic.dapodik.manage'), determineDataScope()],
+    handler: dapodikController.syncGtk.bind(dapodikController),
+  });
 }

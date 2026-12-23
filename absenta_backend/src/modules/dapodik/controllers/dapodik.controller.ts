@@ -1,4 +1,5 @@
 import { dapodikService, DapodikService } from '../services/dapodik.service';
+import { dapodikGtkService, DapodikGtkService } from '../services/dapodik-gtk.service';
 
 export const dapodikController = {
   /**
@@ -160,9 +161,10 @@ export const dapodikController = {
       const user = request.user!;
       const tenantId = user.tenantId || user.tenant_id;
       await DapodikService.clearStagingSnapshot(tenantId);
+      await DapodikGtkService.clearStagingSnapshot(tenantId);
       return reply.status(200).send({
         success: true,
-        message: 'Snapshot Staging Platform dan memori cache berhasil dihancurkan.',
+        message: 'Snapshot Staging Platform (Siswa & GTK) dan memori cache berhasil dihancurkan.',
       });
     } catch (err: any) {
       return reply.status(500).send({
@@ -208,6 +210,61 @@ export const dapodikController = {
       return reply.status(500).send({
         success: false,
         message: err.message || 'Gagal menyinkronkan siswa',
+      });
+    }
+  },
+
+  /**
+   * Menjalankan Diff Engine: Komparasi Guru & Tendik (GTK) Dapodik (/WebService/getGtk) vs Absenta
+   */
+  async compareGtk(request: any, reply: any) {
+    try {
+      const user = request.user!;
+      const tenantId = user.tenantId || user.tenant_id;
+      const q = request.query || {};
+      const forceRefresh = q.force_refresh === 'true' || q.force_refresh === true;
+      const sourceMode: 'LIVE' | 'STAGING' = (q.source_mode || 'STAGING').toUpperCase() === 'LIVE' ? 'LIVE' : 'STAGING';
+
+      const report = await dapodikGtkService.compareGtk(tenantId, forceRefresh, sourceMode);
+      return reply.status(200).send({
+        success: true,
+        data: report,
+      });
+    } catch (err: any) {
+      return reply.status(500).send({
+        success: false,
+        message: err.message || 'Gagal menjalankan komparasi data GTK/Guru Dapodik',
+      });
+    }
+  },
+
+  /**
+   * Menyinkronkan / mengimpor data Guru & Tendik (GTK) yang dipilih dari Dapodik
+   */
+  async syncGtk(request: any, reply: any) {
+    try {
+      const user = request.user!;
+      const tenantId = user.tenantId || user.tenant_id;
+      const { action, gtkList, fields_to_update } = request.body || {};
+
+      if (!action || !Array.isArray(gtkList) || gtkList.length === 0) {
+        return reply.status(400).send({
+          success: false,
+          message: 'Parameter action dan daftar gtkList wajib disertakan.',
+        });
+      }
+
+      const result = await dapodikGtkService.syncGtk(
+        tenantId,
+        { action, gtkList, fields_to_update },
+        { userId: user.id || user.userId, org: user.org }
+      );
+
+      return reply.status(200).send(result);
+    } catch (err: any) {
+      return reply.status(500).send({
+        success: false,
+        message: err.message || 'Gagal menyinkronkan data GTK/Guru',
       });
     }
   },

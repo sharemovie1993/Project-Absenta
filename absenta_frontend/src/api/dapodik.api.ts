@@ -227,3 +227,107 @@ export const syncDapodikStudents = async (
   const response = await axiosInstance.post('/dapodik/sync-students', payload);
   return response.data;
 };
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// GURU & TENAGA KEPENDIDIKAN (GTK) — /WebService/getGtk
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export interface ReconciledGtk {
+  id: string;
+  nip: string | null;
+  nuptk: string | null;
+  nik: string | null;
+  nama: string;
+  jenis_kelamin: string;
+  tempat_lahir?: string | null;
+  tanggal_lahir?: string | null;
+  status_kepegawaian?: string | null;
+  jenis_ptk_dapodik?: string | null;
+  jenis_ptk?: 'PENDIDIK' | 'TENAGA_KEPENDIDIKAN';
+  agama?: string | null;
+  no_hp?: string | null;
+  email?: string | null;
+  alamat?: string | null;
+  pendidikan_terakhir?: string | null;
+  pangkat_golongan?: string | null;
+  nama_ibu_kandung?: string | null;
+  status: StudentReconciliationStatus;
+  diffs: StudentDiffItem[];
+  matchedBy?: 'NIP' | 'NUPTK' | 'NIK' | 'NAMA' | null;
+  dapodikRaw?: any;
+  absentaRaw?: any;
+}
+
+export interface GtkStagingMeta {
+  exists: boolean;
+  savedAt: string | null;
+  totalGtk: number;
+  npsn: string | null;
+  host: string | null;
+  fileSizeBytes: number;
+  storageDriver?: 's3' | 'local';
+  storageKey?: string;
+}
+
+export interface GtkReconciliationReport {
+  summary: ReconciliationSummary;
+  lastCheckAt: string;
+  cacheInfo?: {
+    isFromCache: boolean;
+    cachedAt: string;
+    totalCached: number;
+    sourceMode?: 'LIVE' | 'STAGING';
+    fallbackReason?: string;
+  };
+  stagingMeta?: GtkStagingMeta;
+  gtkList: ReconciledGtk[];
+}
+
+export interface SyncGtkPayload {
+  action: 'UPDATE_SELECTED' | 'IMPORT_SELECTED';
+  fields_to_update?: string[];
+  gtkList: Array<{
+    absentaId?: string;
+    nama: string;
+    nip?: string | null;
+    nuptk?: string | null;
+    nik?: string | null;
+    jenis_kelamin?: string | null;
+    tempat_lahir?: string | null;
+    tanggal_lahir?: string | null;
+    status_kepegawaian?: string | null;
+    jenis_ptk?: string | null;
+    jabatan?: string | null;
+    agama?: string | null;
+    no_hp?: string | null;
+    email?: string | null;
+    alamat?: string | null;
+    pendidikan_terakhir?: string | null;
+    pangkat_golongan?: string | null;
+    nama_ibu_kandung?: string | null;
+  }>;
+}
+
+export const getDapodikGtkComparison = async (
+  forceRefresh?: boolean,
+  sourceMode?: 'LIVE' | 'STAGING'
+): Promise<{ success: boolean; data: GtkReconciliationReport }> => {
+  const params: Record<string, any> = {};
+  if (forceRefresh) params.force_refresh = true;
+  if (sourceMode) params.source_mode = sourceMode;
+  const response = await axiosInstance.get('/dapodik/compare-gtk', { params });
+  return response.data;
+};
+
+export const syncDapodikGtk = async (
+  payload: SyncGtkPayload
+): Promise<{
+  success: boolean;
+  message: string;
+  updatedCount: number;
+  importedCount: number;
+  errors?: string[];
+}> => {
+  const response = await axiosInstance.post('/dapodik/sync-gtk', payload);
+  return response.data;
+};

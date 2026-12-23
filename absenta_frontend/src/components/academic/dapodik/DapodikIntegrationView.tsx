@@ -47,6 +47,9 @@ import { DapodikRombelMappingModal } from './DapodikRombelMappingModal';
 import { DapodikToolsModal, type DapodikToolKey } from './DapodikToolsModal';
 import { DapodikLppdUsiaModal } from './DapodikLppdUsiaModal';
 import { DapodikFieldSyncModal } from './DapodikFieldSyncModal';
+const DapodikGtkSyncPanel = React.lazy(() =>
+  import('./DapodikGtkSyncPanel').then((m) => ({ default: m.DapodikGtkSyncPanel }))
+);
 import { getTodayIsoDate } from '@/utils/dapodik/dapodikAgeStats';
 import { isClassEquivalent } from '@/utils/dapodik/dapodikClassUtils';
 
@@ -81,6 +84,7 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
   const queryClient = useQueryClient();
 
   // Modals Open State (Packaging All Settings in Modals to Eliminate Visual Noise)
+  const [activeEntityTab, setActiveEntityTab] = useState<'siswa' | 'gtk'>('siswa');
   const [isConnectionModalOpen, setIsConnectionModalOpen] = useState(false);
   const [isCriteriaModalOpen, setIsCriteriaModalOpen] = useState(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
@@ -869,6 +873,52 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
         </div>
       ) : (
         <>
+          {/* Tab Switcher Entitas Dapodik: Peserta Didik (Siswa) vs Guru & Tendik (GTK) */}
+          {!isWalasMode && (
+            <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100/90 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 w-fit">
+              <button
+                type="button"
+                onClick={() => setActiveEntityTab('siswa')}
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  activeEntityTab === 'siswa'
+                    ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" />
+                Peserta Didik (Siswa)
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveEntityTab('gtk')}
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  activeEntityTab === 'gtk'
+                    ? 'bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                <User className="w-3.5 h-3.5" />
+                Guru &amp; Tendik (GTK)
+              </button>
+            </div>
+          )}
+
+          {!isWalasMode && activeEntityTab === 'gtk' ? (
+            <React.Suspense
+              fallback={
+                <div className="py-12 text-center text-xs text-slate-400">
+                  Memuat panel sinkronisasi GTK Dapodik...
+                </div>
+              }
+            >
+              <DapodikGtkSyncPanel
+                sourceMode={sourceMode}
+                onSourceModeChange={setSourceMode}
+                onOpenConnectionModal={() => setIsConnectionModalOpen(true)}
+              />
+            </React.Suspense>
+          ) : (
+            <>
           {/* ═══════════════════════════════════════════════════════════════════
               1. HEADER UTAMA RAMPING (ZERO-NOISE & HIGH-DENSITY ACTION STRIP)
           ═══════════════════════════════════════════════════════════════════ */}
@@ -1976,6 +2026,8 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
               </div>
             )}
           </div>
+            </>
+          )}
         </>
       )}
 
