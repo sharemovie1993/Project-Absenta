@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
 import {
   UniversalDocumentModal,
@@ -7,7 +7,7 @@ import {
   UniversalDocumentSignatures,
 } from '@/components/ui/PrintHeader';
 import { useDocumentSigners, type SignerPerson } from '@/hooks/useDocumentSigners';
-import { Edit2, PenTool } from 'lucide-react';
+import { Edit2, PenTool, FileCheck2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import type { Guru } from '@/types/academic';
 
@@ -75,6 +75,25 @@ function extractReceiverFromBody(raw: string): { name?: string; nik?: string; ro
 }
 
 const DEFAULT_LETTER_FONT = "'Times New Roman', Times, Georgia, serif";
+
+/**
+ * Preset kepadatan tipografi bertingkat untuk Auto-Fit 1 Halaman A4 True WYSIWYG.
+ * Menggunakan penyusutan font & spasi alami (BUKAN CSS zoom/transform) agar:
+ * - Margin kiri-kanan tetap 100% penuh dan simetris
+ * - Bebas kerning collapse di html2canvas
+ * - Identik 1:1 antara Pratinjau Modal, Cetak Browser (window.print), dan Unduh PDF
+ */
+const A4_DENSITY_PRESETS = [
+  { fontSizePt: 11.5, lineHeight: 1.5, pMarginPx: 8, bodyMarginTopPx: 14, sigMarginTopPx: 22, sigSpaceMm: 18, label: 'Normal (11.5pt)' },
+  { fontSizePt: 11, lineHeight: 1.42, pMarginPx: 6, bodyMarginTopPx: 12, sigMarginTopPx: 18, sigSpaceMm: 16, label: 'Rapi (11pt)' },
+  { fontSizePt: 10.5, lineHeight: 1.36, pMarginPx: 5, bodyMarginTopPx: 10, sigMarginTopPx: 14, sigSpaceMm: 14, label: 'Padat (10.5pt)' },
+  { fontSizePt: 10, lineHeight: 1.3, pMarginPx: 4, bodyMarginTopPx: 8, sigMarginTopPx: 10, sigSpaceMm: 12, label: 'Kompak (10pt)' },
+  { fontSizePt: 9.5, lineHeight: 1.24, pMarginPx: 3, bodyMarginTopPx: 6, sigMarginTopPx: 8, sigSpaceMm: 11, label: 'Sangat Kompak (9.5pt)' },
+  { fontSizePt: 9, lineHeight: 1.18, pMarginPx: 2, bodyMarginTopPx: 4, sigMarginTopPx: 6, sigSpaceMm: 10, label: 'Ultra Kompak (9pt)' },
+] as const;
+
+// Tinggi maksimal area konten di dalam kertas A4 296mm (1118.7px) dikurangi padding atas 13mm (49px), bawah 9mm (34px), dan footer kompak (~28px)
+const A4_MAX_CONTENT_HEIGHT_PX = 1000;
 
 /**
  * Deteksi jenis font dominan yang dipilih pengguna pada redaksi surat (dari editor TinyMCE).
@@ -249,6 +268,9 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
   const [showLogoDaerah, setShowLogoDaerah] = useState(true);
   const [showLogoSekolah, setShowLogoSekolah] = useState(true);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [fitOnePage, setFitOnePage] = useState(true);
+  const [densityIndex, setDensityIndex] = useState(0);
+  const contentRef = useRef<HTMLDivElement | null>(null);
 
   const isSuratKuasa = useMemo(() => {
     const text = `${docData?.judul || ''} ${docData?.isi_ringkas || ''}`;
@@ -260,6 +282,7 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setSignatureMode(isSuratKuasa ? 'dual_kuasa' : 'single_kepsek');
+      setDensityIndex(0);
     }
   }, [isOpen, isSuratKuasa]);
 
@@ -309,6 +332,32 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
       .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
       .replace(/javascript:/gi, '');
   }, [docData?.isi_ringkas, docData?.nomor_surat, useUniversalSignatures]);
+
+  const activeDensity = fitOnePage ? A4_DENSITY_PRESETS[densityIndex] : A4_DENSITY_PRESETS[0];
+
+  // Reset kepadatan ke Normal (0) setiap kali konten / mode TTD / toggle 1-halaman berubah
+  useEffect(() => {
+    setDensityIndex(0);
+  }, [safeBodyHtml, signatureMode, fitOnePage, showLogoDaerah, showLogoSekolah]);
+
+  // Auto-Fit 1 Halaman A4: ukur tinggi riil konten; jika melebihi batas 1 halaman A4,
+  // turunkan kepadatan tipografi secara bertahap hingga pas 1 halaman (identik di Preview, Print, & PDF).
+  useLayoutEffect(() => {
+    if (!isOpen || !fitOnePage) return;
+    const el = contentRef.current;
+    if (!el) return;
+
+    const checkOverflow = () => {
+      const currentHeight = el.scrollHeight;
+      if (currentHeight > A4_MAX_CONTENT_HEIGHT_PX && densityIndex < A4_DENSITY_PRESETS.length - 1) {
+        setDensityIndex((prev) => Math.min(prev + 1, A4_DENSITY_PRESETS.length - 1));
+      }
+    };
+
+    checkOverflow();
+    const timer = window.setTimeout(checkOverflow, 120);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, fitOnePage, densityIndex, safeBodyHtml, signatureMode, showLogoDaerah, showLogoSekolah]);
 
   const buildPdfBlob = useCallback(async (): Promise<Blob | null> => {
     const deskCanvas = document.getElementById('print-desk-canvas-area');
@@ -378,11 +427,28 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
           },
         });
 
-        // LANGKAH 5: Preservasi Rasio Aspek (Anti-Gepeng & Anti-Bloat)
+        // LANGKAH 5: Preservasi Rasio Aspek (Anti-Gepeng & Anti-Bloat, True WYSIWYG 1 Halaman)
         const imgData = canvas.toDataURL('image/jpeg', 0.88);
+        const pdfHeight = 297;
         const canvasRatio = canvas.height / canvas.width;
         const imgHeight = pdfWidth * canvasRatio;
-        pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, imgHeight, undefined, 'FAST');
+
+        if (fitOnePage || imgHeight <= pdfHeight + 1) {
+          const finalHeight = Math.min(imgHeight, pdfHeight);
+          pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, finalHeight, undefined, 'FAST');
+        } else {
+          let heightLeft = imgHeight;
+          let position = 0;
+          pdf.addImage(imgData, 'JPEG', 0, position, pdfWidth, imgHeight, undefined, 'FAST');
+          heightLeft -= pdfHeight;
+
+          while (heightLeft > 0) {
+            position -= pdfHeight;
+            pdf.addPage('a4', 'portrait');
+            pdf.addImage(imgData, 'JPEG', 0, position, pdfWidth, imgHeight, undefined, 'FAST');
+            heightLeft -= pdfHeight;
+          }
+        }
       }
 
       return pdf.output('blob');
@@ -391,7 +457,7 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
         deskCanvas.style.zoom = prevZoom;
       }
     }
-  }, []);
+  }, [fitOnePage]);
 
   const handleDownloadPdf = useCallback(async () => {
     if (!docData || isExportingPdf) return;
@@ -460,31 +526,47 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
       defaultWaFilename={`${(docData.judul || 'Surat_Keluar').replace(/[^a-zA-Z0-9_-]+/g, '_')}.pdf`}
       defaultWaCaption={`Yth. ${docData.tujuan_surat || 'Penerima'}, berikut kami sampaikan dokumen resmi *${docTitle}*${docData.nomor_surat ? ` (No: ${docData.nomor_surat})` : ''}.`}
       subHeader={
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-bold text-slate-500 flex items-center gap-1">
-            <PenTool className="w-3.5 h-3.5 text-emerald-600" />
-            Blok TTD (Universal SSOT):
-          </span>
-          {(
-            [
-              { id: 'dual_kuasa', label: '2 Pihak (Penerima & Pemberi Kuasa)' },
-              { id: 'single_kepsek', label: '1 Pihak (Kepala Sekolah)' },
-              { id: 'manual', label: 'Manual di Redaksi' },
-            ] as const
-          ).map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => setSignatureMode(opt.id)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
-                signatureMode === opt.id
-                  ? 'bg-emerald-600 text-white border-emerald-600'
-                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-bold text-slate-500 flex items-center gap-1">
+              <PenTool className="w-3.5 h-3.5 text-emerald-600" />
+              Blok TTD (Universal SSOT):
+            </span>
+            {(
+              [
+                { id: 'dual_kuasa', label: '2 Pihak (Penerima & Pemberi Kuasa)' },
+                { id: 'single_kepsek', label: '1 Pihak (Kepala Sekolah)' },
+                { id: 'manual', label: 'Manual di Redaksi' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setSignatureMode(opt.id)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                  signatureMode === opt.id
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setFitOnePage((prev) => !prev)}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border flex items-center gap-1.5 transition cursor-pointer ${
+              fitOnePage
+                ? 'bg-blue-600 text-white border-blue-600'
+                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-blue-400'
+            }`}
+            title="Otomatis menyesuaikan kepadatan tipografi agar surat pas 1 halaman A4 baik di Pratinjau, Cetak Browser, maupun PDF"
+          >
+            <FileCheck2 className="w-3.5 h-3.5" />
+            {fitOnePage ? `Pas 1 Halaman A4 • ${activeDensity.label}` : 'Mode Multi-Halaman Bebas'}
+          </button>
         </div>
       }
       extraActions={
@@ -506,64 +588,86 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
         orientation="portrait"
         pageNumber={1}
         totalPages={1}
+        compactFooter={true}
         footerText={docData.nomor_surat ? `Dokumen Resmi • ${docData.nomor_surat}` : 'Dokumen Resmi Sekolah'}
+        className={`surat-keluar-print-sheet ${fitOnePage ? 'surat-keluar-single-page' : ''}`}
+        style={{
+          width: '210mm',
+          minWidth: '210mm',
+          maxWidth: '210mm',
+          minHeight: '296mm',
+          height: fitOnePage ? '296mm' : undefined,
+          maxHeight: fitOnePage ? '296mm' : undefined,
+          overflow: fitOnePage ? 'hidden' : undefined,
+          padding: '13mm 18mm 9mm 18mm',
+        }}
       >
-        {/* 1. Kop Surat Resmi Bawaan Universal Document Printing */}
-        <PrintHeader
-          variant="portrait"
-          showLogoDaerah={showLogoDaerah}
-          showLogoSekolah={showLogoSekolah}
-        />
+        <div ref={contentRef} className="surat-keluar-content-root">
+          {/* 1. Kop Surat Resmi Bawaan Universal Document Printing */}
+          <PrintHeader
+            variant="portrait"
+            showLogoDaerah={showLogoDaerah}
+            showLogoSekolah={showLogoSekolah}
+          />
 
-        {/* 2. Redaksi Isi Surat (Tata Naskah Dinas Resmi) */}
-        <div
-          className="mt-4 text-slate-900 surat-keluar-body-content"
-          style={{
-            fontFamily: activeFontFamily,
-            fontSize: '12pt',
-            lineHeight: 1.55,
-            letterSpacing: 'normal',
-          }}
-          dangerouslySetInnerHTML={{ __html: safeBodyHtml }}
-        />
+          {/* 2. Redaksi Isi Surat (Tata Naskah Dinas Resmi) */}
+          <div
+            className="text-slate-900 surat-keluar-body-content"
+            style={{
+              marginTop: `${activeDensity.bodyMarginTopPx}px`,
+              fontFamily: activeFontFamily,
+              fontSize: `${activeDensity.fontSizePt}pt`,
+              lineHeight: activeDensity.lineHeight,
+              letterSpacing: 'normal',
+            }}
+            dangerouslySetInnerHTML={{ __html: safeBodyHtml }}
+          />
 
-        {/* 3. Blok Tanda Tangan Resmi SSOT — otomatis selaras mengikuti jenis font redaksi */}
-        <div
-          className="surat-keluar-signatures-wrap"
-          style={{ fontFamily: activeFontFamily }}
-        >
-          {signatureMode === 'dual_kuasa' && (
-            <UniversalDocumentSignatures
-              layout="dual_custom"
-              customDate={docData.tanggal_surat}
-              showTitimangsa={true}
-              spacingHeightMm={20}
-              className="mt-8"
-              fontFamilyClass="[font-family:inherit]"
-              signerLeft={receiverSigner}
-              signerRight={signers.kepsek}
-              overrideSignerLeft={{
-                headerPrefix: 'Penerima Kuasa,',
-              }}
-              overrideSignerRight={{
-                headerPrefix: 'Pemberi Kuasa,',
-              }}
-            />
-          )}
+          {/* 3. Blok Tanda Tangan Resmi SSOT — otomatis selaras mengikuti jenis font & kepadatan redaksi */}
+          <div
+            className="surat-keluar-signatures-wrap"
+            style={{
+              fontFamily: activeFontFamily,
+              marginTop: `${activeDensity.sigMarginTopPx}px`,
+            }}
+          >
+            {signatureMode === 'dual_kuasa' && (
+              <UniversalDocumentSignatures
+                layout="dual_custom"
+                customDate={docData.tanggal_surat}
+                showTitimangsa={true}
+                spacingHeightMm={activeDensity.sigSpaceMm}
+                className="mt-0"
+                fontFamilyClass="[font-family:inherit]"
+                signerLeft={receiverSigner}
+                signerRight={signers.kepsek}
+                overrideSignerLeft={{
+                  headerPrefix: 'Penerima Kuasa,',
+                }}
+                overrideSignerRight={{
+                  headerPrefix: 'Pemberi Kuasa,',
+                }}
+              />
+            )}
 
-          {signatureMode === 'single_kepsek' && (
-            <UniversalDocumentSignatures
-              layout="single_kepsek"
-              customDate={docData.tanggal_surat}
-              showTitimangsa={true}
-              spacingHeightMm={20}
-              className="mt-8"
-              fontFamilyClass="[font-family:inherit]"
-            />
-          )}
+            {signatureMode === 'single_kepsek' && (
+              <UniversalDocumentSignatures
+                layout="single_kepsek"
+                customDate={docData.tanggal_surat}
+                showTitimangsa={true}
+                spacingHeightMm={activeDensity.sigSpaceMm}
+                className="mt-0"
+                fontFamilyClass="[font-family:inherit]"
+              />
+            )}
+          </div>
         </div>
 
         <style>{`
+          .surat-keluar-print-sheet {
+            padding: 13mm 18mm 9mm 18mm !important;
+            box-sizing: border-box !important;
+          }
           .surat-keluar-body-content {
             font-family: ${activeFontFamily};
           }
@@ -603,30 +707,30 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
           .surat-keluar-body-content td,
           .surat-keluar-body-content th,
           .surat-keluar-body-content li {
-            font-size: 12pt;
-            line-height: 1.55;
+            font-size: ${activeDensity.fontSizePt}pt !important;
+            line-height: ${activeDensity.lineHeight} !important;
             color: #0f172a;
           }
           .surat-keluar-signatures-wrap,
           .surat-keluar-signatures-wrap p,
           .surat-keluar-signatures-wrap div,
           .surat-keluar-signatures-wrap span {
-            font-size: 12pt !important;
-            line-height: 1.45 !important;
+            font-size: ${activeDensity.fontSizePt}pt !important;
+            line-height: ${Math.max(1.2, activeDensity.lineHeight - 0.1)} !important;
             color: #0f172a;
           }
           .surat-keluar-body-content p {
-            margin: 0 0 10px 0;
+            margin: 0 0 ${activeDensity.pMarginPx}px 0 !important;
           }
           .surat-keluar-body-content table {
             width: 100%;
             border-collapse: collapse;
-            margin: 6px 0 12px 0;
+            margin: 4px 0 ${activeDensity.pMarginPx}px 0 !important;
           }
           .surat-keluar-body-content table:not(.surat-kv-table):not(.surat-ttd-table):not([data-borderless="true"]) th,
           .surat-keluar-body-content table:not(.surat-kv-table):not(.surat-ttd-table):not([data-borderless="true"]) td {
             border: 1px solid #334155;
-            padding: 5px 8px;
+            padding: 4px 8px;
             vertical-align: top;
           }
           .surat-keluar-body-content table.surat-kv-table,
@@ -641,10 +745,34 @@ export const SuratKeluarPrintModal: React.FC<SuratKeluarPrintModalProps> = ({
           .surat-keluar-body-content ul,
           .surat-keluar-body-content ol {
             padding-left: 24px;
-            margin: 6px 0 10px 0;
+            margin: 4px 0 ${activeDensity.pMarginPx}px 0 !important;
           }
           .surat-keluar-body-content li {
-            margin-bottom: 4px;
+            margin-bottom: 2px;
+          }
+          @media print {
+            @page {
+              size: A4 portrait;
+              margin: 0mm !important;
+            }
+            .surat-keluar-print-sheet {
+              width: 210mm !important;
+              min-width: 210mm !important;
+              max-width: 210mm !important;
+              padding: 13mm 18mm 9mm 18mm !important;
+              margin: 0 !important;
+              box-sizing: border-box !important;
+            }
+            .surat-keluar-print-sheet.surat-keluar-single-page {
+              height: 296mm !important;
+              min-height: 296mm !important;
+              max-height: 296mm !important;
+              overflow: hidden !important;
+              page-break-inside: avoid !important;
+              break-inside: avoid !important;
+              page-break-after: auto !important;
+              break-after: auto !important;
+            }
           }
         `}</style>
       </PrintDocumentSheet>
