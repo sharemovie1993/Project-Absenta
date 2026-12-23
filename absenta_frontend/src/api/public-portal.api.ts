@@ -183,6 +183,16 @@ export interface PublicJurusanRombel {
   students: PublicJurusanStudentSeat[];
 }
 
+export interface PublicJurusanKurikulumItem {
+  nama: string;
+  kode: string | null;
+  kelompok: string;
+  jp_x: number;
+  jp_xi: number;
+  jp_xii: number;
+  urutan: number;
+}
+
 export interface PublicJurusanAlumniItem {
   id: string;
   nama: string;
@@ -246,7 +256,9 @@ export interface PublicJurusanDetail {
   mapel_produktif: Array<{
     nama: string;
     kode: string | null;
+    kelompok?: string | null;
   }>;
+  struktur_kurikulum?: PublicJurusanKurikulumItem[];
   rombel_list: PublicJurusanRombel[];
   fasilitas: Array<{
     id: string;

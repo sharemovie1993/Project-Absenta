@@ -19,6 +19,16 @@ export interface PublicJurusanRombel {
   students: PublicJurusanStudentSeat[];
 }
 
+export interface PublicJurusanKurikulumItem {
+  nama: string;
+  kode: string | null;
+  kelompok: string;
+  jp_x: number;
+  jp_xi: number;
+  jp_xii: number;
+  urutan: number;
+}
+
 export interface PublicJurusanAlumniItem {
   id: string;
   nama: string;
@@ -82,7 +92,9 @@ export interface PublicJurusanDetail {
   mapel_produktif: Array<{
     nama: string;
     kode: string | null;
+    kelompok?: string | null;
   }>;
+  struktur_kurikulum: PublicJurusanKurikulumItem[];
   rombel_list: PublicJurusanRombel[];
   fasilitas: Array<{
     id: string;
@@ -114,7 +126,7 @@ export class PublicPortalJurusanService {
     const cleanKey = decoded.replace(/[\u0000-\u001F\u007F]/g, '').trim();
     if (!cleanKey || cleanKey.length > 120) return null;
 
-    const cacheKey = `public-portal:${tenantId}:jurusan:v2:${cleanKey.toLowerCase()}`;
+    const cacheKey = `public-portal:${tenantId}:jurusan:v3:${cleanKey.toLowerCase()}`;
     return cacheService.getOrSet(cacheKey, async () => {
       // 1. Cari jurusan berdasarkan ID, kode, singkatan, atau nama
       const allJurusan: any[] = await prisma.jurusan.findMany({
@@ -147,6 +159,7 @@ export class PublicPortalJurusanService {
         alumniSiswaCount,
         alumniSiswaRows,
         tracerRows,
+        activeTp,
       ] = await Promise.all([
         prisma.kelas.findMany({
           where: {
@@ -205,7 +218,7 @@ export class PublicPortalJurusanService {
           },
           include: {
             Guru: { select: { id: true, nama_guru: true, foto: true } },
-            Mapel: { select: { nama_mapel: true, kode_mapel: true } },
+            Mapel: { select: { nama_mapel: true, kode_mapel: true, kelompok_mapel: true } },
           },
           take: 150,
         }) as Promise<any[]>,
@@ -305,7 +318,31 @@ export class PublicPortalJurusanService {
           orderBy: [{ tahun_lulus: 'desc' }, { created_at: 'desc' }],
           take: 150,
         }) as Promise<any[]>).catch(() => []),
+
+        prisma.tahunPelajaran
+          .findFirst({
+            where: { tenant_id: tenantId, is_active: true },
+            select: { id: true },
+          })
+          .catch(() => null),
       ]);
+
+      // Ambil Struktur Kurikulum resmi (JP per tingkat X/XI/XII) untuk jurusan ini
+      const strukturRows: any[] = activeTp
+        ? await (prisma.strukturKurikulum.findMany({
+            where: {
+              tenant_id: tenantId,
+              tahun_pelajaran_id: activeTp.id,
+              is_active: true,
+              OR: [{ jurusan_id: target.id }, { jurusan_id: null }],
+            },
+            include: {
+              Mapel: { select: { nama_mapel: true, kode_mapel: true, kelompok_mapel: true } },
+            },
+            orderBy: [{ urutan: 'asc' }, { tingkat: 'asc' }],
+            take: 300,
+          }) as Promise<any[]>).catch(() => [])
+        : [];
 
       // Format Rombel & Siswa (Privacy-safe: hanya Nama, Gender, Foto)
       let totalSiswa = 0;
@@ -369,11 +406,15 @@ export class PublicPortalJurusanService {
 
       // Format Guru Produktif & Mapel Produktif
       const guruMap = new Map<string, { id: string; nama: string; foto: string | null; mapelSet: Set<string> }>();
-      const mapelMap = new Map<string, { nama: string; kode: string | null }>();
+      const mapelMap = new Map<string, { nama: string; kode: string | null; kelompok: string | null }>();
       for (const gm of guruMapelRows) {
         const mNama = gm.Mapel?.nama_mapel;
         if (mNama && !mapelMap.has(mNama)) {
-          mapelMap.set(mNama, { nama: mNama, kode: gm.Mapel?.kode_mapel || null });
+          mapelMap.set(mNama, {
+            nama: mNama,
+            kode: gm.Mapel?.kode_mapel || null,
+            kelompok: gm.Mapel?.kelompok_mapel || null,
+          });
         }
         if (gm.Guru?.id && gm.Guru?.nama_guru) {
           const existing = guruMap.get(gm.Guru.id);
@@ -401,18 +442,69 @@ export class PublicPortalJurusanService {
         }))
         .sort((a, b) => a.nama.localeCompare(b.nama));
 
-      // Format Fasilitas Lab/Bengkel
-      const fasilitas = locationRows.map((loc) => {
-        const assets: any[] = loc.Assets || [];
-        const totalAset = assets.reduce((acc, a) => acc + Math.max(1, Number(a.jumlah || 1)), 0);
-        return {
-          id: loc.id,
-          nama: loc.nama,
-          deskripsi: loc.deskripsi || null,
-          total_aset: totalAset,
-          sample_assets: assets.slice(0, 6).map((a) => a.nama),
+      // Format Struktur Kurikulum (agregasi JP per tingkat X / XI / XII)
+      const kurikulumMap = new Map<string, PublicJurusanKurikulumItem>();
+      const normalizeKelompok = (raw?: string | null): string => {
+        const s = String(raw || '').trim().toUpperCase();
+        if (s.includes('KEJURUAN') || s.includes('PRODUKTIF') || s.includes('VOKASI') || s === 'B') {
+          return 'Kelompok Mata Pelajaran Kejuruan';
+        }
+        if (s.includes('PILIHAN') || s.includes('MUATAN') || s.includes('MULOK') || s === 'C') {
+          return 'Mata Pelajaran Pilihan & Muatan Lokal';
+        }
+        return 'Kelompok Mata Pelajaran Umum';
+      };
+
+      for (const row of strukturRows) {
+        const mNama = row.Mapel?.nama_mapel;
+        if (!mNama) continue;
+        const key = mNama.toLowerCase();
+        const existing = kurikulumMap.get(key) || {
+          nama: mNama,
+          kode: row.Mapel?.kode_mapel || null,
+          kelompok: normalizeKelompok(row.kelompok || row.Mapel?.kelompok_mapel),
+          jp_x: 0,
+          jp_xi: 0,
+          jp_xii: 0,
+          urutan: Number(row.urutan ?? 100),
         };
-      });
+        const t = Number(row.tingkat);
+        const jp = Number(row.jp_per_minggu || 0);
+        // Prioritaskan entri spesifik jurusan_id jika ada duplikat dengan jurusan_id null
+        if (t === 10 && (row.jurusan_id === target.id || existing.jp_x === 0)) existing.jp_x = jp;
+        if (t === 11 && (row.jurusan_id === target.id || existing.jp_xi === 0)) existing.jp_xi = jp;
+        if (t === 12 && (row.jurusan_id === target.id || existing.jp_xii === 0)) existing.jp_xii = jp;
+        if (row.jurusan_id === target.id && row.kelompok) {
+          existing.kelompok = normalizeKelompok(row.kelompok);
+        }
+        kurikulumMap.set(key, existing);
+      }
+
+      const strukturKurikulum = Array.from(kurikulumMap.values()).sort(
+        (a, b) => a.urutan - b.urutan || a.nama.localeCompare(b.nama)
+      );
+
+      // Format Fasilitas Lab/Bengkel (prioritaskan Lab/Bengkel/Workshop di atas Ruang Kelas biasa)
+      const fasilitas = locationRows
+        .map((loc) => {
+          const assets: any[] = loc.Assets || [];
+          const totalAset = assets.reduce((acc, a) => acc + Math.max(1, Number(a.jumlah || 1)), 0);
+          return {
+            id: loc.id,
+            nama: loc.nama,
+            deskripsi: loc.deskripsi || null,
+            total_aset: totalAset,
+            sample_assets: assets.slice(0, 6).map((a) => a.nama),
+          };
+        })
+        .sort((a, b) => {
+          const isPractice = (name: string) => /lab|bengkel|workshop|praktik|studio|dapur|kitchen|hotel|kantor/i.test(name);
+          const pa = isPractice(a.nama) ? 0 : 1;
+          const pb = isPractice(b.nama) ? 0 : 1;
+          if (pa !== pb) return pa - pb;
+          if (b.total_aset !== a.total_aset) return b.total_aset - a.total_aset;
+          return a.nama.localeCompare(b.nama);
+        });
 
       // Filter Berita yang relevan dengan Jurusan (kode/singkatan/nama)
       const tokens = [target.kode, target.singkatan, target.nama]
@@ -537,6 +629,7 @@ export class PublicPortalJurusanService {
         pengelola: Array.from(pengelolaMap.values()),
         guru_produktif: guruProduktif,
         mapel_produktif: Array.from(mapelMap.values()),
+        struktur_kurikulum: strukturKurikulum,
         rombel_list: rombelList,
         fasilitas,
         articles: relatedArticles,
