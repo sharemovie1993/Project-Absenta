@@ -714,6 +714,7 @@ export interface CloudSarprasCatalogVariant {
   seri: string;
   spesifikasi?: string | null;
   image_url?: string | null;
+  harga_estimasi?: number | null;
   is_active: boolean;
 }
 
@@ -726,6 +727,7 @@ export interface CloudSarprasCatalogItem {
   is_loanable: boolean;
   deskripsi?: string | null;
   image_url?: string | null;
+  harga_estimasi?: number | null;
   variants?: CloudSarprasCatalogVariant[];
   source?: string;
 }

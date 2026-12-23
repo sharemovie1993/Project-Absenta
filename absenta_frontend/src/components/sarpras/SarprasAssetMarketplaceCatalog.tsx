@@ -34,6 +34,7 @@ export interface CatalogVariantShape {
   seri: string;
   spesifikasi?: string | null;
   image_url?: string | null;
+  harga_estimasi?: number | null;
 }
 
 export interface CatalogItemShape {
@@ -45,10 +46,28 @@ export interface CatalogItemShape {
   is_loanable: boolean;
   deskripsi?: string | null;
   image_url?: string | null;
+  harga_estimasi?: number | null;
   variants?: CatalogVariantShape[];
   default_qty?: number;
   is_preset?: boolean;
 }
+
+const formatRupiah = (val?: number | null): string => {
+  if (!val || val <= 0) return '';
+  return `Rp ${Math.round(val).toLocaleString('id-ID')}`;
+};
+
+const getCardPriceLabel = (item: CatalogItemShape): string => {
+  const variantPrices = (item.variants || [])
+    .map((v) => v.harga_estimasi)
+    .filter((p): p is number => typeof p === 'number' && p > 0);
+  if (variantPrices.length > 0) {
+    const minPrice = Math.min(...variantPrices);
+    const maxPrice = Math.max(...variantPrices);
+    return minPrice === maxPrice ? formatRupiah(minPrice) : `Mulai ${formatRupiah(minPrice)}`;
+  }
+  return formatRupiah(item.harga_estimasi);
+};
 
 interface CartInventoryItem {
   item: CatalogItemShape;
@@ -285,6 +304,7 @@ export const SarprasAssetMarketplaceCatalog: React.FC<SarprasAssetMarketplaceCat
       brand: chosen.brand,
       deskripsi: chosen.spesifikasi || variantPickerItem.deskripsi,
       image_url: chosen.image_url || variantPickerItem.image_url,
+      harga_estimasi: chosen.harga_estimasi ?? variantPickerItem.harga_estimasi ?? null,
     };
     setCart((prev) => {
       const existing = prev[cartKey];
@@ -382,6 +402,7 @@ export const SarprasAssetMarketplaceCatalog: React.FC<SarprasAssetMarketplaceCat
           is_loanable: entry.item.is_loanable,
           deskripsi: entry.item.deskripsi || undefined,
           image_url: entry.item.image_url || undefined,
+          price_purchase: entry.item.harga_estimasi && entry.item.harga_estimasi > 0 ? Math.round(entry.item.harga_estimasi) : undefined,
           category_id: matchedCatId || undefined,
           location_id: batchLocationId || undefined,
           sumber_dana: batchSumberDana || undefined,
@@ -588,6 +609,11 @@ export const SarprasAssetMarketplaceCatalog: React.FC<SarprasAssetMarketplaceCat
                       <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100 line-clamp-2 leading-snug min-h-[2rem]">
                         {item.nama}
                       </h4>
+                      {getCardPriceLabel(item) && (
+                        <div className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
+                          {getCardPriceLabel(item)}
+                        </div>
+                      )}
                       <div className="flex items-center justify-between gap-1 text-[10px] text-slate-400 font-medium">
                         <span className="truncate">{item.brand || 'Standar Sekolah'}</span>
                         {(item.variants?.length || 0) > 0 ? (
@@ -922,7 +948,14 @@ export const SarprasAssetMarketplaceCatalog: React.FC<SarprasAssetMarketplaceCat
                               : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-emerald-300'
                           )}
                         >
-                          <div className="text-xs font-bold text-slate-900 dark:text-slate-100">{v.seri}</div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-slate-900 dark:text-slate-100">{v.seri}</span>
+                            {(v.harga_estimasi || variantPickerItem.harga_estimasi) ? (
+                              <span className="text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400 shrink-0">
+                                {formatRupiah(v.harga_estimasi || variantPickerItem.harga_estimasi)}
+                              </span>
+                            ) : null}
+                          </div>
                           {v.spesifikasi && (
                             <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">{v.spesifikasi}</div>
                           )}
