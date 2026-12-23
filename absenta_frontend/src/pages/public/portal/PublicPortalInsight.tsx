@@ -28,6 +28,7 @@ import {
   Tooltip,
 } from 'recharts';
 import type { PublicSchoolInsight } from '../../../api/public-portal.api';
+import { PublicPortalProgramTabs, type ProgramTabDescriptor, type ProgramTabKey } from './PublicPortalProgramTabs';
 
 interface PublicPortalInsightProps {
   insight: PublicSchoolInsight | null;
@@ -459,37 +460,27 @@ export const PublicPortalInsight: React.FC<PublicPortalInsightProps> = ({
           )}
         </div>
 
-        {programPages.length > 0 && (
-          <div className="space-y-3 pt-2">
-            <h3 className="text-sm font-extrabold text-slate-900 uppercase tracking-wide">
-              Halaman Statistik Program Sekolah
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-              {programPages?.map((p) => {
-                const Icon = p.icon;
-                return (
-                  <Link
-                    key={p.key}
-                    to={p.to}
-                    className="bg-white rounded-3xl border border-slate-200/90 hover:border-blue-400 shadow-xs hover:shadow-lg hover:-translate-y-0.5 p-5 transition-all flex flex-col justify-between gap-4 group"
-                  >
-                    <div className="space-y-2.5">
-                      <div className={`w-11 h-11 rounded-2xl shadow-sm flex items-center justify-center ${p.iconBg}`}>
-                        <Icon className="w-5 h-5" />
-                      </div>
-                      <p className="text-sm font-extrabold text-slate-900 group-hover:text-blue-600 transition-colors">
-                        {p.title}
-                      </p>
-                      <p className="text-xs text-slate-500 leading-relaxed">{p.desc}</p>
-                    </div>
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600">
-                      Buka Statistik Lengkap <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-                    </span>
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
+        {programPages.length > 0 && tenantSlug && (
+          <PublicPortalProgramTabs
+            tabs={programPages.map(
+              (p): ProgramTabDescriptor => ({
+                key: p.key as ProgramTabKey,
+                title: p.title,
+                shortLabel:
+                  p.key === 'kaih'
+                    ? 'Program KAIH'
+                    : p.key === 'ketarunaan'
+                      ? 'Ketarunaan'
+                      : p.key === 'ekologi'
+                        ? 'Ekologi & Adiwiyata'
+                        : 'Ekstrakurikuler',
+                desc: p.desc,
+                to: p.to,
+              })
+            )}
+            tenantSlug={tenantSlug}
+            themeColor={themeColor}
+          />
         )}
 
         <p className="flex items-start gap-2 text-[11px] text-slate-500">
