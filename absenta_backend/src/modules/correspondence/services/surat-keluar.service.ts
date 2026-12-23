@@ -136,9 +136,13 @@ export class SuratKeluarService {
     });
     const runningNum = String(count + 1).padStart(3, '0');
     let kodeSeksi = 'Dinas';
-    if (kategori === 'Undangan') kodeSeksi = 'Humas';
-    else if (kategori === 'Panggilan' || kategori === 'Keterangan') kodeSeksi = 'Kesiswaan';
-    else if (kategori === 'Kurikulum') kodeSeksi = 'Kurikulum';
+    if (kategori === 'Undangan' || kategori === 'Hubin' || kategori === 'MoU / Kerja Sama' || kategori === 'Sertifikat PKL') kodeSeksi = 'Hubin';
+    else if (kategori === 'Panggilan' || kategori === 'Kesiswaan' || kategori === 'Dispensasi') kodeSeksi = 'Kesiswaan';
+    else if (kategori === 'Kurikulum' || kategori === 'Akademik') kodeSeksi = 'Kurikulum';
+    else if (kategori === 'Sarpras') kodeSeksi = 'Sarpras';
+    else if (kategori === 'Keuangan') kodeSeksi = 'Keuangan';
+    else if (kategori === 'Kepegawaian' || kategori === 'Surat Tugas' || kategori === 'Surat Kuasa' || kategori === 'SK') kodeSeksi = 'TU';
+    else if (kategori === 'Permohonan' || kategori === 'Surat Keterangan' || kategori === 'Keterangan' || kategori === 'Pengantar' || kategori === 'Rekomendasi') kodeSeksi = 'TU';
 
     return `800 / ${runningNum} / ${kodeSeksi} / ${currentYear}`;
   }

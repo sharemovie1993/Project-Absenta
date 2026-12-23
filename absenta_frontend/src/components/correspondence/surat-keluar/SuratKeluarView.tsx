@@ -14,6 +14,10 @@ import { correspondenceApi, type SuratKeluar } from '@/api/correspondence.api';
 import { SuratKeluarTemplatePicker } from './SuratKeluarTemplatePicker';
 import type { SuratKeluarPrintDocument } from './SuratKeluarPrintModal';
 import { SuratKeluarGuruPicker, applyGuruVariablesToHtml } from './SuratKeluarGuruPicker';
+import {
+  SURAT_KELUAR_KATEGORI_OPTIONS,
+  SURAT_KELUAR_TUJUAN_PRESETS,
+} from './suratKeluarConstants';
 import type { Guru } from '@/types/academic';
 import useConfirm from '@/hooks/useConfirm';
 import { useIsMobile } from '@/hooks/useIsMobile';
@@ -543,12 +547,7 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
               onValueChange={setKategoriFilter}
               options={[
                 { value: '', label: 'Semua Kategori' },
-                { value: 'Undangan', label: 'Undangan' },
-                { value: 'Pemberitahuan', label: 'Pemberitahuan' },
-                { value: 'Tugas', label: 'Surat Tugas' },
-                { value: 'Keputusan', label: 'Surat Keputusan' },
-                { value: 'Hubin', label: 'Hubin' },
-                { value: 'Sertifikat PKL', label: 'Sertifikat PKL' },
+                ...SURAT_KELUAR_KATEGORI_OPTIONS,
               ]}
               placeholder="Pilih Kategori..."
               triggerClassName="w-44 h-9"
@@ -741,20 +740,7 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
                     aria-label="Kategori Surat"
                     value={formData.kategori_surat}
                     onValueChange={(val) => setFormData((prev) => ({ ...prev, kategori_surat: val }))}
-                    options={[
-                      { value: 'Undangan', label: 'Undangan' },
-                      { value: 'Pemberitahuan', label: 'Pemberitahuan' },
-                      { value: 'Edaran', label: 'Edaran' },
-                      { value: 'Surat Tugas', label: 'Surat Tugas' },
-                      { value: 'Kepegawaian', label: 'Kepegawaian' },
-                      { value: 'Kesiswaan', label: 'Kesiswaan' },
-                      { value: 'Akademik', label: 'Akademik' },
-                      { value: 'Hubin', label: 'Hubin' },
-                      { value: 'Sertifikat PKL', label: 'Sertifikat PKL' },
-                      { value: 'Sarpras', label: 'Sarpras' },
-                      { value: 'SK', label: 'Surat Keputusan (SK)' },
-                      { value: 'Umum', label: 'Umum' },
-                    ]}
+                    options={SURAT_KELUAR_KATEGORI_OPTIONS}
                     placeholder="Pilih Kategori..."
                   />
                 </div>
@@ -764,11 +750,33 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
                     Tujuan Surat / Penerima
                   </Label>
                   <Input
-                    placeholder="Contoh: Orang Tua Ahmad / Kepala Sekolah SMKN 2"
+                    list="surat-keluar-tujuan-presets"
+                    placeholder="Ketik bebas atau pilih saran tujuan..."
                     value={formData.tujuan_surat}
                     onChange={(e) => setFormData((prev) => ({ ...prev, tujuan_surat: e.target.value }))}
                     className="h-9 text-xs border-slate-200/80 dark:border-slate-800 rounded-xl bg-slate-50 dark:bg-slate-800"
                   />
+                  <datalist id="surat-keluar-tujuan-presets">
+                    {SURAT_KELUAR_TUJUAN_PRESETS.map((preset) => (
+                      <option key={preset} value={preset} />
+                    ))}
+                  </datalist>
+                  <div className="flex flex-wrap gap-1 pt-0.5">
+                    {SURAT_KELUAR_TUJUAN_PRESETS.slice(0, 6).map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setFormData((prev) => ({ ...prev, tujuan_surat: preset }))}
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border transition cursor-pointer ${
+                          formData.tujuan_surat === preset
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-blue-400 hover:text-blue-600'
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="space-y-1.5">

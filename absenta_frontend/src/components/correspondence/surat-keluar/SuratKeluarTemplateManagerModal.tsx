@@ -23,6 +23,7 @@ import { Label } from '@/components/ui/Label';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import useConfirm from '@/hooks/useConfirm';
 import { SuratKeluarPrintModal } from './SuratKeluarPrintModal';
+import { SURAT_KELUAR_KATEGORI_OPTIONS } from './suratKeluarConstants';
 
 interface SuratKeluarTemplateManagerModalProps {
   isOpen: boolean;
@@ -30,19 +31,7 @@ interface SuratKeluarTemplateManagerModalProps {
   initialTemplateId?: string | null;
 }
 
-const TEMPLATE_CATEGORIES = [
-  { value: 'Undangan', label: 'Undangan' },
-  { value: 'Pemberitahuan', label: 'Pemberitahuan' },
-  { value: 'Edaran', label: 'Edaran' },
-  { value: 'Surat Tugas', label: 'Surat Tugas' },
-  { value: 'Kepegawaian', label: 'Kepegawaian' },
-  { value: 'Kesiswaan', label: 'Kesiswaan' },
-  { value: 'Akademik', label: 'Akademik' },
-  { value: 'Hubin', label: 'Hubin' },
-  { value: 'Sarpras', label: 'Sarpras' },
-  { value: 'SK', label: 'Surat Keputusan (SK)' },
-  { value: 'Umum', label: 'Umum' },
-];
+const TEMPLATE_CATEGORIES = SURAT_KELUAR_KATEGORI_OPTIONS;
 
 const QUICK_VARIABLES = [
   { key: 'nomor_surat', label: 'Nomor Surat' },
