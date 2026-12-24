@@ -18,6 +18,62 @@ export { getJwtSecret, MIN_PASSWORD_LENGTH, BCRYPT_ROUNDS };
 
 import { authTenantController } from './auth-tenant.controller';
 import { refreshTokenService } from '../../services/refresh-token.service';
+import { isSaasScenario } from '@/utils/deployScenario';
+
+function maskLoginIdentifier(raw: string): string {
+  const s = raw.trim();
+  if (!s) return 'unknown';
+  if (s.includes('@')) {
+    const [local, domain] = s.split('@');
+    const head = local.slice(0, 2);
+    return `${head}***@${domain}`;
+  }
+  if (s.length <= 6) return `${s.slice(0, 2)}***`;
+  return `${s.slice(0, 4)}****${s.slice(-4)}`;
+}
+
+function reportTenantLockoutToLicenseServer(params: {
+  ipAddress: string;
+  identifier: string;
+  domain: string;
+  attempts: number;
+}): void {
+  const licenseServerUrl = (process.env.LICENSE_SERVER_URL || 'https://api.absenta.id').replace(/\/+$/, '');
+  const maskedTarget = maskLoginIdentifier(params.identifier);
+
+  (async () => {
+    try {
+      let licenseKey = String(process.env.LICENSE_KEY || '').trim();
+      if (!licenseKey) {
+        const cfg = await prisma.config.findFirst({ where: { key: 'license_key' }, select: { value: true } }).catch(() => null);
+        if (cfg?.value) licenseKey = String(cfg.value).trim();
+      }
+
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (licenseKey) headers['X-License-Key'] = licenseKey;
+      if (isSaasScenario()) {
+        headers['X-Platform-Key'] = process.env.PLATFORM_API_KEY || process.env.JWT_SECRET || 'absenta-platform-saas';
+      }
+      if (!headers['X-License-Key'] && !headers['X-Platform-Key']) return;
+
+      await fetch(`${licenseServerUrl}/api/platform/security-event`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          ipAddress: params.ipAddress,
+          target: maskedTarget,
+          domain: params.domain,
+          schoolName: params.domain || undefined,
+          attempts: params.attempts,
+          detail: `${params.domain ? `${params.domain} • ` : ''}Akun ${maskedTarget} terkunci 15m (${params.attempts}x gagal)`,
+        }),
+        signal: AbortSignal.timeout(3000),
+      });
+    } catch {
+      // Fire-and-forget: tidak boleh mengganggu respons login sekolah
+    }
+  })();
+}
 
 export const authSessionController = {
   async login(request: any, reply: any) {
@@ -413,7 +469,20 @@ export const authSessionController = {
       if (lockoutKey && /Invalid credentials|User Not Found|password/i.test(errorMessage)) {
         try {
           const prevFails = Number((await cacheService.get<number>(lockoutKey)) || 0);
-          await cacheService.set(lockoutKey, prevFails + 1, LOCKOUT_TTL_SECONDS);
+          const nextFails = prevFails + 1;
+          await cacheService.set(lockoutKey, nextFails, LOCKOUT_TTL_SECONDS);
+          if (nextFails === MAX_LOGIN_FAILURES) {
+            const rawHostReport = request.headers['x-forwarded-host'] || request.headers['host'] || '';
+            const domainReport =
+              (typeof logDomain === 'string' && logDomain) ||
+              (rawHostReport ? String(rawHostReport).toLowerCase().split(':')[0] : '');
+            reportTenantLockoutToLicenseServer({
+              ipAddress: clientIp,
+              identifier: rawEmailIdentifier,
+              domain: domainReport,
+              attempts: nextFails,
+            });
+          }
         } catch {}
       }
       const rawHostCatch = request.headers['x-forwarded-host'] || request.headers['host'] || '';
