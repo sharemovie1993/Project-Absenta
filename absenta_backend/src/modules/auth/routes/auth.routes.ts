@@ -91,8 +91,9 @@ export async function authRoutes(fastify: any) {
           // Isolate rate-limit bucket per IP + account identifier (email/NISN/NIP)
           // Prevents students sharing a school Wi-Fi NAT router IP from blocking each other
           // while strictly preventing brute-force password guessing (max 8 attempts/min)
+          const cfIp = req.headers?.['cf-connecting-ip'] ? String(req.headers['cf-connecting-ip']).trim() : '';
           const xff = (req.headers && req.headers['x-forwarded-for']) ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : '';
-          const clientIp = xff || req.ip || 'unknown';
+          const clientIp = cfIp || xff || req.ip || 'unknown';
           const bodyEmail = req.body && typeof req.body === 'object' ? String((req.body as any).email || '').trim().toLowerCase() : '';
           if (bodyEmail) {
             return `login:${clientIp}:${bodyEmail}`;

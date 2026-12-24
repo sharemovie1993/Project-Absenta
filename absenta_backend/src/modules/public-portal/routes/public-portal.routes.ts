@@ -1,12 +1,19 @@
 import { publicPortalController } from '../controllers/public-portal.controller';
 
 export async function publicPortalRoutes(fastify: any) {
+  const getClientIpKey = (req: any) => {
+    const cfIp = req.headers?.['cf-connecting-ip'] ? String(req.headers['cf-connecting-ip']).trim() : '';
+    const xff = req.headers?.['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : '';
+    return cfIp || xff || req.ip || 'unknown';
+  };
+
   const publicConfig = {
     skipAuth: true,
     public: true,
     rateLimit: {
       max: 120,
       timeWindow: '1 minute',
+      keyGenerator: getClientIpKey,
     },
   };
 
@@ -17,6 +24,7 @@ export async function publicPortalRoutes(fastify: any) {
     rateLimit: {
       max: 15,
       timeWindow: '1 minute',
+      keyGenerator: getClientIpKey,
     },
   };
 
@@ -27,6 +35,7 @@ export async function publicPortalRoutes(fastify: any) {
     rateLimit: {
       max: 6,
       timeWindow: '1 minute',
+      keyGenerator: getClientIpKey,
     },
   };
 

@@ -22,8 +22,12 @@ import { refreshTokenService } from '../../services/refresh-token.service';
 export const authSessionController = {
   async login(request: any, reply: any) {
     let logDomain = '';
+    const cfIpHeader = request.headers?.['cf-connecting-ip'];
     const xffHeader = request.headers?.['x-forwarded-for'];
-    const clientIp = (xffHeader ? String(xffHeader).split(',')[0].trim() : '') || String(request.ip || 'unknown');
+    const clientIp =
+      (cfIpHeader ? String(cfIpHeader).trim() : '') ||
+      (xffHeader ? String(xffHeader).split(',')[0].trim() : '') ||
+      String(request.ip || 'unknown');
     const rawEmailIdentifier = String((request.body as any)?.email || '').trim().toLowerCase();
     const lockoutKey = rawEmailIdentifier ? `auth:login_fail:${clientIp}:${rawEmailIdentifier}` : null;
     const MAX_LOGIN_FAILURES = 6;
