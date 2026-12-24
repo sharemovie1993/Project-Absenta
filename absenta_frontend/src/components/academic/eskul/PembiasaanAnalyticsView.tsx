@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { PublicEskulDetail, PembiasaanRange } from '@/api/public-portal.api';
 import { resolveProfilePhotoUrl, cn } from '@/lib/utils';
+import { buildPublicPortalPath } from '@/utils/publicPortalUrl';
 
 export interface PembiasaanAnalyticsViewProps {
   tenantSlug: string;
@@ -84,7 +85,7 @@ export const PembiasaanAnalyticsView: React.FC<PembiasaanAnalyticsViewProps> = R
                 return (
                   <Link
                     key={sib.id}
-                    to={`/portal/${encodeURIComponent(tenantSlug)}/eskul/${encodeURIComponent(sib.slug)}`}
+                    to={buildPublicPortalPath(tenantSlug, `/eskul/${encodeURIComponent(sib.slug)}`)}
                     className={cn(
                       'min-h-[36px] inline-flex items-center px-3.5 py-1.5 rounded-xl text-xs font-bold border transition whitespace-nowrap shrink-0',
                       isActive

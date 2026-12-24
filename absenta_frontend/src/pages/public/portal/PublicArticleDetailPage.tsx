@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { publicPortalApi, PublicArticleDetail, PublicSchoolProfile } from '../../../api/public-portal.api';
 import { resolveProfilePhotoUrl, normalizeHtmlMediaUrls } from '../../../lib/utils';
+import { buildPublicPortalPath } from '../../../utils/publicPortalUrl';
 
 export const PublicArticleDetailPage: React.FC = () => {
   const { tenantSlug, articleSlug } = useParams<{ tenantSlug?: string; articleSlug: string }>();
@@ -93,7 +94,7 @@ export const PublicArticleDetailPage: React.FC = () => {
             Artikel atau pengumuman yang Anda cari mungkin telah diarsipkan atau belum dipublikasikan.
           </p>
           <button
-            onClick={() => navigate(`/portal/${resolvedSlug}`)}
+            onClick={() => navigate(buildPublicPortalPath(resolvedSlug))}
             className="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition-colors"
           >
             Kembali ke Beranda Sekolah
@@ -109,7 +110,7 @@ export const PublicArticleDetailPage: React.FC = () => {
       <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200 py-3.5 px-4 sm:px-8">
         <div className="max-w-4xl mx-auto flex items-center justify-between">
           <button
-            onClick={() => navigate(`/portal/${resolvedSlug}`)}
+            onClick={() => navigate(buildPublicPortalPath(resolvedSlug))}
             className="flex items-center gap-2 text-xs font-bold text-slate-600 hover:text-blue-600 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />

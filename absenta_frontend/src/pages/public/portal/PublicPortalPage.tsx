@@ -25,6 +25,7 @@ import { PublicPortalLivePulse } from './PublicPortalLivePulse';
 import { PublicPortalNewsSlider } from './PublicPortalNewsSlider';
 import { PublicPortalHeadmaster } from './PublicPortalHeadmaster';
 import { PublicPortalFooter } from './PublicPortalFooter';
+import { buildPublicPortalPath } from '../../../utils/publicPortalUrl';
 
 // Section below-the-fold & modal interaktif dimuat lazy agar initial load cepat (Core Web Vitals).
 const PublicPortalPrograms = lazy(() =>
@@ -222,7 +223,7 @@ export const PublicPortalPage: React.FC = () => {
   };
 
   const handleSelectArticle = (articleSlug: string) => {
-    navigate(`/portal/${resolvedSlug}/berita/${articleSlug}`);
+    navigate(buildPublicPortalPath(resolvedSlug, `/berita/${articleSlug}`));
   };
 
   if (loading) {

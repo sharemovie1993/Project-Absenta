@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Building2, Check, Link2, Share2 } from 'lucide-react';
 import { publicPortalApi } from '../../../api/public-portal.api';
 import { resolveProfilePhotoUrl } from '../../../lib/utils';
+import { buildPublicPortalPath } from '../../../utils/publicPortalUrl';
 import { UniversalEskulShowcaseView } from '../../../components/academic/eskul/UniversalEskulShowcaseView';
 
 export const PublicEskulShowcasePage: React.FC = () => {
@@ -57,15 +58,11 @@ export const PublicEskulShowcasePage: React.FC = () => {
   }, [profile?.nama, eskulKey]);
 
   const handleBack = () => {
-    if (tenantSlug) {
-      navigate(`/portal/${resolvedSlug}#kalender`);
-    } else {
-      navigate('/#kalender');
-    }
+    navigate(buildPublicPortalPath(resolvedSlug, '#kalender'));
   };
 
   const handleSelectArticle = (articleSlug: string) => {
-    navigate(`/portal/${resolvedSlug}/berita/${articleSlug}`);
+    navigate(buildPublicPortalPath(resolvedSlug, `/berita/${articleSlug}`));
   };
 
   const handleCopyLink = () => {

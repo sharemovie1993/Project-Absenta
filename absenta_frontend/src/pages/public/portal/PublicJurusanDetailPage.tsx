@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Building2, Check, Link2, Share2 } from 'lucide-react';
 import { publicPortalApi } from '../../../api/public-portal.api';
 import { resolveProfilePhotoUrl } from '../../../lib/utils';
+import { buildPublicPortalPath } from '../../../utils/publicPortalUrl';
 import { UniversalJurusanShowcaseView } from '../../../components/academic/jurusan/UniversalJurusanShowcaseView';
 
 export const PublicJurusanDetailPage: React.FC = () => {
@@ -57,15 +58,11 @@ export const PublicJurusanDetailPage: React.FC = () => {
   }, [profile?.nama, jurusanKey]);
 
   const handleBack = () => {
-    if (tenantSlug) {
-      navigate(`/portal/${resolvedSlug}#program`);
-    } else {
-      navigate('/#program');
-    }
+    navigate(buildPublicPortalPath(resolvedSlug, '#program'));
   };
 
   const handleSelectArticle = (articleSlug: string) => {
-    navigate(`/portal/${resolvedSlug}/berita/${articleSlug}`);
+    navigate(buildPublicPortalPath(resolvedSlug, `/berita/${articleSlug}`));
   };
 
   const handleCopyLink = () => {

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { PublicJurusanDetail } from '@/api/public-portal.api';
 import { resolveProfilePhotoUrl, cn } from '@/lib/utils';
+import { buildPublicPortalPath } from '@/utils/publicPortalUrl';
 
 export interface JurusanEcosystemBlocksProps {
   tenantSlug: string;
@@ -380,7 +381,7 @@ export const JurusanEcosystemBlocks: React.FC<JurusanEcosystemBlocksProps> = Rea
                   {eskulBinaan.map((ek) => (
                     <Link
                       key={ek.id}
-                      to={`/portal/${encodeURIComponent(tenantSlug)}/eskul/${encodeURIComponent(ek.slug)}`}
+                      to={buildPublicPortalPath(tenantSlug, `/eskul/${encodeURIComponent(ek.slug)}`)}
                       className="group flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 hover:border-violet-400 hover:bg-violet-50/40 dark:hover:bg-violet-950/20 transition"
                     >
                       <div className="min-w-0">

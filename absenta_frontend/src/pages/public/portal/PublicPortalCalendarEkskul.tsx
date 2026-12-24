@@ -12,6 +12,7 @@ import {
 import { PublicCalendarAndEkskul } from '../../../api/public-portal.api';
 import { KalenderAkademikSemesterBoard } from '../../../components/kurikulum/kalender/KalenderAkademikDocumentSheet';
 import type { CalendarEvent } from '../../../components/kurikulum/kalender/EventFormModal';
+import { buildPublicPortalPath } from '../../../utils/publicPortalUrl';
 
 interface PublicPortalCalendarEkskulProps {
   data: PublicCalendarAndEkskul | null;
@@ -289,9 +290,7 @@ export const PublicPortalCalendarEkskul: React.FC<PublicPortalCalendarEkskulProp
                             ek.waktu_mulai.trim() !== ''
                         );
                         const eskulKey = encodeURIComponent(slugifyEskul(ek.nama) || ek.id);
-                        const detailPath = tenantSlug
-                          ? `/portal/${encodeURIComponent(tenantSlug)}/eskul/${eskulKey}`
-                          : `/eskul/${eskulKey}`;
+                        const detailPath = buildPublicPortalPath(tenantSlug, `/eskul/${eskulKey}`);
 
                         return (
                           <Link

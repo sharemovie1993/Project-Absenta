@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { publicPortalApi, type PembiasaanRange } from '@/api/public-portal.api';
 import { resolveProfilePhotoUrl, cn } from '@/lib/utils';
+import { buildPublicPortalPath } from '@/utils/publicPortalUrl';
 import { PembiasaanAnalyticsView } from './PembiasaanAnalyticsView';
 
 export interface UniversalEskulShowcaseViewProps {
@@ -251,9 +252,12 @@ export const UniversalEskulShowcaseView: React.FC<UniversalEskulShowcaseViewProp
                   </span>
                   {eskul.jurusan && (
                     <Link
-                      to={`/portal/${encodeURIComponent(tenantSlug)}/jurusan/${encodeURIComponent(
-                        eskul.jurusan.kode || eskul.jurusan.singkatan || eskul.jurusan.id
-                      )}`}
+                      to={buildPublicPortalPath(
+                        tenantSlug,
+                        `/jurusan/${encodeURIComponent(
+                          eskul.jurusan.kode || eskul.jurusan.singkatan || eskul.jurusan.id
+                        )}`
+                      )}
                       className="px-2.5 py-0.5 rounded-full bg-blue-500/25 hover:bg-blue-500/40 text-blue-200 text-[11px] font-bold transition"
                     >
                       Binaan {eskul.jurusan.kode || eskul.jurusan.nama} &rarr;

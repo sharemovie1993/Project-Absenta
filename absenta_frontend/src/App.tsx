@@ -545,6 +545,16 @@ function App() {
                 </div>
               </div>
             ) : (
+              <Suspense
+                fallback={
+                  <div className="flex items-center justify-center min-h-screen bg-slate-50 dark:bg-slate-950">
+                    <div className="flex flex-col items-center gap-3">
+                      <div className="w-10 h-10 border-4 border-blue-600/20 border-t-blue-600 rounded-full animate-spin" />
+                      <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">Memuat Halaman...</p>
+                    </div>
+                  </div>
+                }
+              >
               <Routes>
                 {/* Public routes */}
                 <Route path="/home" element={<HomePage />} />
@@ -590,6 +600,11 @@ function App() {
                 <Route path="/portal/:tenantSlug/program/ekologi" element={<PublicEkologiPage />} />
                 <Route path="/portal/:tenantSlug/program/eskul" element={<PublicEskulGlobalPage />} />
                 <Route path="/portal/:tenantSlug/program/eskul/:eskulSlug" element={<PublicEskulDetailPage />} />
+                <Route path="/program/kaih" element={<PublicKaihPage />} />
+                <Route path="/program/ketarunaan" element={<PublicKetarunaanPage />} />
+                <Route path="/program/ekologi" element={<PublicEkologiPage />} />
+                <Route path="/program/eskul" element={<PublicEskulGlobalPage />} />
+                <Route path="/program/eskul/:eskulSlug" element={<PublicEskulDetailPage />} />
                 <Route path="/p" element={<PublicPortalPage />} />
                 <Route path="/p/:tenantSlug" element={<PublicPortalPage />} />
                 <Route path="/denah-rapor" element={<PublicDenahRaporPage />} />
@@ -1913,6 +1928,7 @@ function App() {
                 {/* Catch-all route -> 404 */}
                 <Route path="*" element={<Navigate to="/404" replace />} />
               </Routes>
+              </Suspense>
             )}
             {isDemoMode && (
               <Suspense fallback={null}>

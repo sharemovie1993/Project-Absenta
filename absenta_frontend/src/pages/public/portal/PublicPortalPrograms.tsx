@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Award, BookOpen, Layers, Users, Sparkles } from 'lucide-react';
 import { PublicProgram, PublicSchoolProfile } from '../../../api/public-portal.api';
 import { resolveProfilePhotoUrl } from '../../../lib/utils';
+import { buildPublicPortalPath } from '../../../utils/publicPortalUrl';
 
 interface PublicPortalProgramsProps {
   programs: PublicProgram[];
@@ -52,9 +53,7 @@ export const PublicPortalPrograms: React.FC<PublicPortalProgramsProps> = ({
               'JURUSAN';
             const resolvedLogo = prog.logo_url ? resolveProfilePhotoUrl(prog.logo_url) : null;
             const jurusanKey = encodeURIComponent(prog.kode?.trim() || prog.singkatan?.trim() || prog.id);
-            const detailPath = tenantSlug
-              ? `/portal/${encodeURIComponent(tenantSlug)}/jurusan/${jurusanKey}`
-              : `/jurusan/${jurusanKey}`;
+            const detailPath = buildPublicPortalPath(tenantSlug, `/jurusan/${jurusanKey}`);
 
             return (
               <Link
