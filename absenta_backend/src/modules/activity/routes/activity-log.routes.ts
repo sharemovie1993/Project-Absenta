@@ -1,6 +1,19 @@
 import { activityLogController } from '../controllers/activity-log.controller';
+import { tenantSecurityService } from '../services/tenant-security.service';
 import { requireCapability } from '@/middlewares/requireCapability';
 import { determineDataScope } from '@/middlewares/dataScope';
+
+const requireAdminOnly = async (request: any, reply: any) => {
+  const user = request.user;
+  const rawRole = user?.roleName || user?.Role?.name || (typeof user?.role === 'string' ? user.role : user?.role?.name);
+  const roleName = String(rawRole || '').trim().toUpperCase();
+  if (roleName !== 'ADMIN' && roleName !== 'SUPERADMIN') {
+    return reply.status(403).send({
+      success: false,
+      message: 'Akses ditolak: Security Center hanya dapat diakses oleh Administrator Sekolah.',
+    });
+  }
+};
 
 export async function activityLogRoutes(fastify: any) {
   fastify.get('/', {
@@ -28,6 +41,44 @@ export async function activityLogRoutes(fastify: any) {
     ]
   }, async (request: any, reply: any) => {
     return activityLogController.sendLogoutWarning(request, reply);
+  });
+
+  // Security Center (Khusus Admin Sekolah / Superadmin)
+  fastify.get('/security-center', {
+    preHandler: [
+      requireCapability('core.sekolah.view.profile'),
+      requireAdminOnly,
+      determineDataScope(),
+    ]
+  }, async (request: any, reply: any) => {
+    const tenantId = request.tenantId;
+    if (!tenantId) {
+      return reply.status(401).send({ success: false, message: 'Unauthorized: Tenant ID required' });
+    }
+    const data = await tenantSecurityService.getSecurityOverview(tenantId);
+    return reply.send({ success: true, data });
+  });
+
+  fastify.post('/security-center/unlock', {
+    preHandler: [
+      requireCapability('core.sekolah.view.profile'),
+      requireAdminOnly,
+      determineDataScope(),
+    ]
+  }, async (request: any, reply: any) => {
+    const tenantId = request.tenantId;
+    const lockoutKey = String((request.body as any)?.lockoutKey || '').trim();
+    if (!tenantId) {
+      return reply.status(401).send({ success: false, message: 'Unauthorized: Tenant ID required' });
+    }
+    if (!lockoutKey) {
+      return reply.status(400).send({ success: false, message: 'lockoutKey wajib diisi.' });
+    }
+    const result = await tenantSecurityService.unlockAccount(tenantId, lockoutKey);
+    if (!result.unlocked) {
+      return reply.status(404).send({ success: false, message: result.message });
+    }
+    return reply.send({ success: true, message: result.message });
   });
 }
 export default activityLogRoutes;

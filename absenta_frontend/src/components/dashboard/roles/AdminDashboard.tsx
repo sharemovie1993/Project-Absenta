@@ -43,6 +43,7 @@ import {
   MapPin,
   ClipboardCheck,
   Globe,
+  ShieldAlert,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
@@ -85,6 +86,7 @@ const MemberDocsPage = lazy(() => import('@/pages/documents/MemberDocsPage'));
 const JenisKegiatanMasterPage = lazy(() => import('@/pages/academic/JenisKegiatanMasterPage'));
 const AcademicTransitionPage = lazy(() => import('@/pages/academic/transition/AcademicTransitionPage').then((m) => ({ default: m.AcademicTransitionPage })));
 const RoleManagementPage = lazy(() => import('@/pages/management/RoleManagementPage').then((m) => ({ default: m.RoleManagementPage })));
+const TenantSecurityCenterPage = lazy(() => import('@/pages/management/TenantSecurityCenterPage').then((m) => ({ default: m.TenantSecurityCenterPage })));
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'));
 const CetakBerkasPage = lazy(() => import('@/pages/academic/CetakBerkasPage').then((m) => ({ default: m.CetakBerkasPage })));
 const StudentCardView = lazy(() => import('@/components/academic/student-card/StudentCardView').then((m) => ({ default: m.StudentCardView })));
@@ -158,6 +160,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
     'kartu_pelajar',
     'users',
     'roles',
+    'security_center',
     'sekolah',
     'aturan_absensi',
     'perangkat_absensi',
@@ -525,6 +528,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
         shortLabel: 'Peran',
         category: 'keamanan',
         icon: ShieldCheck,
+      },
+      {
+        id: 'security_center',
+        label: 'Security Center',
+        shortLabel: 'Security',
+        category: 'keamanan',
+        icon: ShieldAlert,
       },
 
       // 🛠️ KATEGORI 4: SISTEM & DOKUMEN
@@ -949,6 +959,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
                 }
               >
                 <StaffActivityLogPage />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: SECURITY CENTER SEKOLAH (KHUSUS ADMIN) */}
+          {visitedTabs.has('security_center') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'security_center'}
+              className={cn('w-full min-w-0', activeTab === 'security_center' ? 'block' : 'hidden')}
+            >
+              <Suspense
+                fallback={
+                  <div className="py-20 flex flex-col items-center justify-center gap-3">
+                    <Loader size="md" />
+                    <span className="text-xs text-slate-500 font-medium">Memuat Security Center...</span>
+                  </div>
+                }
+              >
+                <TenantSecurityCenterPage />
               </Suspense>
             </div>
           )}

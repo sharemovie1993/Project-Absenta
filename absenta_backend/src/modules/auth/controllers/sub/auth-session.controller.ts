@@ -8,6 +8,7 @@ import { organizationalContextCache } from '../../services/organizational-contex
 import { getTenantCapabilities } from '@/utils/tenant-capabilities';
 import { getEffectiveAbsensiMode } from '@/utils/attendanceModeHelper';
 import { activityLogService } from '@/modules/activity/services/activity-log.service';
+import { tenantSecurityService } from '@/modules/activity/services/tenant-security.service';
 import { cacheService } from '@/utils/cache.service';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import bcrypt from 'bcrypt';
@@ -451,6 +452,10 @@ export const authSessionController = {
       // Login berhasil -> bersihkan penghitung percobaan gagal
       if (lockoutKey) {
         cacheService.delete(lockoutKey).catch(() => {});
+        const unlockTenantId = String(resolvedTenantId || (user as any)?.tenant_id || (user as any)?.tenantId || '');
+        if (unlockTenantId && unlockTenantId !== 'system') {
+          tenantSecurityService.removeLockoutFromIndex(unlockTenantId, lockoutKey).catch(() => {});
+        }
       }
 
       reply.status(200);
@@ -482,6 +487,30 @@ export const authSessionController = {
               domain: domainReport,
               attempts: nextFails,
             });
+            // Catat juga ke Security Center Tenant Sekolah agar Admin Sekolah bisa memantau & membuka kunci
+            try {
+              const matchedTenant = await prisma.tenant.findFirst({
+                where: {
+                  OR: [
+                    { custom_domain: domainReport },
+                    { subdomain: domainReport },
+                    { subdomain: domainReport.split('.')[0] },
+                  ],
+                },
+                select: { id: true },
+              });
+              if (matchedTenant?.id) {
+                await tenantSecurityService.recordLockout({
+                  tenantId: matchedTenant.id,
+                  lockoutKey,
+                  ipAddress: clientIp,
+                  identifier: rawEmailIdentifier,
+                  domain: domainReport,
+                  attempts: nextFails,
+                  ttlSeconds: LOCKOUT_TTL_SECONDS,
+                });
+              }
+            } catch {}
           }
         } catch {}
       }
@@ -492,7 +521,7 @@ export const authSessionController = {
       const emailCatch = (request.body && (request.body as any).email) ? String((request.body as any).email) : '';
       
       if (errorMessage === 'Invalid credentials') {
-        try { await logLoginFailedOnce('INVALID_CREDENTIALS', emailCatch, domainForLog); } catch {}
+        try { await logLoginFailedOnce('INVALID_CREDENTIALS', emailCatch, domainForLog, undefined, clientIp); } catch {}
         reply.status(401);
         return {
           success: false,
@@ -1295,9 +1324,23 @@ async changePassword(request: any, reply: any) {
     }
   }
 };
-async function logLoginFailedOnce(reason: string, email: string, domain: string, tenantId?: string) {
+async function logLoginFailedOnce(reason: string, email: string, domain: string, tenantId?: string, ipAddress?: string) {
   try {
-    const tid = tenantId || (await prisma.tenant.findFirst({ where: { subdomain: domain } }))?.id || 'system';
+    let tid = tenantId;
+    if (!tid && domain) {
+      const matched = await prisma.tenant.findFirst({
+        where: {
+          OR: [
+            { custom_domain: domain },
+            { subdomain: domain },
+            { subdomain: domain.split('.')[0] },
+          ],
+        },
+        select: { id: true },
+      });
+      tid = matched?.id;
+    }
+    tid = tid || 'system';
     const since = new Date(Date.now() - 5000);
     const signature = JSON.stringify({ reason, email, domain });
     const existing = await prisma.activityLog.findFirst({
@@ -1316,7 +1359,7 @@ async function logLoginFailedOnce(reason: string, email: string, domain: string,
           tenant_id: tid,
           action: 'LOGIN_FAILED',
           entity: 'USER',
-          metadata: signature
+          metadata: JSON.stringify({ reason, email, domain, ...(ipAddress ? { ip: ipAddress } : {}) })
         }
       });
     }

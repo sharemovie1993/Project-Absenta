@@ -23,6 +23,7 @@ export type AdminTabId =
   | 'kartu_pelajar'
   | 'users'
   | 'roles'
+  | 'security_center'
   | 'sekolah'
   | 'aturan_absensi'
   | 'perangkat_absensi'

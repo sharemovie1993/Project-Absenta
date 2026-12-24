@@ -74,3 +74,61 @@ export const sendWaLogoutWarning = async (payload: {
 }): Promise<{ success: boolean; message: string; data?: any }> => {
   return requestWithFallback('post', '/activity-logs/send-logout-wa', { data: payload });
 };
+
+export interface TenantActiveLockout {
+  lockoutKey: string;
+  ipAddress: string;
+  identifier: string;
+  maskedIdentifier: string;
+  attempts: number;
+  domain: string;
+  lockedAt: string;
+  expiresAt: string;
+  remainingMinutes: number;
+}
+
+export interface TenantSecurityEvent {
+  id: string;
+  action: string;
+  createdAt: string;
+  ipAddress: string;
+  identifier: string;
+  domain: string;
+  reason: string;
+  attempts?: number;
+  actorName: string | null;
+}
+
+export interface TenantSecurityCenterResponse {
+  success: boolean;
+  data: {
+    summary: {
+      activeLockoutsCount: number;
+      failed24h: number;
+      locked24h: number;
+      incidents7d: number;
+      uniqueIpsCount: number;
+    };
+    protections: {
+      bruteForceThreshold: number;
+      lockoutDurationMinutes: number;
+      loginRateLimitPerMinute: number;
+      publicPortalRateLimitPerMinute: number;
+      cloudflareRealIpEnabled: boolean;
+    };
+    activeLockouts: TenantActiveLockout[];
+    recentEvents: TenantSecurityEvent[];
+  };
+}
+
+export const getTenantSecurityCenter = async (): Promise<TenantSecurityCenterResponse> => {
+  return requestWithFallback<TenantSecurityCenterResponse>('get', '/activity-logs/security-center');
+};
+
+export const unlockTenantLoginLockout = async (
+  lockoutKey: string
+): Promise<{ success: boolean; message: string }> => {
+  return requestWithFallback('post', '/activity-logs/security-center/unlock', {
+    data: { lockoutKey },
+  });
+};
