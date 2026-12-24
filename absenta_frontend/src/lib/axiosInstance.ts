@@ -367,8 +367,37 @@ axiosInstance.interceptors.response.use(
         return axiosInstance(originalRequest);
       } catch (refreshError) {
         useAuthStore.getState().logout();
-        if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
-          window.location.href = '/login';
+        if (typeof window !== 'undefined') {
+          const p = window.location.pathname || '';
+          const h = (window.location.hostname || '').toLowerCase();
+          const isCustomSchoolRoot =
+            (p === '/' || p === '') &&
+            Boolean(h) &&
+            h !== 'absenta.id' &&
+            h !== 'www.absenta.id' &&
+            h !== 'localhost' &&
+            h !== '127.0.0.1' &&
+            !/^\d{1,3}(\.\d{1,3}){3}$/.test(h) &&
+            !h.endsWith('.absenta.id');
+          const isPublicPage =
+            isCustomSchoolRoot ||
+            p.startsWith('/login') ||
+            p.startsWith('/portal') ||
+            p.startsWith('/p/') ||
+            p === '/p' ||
+            p.startsWith('/berita/') ||
+            p.startsWith('/jurusan/') ||
+            p.startsWith('/eskul/') ||
+            p.startsWith('/saran-publik') ||
+            p.startsWith('/visitasi-pkks/') ||
+            p.startsWith('/public/') ||
+            p.startsWith('/denah-rapor') ||
+            p.startsWith('/expo/') ||
+            p.startsWith('/home') ||
+            p.startsWith('/register-tenant');
+          if (!isPublicPage) {
+            window.location.href = '/login';
+          }
         }
         return Promise.reject(refreshError);
       }

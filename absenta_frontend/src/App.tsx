@@ -1938,7 +1938,7 @@ function UnauthedGate() {
   const hostname = (typeof window !== 'undefined' ? window.location.hostname : '').toLowerCase();
 
   // Khusus aplikasi Android / iOS Capacitor, arahkan langsung ke halaman Login / Gateway
-  if (isCapacitorApp() || (typeof window !== 'undefined' && ((window as any).Capacitor?.isNativePlatform?.() || localStorage.getItem('absenta_custom_server_domain')))) {
+  if (isCapacitorApp() || (typeof window !== 'undefined' && Boolean((window as any).Capacitor?.isNativePlatform?.()))) {
     return <Navigate to="/login" replace />;
   }
   
