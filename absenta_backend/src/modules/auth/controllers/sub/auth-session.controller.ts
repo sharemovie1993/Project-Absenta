@@ -8,6 +8,7 @@ import { organizationalContextCache } from '../../services/organizational-contex
 import { getTenantCapabilities } from '@/utils/tenant-capabilities';
 import { getEffectiveAbsensiMode } from '@/utils/attendanceModeHelper';
 import { activityLogService } from '@/modules/activity/services/activity-log.service';
+import { cacheService } from '@/utils/cache.service';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import bcrypt from 'bcrypt';
 import { getSmartParentAppUrl } from '@/utils/url-helper';
@@ -21,8 +22,30 @@ import { refreshTokenService } from '../../services/refresh-token.service';
 export const authSessionController = {
   async login(request: any, reply: any) {
     let logDomain = '';
+    const xffHeader = request.headers?.['x-forwarded-for'];
+    const clientIp = (xffHeader ? String(xffHeader).split(',')[0].trim() : '') || String(request.ip || 'unknown');
+    const rawEmailIdentifier = String((request.body as any)?.email || '').trim().toLowerCase();
+    const lockoutKey = rawEmailIdentifier ? `auth:login_fail:${clientIp}:${rawEmailIdentifier}` : null;
+    const MAX_LOGIN_FAILURES = 6;
+    const LOCKOUT_TTL_SECONDS = 15 * 60; // 15 menit
+
     try {
       const { email, password } = request.body as LoginInput;
+
+      // Anti Brute-Force Progressive Lockout (Per IP + Account, 6x gagal -> kunci 15 menit)
+      if (lockoutKey) {
+        try {
+          const failCount = Number((await cacheService.get<number>(lockoutKey)) || 0);
+          if (failCount >= MAX_LOGIN_FAILURES) {
+            reply.status(429);
+            return {
+              success: false,
+              error: 'TOO_MANY_LOGIN_ATTEMPTS',
+              message: 'Terlalu banyak percobaan login gagal. Demi keamanan, silakan coba kembali dalam 15 menit.',
+            };
+          }
+        } catch {}
+      }
       const headerHostRaw = request.headers['x-forwarded-host'] || request.headers['host'] || '';
       const hostNoPort = headerHostRaw ? String(headerHostRaw).toLowerCase().split(':')[0] : '';
       const tenantDomainHeaderRaw = request.headers['x-tenant-domain'] || request.headers['x-tenant-sub'] || '';
@@ -365,6 +388,11 @@ export const authSessionController = {
         });
       } catch {}
 
+      // Login berhasil -> bersihkan penghitung percobaan gagal
+      if (lockoutKey) {
+        cacheService.delete(lockoutKey).catch(() => {});
+      }
+
       reply.status(200);
       return {
         success: true,
@@ -377,6 +405,13 @@ export const authSessionController = {
       };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Login failed';
+      // Catat kegagalan login untuk proteksi brute-force lockout (15 menit setelah 6x gagal)
+      if (lockoutKey && /Invalid credentials|User Not Found|password/i.test(errorMessage)) {
+        try {
+          const prevFails = Number((await cacheService.get<number>(lockoutKey)) || 0);
+          await cacheService.set(lockoutKey, prevFails + 1, LOCKOUT_TTL_SECONDS);
+        } catch {}
+      }
       const rawHostCatch = request.headers['x-forwarded-host'] || request.headers['host'] || '';
       const loginDomainCatch = rawHostCatch ? String(rawHostCatch).toLowerCase().split(':')[0] : '';
       const tenantHeaderCatch = request.headers['x-tenant-domain'] || request.headers['x-tenant-sub'] || '';

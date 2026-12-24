@@ -10,6 +10,26 @@ export async function publicPortalRoutes(fastify: any) {
     },
   };
 
+  // Rate limit lebih ketat untuk pencarian data sensitif (Verifikasi Dokumen, Cek Kelulusan, Lacak Tiket)
+  const publicLookupConfig = {
+    skipAuth: true,
+    public: true,
+    rateLimit: {
+      max: 15,
+      timeWindow: '1 minute',
+    },
+  };
+
+  // Rate limit sangat ketat untuk form publik (Buku Tamu, Aspirasi) guna mencegah spam bot
+  const publicWriteConfig = {
+    skipAuth: true,
+    public: true,
+    rateLimit: {
+      max: 6,
+      timeWindow: '1 minute',
+    },
+  };
+
   // ── Routes dengan parameter explicit :tenantSlug ──
   fastify.get('/:tenantSlug/profile', { config: publicConfig }, publicPortalController.getProfile.bind(publicPortalController));
   fastify.get('/:tenantSlug/insight', { config: publicConfig }, publicPortalController.getInsight.bind(publicPortalController));
@@ -24,7 +44,7 @@ export async function publicPortalRoutes(fastify: any) {
   fastify.get('/:tenantSlug/class-schedule', { config: publicConfig }, publicPortalController.getClassSchedule.bind(publicPortalController));
   fastify.get('/:tenantSlug/ppid-docs', { config: publicConfig }, publicPortalController.getPublicDocuments.bind(publicPortalController));
   fastify.get('/:tenantSlug/ecosystem', { config: publicConfig }, publicPortalController.getWave4Ecosystem.bind(publicPortalController));
-  fastify.get('/:tenantSlug/track-ticket/:code', { config: publicConfig }, publicPortalController.trackTicket.bind(publicPortalController));
+  fastify.get('/:tenantSlug/track-ticket/:code', { config: publicLookupConfig }, publicPortalController.trackTicket.bind(publicPortalController));
   fastify.get('/:tenantSlug/staff', { config: publicConfig }, publicPortalController.getStaff.bind(publicPortalController));
   fastify.get('/:tenantSlug/programs', { config: publicConfig }, publicPortalController.getPrograms.bind(publicPortalController));
   fastify.get('/:tenantSlug/jurusan/:jurusanKey', { config: publicConfig }, publicPortalController.getJurusanDetail.bind(publicPortalController));
@@ -34,10 +54,10 @@ export async function publicPortalRoutes(fastify: any) {
   fastify.get('/:tenantSlug/facilities', { config: publicConfig }, publicPortalController.getFacilities.bind(publicPortalController));
   fastify.get('/:tenantSlug/articles', { config: publicConfig }, publicPortalController.getArticles.bind(publicPortalController));
   fastify.get('/:tenantSlug/articles/:slug', { config: publicConfig }, publicPortalController.getArticleDetail.bind(publicPortalController));
-  fastify.get('/:tenantSlug/verify/:docType/:code', { config: publicConfig }, publicPortalController.verifyDocument.bind(publicPortalController));
-  fastify.post('/:tenantSlug/graduation-check', { config: publicConfig }, publicPortalController.checkGraduation.bind(publicPortalController));
-  fastify.post('/:tenantSlug/guestbook', { config: publicConfig }, publicPortalController.submitGuestBook.bind(publicPortalController));
-  fastify.post('/:tenantSlug/aspirasi', { config: publicConfig }, publicPortalController.submitAspirasi.bind(publicPortalController));
+  fastify.get('/:tenantSlug/verify/:docType/:code', { config: publicLookupConfig }, publicPortalController.verifyDocument.bind(publicPortalController));
+  fastify.post('/:tenantSlug/graduation-check', { config: publicLookupConfig }, publicPortalController.checkGraduation.bind(publicPortalController));
+  fastify.post('/:tenantSlug/guestbook', { config: publicWriteConfig }, publicPortalController.submitGuestBook.bind(publicPortalController));
+  fastify.post('/:tenantSlug/aspirasi', { config: publicWriteConfig }, publicPortalController.submitAspirasi.bind(publicPortalController));
 
   // ── Routes berbasis Host / Domain Header (Resolusi Otomatis Subdomain / Custom Domain) ──
   fastify.get('/profile', { config: publicConfig }, publicPortalController.getProfile.bind(publicPortalController));
@@ -53,7 +73,7 @@ export async function publicPortalRoutes(fastify: any) {
   fastify.get('/class-schedule', { config: publicConfig }, publicPortalController.getClassSchedule.bind(publicPortalController));
   fastify.get('/ppid-docs', { config: publicConfig }, publicPortalController.getPublicDocuments.bind(publicPortalController));
   fastify.get('/ecosystem', { config: publicConfig }, publicPortalController.getWave4Ecosystem.bind(publicPortalController));
-  fastify.get('/track-ticket/:code', { config: publicConfig }, publicPortalController.trackTicket.bind(publicPortalController));
+  fastify.get('/track-ticket/:code', { config: publicLookupConfig }, publicPortalController.trackTicket.bind(publicPortalController));
   fastify.get('/staff', { config: publicConfig }, publicPortalController.getStaff.bind(publicPortalController));
   fastify.get('/programs', { config: publicConfig }, publicPortalController.getPrograms.bind(publicPortalController));
   fastify.get('/jurusan/:jurusanKey', { config: publicConfig }, publicPortalController.getJurusanDetail.bind(publicPortalController));
@@ -63,10 +83,10 @@ export async function publicPortalRoutes(fastify: any) {
   fastify.get('/facilities', { config: publicConfig }, publicPortalController.getFacilities.bind(publicPortalController));
   fastify.get('/articles', { config: publicConfig }, publicPortalController.getArticles.bind(publicPortalController));
   fastify.get('/articles/:slug', { config: publicConfig }, publicPortalController.getArticleDetail.bind(publicPortalController));
-  fastify.get('/verify/:docType/:code', { config: publicConfig }, publicPortalController.verifyDocument.bind(publicPortalController));
-  fastify.post('/graduation-check', { config: publicConfig }, publicPortalController.checkGraduation.bind(publicPortalController));
-  fastify.post('/guestbook', { config: publicConfig }, publicPortalController.submitGuestBook.bind(publicPortalController));
-  fastify.post('/aspirasi', { config: publicConfig }, publicPortalController.submitAspirasi.bind(publicPortalController));
+  fastify.get('/verify/:docType/:code', { config: publicLookupConfig }, publicPortalController.verifyDocument.bind(publicPortalController));
+  fastify.post('/graduation-check', { config: publicLookupConfig }, publicPortalController.checkGraduation.bind(publicPortalController));
+  fastify.post('/guestbook', { config: publicWriteConfig }, publicPortalController.submitGuestBook.bind(publicPortalController));
+  fastify.post('/aspirasi', { config: publicWriteConfig }, publicPortalController.submitAspirasi.bind(publicPortalController));
 
   // ── CMS Management Endpoints (Admin / Humas / Divisi Pengirim Berita) ──
   fastify.post('/manage/config', publicPortalController.saveConfig.bind(publicPortalController));

@@ -84,19 +84,20 @@ export async function authRoutes(fastify: any) {
       skipAuth: true,
       public: true,
       rateLimit: {
-        max: 20,
+        max: 8,
         timeWindow: '1 minute',
         hook: 'preHandler',
         keyGenerator: (req: any) => {
-          // Isolate rate-limit bucket per account identifier (email/NISN/NIP)
-          // Prevents 2,000 distinct students sharing a school Wi-Fi NAT router IP from blocking each other
-          // while strictly preventing brute-force password guessing against any individual account (max 20 attempts/min)
+          // Isolate rate-limit bucket per IP + account identifier (email/NISN/NIP)
+          // Prevents students sharing a school Wi-Fi NAT router IP from blocking each other
+          // while strictly preventing brute-force password guessing (max 8 attempts/min)
+          const xff = (req.headers && req.headers['x-forwarded-for']) ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : '';
+          const clientIp = xff || req.ip || 'unknown';
           const bodyEmail = req.body && typeof req.body === 'object' ? String((req.body as any).email || '').trim().toLowerCase() : '';
           if (bodyEmail) {
-            return `login:account:${bodyEmail}`;
+            return `login:${clientIp}:${bodyEmail}`;
           }
-          const xff = (req.headers && req.headers['x-forwarded-for']) ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : '';
-          return `login:ip:${xff || req.ip}`;
+          return `login:ip:${clientIp}`;
         }
       }
     },

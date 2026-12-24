@@ -143,24 +143,42 @@ export class PublicPortalController {
     return reply.send({ success: true, data: result });
   }
 
+  private sanitizePublicText(value: unknown, maxLength: number): string {
+    return String(value ?? '')
+      .replace(/<[^>]*>/g, '')
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+      .trim()
+      .slice(0, maxLength);
+  }
+
   public async submitAspirasi(request: any, reply: any) {
     const tenant = await this.getResolvedTenant(request, reply);
     if (!tenant) return;
 
     const body = request.body || {};
-    if (!body.isi_laporan) {
+    // Honeypot anti-bot: jika field tersembunyi terisi, balas sukses palsu tanpa menulis ke DB
+    if (body._hp || body.website_url) {
+      return reply.status(201).send({
+        success: true,
+        data: { kode_tiket: 'ASP-OK' },
+        message: 'Aspirasi / Laporan SRA berhasil dikirim.',
+      });
+    }
+
+    const isiLaporan = this.sanitizePublicText(body.isi_laporan, 2000);
+    if (!isiLaporan || isiLaporan.length < 5) {
       return reply.status(400).send({
         success: false,
-        message: 'Isi laporan atau aspirasi wajib diisi.',
+        message: 'Isi laporan atau aspirasi wajib diisi (minimal 5 karakter).',
       });
     }
 
     const ticket = await publicPortalService.submitPublicAspirasi(tenant.id, {
-      nama_pengirim: body.nama_pengirim,
-      peran_pengirim: body.peran_pengirim,
-      kategori_aspirasi: body.kategori_aspirasi || 'SARAN_LAYANAN',
-      isi_laporan: body.isi_laporan,
-      is_anonim: body.is_anonim,
+      nama_pengirim: this.sanitizePublicText(body.nama_pengirim, 120) || undefined,
+      peran_pengirim: this.sanitizePublicText(body.peran_pengirim, 60) || undefined,
+      kategori_aspirasi: this.sanitizePublicText(body.kategori_aspirasi, 60) || 'SARAN_LAYANAN',
+      isi_laporan: isiLaporan,
+      is_anonim: Boolean(body.is_anonim),
     });
 
     return reply.status(201).send({
@@ -330,14 +348,34 @@ export class PublicPortalController {
     if (!tenant) return;
 
     const body = request.body || {};
-    if (!body.nama_tamu || !body.keperluan_tamu) {
+    // Honeypot anti-bot
+    if (body._hp || body.website_url) {
+      return reply.status(201).send({
+        success: true,
+        data: { kode_tiket: 'TAMU-OK' },
+        message: 'Registrasi kunjungan Buku Tamu Digital berhasil dicatat.',
+      });
+    }
+
+    const namaTamu = this.sanitizePublicText(body.nama_tamu, 120);
+    const keperluanTamu = this.sanitizePublicText(body.keperluan_tamu, 1000);
+    if (!namaTamu || !keperluanTamu) {
       return reply.status(400).send({
         success: false,
         message: 'Nama tamu dan keperluan kunjungan wajib diisi.',
       });
     }
 
-    const ticket = await publicPortalService.submitGuestBook(tenant.id, body);
+    const sanitizedPayload = {
+      ...body,
+      nama_tamu: namaTamu,
+      keperluan_tamu: keperluanTamu,
+      instansi: this.sanitizePublicText(body.instansi, 150) || undefined,
+      no_hp: this.sanitizePublicText(body.no_hp, 30) || undefined,
+      bertemu_dengan: this.sanitizePublicText(body.bertemu_dengan, 120) || undefined,
+    };
+
+    const ticket = await publicPortalService.submitGuestBook(tenant.id, sanitizedPayload);
     return reply.status(201).send({
       success: true,
       data: ticket,
