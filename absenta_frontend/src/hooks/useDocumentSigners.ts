@@ -4,6 +4,7 @@ import { getStrukturTree } from '@/api/academic/strukturOrganisasi.api';
 import { raporApi } from '@/api/rapor.api';
 import { sekolahApi } from '@/api/academic/sekolah.api';
 import { formatIndoDate } from '@/utils/print/rapor/raporShared';
+import { useAuthStore } from '@/store/authStore';
 
 export interface SignerPerson {
   roleTitle: string;
@@ -163,6 +164,9 @@ export const useDocumentSigners = (params: UseDocumentSignersParams = {}): Docum
     customSigners,
   } = params;
 
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const canFetchAuthSigners = !skipFetch && isAuthenticated;
+
   // 1. Fetch Active Organizational Structure Tree (Positions & Active Assignments)
   const { data: strukturTreeRes, isLoading: isLoadingStruktur } = useQuery({
     queryKey: ['academic-struktur-tree-signers', tahunPelajaranId || 'active'],
@@ -170,7 +174,7 @@ export const useDocumentSigners = (params: UseDocumentSignersParams = {}): Docum
       getStrukturTree(
         tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : undefined
       ).catch(() => null),
-    enabled: !skipFetch,
+    enabled: canFetchAuthSigners,
     staleTime: 5 * 60 * 1000,
   });
 
@@ -182,7 +186,7 @@ export const useDocumentSigners = (params: UseDocumentSignersParams = {}): Docum
         tahun_pelajaran_id: tahunPelajaranId,
         semester_id: semesterId,
       }).catch(() => null),
-    enabled: !skipFetch,
+    enabled: canFetchAuthSigners,
     staleTime: 5 * 60 * 1000,
   });
 
@@ -190,7 +194,7 @@ export const useDocumentSigners = (params: UseDocumentSignersParams = {}): Docum
   const { data: sekolahRes, isLoading: isLoadingSekolah } = useQuery({
     queryKey: ['sekolah-profile-signers'],
     queryFn: () => sekolahApi.getProfile().catch(() => null),
-    enabled: !skipFetch,
+    enabled: canFetchAuthSigners,
     staleTime: 10 * 60 * 1000,
   });
 

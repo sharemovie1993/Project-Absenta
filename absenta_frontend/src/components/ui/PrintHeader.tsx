@@ -93,8 +93,10 @@ export function usePrintHeaderData(
   options?: { skipFetch?: boolean }
 ): UsePrintHeaderDataResult {
   const skipFetch = Boolean(options?.skipFetch);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const authTenant = useAuthStore((s) => s.user?.tenant);
   const authTenantId = useAuthStore((s) => s.user?.tenant_id);
+  const canFetchAuthHeader = !skipFetch && isAuthenticated;
 
   // 1. Fetch Tenant data from /tenants/me
   const {
@@ -112,7 +114,7 @@ export function usePrintHeaderData(
         return null;
       }
     },
-    enabled: !skipFetch,
+    enabled: canFetchAuthHeader,
     staleTime: 10 * 60 * 1000,
   });
 
@@ -132,7 +134,7 @@ export function usePrintHeaderData(
         return null;
       }
     },
-    enabled: !skipFetch,
+    enabled: canFetchAuthHeader,
     staleTime: 10 * 60 * 1000,
   });
 

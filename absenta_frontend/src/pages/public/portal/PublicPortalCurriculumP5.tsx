@@ -331,19 +331,21 @@ export const PublicPortalCurriculumP5: React.FC<PublicPortalCurriculumP5Props> =
         )}
       </div>
 
-      {/* Modal Pratinjau Cetak Penuh / Cetak Semua Jurusan */}
-      <StrukturKurikulumPrintModal
-        isOpen={isPrintModalOpen}
-        onClose={() => setIsPrintModalOpen(false)}
-        mappingData={data.subjects}
-        selectedJurusan={selectedJurusan}
-        allJurusans={jurusans}
-        tahunPelajaranNama={data.tahun_ajaran}
-        jenjang={data.jenjang || 'SMK'}
-        tenantInfoOverride={enrichedTenantInfo}
-        signersOverride={data.signers}
-        isPublicMode={true}
-      />
+      {/* Modal Pratinjau Cetak Penuh / Cetak Semua Jurusan (Lazy-mounted on demand) */}
+      {isPrintModalOpen && (
+        <StrukturKurikulumPrintModal
+          isOpen={isPrintModalOpen}
+          onClose={() => setIsPrintModalOpen(false)}
+          mappingData={data.subjects}
+          selectedJurusan={selectedJurusan}
+          allJurusans={jurusans}
+          tahunPelajaranNama={data.tahun_ajaran}
+          jenjang={data.jenjang || 'SMK'}
+          tenantInfoOverride={enrichedTenantInfo}
+          signersOverride={data.signers}
+          isPublicMode={true}
+        />
+      )}
     </section>
   );
 };

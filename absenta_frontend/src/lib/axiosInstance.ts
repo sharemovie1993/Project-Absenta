@@ -366,7 +366,9 @@ axiosInstance.interceptors.response.use(
         }
         return axiosInstance(originalRequest);
       } catch (refreshError) {
-        useAuthStore.getState().logout();
+        if (useAuthStore.getState().isAuthenticated) {
+          useAuthStore.getState().logout();
+        }
         if (typeof window !== 'undefined') {
           const p = window.location.pathname || '';
           const h = (window.location.hostname || '').toLowerCase();
