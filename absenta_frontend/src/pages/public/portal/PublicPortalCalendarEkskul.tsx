@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Calendar as CalendarIcon,
   Trophy,
@@ -9,10 +10,10 @@ import {
   Sparkles,
   BookOpen,
 } from 'lucide-react';
-import { PublicCalendarAndEkskul } from '../../../api/public-portal.api';
+import { publicPortalApi, PublicCalendarAndEkskul } from '../../../api/public-portal.api';
 import { KalenderAkademikSemesterBoard } from '../../../components/kurikulum/kalender/KalenderAkademikDocumentSheet';
 import type { CalendarEvent } from '../../../components/kurikulum/kalender/EventFormModal';
-import { buildPublicPortalPath } from '../../../utils/publicPortalUrl';
+import { buildPublicPortalPath, resolvePublicPortalSlug } from '../../../utils/publicPortalUrl';
 
 interface PublicPortalCalendarEkskulProps {
   data: PublicCalendarAndEkskul | null;
@@ -60,6 +61,29 @@ export const PublicPortalCalendarEkskul: React.FC<PublicPortalCalendarEkskulProp
 }) => {
   const defaultSemester = new Date().getMonth() >= 6 ? 'ganjil' : 'genap';
   const [selectedSemester, setSelectedSemester] = useState<'ganjil' | 'genap'>(defaultSemester);
+  const queryClient = useQueryClient();
+  const effectiveSlug = tenantSlug || resolvePublicPortalSlug();
+
+  const prefetchEskul = useCallback(
+    (rawKey: string) => {
+      import('./PublicEskulShowcasePage').catch(() => {});
+      queryClient
+        .prefetchQuery({
+          queryKey: ['public-eskul-detail', effectiveSlug, rawKey, 'semester', null],
+          queryFn: async () => {
+            const res = await publicPortalApi.getEskulDetail(effectiveSlug, rawKey, {
+              range: 'semester',
+              month: null,
+            });
+            if (!res.success || !res.data) throw new Error('Not found');
+            return res.data;
+          },
+          staleTime: 3 * 60 * 1000,
+        })
+        .catch(() => {});
+    },
+    [queryClient, effectiveSlug]
+  );
 
   const mappedEvents = useMemo<CalendarEvent[]>(() => {
     if (!data?.calendar) return [];
@@ -289,14 +313,18 @@ export const PublicPortalCalendarEkskul: React.FC<PublicPortalCalendarEkskulProp
                             ek.waktu_mulai.trim() !== '-' &&
                             ek.waktu_mulai.trim() !== ''
                         );
-                        const eskulKey = encodeURIComponent(slugifyEskul(ek.nama) || ek.id);
+                        const rawEskulKey = slugifyEskul(ek.nama) || ek.id;
+                        const eskulKey = encodeURIComponent(rawEskulKey);
                         const detailPath = buildPublicPortalPath(tenantSlug, `/eskul/${eskulKey}`);
 
                         return (
                           <Link
                             key={ek.id}
                             to={detailPath}
-                            className={`group bg-white rounded-2xl p-5 border border-slate-200 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all flex flex-col justify-between gap-4 cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/40 ${
+                            onMouseEnter={() => prefetchEskul(rawEskulKey)}
+                            onFocus={() => prefetchEskul(rawEskulKey)}
+                            onTouchStart={() => prefetchEskul(rawEskulKey)}
+                            className={`group bg-white rounded-2xl p-5 border border-slate-200 shadow-sm hover:shadow-lg hover:-translate-y-0.5 active:scale-[0.99] transition-all flex flex-col justify-between gap-4 cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/40 ${
                               grp.isPembiasaan ? 'hover:border-amber-400' : 'hover:border-blue-400'
                             }`}
                           >

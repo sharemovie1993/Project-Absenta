@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { Link } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { Award, BookOpen, Layers, Users, Sparkles } from 'lucide-react';
-import { PublicProgram, PublicSchoolProfile } from '../../../api/public-portal.api';
+import { publicPortalApi, PublicProgram, PublicSchoolProfile } from '../../../api/public-portal.api';
 import { resolveProfilePhotoUrl } from '../../../lib/utils';
-import { buildPublicPortalPath } from '../../../utils/publicPortalUrl';
+import { buildPublicPortalPath, resolvePublicPortalSlug } from '../../../utils/publicPortalUrl';
 
 interface PublicPortalProgramsProps {
   programs: PublicProgram[];
@@ -17,6 +18,26 @@ export const PublicPortalPrograms: React.FC<PublicPortalProgramsProps> = ({
   tenantSlug,
 }) => {
   const isSmk = profile.jenjang === 'SMK';
+  const queryClient = useQueryClient();
+  const effectiveSlug = tenantSlug || resolvePublicPortalSlug();
+
+  const prefetchJurusan = useCallback(
+    (rawKey: string) => {
+      import('./PublicJurusanDetailPage').catch(() => {});
+      queryClient
+        .prefetchQuery({
+          queryKey: ['public-jurusan-detail', effectiveSlug, rawKey],
+          queryFn: async () => {
+            const res = await publicPortalApi.getJurusanDetail(effectiveSlug, rawKey);
+            if (!res.success || !res.data) throw new Error('Not found');
+            return res.data;
+          },
+          staleTime: 3 * 60 * 1000,
+        })
+        .catch(() => {});
+    },
+    [queryClient, effectiveSlug]
+  );
 
   return (
     <section id="program" className="py-20 bg-white">
@@ -52,14 +73,18 @@ export const PublicPortalPrograms: React.FC<PublicPortalProgramsProps> = ({
                 .join('') ||
               'JURUSAN';
             const resolvedLogo = prog.logo_url ? resolveProfilePhotoUrl(prog.logo_url) : null;
-            const jurusanKey = encodeURIComponent(prog.kode?.trim() || prog.singkatan?.trim() || prog.id);
+            const rawJurusanKey = prog.kode?.trim() || prog.singkatan?.trim() || prog.id;
+            const jurusanKey = encodeURIComponent(rawJurusanKey);
             const detailPath = buildPublicPortalPath(tenantSlug, `/jurusan/${jurusanKey}`);
 
             return (
               <Link
                 key={prog.id}
                 to={detailPath}
-                className="group relative bg-white rounded-2xl p-6 border border-slate-200/90 hover:border-blue-300 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between overflow-hidden cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                onMouseEnter={() => prefetchJurusan(rawJurusanKey)}
+                onFocus={() => prefetchJurusan(rawJurusanKey)}
+                onTouchStart={() => prefetchJurusan(rawJurusanKey)}
+                className="group relative bg-white rounded-2xl p-6 border border-slate-200/90 hover:border-blue-300 shadow-sm hover:shadow-xl hover:-translate-y-1 active:scale-[0.99] transition-all duration-300 flex flex-col justify-between overflow-hidden cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/40"
               >
                 {/* Accent Top Border */}
                 <div

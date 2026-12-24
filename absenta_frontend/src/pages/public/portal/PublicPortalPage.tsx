@@ -202,6 +202,25 @@ export const PublicPortalPage: React.FC = () => {
     };
   }, [resolvedSlug]);
 
+  // Idle preload chunk halaman detail (Jurusan, Ekskul, Berita) setelah render awal
+  // agar klik kartu berpindah instan (<16ms) tanpa menunggu download chunk via tunnel.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const idle = (window as any).requestIdleCallback || ((cb: () => void) => window.setTimeout(cb, 1200));
+    const handle = idle(() => {
+      import('./PublicJurusanDetailPage').catch(() => {});
+      import('./PublicEskulShowcasePage').catch(() => {});
+      import('./PublicArticleDetailPage').catch(() => {});
+    });
+    return () => {
+      if ((window as any).cancelIdleCallback && typeof handle === 'number') {
+        (window as any).cancelIdleCallback(handle);
+      } else {
+        window.clearTimeout(handle);
+      }
+    };
+  }, []);
+
   const hasInsight = Boolean(
     insight &&
       (insight.attendance ||
