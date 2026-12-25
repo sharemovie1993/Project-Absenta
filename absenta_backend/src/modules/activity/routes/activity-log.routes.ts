@@ -1,6 +1,7 @@
 import { activityLogController } from '../controllers/activity-log.controller';
 import { extractClientIp, tenantSecurityService } from '../services/tenant-security.service';
 import { twoFactorService } from '@/modules/auth/services/two-factor.service';
+import { turnstileService } from '@/modules/auth/services/turnstile.service';
 import { requireCapability } from '@/middlewares/requireCapability';
 import { determineDataScope } from '@/middlewares/dataScope';
 
@@ -181,6 +182,34 @@ export async function activityLogRoutes(fastify: any) {
       return reply.status(400).send({ success: false, message: result.message });
     }
     return reply.send({ success: true, message: result.message });
+  });
+
+  fastify.get('/security-center/turnstile', {
+    preHandler: [
+      requireCapability('core.sekolah.view.profile'),
+      requireAdminOnly,
+      determineDataScope(),
+    ]
+  }, async (_request: any, reply: any) => {
+    const data = await turnstileService.getAdminConfig();
+    return reply.send({ success: true, data });
+  });
+
+  fastify.post('/security-center/turnstile', {
+    preHandler: [
+      requireCapability('core.sekolah.view.profile'),
+      requireAdminOnly,
+      determineDataScope(),
+    ]
+  }, async (request: any, reply: any) => {
+    const tenantId = request.tenantId || 'system';
+    const body = (request.body || {}) as { siteKey?: string; secretKey?: string };
+    const result = await turnstileService.saveConfig({
+      tenantId,
+      siteKey: String(body.siteKey || ''),
+      secretKey: body.secretKey ? String(body.secretKey) : undefined,
+    });
+    return reply.send(result);
   });
 }
 export default activityLogRoutes;

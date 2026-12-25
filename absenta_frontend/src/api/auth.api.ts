@@ -177,6 +177,7 @@ export interface RegisterTenantInput {
   sim_desc?: string;
   academic_tier?: string;
   absensi_mode?: 'SIMPLE' | 'MULTI_SESI';
+  turnstile_token?: string;
 }
 
 export interface RegisterTenantResponse {
@@ -198,10 +199,19 @@ export interface ConfirmPasswordResetResponse {
   message: string;
 }
 
-export async function requestPasswordReset(email: string, tenant_id?: string): Promise<RequestPasswordResetResponse> {
+export async function requestPasswordReset(
+  email: string,
+  tenant_id?: string,
+  turnstile_token?: string
+): Promise<RequestPasswordResetResponse> {
   const data: any = { email };
   if (tenant_id) data.tenant_id = tenant_id;
+  if (turnstile_token) data.turnstile_token = turnstile_token;
   return requestWithFallback<RequestPasswordResetResponse>('post', '/auth/request-password-reset', { data });
+}
+
+export async function getTurnstileConfig(): Promise<{ success: boolean; enabled: boolean; siteKey: string }> {
+  return requestWithFallback<{ success: boolean; enabled: boolean; siteKey: string }>('get', '/auth/turnstile-config');
 }
 
 export async function confirmPasswordReset(token: string, new_password: string): Promise<ConfirmPasswordResetResponse> {

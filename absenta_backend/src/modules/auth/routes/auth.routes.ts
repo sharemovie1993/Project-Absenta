@@ -53,7 +53,8 @@ export async function authRoutes(fastify: any) {
           admin_phone: { type: 'string' },
           plan_id: { type: 'string' },
           billing_cycle_months: { type: 'number', enum: [1, 3, 6, 12] },
-          academic_tier: { type: 'string', enum: ['MICRO', 'SMALL', 'MEDIUM', 'LARGE', 'ENTERPRISE'] }
+          academic_tier: { type: 'string', enum: ['MICRO', 'SMALL', 'MEDIUM', 'LARGE', 'ENTERPRISE'] },
+          turnstile_token: { type: 'string' }
         }
       },
       response: {
@@ -110,6 +111,13 @@ export async function authRoutes(fastify: any) {
     preHandler: [ determineDataScope()],
     config: { skipAuth: true, public: true },
     handler: authController.getDevTenants.bind(authController),
+  });
+
+  // Public Cloudflare Turnstile Site Key config (for Register Tenant & Forgot Password)
+  fastify.get('/turnstile-config', {
+    preHandler: [ determineDataScope()],
+    config: { skipAuth: true, public: true },
+    handler: authController.getTurnstileConfig.bind(authController),
   });
 
   // Public tenant info by domain

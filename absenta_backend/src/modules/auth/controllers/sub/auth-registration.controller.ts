@@ -1,5 +1,7 @@
 // auth-registration.controller.ts — Registration and Password Reset Handler
 import { authService } from '../../services/auth.service';
+import { turnstileService } from '../../services/turnstile.service';
+import { extractClientIp } from '@/modules/activity/services/tenant-security.service';
 import { authDb as prisma } from '../../services/repositories/auth.db';
 import { RegisterInput, RegisterTenantInput } from '../../types/auth.types';
 import { organizationalContextCache } from '../../services/organizational-context-cache';
@@ -579,13 +581,32 @@ Jika Anda tidak merasa melakukan pendaftaran, abaikan pesan ini.`;
       return { success: false, message: 'Internal server error' };
     }
   },
-async requestPasswordReset(request: any, reply: any) {
+  async getTurnstileConfig(_request: any, reply: any) {
+    try {
+      const cfg = await turnstileService.getPublicConfig();
+      return reply.send({ success: true, ...cfg });
+    } catch {
+      return reply.send({ success: true, enabled: false, siteKey: '' });
+    }
+  },
+
+  async requestPasswordReset(request: any, reply: any) {
     try {
       const emailRaw = (request.body && (request.body as any).email) ? String((request.body as any).email).trim() : '';
       const tenantIdRaw = (request.body && (request.body as any).tenant_id) ? String((request.body as any).tenant_id).trim() : '';
+      const turnstileToken = (request.body && (request.body as any).turnstile_token) ? String((request.body as any).turnstile_token).trim() : '';
       if (!emailRaw) {
         reply.status(400);
         return { success: false, message: 'Email is required' };
+      }
+
+      const turnstileCheck = await turnstileService.verifyToken({
+        token: turnstileToken,
+        remoteIp: extractClientIp(request),
+      });
+      if (!turnstileCheck.ok) {
+        reply.status(400);
+        return { success: false, message: turnstileCheck.message };
       }
 
       let user: any = null;
@@ -739,6 +760,16 @@ async confirmPasswordReset(request: any, reply: any) {
   },
 async registerTenant(request: any, reply: any) {
     try {
+      const turnstileToken = String((request.body as any)?.turnstile_token || '').trim();
+      const turnstileCheck = await turnstileService.verifyToken({
+        token: turnstileToken,
+        remoteIp: extractClientIp(request),
+      });
+      if (!turnstileCheck.ok) {
+        reply.status(400);
+        return { success: false, message: turnstileCheck.message };
+      }
+
       const { tenant_name, tenant_domain, admin_full_name, admin_email, admin_password, admin_phone, billing_cycle_months } = request.body as RegisterTenantInput;
 
       if (!tenant_name || !tenant_domain || !admin_full_name || !admin_email || !admin_password || !admin_phone) {

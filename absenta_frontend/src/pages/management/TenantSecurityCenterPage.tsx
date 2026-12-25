@@ -25,6 +25,8 @@ import {
   unblockTenantIp,
   forceLogoutTenantUser,
   resetTenantUserTwoFactor,
+  getSecurityCenterTurnstile,
+  saveSecurityCenterTurnstile,
   TenantSecurityEvent,
 } from '@/api/activityLog.api';
 import { TwoFactorSetupCard } from '@/components/account/TwoFactorSetupCard';
@@ -141,6 +143,39 @@ export function TenantSecurityCenterPage() {
     },
     onError: (err: any) => {
       toast.error(err?.response?.data?.message || 'Gagal mereset 2FA pengguna.');
+    },
+  });
+
+  // Cloudflare Turnstile Config (Anti-Bot Registrasi & Lupa Password)
+  const [tsSiteKey, setTsSiteKey] = useState('');
+  const [tsSecretKey, setTsSecretKey] = useState('');
+  const [tsInitialized, setTsInitialized] = useState(false);
+
+  const { data: tsRes, refetch: refetchTurnstile } = useQuery({
+    queryKey: ['security-center-turnstile'],
+    queryFn: getSecurityCenterTurnstile,
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+  });
+
+  if (tsRes?.data && !tsInitialized) {
+    setTsSiteKey(tsRes.data.siteKey || '');
+    setTsInitialized(true);
+  }
+
+  const saveTurnstileMutation = useMutation({
+    mutationFn: () =>
+      saveSecurityCenterTurnstile({
+        siteKey: tsSiteKey.trim(),
+        secretKey: tsSecretKey.trim() || undefined,
+      }),
+    onSuccess: (result) => {
+      toast.success(result?.message || 'Konfigurasi Cloudflare Turnstile disimpan.');
+      setTsSecretKey('');
+      refetchTurnstile();
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || 'Gagal menyimpan konfigurasi Turnstile.');
     },
   });
 
@@ -401,6 +436,68 @@ export function TenantSecurityCenterPage() {
             ))}
           </div>
         )}
+      </div>
+
+      {/* Cloudflare Turnstile Anti-Bot Config */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-orange-500" />
+              Cloudflare Turnstile (Anti-Bot Registrasi &amp; Lupa Password)
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Lindungi form Pendaftaran Sekolah (/register-tenant) &amp; Lupa Password dari bot tanpa mengganggu login harian guru/siswa.
+            </p>
+          </div>
+          <span
+            className={`px-2.5 py-1 rounded-full text-xs font-bold border ${
+              tsRes?.data?.enabled
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/25'
+                : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
+            }`}
+          >
+            {tsRes?.data?.enabled ? `AKTIF (${tsRes.data.secretKeyMasked})` : 'NONAKTIF'}
+          </span>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveTurnstileMutation.mutate();
+          }}
+          className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-2.5 items-end"
+        >
+          <div>
+            <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Turnstile Site Key</label>
+            <input
+              type="text"
+              value={tsSiteKey}
+              onChange={(e) => setTsSiteKey(e.target.value)}
+              placeholder="0x4AAAAAAA..."
+              className="w-full px-3 py-2 text-xs font-mono rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:border-orange-500"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
+              Turnstile Secret Key {tsRes?.data?.secretKeyMasked ? '(Kosongkan jika tetap)' : ''}
+            </label>
+            <input
+              type="password"
+              value={tsSecretKey}
+              onChange={(e) => setTsSecretKey(e.target.value)}
+              placeholder="0x4AAAAAAA..."
+              className="w-full px-3 py-2 text-xs font-mono rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:border-orange-500"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={saveTurnstileMutation.isPending}
+            className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white text-xs font-bold transition cursor-pointer h-[34px]"
+          >
+            {saveTurnstileMutation.isPending ? 'Menyimpan...' : 'Simpan'}
+          </button>
+        </form>
       </div>
 
       {/* KPI Cards */}

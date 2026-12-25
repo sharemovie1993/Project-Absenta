@@ -1,8 +1,9 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { z } from 'zod';
 import { Button, Input, Card } from '@/components/ui';
 import { useNavigate } from 'react-router-dom';
-import { requestPasswordReset } from '@/api/auth.api';
+import { requestPasswordReset, getTurnstileConfig } from '@/api/auth.api';
+import { TurnstileWidget } from '@/components/auth/TurnstileWidget';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Mail, ArrowLeft, ArrowRight, CheckCircle2, AlertCircle, ShieldQuestion } from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
@@ -20,6 +21,17 @@ export const ForgotPasswordPage: React.FC = React.memo(() => {
   const [loading, setLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+
+  useEffect(() => {
+    getTurnstileConfig()
+      .then((res) => {
+        if (res?.enabled && res?.siteKey) setTurnstileSiteKey(res.siteKey);
+      })
+      .catch(() => {});
+  }, []);
 
   const handleSubmit = useCallback(async () => {
     setSuccessMsg(null);
@@ -30,18 +42,24 @@ export const ForgotPasswordPage: React.FC = React.memo(() => {
       setErrorMsg(validation.error.errors[0]?.message || 'Email tidak valid');
       return;
     }
+    if (turnstileSiteKey && !turnstileToken) {
+      setErrorMsg('Harap selesaikan verifikasi keamanan (Cloudflare Turnstile) terlebih dahulu.');
+      return;
+    }
 
     setLoading(true);
     try {
-      const res = await requestPasswordReset(email);
+      const res = await requestPasswordReset(email, undefined, turnstileToken || undefined);
       setSuccessMsg(res.message || 'Tautan pemulihan telah dikirim. Silakan periksa kotak masuk atau folder spam email Anda.');
     } catch (err) {
       const errorObj = err as { response?: { data?: { message?: string } } };
       setErrorMsg(errorObj?.response?.data?.message || 'Kami tidak dapat memproses permintaan Anda saat ini. Silakan periksa kembali email Anda.');
+      setTurnstileToken('');
+      setTurnstileResetKey((k) => k + 1);
     } finally {
       setLoading(false);
     }
-  }, [email]);
+  }, [email, turnstileSiteKey, turnstileToken]);
 
   const containerVariants = {
     hidden: { opacity: 0, y: 20 },
@@ -111,6 +129,15 @@ export const ForgotPasswordPage: React.FC = React.memo(() => {
                                   </motion.div>
                                 )}
                               </AnimatePresence>
+
+                              {turnstileSiteKey && (
+                                <TurnstileWidget
+                                  siteKey={turnstileSiteKey}
+                                  resetKey={turnstileResetKey}
+                                  onVerify={setTurnstileToken}
+                                  onExpire={() => setTurnstileToken('')}
+                                />
+                              )}
 
                               <Button 
                                  variant="auth"

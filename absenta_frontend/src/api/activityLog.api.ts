@@ -199,3 +199,24 @@ export const resetTenantUserTwoFactor = async (
     data: { userId },
   });
 };
+
+export interface TurnstileAdminConfigResponse {
+  success: boolean;
+  data: {
+    enabled: boolean;
+    siteKey: string;
+    secretKeyMasked: string;
+    configured: boolean;
+  };
+}
+
+export const getSecurityCenterTurnstile = async (): Promise<TurnstileAdminConfigResponse> => {
+  return requestWithFallback<TurnstileAdminConfigResponse>('get', '/activity-logs/security-center/turnstile');
+};
+
+export const saveSecurityCenterTurnstile = async (payload: {
+  siteKey: string;
+  secretKey?: string;
+}): Promise<{ success: boolean; message: string }> => {
+  return requestWithFallback('post', '/activity-logs/security-center/turnstile', { data: payload });
+};

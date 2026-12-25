@@ -4,7 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { fetchActiveSystemConfig } from '@/services/systemConfig';
 import { Button, Input, Checkbox, Modal, ModalFooter, Card, Badge } from '@/components/ui';
 import toast from 'react-hot-toast';
-import { registerTenant, inspectInitialBundle, restoreInitialBundle, type MigrationManifest } from '@/api/auth.api';
+import { registerTenant, inspectInitialBundle, restoreInitialBundle, getTurnstileConfig, type MigrationManifest } from '@/api/auth.api';
+import { TurnstileWidget } from '@/components/auth/TurnstileWidget';
 import { 
   Loader2, 
   CheckCircle2, 
@@ -74,6 +75,17 @@ const RegisterTenant = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [isSingleTenant, setIsSingleTenant] = useState(false);
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+
+  useEffect(() => {
+    getTurnstileConfig()
+      .then((res) => {
+        if (res?.enabled && res?.siteKey) setTurnstileSiteKey(res.siteKey);
+      })
+      .catch(() => {});
+  }, []);
 
   // UniFi/Omada Style Migration State
   const [registrationMode, setRegistrationMode] = useState<'fresh' | 'restore'>('fresh');
@@ -426,6 +438,10 @@ const RegisterTenant = () => {
       toast.error('Silakan pilih kapasitas jumlah siswa aktif sekolah Anda terlebih dahulu.');
       return;
     }
+    if (turnstileSiteKey && !turnstileToken) {
+      toast.error('Harap selesaikan verifikasi keamanan (Cloudflare Turnstile) terlebih dahulu.');
+      return;
+    }
     if (Object.values(errors).some(err => err !== '')) { toast.error('Mohon perbaiki kesalahan pada form.'); return; }
     if (!formData.agreedToTerms) { toast.error('Anda harus menyetujui Syarat & Ketentuan.'); return; }
     
@@ -443,12 +459,15 @@ const RegisterTenant = () => {
         plan_id: planIdFromQuery || undefined,
         billing_cycle_months: cycleFromQuery || 1,
         absensi_mode: 'MULTI_SESI',
+        turnstile_token: turnstileToken || undefined,
       });
       toast.success('Registrasi berhasil! Silakan cek email Anda.');
       setIsSuccess(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Gagal registrasi');
+      setTurnstileToken('');
+      setTurnstileResetKey((k) => k + 1);
     } finally { setLoading(false); }
   };
 
@@ -1082,6 +1101,15 @@ const RegisterTenant = () => {
                                       Saya menyatakan data di atas benar dan menyetujui <button type="button" onClick={() => setShowLegalModal('terms')} className="text-blue-600 font-bold hover:underline">Ketentuan Layanan</button> serta <button type="button" onClick={() => setShowLegalModal('privacy')} className="text-blue-600 font-bold hover:underline">Kebijakan Privasi</button>.
                                    </span>
                                 </label>
+
+                                {turnstileSiteKey && (
+                                  <TurnstileWidget
+                                    siteKey={turnstileSiteKey}
+                                    resetKey={turnstileResetKey}
+                                    onVerify={setTurnstileToken}
+                                    onExpire={() => setTurnstileToken('')}
+                                  />
+                                )}
 
                                 <div className="flex flex-col sm:flex-row gap-4">
                                    <Button type="submit" isLoading={loading} variant="auth" size="auth">
