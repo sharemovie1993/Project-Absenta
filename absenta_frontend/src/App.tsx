@@ -537,7 +537,7 @@ function App() {
               <ScrollToTop />
               <GlobalOtaUpdateModal />
 
-            {isLoading ? (
+            {isLoading && isAuthenticated ? (
               <div className="flex items-center justify-center min-h-screen bg-slate-50 dark:bg-slate-950">
                 <div className="flex flex-col items-center gap-4">
                   <div className="w-12 h-12 border-4 border-blue-600/20 border-t-blue-600 rounded-full animate-spin"></div>

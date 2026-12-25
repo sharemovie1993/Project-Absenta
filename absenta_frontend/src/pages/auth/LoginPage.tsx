@@ -784,11 +784,7 @@ export default function LoginPage() {
                       </motion.div>
 
                       {requires2fa && (
-                        <motion.div
-                          initial={{ opacity: 0, y: -6 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          className="p-4 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-700/50 space-y-2.5"
-                        >
+                        <div className="p-4 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/30 border-2 border-emerald-300 dark:border-emerald-700/60 space-y-2.5 shadow-sm">
                           <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                             <ShieldCheck className="w-4 h-4 shrink-0" />
                             Verifikasi 2FA — Google Authenticator
@@ -806,9 +802,9 @@ export default function LoginPage() {
                             value={totpCode}
                             onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                             placeholder="000000"
-                            className="w-full h-12 px-4 rounded-xl bg-white dark:bg-slate-900 border-2 border-emerald-300 dark:border-emerald-600 text-slate-900 dark:text-emerald-300 font-mono text-xl font-black tracking-[0.45em] text-center focus:outline-none focus:border-emerald-500"
+                            className="w-full h-12 px-4 rounded-xl bg-white dark:bg-slate-900 border-2 border-emerald-400 dark:border-emerald-600 text-slate-900 dark:text-emerald-300 font-mono text-xl font-black tracking-[0.45em] text-center focus:outline-none focus:border-emerald-500"
                           />
-                        </motion.div>
+                        </div>
                       )}
      
                      <div className="flex items-center justify-between py-1">
