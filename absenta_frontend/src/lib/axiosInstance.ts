@@ -307,6 +307,7 @@ axiosInstance.interceptors.response.use(
     const isPublic = 
         urlToCheck.startsWith('/public/') ||
         urlToCheck.startsWith('/auth/login') ||
+        urlToCheck.includes('/auth/login') ||
         urlToCheck.startsWith('/auth/register') ||
         urlToCheck.startsWith('/auth/tenant-info') ||
         urlToCheck.startsWith('/auth/registration-preset') ||

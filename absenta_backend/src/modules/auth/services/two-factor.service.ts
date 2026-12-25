@@ -21,10 +21,10 @@ function getConfigKey(userId: string): string {
   return `auth_2fa_user:${userId}`;
 }
 
-async function readStored2FA(userId: string, tenantId: string): Promise<{ id: string | null; data: StoredTwoFactorPayload }> {
+async function readStored2FA(userId: string, _tenantId: string): Promise<{ id: string | null; data: StoredTwoFactorPayload }> {
   const key = getConfigKey(userId);
   const row = await prisma.config.findFirst({
-    where: { tenant_id: tenantId || 'system', key },
+    where: { key },
     select: { id: true, value: true },
   });
   if (!row?.value) {

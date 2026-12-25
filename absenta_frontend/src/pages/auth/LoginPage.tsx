@@ -345,6 +345,8 @@ export default function LoginPage() {
       );
     } catch (err) {
       const errorObj = err as {
+        requires2fa?: boolean;
+        code?: string;
         response?: {
           data?: {
             message?: string;
@@ -360,11 +362,19 @@ export default function LoginPage() {
         message?: string;
       };
       const data = errorObj?.response?.data;
-      if (data?.requires2fa || data?.error === 'TWO_FACTOR_REQUIRED' || data?.error === 'INVALID_2FA_CODE') {
+      const is2faChallenge =
+        Boolean(errorObj?.requires2fa) ||
+        Boolean(data?.requires2fa) ||
+        errorObj?.code === 'TWO_FACTOR_REQUIRED' ||
+        data?.error === 'TWO_FACTOR_REQUIRED' ||
+        data?.error === 'INVALID_2FA_CODE';
+
+      if (is2faChallenge) {
         setRequires2fa(true);
-        if (data?.error === 'TWO_FACTOR_REQUIRED') {
+        if (errorObj?.code === 'TWO_FACTOR_REQUIRED' || data?.error === 'TWO_FACTOR_REQUIRED') {
           useAuthStore.setState({ error: null });
           setLocalError('');
+          toast('Masukkan 6 digit kode Google Authenticator dari HP Anda.', { icon: '🔐' });
           return;
         }
       }

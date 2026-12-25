@@ -265,12 +265,22 @@ export const useAuthStore = create<AuthState>()(
                 }
               } catch {}
             }
+          } else if ((response as any)?.requires2fa || (response as any)?.error === 'TWO_FACTOR_REQUIRED') {
+            set({ isLoading: false, error: null, isAuthenticated: false });
+            const twoFaErr: any = new Error(response.message || 'Masukkan 6 digit kode Google Authenticator.');
+            twoFaErr.requires2fa = true;
+            twoFaErr.code = 'TWO_FACTOR_REQUIRED';
+            throw twoFaErr;
           } else {
             const msg = response.message || 'Login failed';
             set({ isLoading: false, error: msg, isAuthenticated: false });
             throw new Error(msg);
           }
         } catch (error) {
+          if ((error as any)?.requires2fa && (error as any)?.code === 'TWO_FACTOR_REQUIRED') {
+            set({ isLoading: false, error: null, isAuthenticated: false });
+            throw error;
+          }
           console.error('Login error:', error);
           const errorMessage = (error as { response?: { data?: { message?: string } } })?.response?.data?.message || (error instanceof Error ? error.message : 'Login failed');
           set({ isLoading: false, error: errorMessage, isAuthenticated: false });

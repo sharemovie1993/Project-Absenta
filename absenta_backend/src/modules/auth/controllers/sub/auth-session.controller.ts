@@ -336,7 +336,8 @@ export const authSessionController = {
       );
       if (twoFaCheck.required && !twoFaCheck.valid) {
         if (twoFaCheck.missingCode) {
-          reply.status(401);
+          // Kembalikan HTTP 200 (step-1 2FA challenge) agar tidak memicu interceptor 401 di frontend
+          reply.status(200);
           return {
             success: false,
             error: 'TWO_FACTOR_REQUIRED',
