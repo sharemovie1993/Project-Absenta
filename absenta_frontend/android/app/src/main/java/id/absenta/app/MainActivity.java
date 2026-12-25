@@ -1,5 +1,6 @@
 package id.absenta.app;
 
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
@@ -10,6 +11,7 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
+import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
     private void notifyWebViewMultiWindow(boolean active) {
@@ -54,6 +56,48 @@ public class MainActivity extends BridgeActivity {
                     return windowInsets;
                 });
             }
+        }
+        forwardNativeCallIntentToWebView(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        forwardNativeCallIntentToWebView(intent);
+    }
+
+    private void forwardNativeCallIntentToWebView(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getStringExtra("absenta_call_action");
+        if (action == null || action.isEmpty()) return;
+
+        final String callId = intent.getStringExtra("callId") != null ? intent.getStringExtra("callId") : "";
+        final String callerId = intent.getStringExtra("callerId") != null ? intent.getStringExtra("callerId") : "";
+        final String callType = intent.getStringExtra("callType") != null ? intent.getStringExtra("callType") : "AUDIO";
+        final String threadId = intent.getStringExtra("threadId") != null ? intent.getStringExtra("threadId") : "";
+
+        // Hapus extra agar tidak diproses dua kali
+        intent.removeExtra("absenta_call_action");
+
+        if (this.bridge != null && this.bridge.getWebView() != null) {
+            final WebView webView = this.bridge.getWebView();
+            try {
+                JSONObject payload = new JSONObject();
+                payload.put("action", action);
+                payload.put("callId", callId);
+                payload.put("callerId", callerId);
+                payload.put("callType", callType);
+                payload.put("threadId", threadId);
+                final String jsonStr = payload.toString();
+
+                webView.postDelayed(() -> {
+                    String js = "try{window.__ABSENTA_PENDING_CALL_ACTION__=" + jsonStr
+                              + ";window.dispatchEvent(new CustomEvent('absenta:native-call-action',{detail:"
+                              + jsonStr + "}));}catch(e){}";
+                    webView.evaluateJavascript(js, null);
+                }, 400);
+            } catch (Exception ignored) {}
         }
     }
 

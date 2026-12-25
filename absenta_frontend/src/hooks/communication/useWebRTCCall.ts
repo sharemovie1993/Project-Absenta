@@ -366,9 +366,13 @@ export function useWebRTCCall() {
     if (!socket) return;
 
     // A. Panggilan Masuk (Incoming Call)
-    const handleIncoming = (data: CallerInfo) => {
+    const handleIncoming = (data: CallerInfo & { autoAccept?: boolean }) => {
       setIncomingCall(data);
-      playRingtone();
+      if (data?.autoAccept) {
+        (window as any).__ABSENTA_AUTO_ACCEPT_CALL_ID__ = data.callId;
+      } else {
+        playRingtone();
+      }
     };
 
     // B. Panggilan Diterima Lawan Bicara (Call Accepted by Remote)
@@ -414,6 +418,59 @@ export function useWebRTCCall() {
       socket.off('call:ended', handleEnded);
     };
   }, [socket, playRingtone, stopRingtone, cleanupCall]);
+
+  // ── Native Android Full-Screen Incoming Call Bridge (Angkat / Tolak dari lockscreen) ──
+  useEffect(() => {
+    if (!socket) return;
+
+    const processNativeAction = (detail?: {
+      action?: string;
+      callId?: string;
+      callerId?: string;
+    }) => {
+      if (!detail?.action) return;
+      (window as any).__ABSENTA_PENDING_CALL_ACTION__ = null;
+
+      if (detail.action === 'accept') {
+        if (incomingCall && (!detail.callId || incomingCall.callId === detail.callId)) {
+          (window as any).__ABSENTA_AUTO_ACCEPT_CALL_ID__ = incomingCall.callId;
+        } else {
+          socket.emit('call:claim_pending', { callId: detail.callId, autoAccept: true });
+        }
+      } else if (detail.action === 'reject') {
+        if (detail.callId && detail.callerId) {
+          socket.emit('call:rejected', {
+            callId: detail.callId,
+            targetUserId: detail.callerId,
+            reason: 'Panggilan ditolak',
+          });
+        }
+        cleanupCall();
+      }
+    };
+
+    const pending = (window as any).__ABSENTA_PENDING_CALL_ACTION__;
+    if (pending) {
+      processNativeAction(pending);
+    }
+
+    const onNativeCallAction = (ev: Event) => {
+      const ce = ev as CustomEvent<{ action?: string; callId?: string; callerId?: string }>;
+      processNativeAction(ce.detail);
+    };
+
+    window.addEventListener('absenta:native-call-action', onNativeCallAction);
+    return () => window.removeEventListener('absenta:native-call-action', onNativeCallAction);
+  }, [socket, incomingCall, cleanupCall]);
+
+  // Auto-accept panggilan begitu offer dari call:claim_pending diterima
+  useEffect(() => {
+    const autoAcceptId = (window as any).__ABSENTA_AUTO_ACCEPT_CALL_ID__;
+    if (incomingCall && autoAcceptId && incomingCall.callId === autoAcceptId) {
+      (window as any).__ABSENTA_AUTO_ACCEPT_CALL_ID__ = null;
+      acceptCall();
+    }
+  }, [incomingCall]);
 
   // Dismiss duplicate incoming call modal if another mounted useWebRTCCall instance accepted/rejected it
   useEffect(() => {

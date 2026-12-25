@@ -159,7 +159,7 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any) {
       const callerName = data.callerName || user.full_name || user.name || 'Penelepon';
       const callerRole = data.callerRole || user.roleName || 'GTK';
 
-      io.to(`user:${data.targetUserId}`).emit('call:incoming', {
+      const incomingPayload = {
         callId: data.callId,
         callerId: user.id,
         callerName,
@@ -167,12 +167,51 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any) {
         callerAvatar: data.callerAvatar || user.avatar,
         callType: data.callType || 'AUDIO',
         offer: data.offer,
-        threadId: data.threadId
-      });
+        threadId: data.threadId,
+        initiatedAt: Date.now(),
+      };
+
+      io.to(`user:${data.targetUserId}`).emit('call:incoming', incomingPayload);
+
+      // Simpan offer panggilan sementara di Redis (45 detik) + kirim FCM Data-Only High-Priority
+      // agar HP Android penerima yang terkunci / app mati tetap berdering layar penuh & bisa langsung Angkat
+      (async () => {
+        try {
+          const { cacheService } = await import('@/utils/cache.service');
+          await cacheService.set(`call:pending:${data.targetUserId}`, incomingPayload, 45);
+          const { fcmService } = await import('@/modules/notification/services/fcm.service');
+          await fcmService.sendDataOnlyToUser(data.targetUserId, {
+            type: 'INCOMING_CALL',
+            callId: String(data.callId),
+            callerId: String(user.id),
+            callerName: String(callerName).slice(0, 80),
+            callerRole: String(callerRole).slice(0, 40),
+            callType: String(data.callType || 'AUDIO'),
+            threadId: String(data.threadId || ''),
+          });
+        } catch {}
+      })();
+
       fastify.log.info(`[WebRTC] Call initiated from ${user.id} to ${data.targetUserId} (type: ${data.callType})`);
     } catch (err: any) {
       fastify.log.error(`[WebRTC] Error initiating call: ${err.message}`);
     }
+  });
+
+  // 1b. Klaim panggilan masuk yang tertunda saat Android bangun dari Full-Screen Incoming Call
+  socket.on('call:claim_pending', async (data?: { callId?: string; autoAccept?: boolean }) => {
+    try {
+      const { cacheService } = await import('@/utils/cache.service');
+      const key = `call:pending:${user.id}`;
+      const pending = await cacheService.get<any>(key);
+      if (!pending) return;
+      if (data?.callId && pending.callId !== data.callId) return;
+      await cacheService.delete(key).catch(() => {});
+      socket.emit('call:incoming', {
+        ...pending,
+        autoAccept: Boolean(data?.autoAccept),
+      });
+    } catch {}
   });
 
   // 2. Jawaban Panggilan (Accepted)
@@ -202,6 +241,13 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any) {
       reason: data.reason || 'Panggilan ditolak',
       byUserId: user.id
     });
+    (async () => {
+      try {
+        const { cacheService } = await import('@/utils/cache.service');
+        await cacheService.delete(`call:pending:${user.id}`).catch(() => {});
+        await cacheService.delete(`call:pending:${data.targetUserId}`).catch(() => {});
+      } catch {}
+    })();
     fastify.log.info(`[WebRTC] Call ${data.callId} rejected by ${user.id}`);
   });
 
@@ -233,6 +279,20 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any) {
       durationSeconds: data.durationSeconds || 0,
       byUserId: user.id
     });
+
+    // Hentikan dering di HP Android penerima jika penelepon membatalkan sebelum diangkat
+    (async () => {
+      try {
+        const { cacheService } = await import('@/utils/cache.service');
+        await cacheService.delete(`call:pending:${data.targetUserId}`).catch(() => {});
+        const { fcmService } = await import('@/modules/notification/services/fcm.service');
+        await fcmService.sendDataOnlyToUser(
+          data.targetUserId,
+          { type: 'CALL_CANCELLED', callId: String(data.callId || '') },
+          15_000
+        );
+      } catch {}
+    })();
 
     // Logging ke Database Chat jika threadId ada
     if (data.threadId && user.tenantId) {

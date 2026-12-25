@@ -254,6 +254,49 @@ export class FcmService {
     }
     return { sent, failed };
   }
+  /**
+   * Kirim FCM Data-Only berprioritas tinggi (tanpa blok `notification`) agar Android
+   * SELALU membangunkan AbsentaCallMessagingService meskipun aplikasi ditutup / layar mati.
+   * Digunakan untuk Full-Screen Incoming Call & pembatalan dering panggilan (CALL_CANCELLED).
+   */
+  async sendDataOnlyToUser(
+    userId: string,
+    data: Record<string, string>,
+    ttlMs = 45_000
+  ): Promise<{ sent: number; failed: number }> {
+    const ready = await this.ensureInitialized();
+    if (!ready) return { sent: 0, failed: 0 };
+
+    const devices = await this.getUserDeviceTokens(userId);
+    if (devices.length === 0) return { sent: 0, failed: 0 };
+
+    let sent = 0;
+    let failed = 0;
+    for (const d of devices) {
+      const message: admin.messaging.Message = {
+        token: d.token,
+        data,
+        android: {
+          priority: 'high',
+          ttl: ttlMs,
+        },
+      };
+      try {
+        await admin.messaging().send(message);
+        sent += 1;
+      } catch (err: any) {
+        failed += 1;
+        const code = String(err?.code || '');
+        if (
+          code === 'messaging/registration-token-not-registered' ||
+          code === 'messaging/invalid-registration-token'
+        ) {
+          this.unregisterUserDeviceToken(userId, d.token).catch(() => {});
+        }
+      }
+    }
+    return { sent, failed };
+  }
 }
 
 export const fcmService = new FcmService();
