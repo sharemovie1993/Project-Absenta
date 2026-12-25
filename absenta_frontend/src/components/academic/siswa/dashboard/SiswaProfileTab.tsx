@@ -10,6 +10,7 @@ import { SelfMemberDocsSection } from '@/components/documents/SelfMemberDocsSect
 import { formatAlamatLengkap } from '@/lib/alamat.util';
 import { uploadSiswaDocument, getMemberDocPreviewUrl } from '@/api/memberDocs.api';
 import type { SectionEditType } from '../SiswaOnboardingModal';
+import { TwoFactorSetupCard } from '@/components/account/TwoFactorSetupCard';
 
 export interface SiswaProfileTabProps {
   siswaProfile: any;
@@ -377,6 +378,10 @@ export const SiswaProfileTab: React.FC<SiswaProfileTabProps> = ({
                 </Button>
               </div>
             </form>
+
+            <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
+              <TwoFactorSetupCard />
+            </div>
           </div>
         </div>
       </div>

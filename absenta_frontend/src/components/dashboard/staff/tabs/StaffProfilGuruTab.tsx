@@ -27,6 +27,7 @@ import { kurikulumApi } from '../../../../api/kurikulum.api';
 import { UniversalEcosystemTopbar } from '@/components/dashboard/roles/common';
 import { normalizeTeacherIdentity } from '../../../../utils/academic/academicIdentityNormalizer';
 import { UniversalDigitalCardModal } from '@/components/academic/shared/UniversalDigitalCardModal';
+import { TwoFactorSetupCard } from '@/components/account/TwoFactorSetupCard';
 
 // ─── Webcam Modal ─────────────────────────────────────────────────────────────
 
@@ -873,6 +874,10 @@ export const StaffProfilGuruTab: React.FC<StaffProfilGuruTabProps> = ({
                 </Button>
               </div>
             </form>
+
+            <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
+              <TwoFactorSetupCard />
+            </div>
           </div>
         </div>
       </div>
