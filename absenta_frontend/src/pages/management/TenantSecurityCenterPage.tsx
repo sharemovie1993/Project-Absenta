@@ -27,6 +27,7 @@ import {
   resetTenantUserTwoFactor,
   getSecurityCenterTurnstile,
   saveSecurityCenterTurnstile,
+  toggleNewLoginWaAlert,
   TenantSecurityEvent,
 } from '@/api/activityLog.api';
 import { TwoFactorSetupCard } from '@/components/account/TwoFactorSetupCard';
@@ -35,6 +36,7 @@ type ActionFilter =
   | 'all'
   | 'LOGIN_LOCKED'
   | 'PASSWORD_SPRAY_BLOCKED'
+  | 'PRIVILEGED_NEW_LOGIN'
   | 'LOGIN_FAILED'
   | 'LOGIN_UNLOCKED_BY_ADMIN'
   | 'IP_BLOCKED_BY_ADMIN'
@@ -92,6 +94,11 @@ function getEventBadge(action: string) {
       return {
         label: '2FA Direset Admin',
         cls: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30',
+      };
+    case 'PRIVILEGED_NEW_LOGIN':
+      return {
+        label: 'Login IP/Perangkat Baru',
+        cls: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30',
       };
     default:
       return {
@@ -176,6 +183,17 @@ export function TenantSecurityCenterPage() {
     },
     onError: (err: any) => {
       toast.error(err?.response?.data?.message || 'Gagal menyimpan konfigurasi Turnstile.');
+    },
+  });
+
+  const toggleNewLoginAlertMutation = useMutation({
+    mutationFn: (enabled: boolean) => toggleNewLoginWaAlert(enabled),
+    onSuccess: (result) => {
+      toast.success(result?.message || 'Pengaturan notifikasi WA diperbarui.');
+      invalidateSecurity();
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || 'Gagal memperbarui pengaturan notifikasi WA.');
     },
   });
 
@@ -498,6 +516,34 @@ export function TenantSecurityCenterPage() {
             {saveTurnstileMutation.isPending ? 'Menyimpan...' : 'Simpan'}
           </button>
         </form>
+      </div>
+
+      {/* Notifikasi WA Login IP/Perangkat Baru untuk Akun Penting */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-blue-500" />
+            Notifikasi WA Login IP / Perangkat Baru (Akun Penting)
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Otomatis mencatat audit &amp; mengirim peringatan WhatsApp (lengkap dengan kota/ISP &amp; perangkat) saat <strong>Admin, Kepala Sekolah, Bendahara, atau Waka</strong> login dari IP/perangkat baru.
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={toggleNewLoginAlertMutation.isPending}
+          onClick={() => toggleNewLoginAlertMutation.mutate(!(protections?.newLoginWaAlertEnabled !== false))}
+          className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
+            protections?.newLoginWaAlertEnabled !== false ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'
+          }`}
+          title="Aktifkan / Nonaktifkan Notifikasi WA Login IP Baru"
+        >
+          <span
+            className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+              protections?.newLoginWaAlertEnabled !== false ? 'translate-x-6' : 'translate-x-1'
+            }`}
+          />
+        </button>
       </div>
 
       {/* KPI Cards */}
@@ -854,6 +900,7 @@ export function TenantSecurityCenterPage() {
               <option value="all">Semua Insiden</option>
               <option value="LOGIN_LOCKED">Brute-Force Diblokir (15m)</option>
               <option value="PASSWORD_SPRAY_BLOCKED">Auto-Block Spraying (24j)</option>
+              <option value="PRIVILEGED_NEW_LOGIN">Login IP/Perangkat Baru</option>
               <option value="LOGIN_FAILED">Login Gagal</option>
               <option value="LOGIN_UNLOCKED_BY_ADMIN">Dibuka oleh Admin</option>
               <option value="IP_BLOCKED_BY_ADMIN">IP Diblokir Admin</option>

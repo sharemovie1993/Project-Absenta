@@ -45,6 +45,68 @@ const SPRAY_WINDOW_TTL_SECONDS = 10 * 60; // 10 menit jendela deteksi password s
 const SPRAY_NONEXISTENT_THRESHOLD = 5; // 5+ akun fiktif berbeda dari IP asing tanpa login sukses -> auto-block
 const SPRAY_TOTAL_DISTINCT_THRESHOLD = 12; // 12+ akun berbeda gagal dari IP asing tanpa login sukses -> auto-block
 const SPRAY_AUTO_BLOCK_HOURS = 24;
+const NEW_LOGIN_ALERT_CONFIG_KEY = 'security_new_login_wa_alert';
+const NEW_LOGIN_WA_COOLDOWN_MS = 15 * 60 * 1000; // 15 menit cooldown per (userId:ip)
+const PRIVILEGED_ROLES = new Set([
+  'ADMIN',
+  'SUPERADMIN',
+  'PLATFORM_ADMIN',
+  'PLATFORM_OWNER',
+  'KEPALA_SEKOLAH',
+  'KEPSEK',
+  'BENDAHARA',
+  'WAKA',
+  'KURIKULUM',
+  'KESISWAAN',
+  'TU',
+]);
+
+const newLoginWaCooldown = new Map<string, number>();
+const ipGeoQuickCache = new Map<string, { label: string; exp: number }>();
+
+function parseSimpleDeviceLabel(userAgent: string): string {
+  const ua = String(userAgent || '');
+  if (!ua) return 'Browser / Aplikasi';
+  let browser = 'Browser';
+  if (/Edg\//i.test(ua)) browser = 'Edge';
+  else if (/Chrome\//i.test(ua) && !/Chromium/i.test(ua)) browser = 'Chrome';
+  else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+  else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) browser = 'Safari';
+  else if (/Absenta|Capacitor|wv\)/i.test(ua)) browser = 'Aplikasi Mobile';
+
+  let os = 'Perangkat';
+  if (/Android/i.test(ua)) os = 'Android';
+  else if (/iPhone|iPad|iOS/i.test(ua)) os = 'iOS';
+  else if (/Windows/i.test(ua)) os = 'Windows';
+  else if (/Mac OS X|Macintosh/i.test(ua)) os = 'macOS';
+  else if (/Linux/i.test(ua)) os = 'Linux';
+
+  return `${browser} • ${os}`;
+}
+
+async function resolveQuickIpLocation(ip: string): Promise<string> {
+  const clean = ip.replace(/^::ffff:/i, '').trim();
+  if (!clean || isPrivateOrLocalIp(clean)) return 'Jaringan Lokal / LAN';
+  const cached = ipGeoQuickCache.get(clean);
+  if (cached && cached.exp > Date.now()) return cached.label;
+  try {
+    const resp = await fetch(
+      `http://ip-api.com/json/${encodeURIComponent(clean)}?fields=status,countryCode,city,isp`,
+      { signal: AbortSignal.timeout(2200) }
+    );
+    if (resp.ok) {
+      const d = (await resp.json()) as { status?: string; countryCode?: string; city?: string; isp?: string };
+      if (d?.status === 'success') {
+        const loc = [d.city, d.countryCode].filter(Boolean).join(', ');
+        const label = [loc, d.isp].filter(Boolean).join(' • ') || clean;
+        if (ipGeoQuickCache.size > 500) ipGeoQuickCache.clear();
+        ipGeoQuickCache.set(clean, { label, exp: Date.now() + 24 * 60 * 60 * 1000 });
+        return label;
+      }
+    }
+  } catch {}
+  return 'Lokasi tidak diketahui';
+}
 
 const IPV4_REGEX = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 const IPV6_REGEX = /^[0-9a-fA-F:]+$/;
@@ -227,6 +289,189 @@ export const tenantSecurityService = {
       unlocked: true,
       message: `Kunci login untuk ${target.maskedIdentifier} (${target.ipAddress}) berhasil dibuka.`,
     };
+  },
+
+  /**
+   * Cek apakah notifikasi WA Login IP/Perangkat Baru aktif untuk tenant ini (default: true).
+   */
+  async isNewLoginWaAlertEnabled(tenantId: string): Promise<boolean> {
+    if (!tenantId || tenantId === 'system') return true;
+    try {
+      const row = await prisma.config.findFirst({
+        where: { tenant_id: tenantId, key: NEW_LOGIN_ALERT_CONFIG_KEY },
+        select: { value: true },
+      });
+      if (!row) return true;
+      return row.value !== 'false' && row.value !== '0';
+    } catch {
+      return true;
+    }
+  },
+
+  async setNewLoginWaAlertEnabled(tenantId: string, enabled: boolean): Promise<{ success: boolean; enabled: boolean; message: string }> {
+    const val = enabled ? 'true' : 'false';
+    const existing = await prisma.config.findFirst({
+      where: { tenant_id: tenantId, key: NEW_LOGIN_ALERT_CONFIG_KEY },
+      select: { id: true },
+    });
+    if (existing) {
+      await prisma.config.update({ where: { id: existing.id }, data: { value: val } });
+    } else {
+      await prisma.config.create({
+        data: {
+          tenant_id: tenantId,
+          key: NEW_LOGIN_ALERT_CONFIG_KEY,
+          value: val,
+          description: 'Notifikasi WA otomatis saat akun penting (Admin/Kepsek/Bendahara) login dari IP/perangkat baru',
+        },
+      });
+    }
+    return {
+      success: true,
+      enabled,
+      message: enabled
+        ? 'Notifikasi WA Login IP/Perangkat Baru berhasil diaktifkan.'
+        : 'Notifikasi WA Login IP/Perangkat Baru dinonaktifkan.',
+    };
+  },
+
+  /**
+   * Deteksi login dari IP / perangkat baru untuk akun penting (Admin, Kepsek, Bendahara, Waka, dll.),
+   * catat ke Security Center (PRIVILEGED_NEW_LOGIN), dan kirim notifikasi WA ke nomor HP user (fire-and-forget).
+   */
+  async handlePrivilegedLoginAlert(params: {
+    tenantId: string;
+    userId: string;
+    email: string;
+    fullName: string;
+    roleName: string;
+    positionCodes?: string[];
+    ipAddress: string;
+    userAgent: string;
+    domain: string;
+  }): Promise<void> {
+    try {
+      const { tenantId, userId, email, fullName, roleName, domain } = params;
+      if (!tenantId || tenantId === 'system' || !userId) return;
+
+      const upperRole = String(roleName || '').trim().toUpperCase();
+      const posList = (params.positionCodes || []).map((p) => String(p || '').trim().toUpperCase());
+      const isPrivileged =
+        PRIVILEGED_ROLES.has(upperRole) ||
+        posList.some((p) => p.includes('KEPSEK') || p.includes('BENDAHARA') || p.includes('WAKA') || p.includes('ADMIN'));
+      if (!isPrivileged) return;
+
+      const cleanIp = String(params.ipAddress || '').replace(/^::ffff:/i, '').trim() || 'unknown';
+      const deviceLabel = parseSimpleDeviceLabel(params.userAgent);
+      const fingerprint = `${cleanIp}|${deviceLabel}`;
+      const configKey = `auth_known_devices:${userId}`;
+
+      const existingRow = await prisma.config.findFirst({
+        where: { tenant_id: tenantId, key: configKey },
+        select: { id: true, value: true },
+      });
+
+      let known: Array<{ fp: string; ip: string; device: string; lastSeenAt: string }> = [];
+      if (existingRow?.value) {
+        try {
+          const parsed = JSON.parse(existingRow.value);
+          if (Array.isArray(parsed)) known = parsed;
+        } catch {}
+      }
+
+      const isFirstEverRecorded = known.length === 0;
+      const alreadyKnown = known.some((k) => k.fp === fingerprint);
+
+      const nowIso = new Date().toISOString();
+      const updatedList = [
+        { fp: fingerprint, ip: cleanIp, device: deviceLabel, lastSeenAt: nowIso },
+        ...known.filter((k) => k.fp !== fingerprint),
+      ].slice(0, 8);
+
+      if (existingRow) {
+        await prisma.config.update({
+          where: { id: existingRow.id },
+          data: { value: JSON.stringify(updatedList) },
+        });
+      } else {
+        await prisma.config.create({
+          data: {
+            tenant_id: tenantId,
+            key: configKey,
+            value: JSON.stringify(updatedList),
+            description: 'Known login devices/IPs for privileged account security alert',
+          },
+        });
+      }
+
+      // Login pertama kali hanya membangun baseline; login berikutnya dari IP/perangkat baru memicu alert
+      if (isFirstEverRecorded || alreadyKnown) return;
+
+      const locationLabel = await resolveQuickIpLocation(cleanIp);
+
+      // 1. Catat ke Security Center (ActivityLog)
+      try {
+        await prisma.activityLog.create({
+          data: {
+            tenant_id: tenantId,
+            user_id: userId,
+            action: 'PRIVILEGED_NEW_LOGIN',
+            entity: 'SECURITY',
+            entity_id: userId,
+            metadata: JSON.stringify({
+              ip: cleanIp,
+              email,
+              domain,
+              reason: `Login dari perangkat/IP baru (${deviceLabel} • ${locationLabel})`,
+              actor_name: `${fullName} (${upperRole})`,
+            }),
+          },
+        });
+      } catch {}
+
+      // 2. Cek apakah WA Alert diaktifkan untuk tenant ini + cooldown 15m
+      const alertEnabled = await this.isNewLoginWaAlertEnabled(tenantId);
+      if (!alertEnabled) return;
+
+      const cooldownKey = `${userId}:${cleanIp}`;
+      const nowMs = Date.now();
+      const lastSent = newLoginWaCooldown.get(cooldownKey) || 0;
+      if (nowMs - lastSent < NEW_LOGIN_WA_COOLDOWN_MS) return;
+      newLoginWaCooldown.set(cooldownKey, nowMs);
+
+      // 3. Cari nomor WA user (User.no_hp -> fallback Guru.no_hp)
+      const [dbUser, dbGuru] = await Promise.all([
+        prisma.user.findUnique({ where: { id: userId }, select: { no_hp: true } }).catch(() => null),
+        prisma.guru.findFirst({ where: { user_id: userId, tenant_id: tenantId }, select: { no_hp: true } }).catch(() => null),
+      ]);
+      const phone = String(dbUser?.no_hp || dbGuru?.no_hp || '').trim();
+      if (!phone || phone.replace(/\D/g, '').length < 9) return;
+
+      const { WhatsappService } = await import('@/modules/whatsapp/services/whatsapp.service');
+      const waService = new WhatsappService();
+      const waConfig = await waService.getConfig(tenantId);
+      if (!waConfig || !waConfig.is_active) return;
+
+      const waktu = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
+      const msg = [
+        '🔐 *PERINGATAN KEAMANAN LOGIN ABSENTA*',
+        '',
+        `Halo *${fullName}* (${upperRole}),`,
+        'Akun penting Anda baru saja login dari *IP / Perangkat Baru*:',
+        '',
+        `• *Waktu:* ${waktu} WIB`,
+        `• *Domain:* ${domain || '-'}`,
+        `• *Perangkat:* ${deviceLabel}`,
+        `• *IP Asal:* \`${cleanIp}\``,
+        `• *Lokasi / ISP:* ${locationLabel}`,
+        '',
+        '_Jika ini bukan Anda, segera ganti kata sandi dan minta Admin Sekolah melakukan Paksa Logout di Security Center._',
+      ].join('\n');
+
+      await waService.sendMessage(waConfig, phone, msg);
+    } catch {
+      // Fire-and-forget: tidak boleh mengganggu login
+    }
   },
 
   /**
@@ -760,8 +1005,9 @@ export const tenantSecurityService = {
       'TWO_FACTOR_ENABLED',
       'TWO_FACTOR_DISABLED',
       'TWO_FACTOR_RESET_BY_ADMIN',
+      'PRIVILEGED_NEW_LOGIN',
     ];
-    const [failed24h, locked24h, failed7d, recentRaw, activeSessions, twoFactorUsers] = await Promise.all([
+    const [failed24h, locked24h, failed7d, recentRaw, activeSessions, twoFactorUsers, newLoginWaAlertEnabled] = await Promise.all([
       prisma.activityLog.count({
         where: { tenant_id: tenantId, action: 'LOGIN_FAILED', created_at: { gte: since24h } },
       }),
@@ -781,6 +1027,7 @@ export const tenantSecurityService = {
       }),
       this.getActiveSessions(tenantId),
       twoFactorService.listEnabledUsersForTenant(tenantId),
+      this.isNewLoginWaAlertEnabled(tenantId),
     ]);
 
     const ipSet = new Set<string>();
@@ -832,6 +1079,7 @@ export const tenantSecurityService = {
         loginRateLimitPerMinute: 8,
         publicPortalRateLimitPerMinute: 120,
         cloudflareRealIpEnabled: true,
+        newLoginWaAlertEnabled,
       },
       activeLockouts,
       blockedIps,

@@ -211,5 +211,21 @@ export async function activityLogRoutes(fastify: any) {
     });
     return reply.send(result);
   });
+
+  fastify.post('/security-center/new-login-alert', {
+    preHandler: [
+      requireCapability('core.sekolah.view.profile'),
+      requireAdminOnly,
+      determineDataScope(),
+    ]
+  }, async (request: any, reply: any) => {
+    const tenantId = request.tenantId;
+    if (!tenantId) {
+      return reply.status(401).send({ success: false, message: 'Unauthorized: Tenant ID required' });
+    }
+    const enabled = Boolean((request.body as any)?.enabled);
+    const result = await tenantSecurityService.setNewLoginWaAlertEnabled(tenantId, enabled);
+    return reply.send(result);
+  });
 }
 export default activityLogRoutes;

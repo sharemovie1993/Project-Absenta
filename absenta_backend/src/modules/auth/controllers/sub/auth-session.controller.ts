@@ -524,6 +524,20 @@ export const authSessionController = {
       const unlockTenantId = String(resolvedTenantId || (user as any)?.tenant_id || (user as any)?.tenantId || '');
       if (unlockTenantId && unlockTenantId !== 'system') {
         tenantSecurityService.markIpTrustedForTenant(unlockTenantId, clientIp).catch(() => {});
+        // Audit & Notifikasi WA jika akun penting (Admin/Kepsek/Bendahara/Waka) login dari IP/perangkat baru
+        tenantSecurityService
+          .handlePrivilegedLoginAlert({
+            tenantId: unlockTenantId,
+            userId: user.id,
+            email: user.email,
+            fullName: user.full_name || user.email,
+            roleName: user.role?.name || '',
+            positionCodes: (user as any)?.position_codes || [],
+            ipAddress: clientIp,
+            userAgent: String(request.headers['user-agent'] || ''),
+            domain: logDomain,
+          })
+          .catch(() => {});
       }
       if (lockoutKey) {
         cacheService.delete(lockoutKey).catch(() => {});

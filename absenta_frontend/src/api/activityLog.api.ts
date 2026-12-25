@@ -145,6 +145,7 @@ export interface TenantSecurityCenterResponse {
       loginRateLimitPerMinute: number;
       publicPortalRateLimitPerMinute: number;
       cloudflareRealIpEnabled: boolean;
+      newLoginWaAlertEnabled?: boolean;
     };
     activeLockouts: TenantActiveLockout[];
     blockedIps: TenantBlockedIp[];
@@ -219,4 +220,12 @@ export const saveSecurityCenterTurnstile = async (payload: {
   secretKey?: string;
 }): Promise<{ success: boolean; message: string }> => {
   return requestWithFallback('post', '/activity-logs/security-center/turnstile', { data: payload });
+};
+
+export const toggleNewLoginWaAlert = async (
+  enabled: boolean
+): Promise<{ success: boolean; enabled: boolean; message: string }> => {
+  return requestWithFallback('post', '/activity-logs/security-center/new-login-alert', {
+    data: { enabled },
+  });
 };
