@@ -300,6 +300,19 @@ export const authSessionController = {
         }
       }
 
+      // Cek Manual IP Blocklist Tenant (SSOT) sebelum memproses login
+      if (resolvedTenantId && resolvedTenantId !== 'system') {
+        const isIpBlocked = await tenantSecurityService.isIpBlockedForTenant(resolvedTenantId, clientIp);
+        if (isIpBlocked) {
+          reply.status(403);
+          return {
+            success: false,
+            error: 'IP_BLOCKED_BY_TENANT',
+            message: 'Akses dari alamat IP Anda saat ini diblokir oleh Administrator Sekolah.',
+          };
+        }
+      }
+
       const loginInput: LoginInput = {
         email,
         password,

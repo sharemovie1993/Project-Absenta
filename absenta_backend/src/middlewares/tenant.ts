@@ -3,6 +3,7 @@ import { subscriptionGuard } from './subscription.guard';
 import { prisma } from '../utils/prisma';
 import * as jwt from 'jsonwebtoken';
 import { getDomainBases } from '../utils/url-helper';
+import { extractClientIp, tenantSecurityService } from '../modules/activity/services/tenant-security.service';
 
 const DOMAIN_TENANT_CACHE_TTL_MS = 5 * 60 * 1000;
 const TENANT_STATUS_CACHE_TTL_MS = 60 * 1000;
@@ -82,6 +83,17 @@ export async function tenantMiddleware(
   // Populate context tenantId for all requests
   if (domainTenantId) {
     request.tenantId = domainTenantId;
+    // Enforce Tenant Manual IP Blocklist (SSOT) pada semua request domain sekolah
+    if (urlPath !== '/health' && urlPath !== '/api/health') {
+      const clientIp = extractClientIp(request);
+      if (await tenantSecurityService.isIpBlockedForTenant(domainTenantId, clientIp)) {
+        return reply.status(403).send({
+          success: false,
+          code: 'IP_BLOCKED_BY_TENANT',
+          message: 'Akses dari alamat IP Anda saat ini diblokir oleh Administrator Sekolah.',
+        });
+      }
+    }
   }
 
   if (urlPath === '/health' || isPublicRegister || urlPath === '/api/attendance/devices/heartbeat' || urlPath === '/api/attendance/devices/tap') {

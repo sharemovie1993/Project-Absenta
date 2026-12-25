@@ -1,5 +1,5 @@
 import { activityLogController } from '../controllers/activity-log.controller';
-import { tenantSecurityService } from '../services/tenant-security.service';
+import { extractClientIp, tenantSecurityService } from '../services/tenant-security.service';
 import { requireCapability } from '@/middlewares/requireCapability';
 import { determineDataScope } from '@/middlewares/dataScope';
 
@@ -77,6 +77,82 @@ export async function activityLogRoutes(fastify: any) {
     const result = await tenantSecurityService.unlockAccount(tenantId, lockoutKey);
     if (!result.unlocked) {
       return reply.status(404).send({ success: false, message: result.message });
+    }
+    return reply.send({ success: true, message: result.message });
+  });
+
+  fastify.post('/security-center/block-ip', {
+    preHandler: [
+      requireCapability('core.sekolah.view.profile'),
+      requireAdminOnly,
+      determineDataScope(),
+    ]
+  }, async (request: any, reply: any) => {
+    const tenantId = request.tenantId;
+    if (!tenantId) {
+      return reply.status(401).send({ success: false, message: 'Unauthorized: Tenant ID required' });
+    }
+    const body = (request.body || {}) as any;
+    const result = await tenantSecurityService.blockIp({
+      tenantId,
+      ipAddress: String(body.ipAddress || '').trim(),
+      reason: body.reason ? String(body.reason) : undefined,
+      durationHours: body.durationHours ? Number(body.durationHours) : 24,
+      actorUserId: request.user?.id,
+      actorName: request.user?.full_name || request.user?.name || request.user?.email || 'Administrator',
+      actorIp: extractClientIp(request),
+    });
+    if (!result.blocked) {
+      return reply.status(400).send({ success: false, message: result.message });
+    }
+    return reply.send({ success: true, message: result.message, data: result.item });
+  });
+
+  fastify.post('/security-center/unblock-ip', {
+    preHandler: [
+      requireCapability('core.sekolah.view.profile'),
+      requireAdminOnly,
+      determineDataScope(),
+    ]
+  }, async (request: any, reply: any) => {
+    const tenantId = request.tenantId;
+    if (!tenantId) {
+      return reply.status(401).send({ success: false, message: 'Unauthorized: Tenant ID required' });
+    }
+    const body = (request.body || {}) as any;
+    const result = await tenantSecurityService.unblockIp({
+      tenantId,
+      ipAddress: String(body.ipAddress || '').trim(),
+      actorUserId: request.user?.id,
+      actorName: request.user?.full_name || request.user?.name || request.user?.email || 'Administrator',
+    });
+    if (!result.unblocked) {
+      return reply.status(400).send({ success: false, message: result.message });
+    }
+    return reply.send({ success: true, message: result.message });
+  });
+
+  fastify.post('/security-center/force-logout', {
+    preHandler: [
+      requireCapability('core.sekolah.view.profile'),
+      requireAdminOnly,
+      determineDataScope(),
+    ]
+  }, async (request: any, reply: any) => {
+    const tenantId = request.tenantId;
+    if (!tenantId) {
+      return reply.status(401).send({ success: false, message: 'Unauthorized: Tenant ID required' });
+    }
+    const body = (request.body || {}) as any;
+    const targetUserId = String(body.userId || '').trim();
+    const result = await tenantSecurityService.forceLogoutUser({
+      tenantId,
+      targetUserId,
+      actorUserId: request.user?.id,
+      actorName: request.user?.full_name || request.user?.name || request.user?.email || 'Administrator',
+    });
+    if (!result.revoked) {
+      return reply.status(400).send({ success: false, message: result.message });
     }
     return reply.send({ success: true, message: result.message });
   });

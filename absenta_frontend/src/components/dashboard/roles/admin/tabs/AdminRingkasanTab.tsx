@@ -31,6 +31,9 @@ import {
   Database,
   MessageSquare,
   CreditCard,
+  ShieldAlert,
+  Lock,
+  Ban,
 } from 'lucide-react';
 import { 
   HubCard, 
@@ -46,7 +49,7 @@ import { Loader } from '@/components/ui/Loader';
 import type { AdminTabId } from '../types';
 import type { DashboardOverviewStats, ChartData } from '@/types/dashboard';
 import type { AcademicStats } from '@/api/academic-stats.api';
-import { getTenantActivityLogs, type ActivityLogItem } from '@/api/activityLog.api';
+import { getTenantActivityLogs, getTenantSecurityCenter, type ActivityLogItem } from '@/api/activityLog.api';
 import { cn } from '@/lib/utils';
 
 const SchoolAttendanceAnalytics = lazy(() =>
@@ -214,6 +217,18 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
     staleTime: 3 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
+
+  const { data: securityRes, isLoading: isSecurityLoading } = useQuery({
+    queryKey: ['tenant-security-center'],
+    queryFn: getTenantSecurityCenter,
+    enabled: isLogsInView,
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const securitySummary = securityRes?.data?.summary;
+  const hasSecurityAlert =
+    (securitySummary?.activeLockoutsCount ?? 0) > 0 || (securitySummary?.failed24h ?? 0) >= 10;
 
   const effectiveLogs = (recentLogs && recentLogs.length > 0) ? recentLogs : (localLogsRes?.data?.logs || []);
   const effectiveLogsLoading = !isLogsInView ? true : isLocalLogsLoading;
@@ -727,8 +742,113 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
         )}
       </div>
 
-      {/* ── 6. BLOK 6: Jejak Aktivitas Terkini (Live Mini Audit Trail) ── */}
-      <div ref={logsRef}>
+      {/* ── 6. BLOK 6: Widget Ringkasan Keamanan + Jejak Aktivitas Terkini ── */}
+      <div ref={logsRef} className="space-y-4">
+        {/* Widget Ringkasan Security Center Sekolah */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3.5">
+            <div className="flex items-center gap-2.5">
+              <div
+                className={cn(
+                  'w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border',
+                  hasSecurityAlert
+                    ? 'bg-rose-50 text-rose-600 border-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/30'
+                    : 'bg-emerald-50 text-emerald-600 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30'
+                )}
+              >
+                {hasSecurityAlert ? <ShieldAlert className="w-4 h-4" /> : <ShieldCheck className="w-4 h-4" />}
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                    Ringkasan Keamanan Sekolah
+                  </h3>
+                  <span
+                    className={cn(
+                      'px-2 py-0.5 rounded-full text-[10px] font-bold border',
+                      hasSecurityAlert
+                        ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30'
+                        : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
+                    )}
+                  >
+                    {hasSecurityAlert ? 'Perlu Perhatian' : 'Aman & Terlindungi'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Pantauan lockout login 15m, blokir IP manual, dan sesi pengguna aktif
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onNavigateSubtab?.('security_center')}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-bold transition self-start sm:self-auto shrink-0 cursor-pointer"
+            >
+              <span>Buka Security Center</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <button
+              type="button"
+              onClick={() => onNavigateSubtab?.('security_center')}
+              className="text-left p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 hover:border-rose-300 dark:hover:border-rose-500/40 transition cursor-pointer"
+            >
+              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <span>Lockout Aktif</span>
+                <Lock className="w-3.5 h-3.5 text-rose-500" />
+              </div>
+              <div className="text-lg font-black text-rose-600 dark:text-rose-400 mt-1">
+                {!isLogsInView || isSecurityLoading ? '—' : securitySummary?.activeLockoutsCount ?? 0}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigateSubtab?.('security_center')}
+              className="text-left p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 hover:border-amber-300 dark:hover:border-amber-500/40 transition cursor-pointer"
+            >
+              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <span>Login Gagal 24j</span>
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+              </div>
+              <div className="text-lg font-black text-amber-600 dark:text-amber-400 mt-1">
+                {!isLogsInView || isSecurityLoading ? '—' : securitySummary?.failed24h ?? 0}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigateSubtab?.('security_center')}
+              className="text-left p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 hover:border-red-300 dark:hover:border-red-500/40 transition cursor-pointer"
+            >
+              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <span>IP Diblokir</span>
+                <Ban className="w-3.5 h-3.5 text-red-500" />
+              </div>
+              <div className="text-lg font-black text-red-600 dark:text-red-400 mt-1">
+                {!isLogsInView || isSecurityLoading ? '—' : securitySummary?.blockedIpsCount ?? 0}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigateSubtab?.('security_center')}
+              className="text-left p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/40 transition cursor-pointer"
+            >
+              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <span>Sesi Aktif</span>
+                <Users className="w-3.5 h-3.5 text-indigo-500" />
+              </div>
+              <div className="text-lg font-black text-indigo-600 dark:text-indigo-400 mt-1">
+                {!isLogsInView || isSecurityLoading ? '—' : securitySummary?.activeSessionsCount ?? 0}
+              </div>
+            </button>
+          </div>
+        </div>
+
         <HubCard
           title="Jejak Aktivitas Terkini"
           subtitle="(Audit Trail Singkat)"

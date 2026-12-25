@@ -1,5 +1,6 @@
 import { prisma } from '@/utils/prisma';
 import { cacheService } from '@/utils/cache.service';
+import { refreshTokenService } from '@/modules/auth/services/refresh-token.service';
 
 export interface ActiveTenantLockout {
   lockoutKey: string;
@@ -13,11 +14,71 @@ export interface ActiveTenantLockout {
   remainingMinutes: number;
 }
 
+export interface BlockedTenantIp {
+  ipAddress: string;
+  reason: string;
+  blockedAt: string;
+  expiresAt: string;
+  remainingMinutes: number;
+  blockedByName: string;
+}
+
+export interface ActiveTenantSession {
+  userId: string;
+  fullName: string;
+  email: string;
+  roleName: string;
+  deviceHint: string;
+  sessionCount: number;
+  lastActivityAt: string;
+  isOnlineNow: boolean;
+}
+
 const ACTIVE_LOCKOUT_TTL_SECONDS = 20 * 60; // 20 menit (sedikit lebih panjang dari lockout 15m)
 const MAX_LOCKOUTS_STORED = 100;
+const MAX_BLOCKED_IPS_STORED = 200;
+const BLOCKED_IP_INDEX_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 hari
+const FORCE_LOGOUT_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 hari (menyamai max refresh/JWT lifecycle)
+
+const IPV4_REGEX = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+const IPV6_REGEX = /^[0-9a-fA-F:]+$/;
 
 function getLockoutIndexKey(tenantId: string): string {
   return `security:active_lockouts:${tenantId}`;
+}
+
+function getBlockedIpIndexKey(tenantId: string): string {
+  return `security:blocked_ips:${tenantId}`;
+}
+
+function getBlockedIpFastKey(tenantId: string, ipAddress: string): string {
+  return `security:blocked_ip:${tenantId}:${ipAddress}`;
+}
+
+function getForceLogoutKey(userId: string): string {
+  return `security:force_logout_before:${userId}`;
+}
+
+export function extractClientIp(request: any): string {
+  const cfIpHeader = request?.headers?.['cf-connecting-ip'];
+  const xffHeader = request?.headers?.['x-forwarded-for'];
+  const raw =
+    (cfIpHeader ? String(cfIpHeader).trim() : '') ||
+    (xffHeader ? String(xffHeader).split(',')[0].trim() : '') ||
+    String(request?.ip || 'unknown');
+  return raw.replace(/^::ffff:/i, '').trim() || 'unknown';
+}
+
+function isValidIpAddress(ip: string): boolean {
+  if (!ip || ip.length > 64) return false;
+  if (IPV4_REGEX.test(ip)) return true;
+  if (ip.includes(':') && IPV6_REGEX.test(ip)) return true;
+  return false;
+}
+
+function isLoopbackIp(ip: string): boolean {
+  const clean = ip.replace(/^::ffff:/i, '').trim().toLowerCase();
+  return clean === '127.0.0.1' || clean === '::1' || clean === 'localhost';
 }
 
 export function maskSecurityIdentifier(raw: string): string {
@@ -143,6 +204,326 @@ export const tenantSecurityService = {
   },
 
   /**
+   * Cek O(1) apakah IP sedang diblokir secara manual untuk tenant tertentu.
+   */
+  async isIpBlockedForTenant(tenantId: string, ipAddress: string): Promise<boolean> {
+    if (!tenantId || tenantId === 'system' || !ipAddress || ipAddress === 'unknown') return false;
+    const cleanIp = ipAddress.replace(/^::ffff:/i, '').trim();
+    if (!cleanIp || isLoopbackIp(cleanIp)) return false;
+    try {
+      const blocked = await cacheService.get<number | boolean>(getBlockedIpFastKey(tenantId, cleanIp));
+      return Boolean(blocked);
+    } catch {
+      return false;
+    }
+  },
+
+  /**
+   * Blokir IP secara manual oleh Admin Sekolah (anti-self-lockout & strict tenant-scoped).
+   */
+  async blockIp(params: {
+    tenantId: string;
+    ipAddress: string;
+    reason?: string;
+    durationHours?: number;
+    actorUserId?: string;
+    actorName?: string;
+    actorIp?: string;
+  }): Promise<{ blocked: boolean; message: string; item?: BlockedTenantIp }> {
+    const cleanIp = String(params.ipAddress || '').replace(/^::ffff:/i, '').trim();
+    if (!isValidIpAddress(cleanIp)) {
+      return { blocked: false, message: 'Format alamat IP tidak valid (gunakan IPv4 atau IPv6).' };
+    }
+    if (isLoopbackIp(cleanIp)) {
+      return { blocked: false, message: 'Alamat IP loopback server (127.0.0.1 / ::1) tidak dapat diblokir.' };
+    }
+    const cleanActorIp = String(params.actorIp || '').replace(/^::ffff:/i, '').trim();
+    if (cleanActorIp && cleanActorIp === cleanIp) {
+      return {
+        blocked: false,
+        message: 'Tidak dapat memblokir alamat IP Anda sendiri agar akses Admin tidak terkunci.',
+      };
+    }
+
+    const hours = Math.max(1, Math.min(24 * 30, Number(params.durationHours) || 24));
+    const ttlSeconds = hours * 3600;
+    const now = Date.now();
+    const blockedAt = new Date(now).toISOString();
+    const expiresAt = new Date(now + ttlSeconds * 1000).toISOString();
+    const reason = String(params.reason || 'Diblokir manual oleh Admin Sekolah').trim().slice(0, 200);
+    const blockedByName = String(params.actorName || 'Administrator').trim();
+
+    const item: BlockedTenantIp = {
+      ipAddress: cleanIp,
+      reason,
+      blockedAt,
+      expiresAt,
+      remainingMinutes: Math.max(1, Math.ceil(ttlSeconds / 60)),
+      blockedByName,
+    };
+
+    await cacheService.set(getBlockedIpFastKey(params.tenantId, cleanIp), 1, ttlSeconds);
+
+    try {
+      const idxKey = getBlockedIpIndexKey(params.tenantId);
+      const existing = (await cacheService.get<BlockedTenantIp[]>(idxKey)) || [];
+      const filtered = existing.filter(
+        (entry) => entry.ipAddress !== cleanIp && new Date(entry.expiresAt).getTime() > now
+      );
+      filtered.unshift(item);
+      await cacheService.set(idxKey, filtered.slice(0, MAX_BLOCKED_IPS_STORED), BLOCKED_IP_INDEX_TTL_SECONDS);
+    } catch {}
+
+    try {
+      await prisma.activityLog.create({
+        data: {
+          tenant_id: params.tenantId,
+          user_id: params.actorUserId || null,
+          action: 'IP_BLOCKED_BY_ADMIN',
+          entity: 'SECURITY',
+          metadata: JSON.stringify({
+            ip: cleanIp,
+            reason,
+            duration_hours: hours,
+            actor_name: blockedByName,
+          }),
+        },
+      });
+    } catch {}
+
+    return {
+      blocked: true,
+      message: `IP ${cleanIp} berhasil diblokir selama ${hours} jam.`,
+      item,
+    };
+  },
+
+  /**
+   * Cabut blokir IP manual oleh Admin Sekolah (strict tenant-scoped).
+   */
+  async unblockIp(params: {
+    tenantId: string;
+    ipAddress: string;
+    actorUserId?: string;
+    actorName?: string;
+  }): Promise<{ unblocked: boolean; message: string }> {
+    const cleanIp = String(params.ipAddress || '').replace(/^::ffff:/i, '').trim();
+    if (!cleanIp) {
+      return { unblocked: false, message: 'Alamat IP wajib diisi.' };
+    }
+
+    await cacheService.delete(getBlockedIpFastKey(params.tenantId, cleanIp));
+
+    try {
+      const idxKey = getBlockedIpIndexKey(params.tenantId);
+      const existing = (await cacheService.get<BlockedTenantIp[]>(idxKey)) || [];
+      const next = existing.filter((entry) => entry.ipAddress !== cleanIp);
+      await cacheService.set(idxKey, next, BLOCKED_IP_INDEX_TTL_SECONDS);
+    } catch {}
+
+    try {
+      await prisma.activityLog.create({
+        data: {
+          tenant_id: params.tenantId,
+          user_id: params.actorUserId || null,
+          action: 'IP_UNBLOCKED_BY_ADMIN',
+          entity: 'SECURITY',
+          metadata: JSON.stringify({
+            ip: cleanIp,
+            actor_name: params.actorName || 'Administrator',
+          }),
+        },
+      });
+    } catch {}
+
+    return {
+      unblocked: true,
+      message: `Blokir untuk IP ${cleanIp} berhasil dibuka.`,
+    };
+  },
+
+  /**
+   * Cek apakah access token JWT user sudah direvokasi oleh Force Logout Admin.
+   */
+  async isTokenRevokedByForceLogout(userId: string, tokenIatSeconds?: number): Promise<boolean> {
+    if (!userId || !tokenIatSeconds) return false;
+    try {
+      const revokedBefore = await cacheService.get<number>(getForceLogoutKey(userId));
+      if (!revokedBefore) return false;
+      return Number(tokenIatSeconds) <= Number(revokedBefore);
+    } catch {
+      return false;
+    }
+  },
+
+  /**
+   * Paksa logout pengguna tertentu di tenant sendiri (revoke semua RefreshToken + invalidate JWT aktif via Redis).
+   */
+  async forceLogoutUser(params: {
+    tenantId: string;
+    targetUserId: string;
+    actorUserId?: string;
+    actorName?: string;
+  }): Promise<{ revoked: boolean; message: string }> {
+    if (!params.targetUserId) {
+      return { revoked: false, message: 'ID pengguna wajib diisi.' };
+    }
+    if (params.actorUserId && params.actorUserId === params.targetUserId) {
+      return { revoked: false, message: 'Tidak dapat memaksa logout akun Anda sendiri dari sini.' };
+    }
+
+    const targetUser = await prisma.user.findFirst({
+      where: { id: params.targetUserId, tenant_id: params.tenantId },
+      select: {
+        id: true,
+        full_name: true,
+        email: true,
+        Role: { select: { name: true } },
+      },
+    });
+
+    if (!targetUser) {
+      return { revoked: false, message: 'Pengguna tidak ditemukan di lingkungan sekolah Anda.' };
+    }
+    if (String(targetUser.Role?.name || '').toUpperCase() === 'SUPERADMIN') {
+      return { revoked: false, message: 'Tidak dapat memaksa logout akun SUPERADMIN.' };
+    }
+
+    // 1. Revoke semua refresh token aktif di database
+    await refreshTokenService.revokeAllByUserId(targetUser.id);
+
+    // 2. Tandai batas waktu force-logout di Redis agar JWT aktif langsung ditolak di authMiddleware
+    const cutoffSeconds = Math.floor(Date.now() / 1000);
+    await cacheService.set(getForceLogoutKey(targetUser.id), cutoffSeconds, FORCE_LOGOUT_TTL_SECONDS);
+
+    // 3. Catat audit keamanan permanen
+    try {
+      await prisma.activityLog.create({
+        data: {
+          tenant_id: params.tenantId,
+          user_id: params.actorUserId || null,
+          action: 'USER_FORCE_LOGOUT_BY_ADMIN',
+          entity: 'AUTH',
+          entity_id: targetUser.id,
+          metadata: JSON.stringify({
+            email: targetUser.email,
+            target_name: targetUser.full_name,
+            target_role: targetUser.Role?.name || '-',
+            actor_name: params.actorName || 'Administrator',
+          }),
+        },
+      });
+    } catch {}
+
+    return {
+      revoked: true,
+      message: `Semua sesi aktif milik ${targetUser.full_name} (${targetUser.email}) berhasil dihentikan paksa.`,
+    };
+  },
+
+  /**
+   * Ambil daftar sesi pengguna aktif (gabungan RefreshToken aktif + aktivitas 15 menit terakhir).
+   */
+  async getActiveSessions(tenantId: string): Promise<ActiveTenantSession[]> {
+    const now = new Date();
+    const onlineCutoff = new Date(Date.now() - 15 * 60 * 1000);
+
+    const [activeTokens, recentActivities] = await Promise.all([
+      prisma.refreshToken.findMany({
+        where: {
+          tenant_id: tenantId,
+          revoked_at: null,
+          expires_at: { gt: now },
+        },
+        orderBy: { created_at: 'desc' },
+        take: 150,
+        include: {
+          User: {
+            select: {
+              id: true,
+              full_name: true,
+              email: true,
+              Role: { select: { name: true } },
+            },
+          },
+        },
+      }),
+      prisma.activityLog.findMany({
+        where: {
+          tenant_id: tenantId,
+          created_at: { gte: onlineCutoff },
+          user_id: { not: null },
+        },
+        orderBy: { created_at: 'desc' },
+        take: 120,
+        include: {
+          User: {
+            select: {
+              id: true,
+              full_name: true,
+              email: true,
+              Role: { select: { name: true } },
+            },
+          },
+        },
+      }),
+    ]);
+
+    const sessionMap = new Map<string, ActiveTenantSession>();
+
+    for (const token of activeTokens) {
+      if (!token.User) continue;
+      const existing = sessionMap.get(token.user_id);
+      if (existing) {
+        existing.sessionCount += 1;
+        if (!existing.deviceHint && token.device_hint) {
+          existing.deviceHint = token.device_hint;
+        }
+      } else {
+        sessionMap.set(token.user_id, {
+          userId: token.user_id,
+          fullName: token.User.full_name || 'Pengguna',
+          email: token.User.email || '-',
+          roleName: token.User.Role?.name || 'Pengguna',
+          deviceHint: token.device_hint || 'Web / Mobile App',
+          sessionCount: 1,
+          lastActivityAt: token.created_at.toISOString(),
+          isOnlineNow: token.created_at >= onlineCutoff,
+        });
+      }
+    }
+
+    for (const log of recentActivities) {
+      if (!log.user_id || !log.User) continue;
+      const existing = sessionMap.get(log.user_id);
+      if (existing) {
+        existing.isOnlineNow = true;
+        if (new Date(log.created_at).getTime() > new Date(existing.lastActivityAt).getTime()) {
+          existing.lastActivityAt = log.created_at.toISOString();
+        }
+      } else {
+        sessionMap.set(log.user_id, {
+          userId: log.user_id,
+          fullName: log.User.full_name || 'Pengguna',
+          email: log.User.email || '-',
+          roleName: log.User.Role?.name || 'Pengguna',
+          deviceHint: 'Sesi Aktif',
+          sessionCount: 1,
+          lastActivityAt: log.created_at.toISOString(),
+          isOnlineNow: true,
+        });
+      }
+    }
+
+    return Array.from(sessionMap.values())
+      .sort((a, b) => {
+        if (a.isOnlineNow !== b.isOnlineNow) return a.isOnlineNow ? -1 : 1;
+        return new Date(b.lastActivityAt).getTime() - new Date(a.lastActivityAt).getTime();
+      })
+      .slice(0, 50);
+  },
+
+  /**
    * Ambil ringkasan lengkap Security Center khusus untuk Admin Tenant Sekolah.
    */
   async getSecurityOverview(tenantId: string) {
@@ -171,9 +552,38 @@ export const tenantSecurityService = {
       cacheService.set(idxKey, activeLockouts, ACTIVE_LOCKOUT_TTL_SECONDS).catch(() => {});
     }
 
-    // 2. Historical security logs (tenant-scoped strictly)
-    const securityActions = ['LOGIN_FAILED', 'LOGIN_LOCKED', 'LOGIN_UNLOCKED_BY_ADMIN', 'LOGIN_ERROR'];
-    const [failed24h, locked24h, failed7d, recentRaw] = await Promise.all([
+    // 2. Manual blocked IPs (verified live against Redis TTL)
+    const blockedIdxKey = getBlockedIpIndexKey(tenantId);
+    const rawBlocked = (await cacheService.get<BlockedTenantIp[]>(blockedIdxKey)) || [];
+    const blockedIps: BlockedTenantIp[] = [];
+
+    for (const item of rawBlocked) {
+      const expMs = new Date(item.expiresAt).getTime();
+      if (expMs <= now) continue;
+      const stillBlocked = await cacheService.get<number | boolean>(getBlockedIpFastKey(tenantId, item.ipAddress));
+      if (stillBlocked) {
+        blockedIps.push({
+          ...item,
+          remainingMinutes: Math.max(1, Math.ceil((expMs - now) / 60000)),
+        });
+      }
+    }
+
+    if (blockedIps.length !== rawBlocked.length) {
+      cacheService.set(blockedIdxKey, blockedIps, BLOCKED_IP_INDEX_TTL_SECONDS).catch(() => {});
+    }
+
+    // 3. Historical security logs + active sessions (tenant-scoped strictly)
+    const securityActions = [
+      'LOGIN_FAILED',
+      'LOGIN_LOCKED',
+      'LOGIN_UNLOCKED_BY_ADMIN',
+      'LOGIN_ERROR',
+      'IP_BLOCKED_BY_ADMIN',
+      'IP_UNBLOCKED_BY_ADMIN',
+      'USER_FORCE_LOGOUT_BY_ADMIN',
+    ];
+    const [failed24h, locked24h, failed7d, recentRaw, activeSessions] = await Promise.all([
       prisma.activityLog.count({
         where: { tenant_id: tenantId, action: 'LOGIN_FAILED', created_at: { gte: since24h } },
       }),
@@ -186,16 +596,20 @@ export const tenantSecurityService = {
       prisma.activityLog.findMany({
         where: { tenant_id: tenantId, action: { in: securityActions } },
         orderBy: { created_at: 'desc' },
-        take: 60,
+        take: 100,
         include: {
           User: { select: { id: true, full_name: true, email: true } },
         },
       }),
+      this.getActiveSessions(tenantId),
     ]);
 
     const ipSet = new Set<string>();
     for (const l of activeLockouts) {
       if (l.ipAddress && l.ipAddress !== 'unknown') ipSet.add(l.ipAddress);
+    }
+    for (const b of blockedIps) {
+      if (b.ipAddress && b.ipAddress !== 'unknown') ipSet.add(b.ipAddress);
     }
 
     const recentEvents = recentRaw.map((row: any) => {
@@ -207,7 +621,9 @@ export const tenantSecurityService = {
       const ip = String(meta.ip || meta.request_ip || '-');
       if (ip !== '-' && ip !== 'unknown') ipSet.add(ip);
 
-      const identifier = String(meta.email || meta.masked_identifier || row.User?.email || '-');
+      const identifier = String(
+        meta.email || meta.target_name || meta.masked_identifier || row.User?.email || '-'
+      );
       return {
         id: row.id,
         action: row.action,
@@ -217,13 +633,15 @@ export const tenantSecurityService = {
         domain: String(meta.domain || '-'),
         reason: String(meta.reason || (row.action === 'LOGIN_LOCKED' ? 'BRUTE_FORCE_LOCKOUT_15M' : row.action)),
         attempts: meta.attempts ? Number(meta.attempts) : undefined,
-        actorName: row.User?.full_name || null,
+        actorName: meta.actor_name || row.User?.full_name || null,
       };
     });
 
     return {
       summary: {
         activeLockoutsCount: activeLockouts.length,
+        blockedIpsCount: blockedIps.length,
+        activeSessionsCount: activeSessions.length,
         failed24h,
         locked24h,
         incidents7d: failed7d,
@@ -237,6 +655,8 @@ export const tenantSecurityService = {
         cloudflareRealIpEnabled: true,
       },
       activeLockouts,
+      blockedIps,
+      activeSessions,
       recentEvents,
     };
   },

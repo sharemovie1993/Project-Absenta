@@ -99,11 +99,33 @@ export interface TenantSecurityEvent {
   actorName: string | null;
 }
 
+export interface TenantBlockedIp {
+  ipAddress: string;
+  reason: string;
+  blockedAt: string;
+  expiresAt: string;
+  remainingMinutes: number;
+  blockedByName: string;
+}
+
+export interface TenantActiveSession {
+  userId: string;
+  fullName: string;
+  email: string;
+  roleName: string;
+  deviceHint: string;
+  sessionCount: number;
+  lastActivityAt: string;
+  isOnlineNow: boolean;
+}
+
 export interface TenantSecurityCenterResponse {
   success: boolean;
   data: {
     summary: {
       activeLockoutsCount: number;
+      blockedIpsCount: number;
+      activeSessionsCount: number;
       failed24h: number;
       locked24h: number;
       incidents7d: number;
@@ -117,6 +139,8 @@ export interface TenantSecurityCenterResponse {
       cloudflareRealIpEnabled: boolean;
     };
     activeLockouts: TenantActiveLockout[];
+    blockedIps: TenantBlockedIp[];
+    activeSessions: TenantActiveSession[];
     recentEvents: TenantSecurityEvent[];
   };
 }
@@ -130,5 +154,31 @@ export const unlockTenantLoginLockout = async (
 ): Promise<{ success: boolean; message: string }> => {
   return requestWithFallback('post', '/activity-logs/security-center/unlock', {
     data: { lockoutKey },
+  });
+};
+
+export const blockTenantIp = async (payload: {
+  ipAddress: string;
+  reason?: string;
+  durationHours?: number;
+}): Promise<{ success: boolean; message: string; data?: TenantBlockedIp }> => {
+  return requestWithFallback('post', '/activity-logs/security-center/block-ip', {
+    data: payload,
+  });
+};
+
+export const unblockTenantIp = async (
+  ipAddress: string
+): Promise<{ success: boolean; message: string }> => {
+  return requestWithFallback('post', '/activity-logs/security-center/unblock-ip', {
+    data: { ipAddress },
+  });
+};
+
+export const forceLogoutTenantUser = async (
+  userId: string
+): Promise<{ success: boolean; message: string }> => {
+  return requestWithFallback('post', '/activity-logs/security-center/force-logout', {
+    data: { userId },
   });
 };

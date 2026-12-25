@@ -1,6 +1,7 @@
 import { UserPayload } from '../types/fastify';
 import { isSystemSuperAdmin } from '../utils/rbac';
 import { appendLog } from '../utils/logger';
+import { tenantSecurityService } from '../modules/activity/services/tenant-security.service';
 
 // List of endpoints that don't require authentication
 const PUBLIC_ENDPOINTS = [
@@ -106,6 +107,19 @@ export async function authMiddleware(
           tenant_id: (payload as any).tenant_id || payload.tenantId,
           roleName: normalizedRole
         };
+
+        // Cek Force Logout Admin (SSOT): tolak JWT yang terbit sebelum waktu paksa logout
+        const tokenIat = Number((payload as any).iat || 0);
+        if (normalizedUser.id && tokenIat > 0) {
+          const revoked = await tenantSecurityService.isTokenRevokedByForceLogout(normalizedUser.id, tokenIat);
+          if (revoked) {
+            return reply.status(401).send({
+              code: 'SESSION_REVOKED',
+              message: 'Sesi Anda telah dihentikan oleh Administrator Sekolah. Silakan login kembali.',
+            });
+          }
+        }
+
         request.user = normalizedUser;
         request.tenantId = normalizedUser.tenantId;
       }
