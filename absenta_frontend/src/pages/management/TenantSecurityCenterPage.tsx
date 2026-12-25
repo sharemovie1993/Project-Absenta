@@ -29,6 +29,7 @@ import {
 type ActionFilter =
   | 'all'
   | 'LOGIN_LOCKED'
+  | 'PASSWORD_SPRAY_BLOCKED'
   | 'LOGIN_FAILED'
   | 'LOGIN_UNLOCKED_BY_ADMIN'
   | 'IP_BLOCKED_BY_ADMIN'
@@ -41,6 +42,11 @@ function getEventBadge(action: string) {
       return {
         label: 'Brute-Force Diblokir (15m)',
         cls: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30',
+      };
+    case 'PASSWORD_SPRAY_BLOCKED':
+      return {
+        label: 'Auto-Block Spraying (24j)',
+        cls: 'bg-red-100 text-red-800 border-red-300 dark:bg-red-500/20 dark:text-red-300 dark:border-red-500/40',
       };
     case 'LOGIN_FAILED':
       return {
@@ -654,6 +660,7 @@ export function TenantSecurityCenterPage() {
             >
               <option value="all">Semua Insiden</option>
               <option value="LOGIN_LOCKED">Brute-Force Diblokir (15m)</option>
+              <option value="PASSWORD_SPRAY_BLOCKED">Auto-Block Spraying (24j)</option>
               <option value="LOGIN_FAILED">Login Gagal</option>
               <option value="LOGIN_UNLOCKED_BY_ADMIN">Dibuka oleh Admin</option>
               <option value="IP_BLOCKED_BY_ADMIN">IP Diblokir Admin</option>

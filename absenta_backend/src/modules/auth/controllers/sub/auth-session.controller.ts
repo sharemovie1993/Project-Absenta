@@ -34,10 +34,12 @@ function maskLoginIdentifier(raw: string): string {
 }
 
 function reportTenantLockoutToLicenseServer(params: {
+  action?: 'TENANT_LOGIN_LOCKED' | 'TENANT_PASSWORD_SPRAY_BLOCKED';
   ipAddress: string;
   identifier: string;
   domain: string;
   attempts: number;
+  detail?: string;
 }): void {
   const licenseServerUrl = (process.env.LICENSE_SERVER_URL || 'https://api.absenta.id').replace(/\/+$/, '');
   const maskedTarget = maskLoginIdentifier(params.identifier);
@@ -61,12 +63,15 @@ function reportTenantLockoutToLicenseServer(params: {
         method: 'POST',
         headers,
         body: JSON.stringify({
+          action: params.action || 'TENANT_LOGIN_LOCKED',
           ipAddress: params.ipAddress,
           target: maskedTarget,
           domain: params.domain,
           schoolName: params.domain || undefined,
           attempts: params.attempts,
-          detail: `${params.domain ? `${params.domain} • ` : ''}Akun ${maskedTarget} terkunci 15m (${params.attempts}x gagal)`,
+          detail:
+            params.detail ||
+            `${params.domain ? `${params.domain} • ` : ''}Akun ${maskedTarget} terkunci 15m (${params.attempts}x gagal)`,
         }),
         signal: AbortSignal.timeout(3000),
       });
@@ -462,10 +467,13 @@ export const authSessionController = {
         });
       } catch {}
 
-      // Login berhasil -> bersihkan penghitung percobaan gagal
+      // Login berhasil -> bersihkan penghitung percobaan gagal & tandai IP sebagai Trusted NAT IP (2 jam)
+      const unlockTenantId = String(resolvedTenantId || (user as any)?.tenant_id || (user as any)?.tenantId || '');
+      if (unlockTenantId && unlockTenantId !== 'system') {
+        tenantSecurityService.markIpTrustedForTenant(unlockTenantId, clientIp).catch(() => {});
+      }
       if (lockoutKey) {
         cacheService.delete(lockoutKey).catch(() => {});
-        const unlockTenantId = String(resolvedTenantId || (user as any)?.tenant_id || (user as any)?.tenantId || '');
         if (unlockTenantId && unlockTenantId !== 'system') {
           tenantSecurityService.removeLockoutFromIndex(unlockTenantId, lockoutKey).catch(() => {});
         }
@@ -489,12 +497,30 @@ export const authSessionController = {
           const prevFails = Number((await cacheService.get<number>(lockoutKey)) || 0);
           const nextFails = prevFails + 1;
           await cacheService.set(lockoutKey, nextFails, LOCKOUT_TTL_SECONDS);
+
+          const rawHostReport = request.headers['x-forwarded-host'] || request.headers['host'] || '';
+          const domainReport =
+            (typeof logDomain === 'string' && logDomain) ||
+            (rawHostReport ? String(rawHostReport).toLowerCase().split(':')[0] : '');
+
+          const matchedTenant = domainReport
+            ? await prisma.tenant
+                .findFirst({
+                  where: {
+                    OR: [
+                      { custom_domain: domainReport },
+                      { subdomain: domainReport },
+                      { subdomain: domainReport.split('.')[0] },
+                    ],
+                  },
+                  select: { id: true },
+                })
+                .catch(() => null)
+            : null;
+
           if (nextFails === MAX_LOGIN_FAILURES) {
-            const rawHostReport = request.headers['x-forwarded-host'] || request.headers['host'] || '';
-            const domainReport =
-              (typeof logDomain === 'string' && logDomain) ||
-              (rawHostReport ? String(rawHostReport).toLowerCase().split(':')[0] : '');
             reportTenantLockoutToLicenseServer({
+              action: 'TENANT_LOGIN_LOCKED',
               ipAddress: clientIp,
               identifier: rawEmailIdentifier,
               domain: domainReport,
@@ -502,16 +528,6 @@ export const authSessionController = {
             });
             // Catat juga ke Security Center Tenant Sekolah agar Admin Sekolah bisa memantau & membuka kunci
             try {
-              const matchedTenant = await prisma.tenant.findFirst({
-                where: {
-                  OR: [
-                    { custom_domain: domainReport },
-                    { subdomain: domainReport },
-                    { subdomain: domainReport.split('.')[0] },
-                  ],
-                },
-                select: { id: true },
-              });
               if (matchedTenant?.id) {
                 await tenantSecurityService.recordLockout({
                   tenantId: matchedTenant.id,
@@ -524,6 +540,26 @@ export const authSessionController = {
                 });
               }
             } catch {}
+          }
+
+          // Deteksi & Auto-Block Password Spraying (NAT-Safe: hanya blokir IP asing tanpa login sukses)
+          if (matchedTenant?.id && rawEmailIdentifier) {
+            const sprayResult = await tenantSecurityService.trackFailedLoginForPasswordSpray({
+              tenantId: matchedTenant.id,
+              ipAddress: clientIp,
+              identifier: rawEmailIdentifier,
+              domain: domainReport,
+            });
+            if (sprayResult.autoBlocked) {
+              reportTenantLockoutToLicenseServer({
+                action: 'TENANT_PASSWORD_SPRAY_BLOCKED',
+                ipAddress: clientIp,
+                identifier: `${sprayResult.fakeCount} akun fiktif`,
+                domain: domainReport,
+                attempts: sprayResult.distinctCount,
+                detail: `${domainReport ? `${domainReport} • ` : ''}${sprayResult.reason || 'Auto-Block Password Spraying (24j)'}`,
+              });
+            }
           }
         } catch {}
       }

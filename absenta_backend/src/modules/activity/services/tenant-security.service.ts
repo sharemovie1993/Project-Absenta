@@ -39,6 +39,11 @@ const MAX_LOCKOUTS_STORED = 100;
 const MAX_BLOCKED_IPS_STORED = 200;
 const BLOCKED_IP_INDEX_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 hari
 const FORCE_LOGOUT_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 hari (menyamai max refresh/JWT lifecycle)
+const TRUSTED_IP_TTL_SECONDS = 2 * 60 * 60; // 2 jam (sinyal IP NAT sekolah aktif yang pernah login sukses)
+const SPRAY_WINDOW_TTL_SECONDS = 10 * 60; // 10 menit jendela deteksi password spraying
+const SPRAY_NONEXISTENT_THRESHOLD = 5; // 5+ akun fiktif berbeda dari IP asing tanpa login sukses -> auto-block
+const SPRAY_TOTAL_DISTINCT_THRESHOLD = 12; // 12+ akun berbeda gagal dari IP asing tanpa login sukses -> auto-block
+const SPRAY_AUTO_BLOCK_HOURS = 24;
 
 const IPV4_REGEX = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 const IPV6_REGEX = /^[0-9a-fA-F:]+$/;
@@ -57,6 +62,14 @@ function getBlockedIpFastKey(tenantId: string, ipAddress: string): string {
 
 function getForceLogoutKey(userId: string): string {
   return `security:force_logout_before:${userId}`;
+}
+
+function getTrustedIpKey(tenantId: string, ipAddress: string): string {
+  return `security:trusted_ip:${tenantId}:${ipAddress}`;
+}
+
+function getSprayTrackerKey(tenantId: string, ipAddress: string): string {
+  return `security:spray:${tenantId}:${ipAddress}`;
 }
 
 export function extractClientIp(request: any): string {
@@ -79,6 +92,18 @@ function isValidIpAddress(ip: string): boolean {
 function isLoopbackIp(ip: string): boolean {
   const clean = ip.replace(/^::ffff:/i, '').trim().toLowerCase();
   return clean === '127.0.0.1' || clean === '::1' || clean === 'localhost';
+}
+
+function isPrivateOrLocalIp(ip: string): boolean {
+  const clean = ip.replace(/^::ffff:/i, '').trim().toLowerCase();
+  if (!clean || clean === 'unknown') return true;
+  if (isLoopbackIp(clean)) return true;
+  if (/^10\./.test(clean)) return true;
+  if (/^192\.168\./.test(clean)) return true;
+  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(clean)) return true;
+  if (/^100\.(6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\./.test(clean)) return true; // RFC 6598 CGNAT
+  if (clean.startsWith('fc') || clean.startsWith('fd') || clean.startsWith('fe80:')) return true;
+  return false;
 }
 
 export function maskSecurityIdentifier(raw: string): string {
@@ -201,6 +226,154 @@ export const tenantSecurityService = {
       unlocked: true,
       message: `Kunci login untuk ${target.maskedIdentifier} (${target.ipAddress}) berhasil dibuka.`,
     };
+  },
+
+  /**
+   * Tandai IP sebagai "Trusted NAT IP" selama 2 jam setelah ada login sukses di tenant ini.
+   * Melindungi Wi-Fi sekolah / CGNAT (1 IP publik dipakai bersama ratusan guru/siswa)
+   * agar TIDAK PERNAH terkena auto-block password spraying akibat salah ketik massal.
+   */
+  async markIpTrustedForTenant(tenantId: string, ipAddress: string): Promise<void> {
+    if (!tenantId || tenantId === 'system' || !ipAddress || ipAddress === 'unknown') return;
+    const cleanIp = ipAddress.replace(/^::ffff:/i, '').trim();
+    if (!cleanIp || isPrivateOrLocalIp(cleanIp)) return;
+    try {
+      await cacheService.set(getTrustedIpKey(tenantId, cleanIp), 1, TRUSTED_IP_TTL_SECONDS);
+    } catch {}
+  },
+
+  /**
+   * Deteksi & Auto-Block Password Spraying secara NAT-Safe:
+   * - IP privat/LAN/loopback TIDAK PERNAH di-auto-block.
+   * - IP publik yang memiliki login sukses dalam 2 jam terakhir (Wi-Fi NAT sekolah) TIDAK PERNAH di-auto-block.
+   * - Hanya memblokir IP asing tanpa login sukses yang mencoba >= 5 akun fiktif berbeda (atau >= 12 akun berbeda)
+   *   dalam jendela 10 menit. Menggunakan SSOT blocklist yang sama sehingga muncul di Security Center + bisa Unblock 1 klik.
+   */
+  async trackFailedLoginForPasswordSpray(params: {
+    tenantId: string;
+    ipAddress: string;
+    identifier: string;
+    domain: string;
+  }): Promise<{ autoBlocked: boolean; distinctCount: number; fakeCount: number; reason?: string }> {
+    const { tenantId, domain } = params;
+    const cleanIp = String(params.ipAddress || '').replace(/^::ffff:/i, '').trim();
+    const cleanId = String(params.identifier || '').trim().toLowerCase();
+
+    if (!tenantId || tenantId === 'system' || !cleanId || !isValidIpAddress(cleanIp)) {
+      return { autoBlocked: false, distinctCount: 0, fakeCount: 0 };
+    }
+    // 1. Jangan pernah auto-block jaringan lokal / LAN / loopback
+    if (isPrivateOrLocalIp(cleanIp)) {
+      return { autoBlocked: false, distinctCount: 0, fakeCount: 0 };
+    }
+    // 2. Jika IP sudah diblokir, tidak perlu proses ulang
+    if (await this.isIpBlockedForTenant(tenantId, cleanIp)) {
+      return { autoBlocked: false, distinctCount: 0, fakeCount: 0 };
+    }
+    // 3. NAT-Safety Gate: Jika IP ini baru saja digunakan login sukses oleh guru/siswa/admin sekolah,
+    //    perlakukan sebagai NAT sekolah yang sah -> jangan pernah auto-block seluruh IP!
+    try {
+      const isTrustedNat = await cacheService.get<number | boolean>(getTrustedIpKey(tenantId, cleanIp));
+      if (isTrustedNat) {
+        return { autoBlocked: false, distinctCount: 0, fakeCount: 0 };
+      }
+    } catch {}
+
+    // 4. Cek apakah akun/identifier benar-benar terdaftar di sekolah ini
+    let accountExists = false;
+    try {
+      const [u, g, s] = await Promise.all([
+        prisma.user.findFirst({ where: { tenant_id: tenantId, email: cleanId }, select: { id: true } }),
+        !cleanId.includes('@')
+          ? prisma.guru.findFirst({ where: { tenant_id: tenantId, nip: cleanId }, select: { id: true } }).catch(() => null)
+          : Promise.resolve(null),
+        !cleanId.includes('@')
+          ? prisma.siswa
+              .findFirst({ where: { tenant_id: tenantId, OR: [{ nisn: cleanId }, { nis: cleanId }] }, select: { id: true } })
+              .catch(() => null)
+          : Promise.resolve(null),
+      ]);
+      accountExists = Boolean(u || g || s);
+    } catch {
+      accountExists = true; // fail-safe: jangan anggap fiktif jika DB error
+    }
+
+    // 5. Catat identifier unik di Redis (jendela 10 menit)
+    const trackerKey = getSprayTrackerKey(tenantId, cleanIp);
+    let state = { fakeIds: [] as string[], allIds: [] as string[] };
+    try {
+      const cached = await cacheService.get<{ fakeIds?: string[]; allIds?: string[] }>(trackerKey);
+      if (cached) {
+        state = {
+          fakeIds: Array.isArray(cached.fakeIds) ? cached.fakeIds : [],
+          allIds: Array.isArray(cached.allIds) ? cached.allIds : [],
+        };
+      }
+      if (!state.allIds.includes(cleanId)) state.allIds.push(cleanId);
+      if (!accountExists && !state.fakeIds.includes(cleanId)) state.fakeIds.push(cleanId);
+      await cacheService.set(trackerKey, state, SPRAY_WINDOW_TTL_SECONDS);
+    } catch {
+      return { autoBlocked: false, distinctCount: 0, fakeCount: 0 };
+    }
+
+    const fakeCount = state.fakeIds.length;
+    const distinctCount = state.allIds.length;
+
+    const triggeredByFake = fakeCount >= SPRAY_NONEXISTENT_THRESHOLD;
+    const triggeredByTotal = distinctCount >= SPRAY_TOTAL_DISTINCT_THRESHOLD;
+    if (!triggeredByFake && !triggeredByTotal) {
+      return { autoBlocked: false, distinctCount, fakeCount };
+    }
+
+    const reason = triggeredByFake
+      ? `Auto-Block Password Spraying (${fakeCount} akun fiktif berbeda dalam 10 menit)`
+      : `Auto-Block Password Spraying (${distinctCount} akun berbeda gagal dalam 10 menit)`;
+
+    // 6. Blokir IP via SSOT blocklist (24 jam) + hapus tracker
+    const ttlSeconds = SPRAY_AUTO_BLOCK_HOURS * 3600;
+    const now = Date.now();
+    const item: BlockedTenantIp = {
+      ipAddress: cleanIp,
+      reason,
+      blockedAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + ttlSeconds * 1000).toISOString(),
+      remainingMinutes: Math.max(1, Math.ceil(ttlSeconds / 60)),
+      blockedByName: 'Auto-Guard (Anti Spray)',
+    };
+
+    try {
+      await cacheService.set(getBlockedIpFastKey(tenantId, cleanIp), 1, ttlSeconds);
+      const idxKey = getBlockedIpIndexKey(tenantId);
+      const existing = (await cacheService.get<BlockedTenantIp[]>(idxKey)) || [];
+      const filtered = existing.filter(
+        (entry) => entry.ipAddress !== cleanIp && new Date(entry.expiresAt).getTime() > now
+      );
+      filtered.unshift(item);
+      await cacheService.set(idxKey, filtered.slice(0, MAX_BLOCKED_IPS_STORED), BLOCKED_IP_INDEX_TTL_SECONDS);
+      await cacheService.delete(trackerKey);
+    } catch {}
+
+    // 7. Simpan log insiden permanen di Security Center Sekolah
+    try {
+      await prisma.activityLog.create({
+        data: {
+          tenant_id: tenantId,
+          action: 'PASSWORD_SPRAY_BLOCKED',
+          entity: 'SECURITY',
+          metadata: JSON.stringify({
+            ip: cleanIp,
+            email: `${fakeCount} akun fiktif / ${distinctCount} akun unik`,
+            domain,
+            reason,
+            duration_hours: SPRAY_AUTO_BLOCK_HOURS,
+            actor_name: 'Auto-Guard (Anti Spray)',
+            sample_targets: state.fakeIds.slice(0, 5),
+          }),
+        },
+      });
+    } catch {}
+
+    return { autoBlocked: true, distinctCount, fakeCount, reason };
   },
 
   /**
@@ -577,6 +750,7 @@ export const tenantSecurityService = {
     const securityActions = [
       'LOGIN_FAILED',
       'LOGIN_LOCKED',
+      'PASSWORD_SPRAY_BLOCKED',
       'LOGIN_UNLOCKED_BY_ADMIN',
       'LOGIN_ERROR',
       'IP_BLOCKED_BY_ADMIN',
@@ -588,10 +762,10 @@ export const tenantSecurityService = {
         where: { tenant_id: tenantId, action: 'LOGIN_FAILED', created_at: { gte: since24h } },
       }),
       prisma.activityLog.count({
-        where: { tenant_id: tenantId, action: 'LOGIN_LOCKED', created_at: { gte: since24h } },
+        where: { tenant_id: tenantId, action: { in: ['LOGIN_LOCKED', 'PASSWORD_SPRAY_BLOCKED'] }, created_at: { gte: since24h } },
       }),
       prisma.activityLog.count({
-        where: { tenant_id: tenantId, action: { in: ['LOGIN_FAILED', 'LOGIN_LOCKED'] }, created_at: { gte: since7d } },
+        where: { tenant_id: tenantId, action: { in: ['LOGIN_FAILED', 'LOGIN_LOCKED', 'PASSWORD_SPRAY_BLOCKED'] }, created_at: { gte: since7d } },
       }),
       prisma.activityLog.findMany({
         where: { tenant_id: tenantId, action: { in: securityActions } },
