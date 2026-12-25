@@ -2,6 +2,7 @@ import { prisma } from '@/utils/prisma';
 import { StrukturOrganisasiService } from '@/modules/academic/struktur-organisasi/services/struktur-organisasi.service';
 import type { PublicPpidDocument, PublicWave4Ecosystem } from '../../types/public-portal.types';
 import { getPublicCache, setPublicCache } from './public-portal-cache.helper';
+import { maskPublicNip } from './public-portal-privacy.helper';
 
 export class PublicPortalEcosystemService {
   /**
@@ -199,7 +200,7 @@ export class PublicPortalEcosystemService {
         jabatan_kode: oa.Position.code,
         jabatan_nama: jabatanNama,
         nama_pejabat: namaPejabat,
-        nip: oa.User?.Guru?.nip || null,
+        nip: maskPublicNip(oa.User?.Guru?.nip),
         foto: oa.User?.Guru?.foto || null,
         unit_label:
           oa.Position.code === 'KEPALA_SEKOLAH'
@@ -215,7 +216,7 @@ export class PublicPortalEcosystemService {
         jabatan_kode: 'KEPALA_SEKOLAH',
         jabatan_nama: 'Kepala Sekolah',
         nama_pejabat: sekolahRaw.kepala_sekolah,
-        nip: sekolahRaw.nip_kepala || null,
+        nip: maskPublicNip(sekolahRaw.nip_kepala),
         foto: null,
         unit_label: 'Pimpinan Tertinggi Satuan Pendidikan',
         urutan: 1,
@@ -230,7 +231,7 @@ export class PublicPortalEcosystemService {
             jabatan_kode: 'STRUKTURAL',
             jabatan_nama: g.jabatan || 'Pejabat Struktural',
             nama_pejabat: g.nama_guru,
-            nip: g.nip,
+            nip: maskPublicNip(g.nip),
             foto: g.foto,
             unit_label:
               g.jenis_ptk === 'TENAGA_KEPENDIDIKAN'

@@ -1,4 +1,5 @@
 import { prisma } from '@/utils/prisma';
+import { maskPublicNip, maskPublicNipOrDash } from './public-portal-privacy.helper';
 import type {
   PublicCalendarAndEkskul,
   PublicStaffMember,
@@ -112,7 +113,7 @@ export class PublicPortalAcademicService {
     const staff: PublicStaffMember[] = gurus.map((g) => ({
       id: g.id,
       nama_guru: g.nama_guru,
-      nip: g.nip,
+      nip: maskPublicNip(g.nip),
       foto: g.foto,
       jenis_kelamin: g.jenis_kelamin,
       jabatan: g.jabatan,
@@ -360,9 +361,9 @@ export class PublicPortalAcademicService {
       },
       signers: {
         kepsek_nama: kepsekNama,
-        kepsek_nip: kepsekNip,
+        kepsek_nip: maskPublicNipOrDash(kepsekNip),
         waka_kurikulum_nama: wakaNama,
-        waka_kurikulum_nip: wakaNip,
+        waka_kurikulum_nip: maskPublicNipOrDash(wakaNip),
         kota: sekolah?.kota || 'Purwakarta',
       },
       p5_projects: p5Raw.map((p, idx) => ({

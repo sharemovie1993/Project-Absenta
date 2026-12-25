@@ -1,6 +1,7 @@
 import { prisma } from '@/utils/prisma';
 import type { PublicSchoolProfile, PublicLivePulse } from '../../types/public-portal.types';
 import { getPublicCache, setPublicCache } from './public-portal-cache.helper';
+import { maskPublicNip } from './public-portal-privacy.helper';
 
 export class PublicPortalProfileService {
   /**
@@ -177,7 +178,7 @@ export class PublicPortalProfileService {
       email: sekolah?.email || null,
       website: sekolah?.website || null,
       kepala_sekolah: realKepsekName,
-      nip_kepala: realKepsekNip,
+      nip_kepala: maskPublicNip(realKepsekNip),
       logo_url: sekolah?.logo_url || tenant.logo_url || null,
       tahun_berdiri: sekolah?.tahun_berdiri || null,
       subdomain: tenant.subdomain,
