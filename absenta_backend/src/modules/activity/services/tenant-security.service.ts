@@ -429,6 +429,19 @@ export const tenantSecurityService = {
         });
       } catch {}
 
+      // 1b. Kirim juga Push Notification Android (FCM) jika user punya perangkat terdaftar
+      try {
+        const { fcmService } = await import('@/modules/notification/services/fcm.service');
+        fcmService
+          .sendToUser(
+            userId,
+            'Peringatan Keamanan Login Absenta',
+            `Login dari IP/Perangkat Baru: ${deviceLabel} (${cleanIp} • ${locationLabel})`,
+            { url: '/dashboard', type: 'SECURITY_NEW_LOGIN' }
+          )
+          .catch(() => {});
+      } catch {}
+
       // 2. Cek apakah WA Alert diaktifkan untuk tenant ini + cooldown 15m
       const alertEnabled = await this.isNewLoginWaAlertEnabled(tenantId);
       if (!alertEnabled) return;

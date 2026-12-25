@@ -27,6 +27,7 @@ import { LogService } from './utils/LogService';
 import { loadActiveSystemConfig } from './services/systemConfig';
 import { isCapacitorApp } from './services/serverConfig';
 import { initOtaUpdateLifecycle } from './services/otaUpdateService';
+import { initMobilePushNotifications } from './services/pushNotificationService';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { AttendanceErrorBoundary } from './components/attendance/AttendanceErrorBoundary';
 import ScrollToTop from './components/common/ScrollToTop';
@@ -326,6 +327,13 @@ function App() {
       }
     }
   }, []);
+
+  // Inisialisasi Capacitor Push Notification (FCM) otomatis setelah user terautentikasi
+  useEffect(() => {
+    if (isAuthenticated && user?.id) {
+      initMobilePushNotifications(user.id).catch(() => {});
+    }
+  }, [isAuthenticated, user?.id]);
 
   // ⚡ Non-blocking Idle Route Preloader (Runs ONLY when browser is idle to prevent mobile CPU throttling & TBT spike)
   useEffect(() => {

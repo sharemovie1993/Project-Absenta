@@ -1,4 +1,5 @@
 import { NotificationController } from '../controllers/notification.controller';
+import { fcmService } from '../services/fcm.service';
 import { requireCapability } from '@/middlewares/requireCapability';
 import { determineDataScope } from '@/middlewares/dataScope';
 
@@ -218,5 +219,79 @@ export async function notificationRoutes(fastify: any) {
       }
     },
     handler: notificationController.listSubscriptions.bind(notificationController),
+  });
+
+  // Capacitor Android/iOS FCM Push Notification Device Token Registration
+  fastify.post('/fcm/register', {
+    preHandler: [determineDataScope()],
+    handler: async (request: any, reply: any) => {
+      const userId = request.user?.id;
+      const tenantId = request.tenantId || request.user?.tenantId || request.user?.tenant_id || 'system';
+      if (!userId) {
+        return reply.status(401).send({ success: false, message: 'Unauthorized' });
+      }
+      const { token, platform, deviceName } = (request.body || {}) as {
+        token?: string;
+        platform?: string;
+        deviceName?: string;
+      };
+      if (!token || String(token).trim().length < 20) {
+        return reply.status(400).send({ success: false, message: 'FCM token tidak valid.' });
+      }
+      const res = await fcmService.registerUserDeviceToken({
+        userId,
+        tenantId,
+        token: String(token).trim(),
+        platform,
+        deviceName,
+      });
+      return reply.send({ success: res.success, devicesCount: res.count });
+    },
+  });
+
+  fastify.post('/fcm/unregister', {
+    preHandler: [determineDataScope()],
+    handler: async (request: any, reply: any) => {
+      const userId = request.user?.id;
+      if (!userId) {
+        return reply.status(401).send({ success: false, message: 'Unauthorized' });
+      }
+      const { token } = (request.body || {}) as { token?: string };
+      if (token) {
+        await fcmService.unregisterUserDeviceToken(userId, String(token).trim());
+      }
+      return reply.send({ success: true });
+    },
+  });
+
+  fastify.post('/fcm/test', {
+    preHandler: [determineDataScope()],
+    handler: async (request: any, reply: any) => {
+      const userId = request.user?.id;
+      if (!userId) {
+        return reply.status(401).send({ success: false, message: 'Unauthorized' });
+      }
+      const status = fcmService.getStatus();
+      const result = await fcmService.sendToUser(
+        userId,
+        'Tes Push Notification Absenta',
+        'Push notification Android Capacitor berhasil terhubung dengan Firebase Cloud Messaging!',
+        { url: '/dashboard', type: 'TEST_PUSH' }
+      );
+      if (result.sent === 0) {
+        return reply.status(400).send({
+          success: false,
+          message: !status.initialized
+            ? `FCM belum aktif di server (${status.error || 'FIREBASE_SERVICE_ACCOUNT_PATH belum diset'}).`
+            : 'Belum ada perangkat Android yang terdaftar untuk akun ini.',
+          data: result,
+        });
+      }
+      return reply.send({
+        success: true,
+        message: `Notifikasi tes terkirim ke ${result.sent} perangkat Android Anda!`,
+        data: result,
+      });
+    },
   });
 }
