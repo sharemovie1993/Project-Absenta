@@ -36,6 +36,7 @@ const SiswaDocsPanel = lazy(() => import('@/components/academic/siswa/SiswaDocsP
 const GuruDocsPanel = lazy(() => import('@/components/academic/guru/GuruDocsPanel').then(m => ({ default: m.GuruDocsPanel })));
 const ProfileBiodataTab = lazy(() => import('@/components/account/ProfileBiodataTab').then(m => ({ default: m.ProfileBiodataTab })));
 const ProfileCameraModal = lazy(() => import('@/components/account/ProfileCameraModal').then(m => ({ default: m.ProfileCameraModal })));
+const TwoFactorSetupCard = lazy(() => import('@/components/account/TwoFactorSetupCard').then(m => ({ default: m.TwoFactorSetupCard })));
 
 // Skema validasi Zod untuk upload foto profil (Pilar 25)
 const profileUploadSchema = z.object({
@@ -628,6 +629,9 @@ const ProfilePage: React.FC = React.memo(() => {
                 errorMsg={errorMsg}
                 successMsg={successMsg}
               />
+              <div className="mt-6">
+                <TwoFactorSetupCard />
+              </div>
             </Suspense>
           )}
 

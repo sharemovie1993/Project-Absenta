@@ -9,14 +9,6 @@ interface StoredTwoFactorPayload {
   enabledAt?: string | null;
 }
 
-const ELIGIBLE_2FA_ROLES = new Set([
-  'ADMIN',
-  'SUPERADMIN',
-  'PLATFORM_ADMIN',
-  'PLATFORM_OWNER',
-  'KEPALA_SEKOLAH',
-]);
-
 function getConfigKey(userId: string): string {
   return `auth_2fa_user:${userId}`;
 }
@@ -72,9 +64,121 @@ async function writeStored2FA(userId: string, tenantId: string, data: StoredTwoF
 }
 
 export const twoFactorService = {
+  /**
+   * Seluruh pengguna aktif (Admin, Kepala Sekolah, Guru, Staf, maupun Siswa)
+   * dapat mengaktifkan 2FA Google Authenticator secara opsional untuk akunnya sendiri.
+   */
   isEligibleRole(roleName?: string | null): boolean {
-    const clean = String(roleName || '').trim().toUpperCase();
-    return ELIGIBLE_2FA_ROLES.has(clean);
+    return Boolean(String(roleName || '').trim());
+  },
+
+  async listEnabledUsersForTenant(tenantId: string): Promise<Array<{
+    userId: string;
+    fullName: string;
+    email: string;
+    roleName: string;
+    enabledAt: string | null;
+  }>> {
+    if (!tenantId) return [];
+    const rows = await prisma.config.findMany({
+      where: {
+        tenant_id: tenantId,
+        key: { startsWith: 'auth_2fa_user:' },
+      },
+      select: { key: true, value: true },
+    });
+
+    const enabledMap = new Map<string, string | null>();
+    for (const row of rows) {
+      try {
+        const parsed = JSON.parse(row.value) as StoredTwoFactorPayload;
+        if (parsed.enabled && parsed.secret) {
+          const uid = row.key.slice('auth_2fa_user:'.length);
+          if (uid) enabledMap.set(uid, parsed.enabledAt || null);
+        }
+      } catch {}
+    }
+
+    const userIds = Array.from(enabledMap.keys());
+    if (userIds.length === 0) return [];
+
+    const users = await prisma.user.findMany({
+      where: { id: { in: userIds }, tenant_id: tenantId },
+      select: {
+        id: true,
+        full_name: true,
+        email: true,
+        Role: { select: { name: true } },
+      },
+    });
+
+    return users
+      .map((u) => ({
+        userId: u.id,
+        fullName: u.full_name || 'Pengguna',
+        email: u.email || '-',
+        roleName: u.Role?.name || 'Pengguna',
+        enabledAt: enabledMap.get(u.id) || null,
+      }))
+      .sort((a, b) => a.fullName.localeCompare(b.fullName));
+  },
+
+  async adminResetUser2FA(params: {
+    tenantId: string;
+    targetUserId: string;
+    actorUserId?: string;
+    actorName?: string;
+  }): Promise<{ reset: boolean; message: string }> {
+    if (!params.targetUserId) {
+      return { reset: false, message: 'ID pengguna wajib diisi.' };
+    }
+
+    const targetUser = await prisma.user.findFirst({
+      where: { id: params.targetUserId, tenant_id: params.tenantId },
+      select: {
+        id: true,
+        full_name: true,
+        email: true,
+        Role: { select: { name: true } },
+      },
+    });
+
+    if (!targetUser) {
+      return { reset: false, message: 'Pengguna tidak ditemukan di lingkungan sekolah Anda.' };
+    }
+    if (String(targetUser.Role?.name || '').toUpperCase() === 'SUPERADMIN') {
+      return { reset: false, message: 'Tidak dapat mereset 2FA akun SUPERADMIN.' };
+    }
+
+    await writeStored2FA(targetUser.id, params.tenantId, {
+      enabled: false,
+      secret: undefined,
+      pendingSecret: undefined,
+      enabledAt: null,
+    });
+
+    try {
+      await prisma.activityLog.create({
+        data: {
+          tenant_id: params.tenantId,
+          user_id: params.actorUserId || null,
+          action: 'TWO_FACTOR_RESET_BY_ADMIN',
+          entity: 'SECURITY',
+          entity_id: targetUser.id,
+          metadata: JSON.stringify({
+            email: targetUser.email,
+            target_name: targetUser.full_name,
+            target_role: targetUser.Role?.name || '-',
+            actor_name: params.actorName || 'Administrator',
+          }),
+        },
+      });
+    } catch {}
+
+    return {
+      reset: true,
+      message: `2FA Google Authenticator milik ${targetUser.full_name} (${targetUser.email}) berhasil direset. Pengguna kini dapat login dengan password biasa.`,
+    };
   },
 
   async getStatus(userId: string, tenantId: string) {

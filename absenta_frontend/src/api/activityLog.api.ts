@@ -119,6 +119,14 @@ export interface TenantActiveSession {
   isOnlineNow: boolean;
 }
 
+export interface TenantTwoFactorUser {
+  userId: string;
+  fullName: string;
+  email: string;
+  roleName: string;
+  enabledAt: string | null;
+}
+
 export interface TenantSecurityCenterResponse {
   success: boolean;
   data: {
@@ -141,6 +149,7 @@ export interface TenantSecurityCenterResponse {
     activeLockouts: TenantActiveLockout[];
     blockedIps: TenantBlockedIp[];
     activeSessions: TenantActiveSession[];
+    twoFactorUsers?: TenantTwoFactorUser[];
     recentEvents: TenantSecurityEvent[];
   };
 }
@@ -179,6 +188,14 @@ export const forceLogoutTenantUser = async (
   userId: string
 ): Promise<{ success: boolean; message: string }> => {
   return requestWithFallback('post', '/activity-logs/security-center/force-logout', {
+    data: { userId },
+  });
+};
+
+export const resetTenantUserTwoFactor = async (
+  userId: string
+): Promise<{ success: boolean; message: string }> => {
+  return requestWithFallback('post', '/activity-logs/security-center/reset-2fa', {
     data: { userId },
   });
 };

@@ -1,6 +1,7 @@
 import { prisma } from '@/utils/prisma';
 import { cacheService } from '@/utils/cache.service';
 import { refreshTokenService } from '@/modules/auth/services/refresh-token.service';
+import { twoFactorService } from '@/modules/auth/services/two-factor.service';
 
 export interface ActiveTenantLockout {
   lockoutKey: string;
@@ -758,8 +759,9 @@ export const tenantSecurityService = {
       'USER_FORCE_LOGOUT_BY_ADMIN',
       'TWO_FACTOR_ENABLED',
       'TWO_FACTOR_DISABLED',
+      'TWO_FACTOR_RESET_BY_ADMIN',
     ];
-    const [failed24h, locked24h, failed7d, recentRaw, activeSessions] = await Promise.all([
+    const [failed24h, locked24h, failed7d, recentRaw, activeSessions, twoFactorUsers] = await Promise.all([
       prisma.activityLog.count({
         where: { tenant_id: tenantId, action: 'LOGIN_FAILED', created_at: { gte: since24h } },
       }),
@@ -778,6 +780,7 @@ export const tenantSecurityService = {
         },
       }),
       this.getActiveSessions(tenantId),
+      twoFactorService.listEnabledUsersForTenant(tenantId),
     ]);
 
     const ipSet = new Set<string>();
@@ -833,6 +836,7 @@ export const tenantSecurityService = {
       activeLockouts,
       blockedIps,
       activeSessions,
+      twoFactorUsers,
       recentEvents,
     };
   },

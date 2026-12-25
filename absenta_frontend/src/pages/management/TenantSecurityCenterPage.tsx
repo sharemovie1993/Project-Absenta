@@ -16,7 +16,6 @@ import {
   Download,
   Plus,
   KeyRound,
-  Copy,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
@@ -25,14 +24,10 @@ import {
   blockTenantIp,
   unblockTenantIp,
   forceLogoutTenantUser,
+  resetTenantUserTwoFactor,
   TenantSecurityEvent,
 } from '@/api/activityLog.api';
-import {
-  getTwoFactorStatus,
-  setupTwoFactor,
-  enableTwoFactor,
-  disableTwoFactor,
-} from '@/api/auth.api';
+import { TwoFactorSetupCard } from '@/components/account/TwoFactorSetupCard';
 
 type ActionFilter =
   | 'all'
@@ -91,6 +86,11 @@ function getEventBadge(action: string) {
         label: '2FA Dinonaktifkan',
         cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
       };
+    case 'TWO_FACTOR_RESET_BY_ADMIN':
+      return {
+        label: '2FA Direset Admin',
+        cls: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30',
+      };
     default:
       return {
         label: action,
@@ -132,58 +132,15 @@ export function TenantSecurityCenterPage() {
   const [ipReason, setIpReason] = useState('');
   const [ipDurationHours, setIpDurationHours] = useState<number>(24);
 
-  // Google Authenticator 2FA states (akun Admin yang sedang login)
-  const [twoFaSetupData, setTwoFaSetupData] = useState<{ secret: string; qrDataUrl: string } | null>(null);
-  const [twoFaCodeInput, setTwoFaCodeInput] = useState('');
-  const [twoFaDisableCode, setTwoFaDisableCode] = useState('');
-  const [showDisable2fa, setShowDisable2fa] = useState(false);
-
-  const { data: twoFaRes, refetch: refetch2fa } = useQuery({
-    queryKey: ['auth-2fa-status'],
-    queryFn: getTwoFactorStatus,
-    staleTime: 30_000,
-    refetchOnWindowFocus: false,
-  });
-  const twoFaEnabled = Boolean(twoFaRes?.data?.enabled);
-
-  const start2faSetupMutation = useMutation({
-    mutationFn: () => setupTwoFactor(),
+  const resetUser2faMutation = useMutation({
+    mutationFn: (userId: string) => resetTenantUserTwoFactor(userId),
     onSuccess: (result) => {
-      if (result?.success && result?.data) {
-        setTwoFaSetupData(result.data);
-        setTwoFaCodeInput('');
-      }
+      toast.success(result?.message || '2FA pengguna berhasil direset.');
+      queryClient.invalidateQueries({ queryKey: ['tenant-security-center'] });
+      queryClient.invalidateQueries({ queryKey: ['auth-2fa-status'] });
     },
     onError: (err: any) => {
-      toast.error(err?.response?.data?.message || 'Gagal menyiapkan QR Google Authenticator.');
-    },
-  });
-
-  const enable2faMutation = useMutation({
-    mutationFn: (code: string) => enableTwoFactor(code),
-    onSuccess: (result) => {
-      toast.success(result?.message || 'Google Authenticator (2FA) berhasil diaktifkan!');
-      setTwoFaSetupData(null);
-      setTwoFaCodeInput('');
-      refetch2fa();
-      invalidateSecurity();
-    },
-    onError: (err: any) => {
-      toast.error(err?.response?.data?.message || 'Kode 6 digit tidak valid.');
-    },
-  });
-
-  const disable2faMutation = useMutation({
-    mutationFn: (code: string) => disableTwoFactor(code),
-    onSuccess: (result) => {
-      toast.success(result?.message || '2FA berhasil dinonaktifkan.');
-      setShowDisable2fa(false);
-      setTwoFaDisableCode('');
-      refetch2fa();
-      invalidateSecurity();
-    },
-    onError: (err: any) => {
-      toast.error(err?.response?.data?.message || 'Gagal menonaktifkan 2FA.');
+      toast.error(err?.response?.data?.message || 'Gagal mereset 2FA pengguna.');
     },
   });
 
@@ -251,6 +208,7 @@ export function TenantSecurityCenterPage() {
   const activeLockouts = security?.activeLockouts || [];
   const blockedIps = security?.blockedIps || [];
   const activeSessions = security?.activeSessions || [];
+  const twoFactorUsers = security?.twoFactorUsers || [];
   const recentEvents = security?.recentEvents || [];
 
   const blockedIpSet = useMemo(
@@ -381,175 +339,66 @@ export function TenantSecurityCenterPage() {
       </div>
 
       {/* Google Authenticator 2FA Card (Akun Admin Saat Ini) */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div
-              className={`w-10 h-10 rounded-xl flex items-center justify-center border ${
-                twoFaEnabled
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-600 dark:bg-emerald-500/10 dark:border-emerald-500/25 dark:text-emerald-400'
-                  : 'bg-amber-50 border-amber-200 text-amber-600 dark:bg-amber-500/10 dark:border-amber-500/25 dark:text-amber-400'
-              }`}
-            >
-              {twoFaEnabled ? <ShieldCheck className="w-5 h-5" /> : <KeyRound className="w-5 h-5" />}
-            </div>
-            <div>
-              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                Keamanan 2FA — Google Authenticator (Akun Admin Anda)
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Wajibkan kode OTP 6 digit dari HP Anda saat login Admin. Guru &amp; siswa tetap login normal seperti biasa.
-              </p>
-            </div>
+      <TwoFactorSetupCard
+        title="Keamanan 2FA — Google Authenticator (Akun Admin Anda)"
+        subtitle="Wajibkan kode OTP 6 digit dari HP Anda saat login. Pengguna lain (Guru/Staf/Siswa) juga dapat mengaktifkannya secara opsional di halaman Profil."
+        onStatusChange={invalidateSecurity}
+      />
+
+      {/* Manajemen Reset 2FA Pengguna Sekolah (jika HP hilang / ganti HP) */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-emerald-500" />
+              Pengguna Sekolah dengan 2FA Aktif (Reset Darurat)
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Jika guru, staf, atau siswa kehilangan HP / aplikasi Google Authenticator terhapus, klik Reset 2FA agar bisa login kembali dengan password biasa.
+            </p>
           </div>
-          <span
-            className={`px-3 py-1 rounded-full text-xs font-bold border ${
-              twoFaEnabled
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/25'
-                : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/25'
-            }`}
-          >
-            {twoFaEnabled ? '2FA AKTIF' : '2FA NONAKTIF'}
+          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/25">
+            {twoFactorUsers.length} Akun Aktif
           </span>
         </div>
 
-        {!twoFaEnabled ? (
-          !twoFaSetupData ? (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
-              <p className="text-xs text-slate-600 dark:text-slate-300">
-                Walau kata sandi Admin bocor atau ditebak, akun Admin sekolah tetap aman karena membutuhkan kode 6 digit di HP Anda.
-              </p>
-              <button
-                type="button"
-                disabled={start2faSetupMutation.isPending}
-                onClick={() => start2faSetupMutation.mutate()}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shrink-0 cursor-pointer disabled:opacity-50"
-              >
-                <KeyRound className="w-3.5 h-3.5" />
-                {start2faSetupMutation.isPending ? 'Menyiapkan QR...' : 'Aktifkan Google Authenticator'}
-              </button>
-            </div>
-          ) : (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (twoFaCodeInput.length === 6) enable2faMutation.mutate(twoFaCodeInput);
-              }}
-              className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-emerald-300 dark:border-emerald-500/30"
-            >
-              <div className="grid grid-cols-1 sm:grid-cols-[190px_1fr] gap-5 items-center">
-                <div className="bg-white p-2 rounded-2xl mx-auto shadow border border-slate-200">
-                  <img src={twoFaSetupData.qrDataUrl} alt="QR Google Authenticator" className="w-40 h-40" />
-                </div>
-                <div className="space-y-3 text-xs">
-                  <div>
-                    <span className="text-emerald-700 dark:text-emerald-400 font-bold uppercase tracking-wider text-[11px]">
-                      Langkah 1 — Pindai QR Code
-                    </span>
-                    <p className="text-slate-600 dark:text-slate-300 mt-1">
-                      Buka <strong>Google Authenticator</strong> di HP → tekan <strong>+</strong> → pilih <strong>Pindai kode QR</strong>.
-                    </p>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 text-[11px] block mb-1">Atau salin kunci manual (Base32):</span>
-                    <div className="flex items-center gap-2">
-                      <code className="flex-1 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-emerald-700 dark:text-emerald-300 font-mono text-xs break-all select-all">
-                        {twoFaSetupData.secret}
-                      </code>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard?.writeText(twoFaSetupData.secret);
-                          toast.success('Secret Key Base32 disalin.');
-                        }}
-                        className="p-2 rounded-lg bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"
-                        title="Salin Secret Key"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                  <div>
-                    <span className="text-emerald-700 dark:text-emerald-400 font-bold uppercase tracking-wider text-[11px] block mb-1">
-                      Langkah 2 — Verifikasi Kode 6 Digit
-                    </span>
-                    <div className="flex flex-wrap gap-2">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        required
-                        placeholder="000000"
-                        value={twoFaCodeInput}
-                        onChange={(e) => setTwoFaCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        className="w-36 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-emerald-500 text-slate-900 dark:text-white font-mono text-base tracking-[0.25em] text-center outline-none"
-                      />
-                      <button
-                        type="submit"
-                        disabled={enable2faMutation.isPending || twoFaCodeInput.length !== 6}
-                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold transition cursor-pointer"
-                      >
-                        {enable2faMutation.isPending ? 'Memverifikasi...' : 'Verifikasi & Aktifkan'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setTwoFaSetupData(null)}
-                        className="px-3 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold transition cursor-pointer"
-                      >
-                        Batal
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </form>
-          )
+        {twoFactorUsers.length === 0 ? (
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 text-xs text-slate-500">
+            Belum ada pengguna di sekolah ini yang mengaktifkan Google Authenticator (2FA).
+          </div>
         ) : (
-          <div className="space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-500/5 border border-emerald-200 dark:border-emerald-500/20">
-              <div className="text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                <span>Login akun Admin Anda kini dilindungi <strong>Password + 6 Digit Google Authenticator</strong>.</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowDisable2fa((prev) => !prev)}
-                className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/10 dark:hover:bg-rose-500/20 border border-rose-200 dark:border-rose-500/25 text-rose-700 dark:text-rose-300 text-xs font-bold transition shrink-0 cursor-pointer"
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-60 overflow-y-auto pr-1">
+            {twoFactorUsers.map((u) => (
+              <div
+                key={u.userId}
+                className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800"
               >
-                {showDisable2fa ? 'Batal' : 'Nonaktifkan 2FA'}
-              </button>
-            </div>
-
-            {showDisable2fa && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (twoFaDisableCode.length === 6) disable2faMutation.mutate(twoFaDisableCode);
-                }}
-                className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-rose-200 dark:border-rose-500/30 flex flex-wrap items-center gap-3 text-xs"
-              >
-                <span className="text-slate-700 dark:text-slate-300">
-                  Masukkan kode 6 digit Google Authenticator saat ini untuk konfirmasi:
-                </span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  required
-                  placeholder="000000"
-                  value={twoFaDisableCode}
-                  onChange={(e) => setTwoFaDisableCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  className="w-32 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono text-center tracking-[0.25em] outline-none"
-                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-bold text-slate-900 dark:text-white truncate">{u.fullName}</span>
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                      {u.roleName}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                    {u.email}
+                    {u.enabledAt ? ` • Aktif sejak ${new Date(u.enabledAt).toLocaleDateString('id-ID')}` : ''}
+                  </p>
+                </div>
                 <button
-                  type="submit"
-                  disabled={disable2faMutation.isPending || twoFaDisableCode.length !== 6}
-                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold transition cursor-pointer"
+                  type="button"
+                  disabled={resetUser2faMutation.isPending}
+                  onClick={() => {
+                    if (window.confirm(`Reset 2FA Google Authenticator milik ${u.fullName} (${u.email})?`)) {
+                      resetUser2faMutation.mutate(u.userId);
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/10 dark:hover:bg-rose-500/20 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold transition shrink-0 cursor-pointer disabled:opacity-50"
                 >
-                  {disable2faMutation.isPending ? 'Memproses...' : 'Konfirmasi Nonaktifkan'}
+                  Reset 2FA
                 </button>
-              </form>
-            )}
+              </div>
+            ))}
           </div>
         )}
       </div>
