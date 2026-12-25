@@ -7,6 +7,7 @@ export interface LoginRequest {
   password: string;
   tenant_id?: string;
   remember_me?: boolean;
+  totp_code?: string;
 }
 
 export interface LoginResponse {
@@ -77,11 +78,54 @@ export interface UserProfileResponse {
 
 // API Functions
 
-export async function login(email: string, password: string, tenant_id?: string, remember_me?: boolean): Promise<LoginResponse> {
+export async function login(
+  email: string,
+  password: string,
+  tenant_id?: string,
+  remember_me?: boolean,
+  totp_code?: string
+): Promise<LoginResponse> {
   const data: LoginRequest = { email, password };
   if (tenant_id) data.tenant_id = tenant_id;
   if (remember_me !== undefined) data.remember_me = remember_me;
+  if (totp_code && totp_code.trim()) data.totp_code = totp_code.trim();
   return requestWithFallback<LoginResponse>('post', '/auth/login', { data });
+}
+
+export interface TwoFactorStatusResponse {
+  success: boolean;
+  data: {
+    enabled: boolean;
+    configured: boolean;
+    enabledAt: string | null;
+    eligible: boolean;
+  };
+}
+
+export interface TwoFactorSetupResponse {
+  success: boolean;
+  data: {
+    secret: string;
+    qrDataUrl: string;
+    otpauthUri: string;
+  };
+  message?: string;
+}
+
+export async function getTwoFactorStatus(): Promise<TwoFactorStatusResponse> {
+  return requestWithFallback<TwoFactorStatusResponse>('get', '/auth/2fa/status');
+}
+
+export async function setupTwoFactor(): Promise<TwoFactorSetupResponse> {
+  return requestWithFallback<TwoFactorSetupResponse>('post', '/auth/2fa/setup');
+}
+
+export async function enableTwoFactor(code: string): Promise<{ success: boolean; message: string }> {
+  return requestWithFallback<{ success: boolean; message: string }>('post', '/auth/2fa/enable', { data: { code } });
+}
+
+export async function disableTwoFactor(code: string): Promise<{ success: boolean; message: string }> {
+  return requestWithFallback<{ success: boolean; message: string }>('post', '/auth/2fa/disable', { data: { code } });
 }
 
 export async function getCurrentUser(): Promise<UserProfileResponse> {

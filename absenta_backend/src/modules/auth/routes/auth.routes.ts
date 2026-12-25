@@ -259,4 +259,28 @@ export async function authRoutes(fastify: any) {
     },
     handler: authController.changePassword.bind(authController),
   });
+
+  // Two-Factor Authentication (Google Authenticator TOTP) for Admin / Superadmin
+  fastify.get('/2fa/status', {
+    preHandler: [determineDataScope()],
+    handler: authController.getTwoFactorStatus.bind(authController),
+  });
+
+  fastify.post('/2fa/setup', {
+    preHandler: [determineDataScope()],
+    config: { rateLimit: { max: 5, timeWindow: '1 minute' } },
+    handler: authController.setupTwoFactor.bind(authController),
+  });
+
+  fastify.post('/2fa/enable', {
+    preHandler: [determineDataScope()],
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+    handler: authController.enableTwoFactor.bind(authController),
+  });
+
+  fastify.post('/2fa/disable', {
+    preHandler: [determineDataScope()],
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+    handler: authController.disableTwoFactor.bind(authController),
+  });
 }

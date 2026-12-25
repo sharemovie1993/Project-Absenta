@@ -756,6 +756,8 @@ export const tenantSecurityService = {
       'IP_BLOCKED_BY_ADMIN',
       'IP_UNBLOCKED_BY_ADMIN',
       'USER_FORCE_LOGOUT_BY_ADMIN',
+      'TWO_FACTOR_ENABLED',
+      'TWO_FACTOR_DISABLED',
     ];
     const [failed24h, locked24h, failed7d, recentRaw, activeSessions] = await Promise.all([
       prisma.activityLog.count({

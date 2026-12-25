@@ -41,6 +41,8 @@ export default function LoginPage() {
     email: (typeof window !== 'undefined' ? localStorage.getItem('absenta_remembered_email') : '') || '',
     password: ''
   });
+  const [requires2fa, setRequires2fa] = useState(false);
+  const [totpCode, setTotpCode] = useState('');
   const [localError, setLocalError] = useState('');
   const [resendStatus, setResendStatus] = useState<'idle' | 'loading' | 'sent' | 'error'>('idle');
   const [resendMessage, setResendMessage] = useState<string>('');
@@ -334,13 +336,21 @@ export default function LoginPage() {
         localStorage.setItem('absenta_remember_me', 'false');
       }
 
-      await loginAction(credentials.email, credentials.password, devTenantArg, rememberMe);
+      await loginAction(
+        credentials.email,
+        credentials.password,
+        devTenantArg,
+        rememberMe,
+        requires2fa ? totpCode.trim() : undefined
+      );
     } catch (err) {
       const errorObj = err as {
         response?: {
           data?: {
             message?: string;
             reason?: string;
+            error?: string;
+            requires2fa?: boolean;
             redirectUrl?: string;
             tenantName?: string;
             tenantDomain?: string;
@@ -350,6 +360,14 @@ export default function LoginPage() {
         message?: string;
       };
       const data = errorObj?.response?.data;
+      if (data?.requires2fa || data?.error === 'TWO_FACTOR_REQUIRED' || data?.error === 'INVALID_2FA_CODE') {
+        setRequires2fa(true);
+        if (data?.error === 'TWO_FACTOR_REQUIRED') {
+          useAuthStore.setState({ error: null });
+          setLocalError('');
+          return;
+        }
+      }
       if (errorObj?.response?.status === 403 && String(data?.reason).toUpperCase() === 'REDIRECT_REQUIRED' && data?.redirectUrl) {
         navigate('/subdomain-redirect', {
           replace: true,
@@ -363,7 +381,7 @@ export default function LoginPage() {
       }
       setLocalError(data?.message || errorObj.message || 'Gagal masuk');
     }
-  }, [credentials, tenantIdDev, loginAction, navigate, rememberMe]);
+  }, [credentials, tenantIdDev, loginAction, navigate, rememberMe, requires2fa, totpCode]);
   const handleDemoRoleLogin = useCallback(async (profile: DemoRoleProfile) => {
     setActiveLoadingRoleId(profile.id);
     setLocalError('');
@@ -741,19 +759,47 @@ export default function LoginPage() {
                              ...credentials,
                              password: e.target.value
                            })}
-                           placeholder="••••••••••••"
-                         />
-                         <button
-                           type="button"
-                           onClick={() => setShowPassword(v => !v)}
-                           className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
-                           aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
-                           title={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
-                         >
-                           {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                         </button>
-                       </div>
-                     </motion.div>
+                            placeholder="••••••••••••"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword(v => !v)}
+                            className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+                            aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
+                            title={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
+                          >
+                            {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                          </button>
+                        </div>
+                      </motion.div>
+
+                      {requires2fa && (
+                        <motion.div
+                          initial={{ opacity: 0, y: -6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          className="p-4 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-700/50 space-y-2.5"
+                        >
+                          <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                            <ShieldCheck className="w-4 h-4 shrink-0" />
+                            Verifikasi 2FA — Google Authenticator
+                          </div>
+                          <p className="text-xs text-emerald-800/80 dark:text-emerald-200/80">
+                            Buka aplikasi Google Authenticator di HP Anda lalu masukkan 6 digit kode untuk akun ini.
+                          </p>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            autoFocus
+                            maxLength={6}
+                            required
+                            value={totpCode}
+                            onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                            placeholder="000000"
+                            className="w-full h-12 px-4 rounded-xl bg-white dark:bg-slate-900 border-2 border-emerald-300 dark:border-emerald-600 text-slate-900 dark:text-emerald-300 font-mono text-xl font-black tracking-[0.45em] text-center focus:outline-none focus:border-emerald-500"
+                          />
+                        </motion.div>
+                      )}
      
                      <div className="flex items-center justify-between py-1">
                        <label className="flex items-center gap-2 cursor-pointer select-none">

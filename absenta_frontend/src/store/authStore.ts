@@ -95,7 +95,7 @@ interface AuthState {
   isImpersonating: boolean;
   
   // Actions
-  loginAction: (email: string, password: string, tenantIdDev?: string, rememberMe?: boolean) => Promise<void>;
+  loginAction: (email: string, password: string, tenantIdDev?: string, rememberMe?: boolean, totpCode?: string) => Promise<void>;
   logout: () => void;
   loadUser: () => Promise<void>;
   refresh: () => Promise<void>;
@@ -173,10 +173,10 @@ export const useAuthStore = create<AuthState>()(
       isImpersonating: typeof window !== 'undefined' ? !!localStorage.getItem('absenta_original_admin_session') : false,
 
       // Login action dengan integrasi API
-      loginAction: async (email: string, password: string, tenantIdDev?: string, rememberMe: boolean = true) => {
+      loginAction: async (email: string, password: string, tenantIdDev?: string, rememberMe: boolean = true, totpCode?: string) => {
         set({ isLoading: true, error: null });
         try {
-          const response = await login(email, password, tenantIdDev, rememberMe);
+          const response = await login(email, password, tenantIdDev, rememberMe, totpCode);
           if (response.success) {
             const { user, token, refreshToken: refToken } = response.data;
             if (rememberMe) {

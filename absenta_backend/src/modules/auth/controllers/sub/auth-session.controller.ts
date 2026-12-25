@@ -9,6 +9,7 @@ import { getTenantCapabilities } from '@/utils/tenant-capabilities';
 import { getEffectiveAbsensiMode } from '@/utils/attendanceModeHelper';
 import { activityLogService } from '@/modules/activity/services/activity-log.service';
 import { tenantSecurityService } from '@/modules/activity/services/tenant-security.service';
+import { twoFactorService } from '../../services/two-factor.service';
 import { cacheService } from '@/utils/cache.service';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import bcrypt from 'bcrypt';
@@ -326,6 +327,57 @@ export const authSessionController = {
 
       const { user } = await authService.login(loginInput);
 
+      // Verifikasi 2FA Google Authenticator jika akun Admin mengaktifkannya
+      const totpCodeInput = String((request.body as any)?.totp_code || '').trim();
+      const twoFaCheck = await twoFactorService.verifyForLogin(
+        user.id,
+        user.tenant_id || 'system',
+        totpCodeInput
+      );
+      if (twoFaCheck.required && !twoFaCheck.valid) {
+        if (twoFaCheck.missingCode) {
+          reply.status(401);
+          return {
+            success: false,
+            error: 'TWO_FACTOR_REQUIRED',
+            requires2fa: true,
+            message: 'Akun ini dilindungi Google Authenticator (2FA). Masukkan 6 digit kode untuk melanjutkan.',
+          };
+        }
+        // Kode 2FA salah -> hitung ke proteksi brute-force lockout
+        if (lockoutKey) {
+          try {
+            const prevFails = Number((await cacheService.get<number>(lockoutKey)) || 0);
+            const nextFails = prevFails + 1;
+            await cacheService.set(lockoutKey, nextFails, LOCKOUT_TTL_SECONDS);
+          } catch {}
+        }
+        try {
+          await prisma.activityLog.create({
+            data: {
+              tenant_id: user.tenant_id || 'system',
+              user_id: user.id,
+              action: 'LOGIN_FAILED',
+              entity: 'AUTH',
+              entity_id: user.id,
+              metadata: JSON.stringify({
+                email: user.email,
+                domain: logDomain,
+                ip: clientIp,
+                reason: 'INVALID_2FA_CODE',
+              }),
+            },
+          });
+        } catch {}
+        reply.status(401);
+        return {
+          success: false,
+          error: 'INVALID_2FA_CODE',
+          requires2fa: true,
+          message: 'Kode 6 digit Google Authenticator tidak valid. Periksa kode terbaru di HP Anda.',
+        };
+      }
+
       // --- GUARD LOGIKA (MANDATORY SECURITY CHECKS) ---
 
       // SYARAT 1: Strict Verification (User ↔ Tenant)
@@ -605,7 +657,111 @@ export const authSessionController = {
       };
     }
   },
-async logout(request: any, reply: any) {
+  async getTwoFactorStatus(request: any, reply: any) {
+    try {
+      const user = request.user;
+      if (!user?.id) {
+        reply.status(401);
+        return { success: false, message: 'Unauthorized' };
+      }
+      const roleName = user.roleName || user.role?.name || '';
+      const eligible = twoFactorService.isEligibleRole(roleName);
+      const status = await twoFactorService.getStatus(user.id, user.tenantId || user.tenant_id || 'system');
+      return {
+        success: true,
+        data: { ...status, eligible },
+      };
+    } catch (err: any) {
+      reply.status(500);
+      return { success: false, message: 'Gagal memeriksa status 2FA.' };
+    }
+  },
+
+  async setupTwoFactor(request: any, reply: any) {
+    try {
+      const user = request.user;
+      if (!user?.id) {
+        reply.status(401);
+        return { success: false, message: 'Unauthorized' };
+      }
+      const roleName = user.roleName || user.role?.name || '';
+      if (!twoFactorService.isEligibleRole(roleName)) {
+        reply.status(403);
+        return { success: false, message: 'Fitur 2FA Google Authenticator hanya tersedia untuk akun Admin / Superadmin.' };
+      }
+      const tenantId = user.tenantId || user.tenant_id || 'system';
+      let schoolName: string | undefined;
+      if (tenantId && tenantId !== 'system') {
+        const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }).catch(() => null);
+        schoolName = tenant?.name || undefined;
+      }
+      const data = await twoFactorService.startSetup({
+        userId: user.id,
+        tenantId,
+        email: user.email || user.id,
+        schoolName,
+      });
+      return { success: true, data };
+    } catch (err: any) {
+      reply.status(500);
+      return { success: false, message: 'Gagal membuat QR Google Authenticator: ' + (err?.message || '') };
+    }
+  },
+
+  async enableTwoFactor(request: any, reply: any) {
+    try {
+      const user = request.user;
+      if (!user?.id) {
+        reply.status(401);
+        return { success: false, message: 'Unauthorized' };
+      }
+      const roleName = user.roleName || user.role?.name || '';
+      if (!twoFactorService.isEligibleRole(roleName)) {
+        reply.status(403);
+        return { success: false, message: 'Fitur 2FA Google Authenticator hanya tersedia untuk akun Admin / Superadmin.' };
+      }
+      const code = String((request.body as any)?.code || '').trim();
+      const result = await twoFactorService.enable({
+        userId: user.id,
+        tenantId: user.tenantId || user.tenant_id || 'system',
+        code,
+        email: user.email,
+      });
+      if (!result.success) {
+        reply.status(400);
+      }
+      return result;
+    } catch (err: any) {
+      reply.status(500);
+      return { success: false, message: 'Gagal mengaktifkan 2FA.' };
+    }
+  },
+
+  async disableTwoFactor(request: any, reply: any) {
+    try {
+      const user = request.user;
+      if (!user?.id) {
+        reply.status(401);
+        return { success: false, message: 'Unauthorized' };
+      }
+      const code = String((request.body as any)?.code || '').trim();
+      const result = await twoFactorService.disable({
+        userId: user.id,
+        tenantId: user.tenantId || user.tenant_id || 'system',
+        code,
+        email: user.email,
+      });
+      if (!result.success) {
+        reply.status(400);
+      }
+      return result;
+    } catch (err: any) {
+      reply.status(500);
+      return { success: false, message: 'Gagal menonaktifkan 2FA.' };
+    }
+  },
+
+  async logout(request: any, reply: any) {
     try {
       const rawHost = request.headers['x-forwarded-host'] || request.headers['host'] || '';
       const headerDomain = rawHost ? String(rawHost).toLowerCase().split(':')[0] : '';
