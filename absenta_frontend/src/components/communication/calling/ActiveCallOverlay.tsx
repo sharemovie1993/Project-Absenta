@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   PhoneXMarkIcon, 
   MicrophoneIcon, 
@@ -54,6 +55,7 @@ export const ActiveCallOverlay: React.FC<ActiveCallOverlayProps> = ({
   useEffect(() => {
     if (localVideoRef.current && localStream) {
       localVideoRef.current.srcObject = localStream;
+      localVideoRef.current.play().catch(() => {});
     }
   }, [localStream, isMinimized, callType]);
 
@@ -61,9 +63,11 @@ export const ActiveCallOverlay: React.FC<ActiveCallOverlayProps> = ({
   useEffect(() => {
     if (remoteVideoRef.current && remoteStream) {
       remoteVideoRef.current.srcObject = remoteStream;
+      remoteVideoRef.current.play().catch(() => {});
     }
     if (remoteAudioRef.current && remoteStream) {
       remoteAudioRef.current.srcObject = remoteStream;
+      remoteAudioRef.current.play().catch(() => {});
     }
   }, [remoteStream, isMinimized, callType]);
 
@@ -75,10 +79,17 @@ export const ActiveCallOverlay: React.FC<ActiveCallOverlayProps> = ({
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
+  const statusText =
+    callState === 'CALLING'
+      ? 'Memanggil...'
+      : callState === 'RECONNECTING'
+        ? `Menyambung ulang... (${formatDuration(callDuration)})`
+        : formatDuration(callDuration);
+
   // ── 1. MINIMIZED PICTURE-IN-PICTURE (PIP) FLOATING BADGE ────────────────
   if (isMinimized) {
-    return (
-      <div className="fixed bottom-6 right-24 z-50 animate-in fade-in slide-in-from-bottom-2 duration-200">
+    const pipNode = (
+      <div className="fixed bottom-6 right-6 sm:right-24 z-[120] animate-in fade-in slide-in-from-bottom-2 duration-200">
         <div className="flex items-center gap-3 px-4 py-2.5 bg-[#111b21]/95 backdrop-blur-md text-white rounded-2xl shadow-2xl border border-emerald-500/40">
           <div className="relative">
             <span className="w-2.5 h-2.5 bg-[#25d366] rounded-full absolute -top-0.5 -right-0.5 animate-pulse" />
@@ -94,7 +105,7 @@ export const ActiveCallOverlay: React.FC<ActiveCallOverlayProps> = ({
           <div>
             <p className="text-xs font-bold truncate max-w-[120px]">{targetUser.name}</p>
             <p className="text-[10px] text-emerald-400 font-semibold font-mono">
-              {callState === 'CALLING' ? 'Memanggil...' : formatDuration(callDuration)}
+              {statusText}
             </p>
           </div>
 
@@ -122,20 +133,24 @@ export const ActiveCallOverlay: React.FC<ActiveCallOverlayProps> = ({
         <audio ref={remoteAudioRef} autoPlay playsInline />
       </div>
     );
+    return typeof document !== 'undefined' ? createPortal(pipNode, document.body) : pipNode;
   }
 
-  // ── 2. FULL CALL WINDOW OVERLAY ──────────────────────────────────────────
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200 select-none">
-      <div className="w-full max-w-2xl h-[580px] bg-[#111b21] text-white rounded-3xl shadow-2xl border border-slate-800 flex flex-col justify-between relative overflow-hidden">
+  // ── 2. FULL CALL WINDOW OVERLAY (WhatsApp-style Portal z-[120]) ─────────
+  const fullOverlayNode = (
+    <div className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200 select-none">
+      <div className="w-full max-w-2xl h-[min(580px,90vh)] bg-[#111b21] text-white rounded-3xl shadow-2xl border border-slate-800 flex flex-col justify-between relative overflow-hidden">
         {/* Header Bar */}
         <div className="px-6 py-4 flex items-center justify-between z-10 bg-gradient-to-b from-black/60 to-transparent">
           <div>
             <h3 className="text-base font-bold text-white tracking-tight truncate max-w-xs sm:max-w-md">
               {targetUser.name}
             </h3>
-            <p className="text-xs text-[#00a884] font-medium">
-              {typeof targetUser.role === 'object' ? (targetUser.role as { name?: string } | null)?.name || 'GTK' : (targetUser.role || 'GTK')} • {callState === 'CALLING' ? 'Menghubungkan...' : formatDuration(callDuration)}
+            <p className="text-xs text-[#00a884] font-semibold flex items-center gap-1.5">
+              <span className={`w-2 h-2 rounded-full ${callState === 'CONNECTED' ? 'bg-[#25d366] animate-pulse' : 'bg-amber-400 animate-ping'}`} />
+              <span>
+                {typeof targetUser.role === 'object' ? (targetUser.role as { name?: string } | null)?.name || 'GTK' : (targetUser.role || 'GTK')} • {statusText}
+              </span>
             </p>
           </div>
 
@@ -275,4 +290,6 @@ export const ActiveCallOverlay: React.FC<ActiveCallOverlayProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(fullOverlayNode, document.body) : fullOverlayNode;
 };

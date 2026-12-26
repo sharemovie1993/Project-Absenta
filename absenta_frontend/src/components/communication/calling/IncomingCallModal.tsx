@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { 
   PhoneIcon, 
   VideoCameraIcon, 
@@ -23,8 +24,8 @@ export const IncomingCallModal: React.FC<IncomingCallModalProps> = ({
 
   const isVideo = incomingCall.callType === 'VIDEO';
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200 select-none">
+  const modalNode = (
+    <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm animate-in fade-in duration-200 select-none">
       <div className="w-full max-w-sm bg-[#111b21] text-white rounded-3xl shadow-2xl border border-slate-700/60 p-6 flex flex-col items-center text-center relative overflow-hidden">
         {/* Background Ambient Glow */}
         <div className="absolute -top-24 -left-24 w-48 h-48 bg-[#00a884]/20 rounded-full blur-3xl" />
@@ -91,4 +92,6 @@ export const IncomingCallModal: React.FC<IncomingCallModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 };

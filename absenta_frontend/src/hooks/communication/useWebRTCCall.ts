@@ -56,10 +56,14 @@ export function useWebRTCCall() {
   const [isMinimized, setIsMinimized] = useState(false);
   const [callDuration, setCallDuration] = useState(0);
   const [threadId, setThreadId] = useState<string | undefined>(undefined);
+  const [localStreamState, setLocalStreamState] = useState<MediaStream | null>(null);
+  const [remoteStreamState, setRemoteStreamState] = useState<MediaStream | null>(null);
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const remoteStreamRef = useRef<MediaStream | null>(null);
+  const pendingIceCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
+  const disconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const durationTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // 🔔 Web Audio Ringtone Generator (Singleton, no stacked intervals)
@@ -104,16 +108,23 @@ export function useWebRTCCall() {
       clearInterval(durationTimerRef.current);
       durationTimerRef.current = null;
     }
+    if (disconnectTimerRef.current) {
+      clearTimeout(disconnectTimerRef.current);
+      disconnectTimerRef.current = null;
+    }
+    pendingIceCandidatesRef.current = [];
 
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach(track => track.stop());
       localStreamRef.current = null;
     }
+    setLocalStreamState(null);
 
     if (remoteStreamRef.current) {
       remoteStreamRef.current.getTracks().forEach(track => track.stop());
       remoteStreamRef.current = null;
     }
+    setRemoteStreamState(null);
 
     if (pcRef.current) {
       pcRef.current.close();
@@ -131,6 +142,24 @@ export function useWebRTCCall() {
     setCallDuration(0);
     setThreadId(undefined);
   }, [stopRingtone]);
+
+  const startDurationTimer = useCallback(() => {
+    if (!durationTimerRef.current) {
+      durationTimerRef.current = setInterval(() => {
+        setCallDuration(prev => prev + 1);
+      }, 1000);
+    }
+  }, []);
+
+  const flushPendingIceCandidates = useCallback(async (pc: RTCPeerConnection) => {
+    const queued = [...pendingIceCandidatesRef.current];
+    pendingIceCandidatesRef.current = [];
+    for (const candidate of queued) {
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+      } catch {}
+    }
+  }, []);
 
   // Inisiasi RTCPeerConnection baru
   const createPeerConnection = useCallback((targetUserId: string, callId: string) => {
@@ -153,29 +182,59 @@ export function useWebRTCCall() {
       if (!remoteStreamRef.current) {
         remoteStreamRef.current = new MediaStream();
       }
-      event.streams[0].getTracks().forEach(track => {
-        remoteStreamRef.current?.addTrack(track);
+      const incomingTracks =
+        event.streams?.[0]?.getTracks() && event.streams[0].getTracks().length > 0
+          ? event.streams[0].getTracks()
+          : event.track
+            ? [event.track]
+            : [];
+      incomingTracks.forEach((track) => {
+        if (!remoteStreamRef.current?.getTracks().some((t) => t.id === track.id)) {
+          remoteStreamRef.current?.addTrack(track);
+        }
       });
+      // Buat referensi MediaStream baru agar React selalu memperbarui srcObject di ActiveCallOverlay
+      setRemoteStreamState(new MediaStream(remoteStreamRef.current.getTracks()));
       setCallState('CONNECTED');
+      stopRingtone();
+      startDurationTimer();
     };
 
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected') {
+        if (disconnectTimerRef.current) {
+          clearTimeout(disconnectTimerRef.current);
+          disconnectTimerRef.current = null;
+        }
         setCallState('CONNECTED');
         stopRingtone();
-        if (!durationTimerRef.current) {
-          durationTimerRef.current = setInterval(() => {
-            setCallDuration(prev => prev + 1);
-          }, 1000);
+        startDurationTimer();
+      } else if (pc.connectionState === 'disconnected') {
+        // Jangan langsung mematikan panggilan saat koneksi berkedip; beri grace period 12 detik
+        setCallState('RECONNECTING');
+        if (!disconnectTimerRef.current) {
+          disconnectTimerRef.current = setTimeout(() => {
+            if (pcRef.current && (pcRef.current.connectionState === 'disconnected' || pcRef.current.connectionState === 'failed')) {
+              cleanupCall();
+            }
+          }, 12000);
         }
-      } else if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') {
-        cleanupCall();
+      } else if (pc.connectionState === 'failed') {
+        // Beri kesempatan reconnect singkat sebelum menutup UI panggilan
+        setCallState('RECONNECTING');
+        if (!disconnectTimerRef.current) {
+          disconnectTimerRef.current = setTimeout(() => {
+            if (pcRef.current && pcRef.current.connectionState === 'failed') {
+              cleanupCall();
+            }
+          }, 8000);
+        }
       }
     };
 
     pcRef.current = pc;
     return pc;
-  }, [socket, cleanupCall, stopRingtone]);
+  }, [socket, cleanupCall, stopRingtone, startDurationTimer]);
 
   // Helper akuisisi media lokal dengan fallback otomatis (tahan OverconstrainedError & kamera tidak tersedia)
   const acquireCallMediaStream = useCallback(async (type: CallType): Promise<MediaStream> => {
@@ -242,6 +301,7 @@ export function useWebRTCCall() {
       // Ambil Media Stream lokal (Mic & Camera) dengan Echo Cancellation aktif + fallback aman
       const stream = await acquireCallMediaStream(type);
       localStreamRef.current = stream;
+      setLocalStreamState(stream);
 
       const pc = createPeerConnection(target.id, callId);
       stream.getTracks().forEach(track => pc.addTrack(track, stream));
@@ -288,25 +348,25 @@ export function useWebRTCCall() {
 
       const stream = await acquireCallMediaStream(incomingCall.callType);
       localStreamRef.current = stream;
+      setLocalStreamState(stream);
 
       const pc = createPeerConnection(incomingCall.callerId, callId);
       stream.getTracks().forEach(track => pc.addTrack(track, stream));
 
-      await pc.setRemoteDescription(new RTCSessionDescription(incomingCall.offer));
-      const answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
+      if (incomingCall.offer) {
+        await pc.setRemoteDescription(new RTCSessionDescription(incomingCall.offer));
+        await flushPendingIceCandidates(pc);
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
 
-      socket.emit('call:accepted', {
-        callId,
-        targetUserId: incomingCall.callerId,
-        answer
-      });
-
-      if (!durationTimerRef.current) {
-        durationTimerRef.current = setInterval(() => {
-          setCallDuration(prev => prev + 1);
-        }, 1000);
+        socket.emit('call:accepted', {
+          callId,
+          targetUserId: incomingCall.callerId,
+          answer
+        });
       }
+
+      startDurationTimer();
       setIncomingCall(null);
     } catch (err: any) {
       alert('Gagal menerima panggilan: ' + err.message);
@@ -409,9 +469,15 @@ export function useWebRTCCall() {
     // B. Panggilan Diterima Lawan Bicara (Call Accepted by Remote)
     const handleAccepted = async (data: { callId: string; answer: any }) => {
       stopRingtone();
+      setCallState('CONNECTED');
+      startDurationTimer();
       if (pcRef.current && data.answer) {
-        await pcRef.current.setRemoteDescription(new RTCSessionDescription(data.answer));
-        setCallState('CONNECTED');
+        try {
+          await pcRef.current.setRemoteDescription(new RTCSessionDescription(data.answer));
+          await flushPendingIceCandidates(pcRef.current);
+        } catch (err) {
+          console.warn('[WebRTC] setRemoteDescription error:', err);
+        }
       }
     };
 
@@ -421,12 +487,15 @@ export function useWebRTCCall() {
       cleanupCall();
     };
 
-    // D. ICE Candidate dari Lawan Bicara
+    // D. ICE Candidate dari Lawan Bicara (Buffer bila remoteDescription belum terpasang)
     const handleIceCandidate = async (data: { candidate: any }) => {
-      if (pcRef.current && data.candidate) {
+      if (!data.candidate) return;
+      if (pcRef.current && pcRef.current.remoteDescription) {
         try {
           await pcRef.current.addIceCandidate(new RTCIceCandidate(data.candidate));
         } catch {}
+      } else {
+        pendingIceCandidatesRef.current.push(data.candidate);
       }
     };
 
@@ -448,7 +517,7 @@ export function useWebRTCCall() {
       socket.off('call:ice_candidate', handleIceCandidate);
       socket.off('call:ended', handleEnded);
     };
-  }, [socket, playRingtone, stopRingtone, cleanupCall]);
+  }, [socket, playRingtone, stopRingtone, cleanupCall, startDurationTimer, flushPendingIceCandidates]);
 
   // ── Native Android Full-Screen Incoming Call Bridge (Angkat / Tolak dari lockscreen) ──
   useEffect(() => {
@@ -536,8 +605,8 @@ export function useWebRTCCall() {
     isScreenSharing,
     isMinimized,
     callDuration,
-    localStream: localStreamRef.current,
-    remoteStream: remoteStreamRef.current,
+    localStream: localStreamState,
+    remoteStream: remoteStreamState,
     startCall,
     acceptCall,
     rejectCall,
