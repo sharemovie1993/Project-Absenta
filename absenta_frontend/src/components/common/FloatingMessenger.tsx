@@ -136,6 +136,8 @@ export default function FloatingMessenger() {
     incomingCall,
     isAudioMuted: isCallMuted,
     isVideoDisabled: isVideoOff,
+    isRemoteAudioMuted,
+    isRemoteVideoDisabled,
     isScreenSharing,
     isMinimized,
     callDuration,
@@ -1058,6 +1060,8 @@ export default function FloatingMessenger() {
           callDuration={callDuration}
           isAudioMuted={isCallMuted}
           isVideoDisabled={isVideoOff}
+          isRemoteAudioMuted={isRemoteAudioMuted}
+          isRemoteVideoDisabled={isRemoteVideoDisabled}
           isScreenSharing={isScreenSharing}
           isMinimized={isMinimized}
           localStream={localStream}

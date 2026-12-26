@@ -54,6 +54,8 @@ export function useWebRTCCall() {
   const [incomingCall, setIncomingCall] = useState<CallerInfo | null>(null);
   const [isAudioMuted, setIsAudioMuted] = useState(false);
   const [isVideoDisabled, setIsVideoDisabled] = useState(false);
+  const [isRemoteAudioMuted, setIsRemoteAudioMuted] = useState(false);
+  const [isRemoteVideoDisabled, setIsRemoteVideoDisabled] = useState(false);
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const [callDuration, setCallDuration] = useState(0);
@@ -149,6 +151,8 @@ export function useWebRTCCall() {
     setIncomingCall(null);
     setIsAudioMuted(false);
     setIsVideoDisabled(false);
+    setIsRemoteAudioMuted(false);
+    setIsRemoteVideoDisabled(false);
     setIsScreenSharing(false);
     setIsMinimized(false);
     setCallDuration(0);
@@ -502,24 +506,44 @@ export function useWebRTCCall() {
     cleanupCall();
   }, [activeCallId, targetUser, socket, cleanupCall]);
 
-  // 5. Toggle Mute Audio
+  // 5. Toggle Mute Audio (sinkron ke lawan bicara)
   const toggleMuteAudio = () => {
     if (localStreamRef.current) {
       const audioTrack = localStreamRef.current.getAudioTracks()[0];
       if (audioTrack) {
         audioTrack.enabled = !audioTrack.enabled;
-        setIsAudioMuted(!audioTrack.enabled);
+        const nextMuted = !audioTrack.enabled;
+        setIsAudioMuted(nextMuted);
+        const peer = targetUserRef.current;
+        if (peer?.id && socket) {
+          socket.emit('call:media_state', {
+            callId: activeCallIdRef.current || '',
+            targetUserId: peer.id,
+            isAudioMuted: nextMuted,
+            isVideoDisabled,
+          });
+        }
       }
     }
   };
 
-  // 6. Toggle Camera Video
+  // 6. Toggle Camera Video (sinkron ke lawan bicara agar layar lawan tidak freeze di frame terakhir)
   const toggleDisableVideo = () => {
     if (localStreamRef.current) {
       const videoTrack = localStreamRef.current.getVideoTracks()[0];
       if (videoTrack) {
         videoTrack.enabled = !videoTrack.enabled;
-        setIsVideoDisabled(!videoTrack.enabled);
+        const nextDisabled = !videoTrack.enabled;
+        setIsVideoDisabled(nextDisabled);
+        const peer = targetUserRef.current;
+        if (peer?.id && socket) {
+          socket.emit('call:media_state', {
+            callId: activeCallIdRef.current || '',
+            targetUserId: peer.id,
+            isAudioMuted,
+            isVideoDisabled: nextDisabled,
+          });
+        }
       }
     }
   };
@@ -608,11 +632,18 @@ export function useWebRTCCall() {
       cleanupCall();
     };
 
+    // F. Sinkronisasi status kamera/mikrofon lawan bicara
+    const handleMediaState = (data: { isAudioMuted?: boolean; isVideoDisabled?: boolean }) => {
+      if (typeof data?.isAudioMuted === 'boolean') setIsRemoteAudioMuted(data.isAudioMuted);
+      if (typeof data?.isVideoDisabled === 'boolean') setIsRemoteVideoDisabled(data.isVideoDisabled);
+    };
+
     socket.on('call:incoming', handleIncoming);
     socket.on('call:accepted', handleAccepted);
     socket.on('call:rejected', handleRejected);
     socket.on('call:ice_candidate', handleIceCandidate);
     socket.on('call:ended', handleEnded);
+    socket.on('call:media_state', handleMediaState);
 
     return () => {
       socket.off('call:incoming', handleIncoming);
@@ -620,6 +651,7 @@ export function useWebRTCCall() {
       socket.off('call:rejected', handleRejected);
       socket.off('call:ice_candidate', handleIceCandidate);
       socket.off('call:ended', handleEnded);
+      socket.off('call:media_state', handleMediaState);
     };
   }, [socket, playRingtone, stopRingtone, cleanupCall, startDurationTimer, flushPendingIceCandidates]);
 
@@ -785,6 +817,8 @@ export function useWebRTCCall() {
     incomingCall,
     isAudioMuted,
     isVideoDisabled,
+    isRemoteAudioMuted,
+    isRemoteVideoDisabled,
     isScreenSharing,
     isMinimized,
     callDuration,

@@ -122,6 +122,8 @@ export default function CommunicationCenterPage() {
     incomingCall,
     isAudioMuted,
     isVideoDisabled,
+    isRemoteAudioMuted,
+    isRemoteVideoDisabled,
     isScreenSharing,
     isMinimized,
     callDuration,
@@ -583,6 +585,8 @@ export default function CommunicationCenterPage() {
           callDuration={callDuration}
           isAudioMuted={isAudioMuted}
           isVideoDisabled={isVideoDisabled}
+          isRemoteAudioMuted={isRemoteAudioMuted}
+          isRemoteVideoDisabled={isRemoteVideoDisabled}
           isScreenSharing={isScreenSharing}
           isMinimized={isMinimized}
           localStream={localStream}

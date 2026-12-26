@@ -309,6 +309,22 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any, ioAl
     });
   });
 
+  // 4b. Sinkronisasi status kamera/mikrofon (agar saat 1 sisi matikan kamera, layar lawan langsung tampil avatar bukan freeze frame)
+  socket.on('call:media_state', (data: {
+    callId?: string;
+    targetUserId: string;
+    isAudioMuted?: boolean;
+    isVideoDisabled?: boolean;
+  }) => {
+    if (!data?.targetUserId) return;
+    emitToUser(data.targetUserId, 'call:media_state', {
+      callId: data.callId || '',
+      isAudioMuted: Boolean(data.isAudioMuted),
+      isVideoDisabled: Boolean(data.isVideoDisabled),
+      byUserId: user.id,
+    });
+  });
+
   // 5. Panggilan Selesai / Ditutup (Ended)
   socket.on('call:ended', async (data: {
     callId: string;

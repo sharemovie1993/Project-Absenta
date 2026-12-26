@@ -19,6 +19,8 @@ interface ActiveCallOverlayProps {
   callDuration: number;
   isAudioMuted: boolean;
   isVideoDisabled: boolean;
+  isRemoteAudioMuted?: boolean;
+  isRemoteVideoDisabled?: boolean;
   isScreenSharing: boolean;
   isMinimized: boolean;
   localStream: MediaStream | null;
@@ -37,6 +39,8 @@ export const ActiveCallOverlay: React.FC<ActiveCallOverlayProps> = ({
   callDuration,
   isAudioMuted,
   isVideoDisabled,
+  isRemoteAudioMuted = false,
+  isRemoteVideoDisabled = false,
   isScreenSharing,
   isMinimized,
   localStream,
@@ -168,13 +172,43 @@ export const ActiveCallOverlay: React.FC<ActiveCallOverlayProps> = ({
         <div className="flex-1 relative flex items-center justify-center overflow-hidden">
           {callType === 'VIDEO' ? (
             <div className="w-full h-full relative bg-black flex items-center justify-center">
-              {/* Remote Video Stream */}
+              {/* Remote Video Stream (disembunyikan saat lawan mematikan kamera agar tidak freeze di frame terakhir) */}
               <video
                 ref={remoteVideoRef}
                 autoPlay
                 playsInline
-                className="w-full h-full object-cover"
+                className={`w-full h-full object-cover ${isRemoteVideoDisabled ? 'hidden' : ''}`}
               />
+
+              {/* Placeholder Avatar saat Lawan Bicara Mematikan Kamera */}
+              {isRemoteVideoDisabled && (
+                <div className="flex flex-col items-center justify-center gap-3 text-center px-6">
+                  <div className="w-24 h-24 rounded-full bg-[#00a884] text-white flex items-center justify-center text-2xl font-extrabold shadow-2xl border-4 border-[#202c33] overflow-hidden">
+                    {targetUser.avatar ? (
+                      <img src={resolveProfilePhotoUrl(targetUser.avatar)} alt={targetUser.name} className="w-full h-full object-cover" />
+                    ) : targetUser.name ? (
+                      targetUser.name.slice(0, 2).toUpperCase()
+                    ) : (
+                      <UserIcon className="w-10 h-10" />
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-slate-300 text-xs font-medium">
+                    <VideoCameraIcon className="w-4 h-4 text-slate-400" />
+                    <span>Kamera dimatikan</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Indikator bila mikrofon lawan bicara dibisukan */}
+              {isRemoteAudioMuted && (
+                <div className="absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/60 backdrop-blur-sm border border-white/10 text-[11px] font-semibold text-amber-300 flex items-center gap-1.5 z-20">
+                  <MicrophoneIcon className="w-3.5 h-3.5" />
+                  <span>Mikrofon lawan dibisukan</span>
+                </div>
+              )}
+
+              {/* Audio tetap diputar meskipun remote video disembunyikan */}
+              <audio ref={remoteAudioRef} autoPlay playsInline />
 
               {/* Local Video Thumbnail (PiP in Bottom-Right) */}
               <div className="absolute bottom-4 right-4 w-36 h-28 bg-slate-900 rounded-2xl overflow-hidden border-2 border-slate-700/80 shadow-2xl z-20">
