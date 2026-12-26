@@ -1,5 +1,6 @@
 import { io, Socket } from 'socket.io-client';
 import { useAuthStore } from '../store/authStore';
+import { getActiveServerOrigin, isCapacitorApp } from './serverConfig';
 
 type SocketEventCallback = (data: any) => void;
 
@@ -32,17 +33,19 @@ export class SocketService {
 
     const baseRaw = (import.meta as any).env?.VITE_SOCKET_URL || (import.meta as any).env?.VITE_API_BASE_URL;
     let base = baseRaw ? String(baseRaw).replace(/\/$/, '') : '';
-    
-    // Fallback to window.location.origin if URL is relative or empty
-    if (!base || (!base.startsWith('http://') && !base.startsWith('https://'))) {
-      base = window.location.origin;
+
+    // Di Capacitor Android/iOS APK, window.location.origin adalah https://localhost — WAJIB pakai getActiveServerOrigin() (SSOT domain sekolah aktif)
+    if (isCapacitorApp()) {
+      base = getActiveServerOrigin();
+    } else if (!base || (!base.startsWith('http://') && !base.startsWith('https://'))) {
+      base = getActiveServerOrigin() || window.location.origin;
     }
 
     const useApiPath = /\/api$/.test(base) || base.includes('/api/');
     let socketUrl = useApiPath ? base.split('/api')[0] : base;
 
-    const isHttps = window.location.protocol === 'https:';
-    if (isHttps && socketUrl.startsWith('http://')) {
+    const isHttps = window.location.protocol === 'https:' || isCapacitorApp();
+    if (isHttps && socketUrl.startsWith('http://') && !socketUrl.includes('localhost') && !socketUrl.includes('127.0.0.1') && !socketUrl.includes('10.0.2.2')) {
       socketUrl = socketUrl.replace('http://', 'https://');
     }
 

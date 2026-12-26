@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useParentAuthStore } from '../../../store/parentAuthStore';
 import { ParentSocketContext } from '../hooks/useParentSocket';
+import { getActiveServerOrigin, isCapacitorApp } from '../../../services/serverConfig';
 
 export const ParentSocketProvider = ({ children }: { children: React.ReactNode }) => {
   const { token } = useParentAuthStore();
@@ -18,11 +19,16 @@ export const ParentSocketProvider = ({ children }: { children: React.ReactNode }
       return;
     }
 
-    // Determine URL logic copied from SocketService
-    const baseRaw = (import.meta as any).env?.VITE_SOCKET_URL || (import.meta as any).env?.VITE_API_BASE_URL || 'http://localhost:3000';
-    const base = String(baseRaw).replace(/\/$/, '');
-    const useApiPath = /\/api$/.test(base);
-    const socketUrl = useApiPath ? base.slice(0, -4) : base;
+    // Gunakan SSOT getActiveServerOrigin() agar Android APK tidak salah sambung ke localhost
+    const baseRaw = (import.meta as any).env?.VITE_SOCKET_URL || (import.meta as any).env?.VITE_API_BASE_URL;
+    let base = baseRaw ? String(baseRaw).replace(/\/$/, '') : '';
+    if (isCapacitorApp()) {
+      base = getActiveServerOrigin();
+    } else if (!base || (!base.startsWith('http://') && !base.startsWith('https://'))) {
+      base = getActiveServerOrigin() || window.location.origin;
+    }
+    const useApiPath = /\/api$/.test(base) || base.includes('/api/');
+    const socketUrl = useApiPath ? base.split('/api')[0] : base;
     const path = '/socket.io';
 
     const newSocket = io(socketUrl, {
