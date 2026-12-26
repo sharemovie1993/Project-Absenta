@@ -68,7 +68,10 @@ export function useWebRTCCall() {
   const remoteStreamRef = useRef<MediaStream | null>(null);
   const pendingIceCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
   const disconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ringTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const durationTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const callStateRef = useRef<CallState>('IDLE');
+  callStateRef.current = callState;
   const activeCallIdRef = useRef<string | null>(null);
   activeCallIdRef.current = activeCallId;
   const targetUserRef = useRef<{ id: string; name: string; role?: string; avatar?: string } | null>(null);
@@ -125,6 +128,10 @@ export function useWebRTCCall() {
     if (disconnectTimerRef.current) {
       clearTimeout(disconnectTimerRef.current);
       disconnectTimerRef.current = null;
+    }
+    if (ringTimeoutRef.current) {
+      clearTimeout(ringTimeoutRef.current);
+      ringTimeoutRef.current = null;
     }
     pendingIceCandidatesRef.current = [];
 
@@ -407,6 +414,22 @@ export function useWebRTCCall() {
       });
 
       playRingtone();
+
+      // Auto-timeout 45 detik jika panggilan tidak dijawab (selaras dengan TTL Redis & IncomingCallActivity)
+      if (ringTimeoutRef.current) clearTimeout(ringTimeoutRef.current);
+      ringTimeoutRef.current = setTimeout(() => {
+        if (callStateRef.current === 'CALLING' && activeCallIdRef.current === callId) {
+          socket.emit('call:ended', {
+            callId,
+            targetUserId: target.id,
+            durationSeconds: 0,
+            threadId: threadIdParam,
+            callType: type,
+          });
+          toast('Panggilan tidak terjawab.', { icon: '📵' });
+          cleanupCall();
+        }
+      }, 45_000);
     } catch (err: any) {
       toast.error('Gagal memulai panggilan: ' + (err?.message || 'Koneksi bermasalah'));
       cleanupCall();
@@ -467,6 +490,16 @@ export function useWebRTCCall() {
           targetUserId: callToAccept.callerId,
           answer
         });
+
+        // Sinkronkan status awal kamera/mic (mis. perangkat tanpa mic/kamera -> mode dengar saja)
+        if (!media.hasAudio || (callToAccept.callType === 'VIDEO' && !media.hasVideo)) {
+          socket.emit('call:media_state', {
+            callId,
+            targetUserId: callToAccept.callerId,
+            isAudioMuted: !media.hasAudio,
+            isVideoDisabled: callToAccept.callType === 'VIDEO' && !media.hasVideo,
+          });
+        }
       }
 
       startDurationTimer();
@@ -554,12 +587,14 @@ export function useWebRTCCall() {
 
     try {
       if (isScreenSharing) {
-        // Balik ke Camera Stream
+        // Balik ke Camera Stream & hentikan track layar lama agar indikator sharing mati bersih
         const camStream = await navigator.mediaDevices.getUserMedia({ video: true });
         const camTrack = camStream.getVideoTracks()[0];
         const sender = pcRef.current.getSenders().find(s => s.track?.kind === 'video');
         if (sender && camTrack) {
-          sender.replaceTrack(camTrack);
+          const prevTrack = sender.track;
+          await sender.replaceTrack(camTrack);
+          prevTrack?.stop();
         }
         setIsScreenSharing(false);
       } else {
@@ -568,7 +603,9 @@ export function useWebRTCCall() {
         const screenTrack = screenStream.getVideoTracks()[0];
         const sender = pcRef.current.getSenders().find(s => s.track?.kind === 'video');
         if (sender && screenTrack) {
-          sender.replaceTrack(screenTrack);
+          const prevTrack = sender.track;
+          await sender.replaceTrack(screenTrack);
+          prevTrack?.stop();
           screenTrack.onended = () => toggleScreenShare();
         }
         setIsScreenSharing(true);
@@ -584,6 +621,15 @@ export function useWebRTCCall() {
 
     // A. Panggilan Masuk (Incoming Call)
     const handleIncoming = (data: CallerInfo & { autoAccept?: boolean }) => {
+      // Jika sedang dalam panggilan aktif lain, balas sibuk otomatis
+      if (callStateRef.current !== 'IDLE' && activeCallIdRef.current && activeCallIdRef.current !== data.callId) {
+        socket.emit('call:rejected', {
+          callId: data.callId,
+          targetUserId: data.callerId,
+          reason: 'Sedang dalam panggilan lain',
+        });
+        return;
+      }
       if (data?.autoAccept) {
         // Langsung angkat tanpa menunggu siklus state React (hindari race condition)
         void acceptCallRef.current(data);
@@ -596,6 +642,10 @@ export function useWebRTCCall() {
     // B. Panggilan Diterima Lawan Bicara (Call Accepted by Remote)
     const handleAccepted = async (data: { callId: string; answer: any }) => {
       stopRingtone();
+      if (ringTimeoutRef.current) {
+        clearTimeout(ringTimeoutRef.current);
+        ringTimeoutRef.current = null;
+      }
       setCallState('CONNECTED');
       startDurationTimer();
       if (pcRef.current && data.answer) {
@@ -606,6 +656,16 @@ export function useWebRTCCall() {
           console.warn('[WebRTC] setRemoteDescription error:', err);
         }
       }
+      // Sinkronkan status awal kamera/mic penelepon (bila penelepon dalam mode dengar saja / tanpa kamera)
+      const peer = targetUserRef.current;
+      if (peer?.id && (!localStreamRef.current?.getAudioTracks().length || (callTypeRef.current === 'VIDEO' && !localStreamRef.current?.getVideoTracks().length))) {
+        socket.emit('call:media_state', {
+          callId: data.callId || activeCallIdRef.current || '',
+          targetUserId: peer.id,
+          isAudioMuted: !localStreamRef.current?.getAudioTracks().length,
+          isVideoDisabled: callTypeRef.current === 'VIDEO' && !localStreamRef.current?.getVideoTracks().length,
+        });
+      }
     };
 
     // C. Panggilan Ditolak Lawan Bicara
@@ -614,14 +674,14 @@ export function useWebRTCCall() {
       cleanupCall();
     };
 
-    // D. ICE Candidate dari Lawan Bicara (Buffer bila remoteDescription belum terpasang)
+    // D. ICE Candidate dari Lawan Bicara (Buffer bila remoteDescription belum terpasang, maks 100 kandidat)
     const handleIceCandidate = async (data: { candidate: any }) => {
       if (!data.candidate) return;
       if (pcRef.current && pcRef.current.remoteDescription) {
         try {
           await pcRef.current.addIceCandidate(new RTCIceCandidate(data.candidate));
         } catch {}
-      } else {
+      } else if (pendingIceCandidatesRef.current.length < 100) {
         pendingIceCandidatesRef.current.push(data.candidate);
       }
     };

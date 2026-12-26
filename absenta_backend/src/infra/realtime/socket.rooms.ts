@@ -132,6 +132,23 @@ async function getActiveMeetingsForTenant(tenantId: string) {
   return list;
 }
 
+// Rate limiter ringan per-user untuk mencegah spam panggilan / flooding FCM (maks 6 panggilan / 30 detik)
+const callInitiateRateMap = new Map<string, { count: number; resetAt: number }>();
+const CALL_RATE_WINDOW_MS = 30_000;
+const CALL_RATE_MAX = 6;
+const MAX_SIGNAL_PAYLOAD_BYTES = 65_536; // 64 KB guard untuk SDP/ICE
+
+function isCallRateLimited(userId: string): boolean {
+  const now = Date.now();
+  const entry = callInitiateRateMap.get(userId);
+  if (!entry || now > entry.resetAt) {
+    callInitiateRateMap.set(userId, { count: 1, resetAt: now + CALL_RATE_WINDOW_MS });
+    return false;
+  }
+  entry.count += 1;
+  return entry.count > CALL_RATE_MAX;
+}
+
 export function registerWebRTCSignaling(socket: any, io: any, fastify: any, ioAlt?: any) {
   const user = socket.data.user || {};
   const tenantId = String(user.tenantId || '');
@@ -162,28 +179,61 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any, ioAl
     callerAvatar?: string;
   }) => {
     try {
-      if (!data?.targetUserId || !data?.callId) return;
+      if (!data?.targetUserId || !data?.callId || !user?.id) return;
 
-      const callerName = data.callerName || user.full_name || user.name || 'Penelepon';
-      const callerRole = data.callerRole || user.roleName || 'GTK';
+      // Guard 1: Cegah panggilan ke diri sendiri
+      if (String(data.targetUserId) === String(user.id)) {
+        socket.emit('call:rejected', { callId: data.callId, reason: 'Tidak dapat memanggil akun sendiri' });
+        return;
+      }
+
+      // Guard 2: Rate-limit anti-spam panggilan & FCM flooding
+      if (isCallRateLimited(String(user.id))) {
+        socket.emit('call:rejected', { callId: data.callId, reason: 'Terlalu banyak percobaan panggilan. Tunggu sebentar.' });
+        return;
+      }
+
+      // Guard 3: Validasi ukuran SDP offer (anti-DoS payload raksasa)
+      const offerSize = data.offer ? JSON.stringify(data.offer).length : 0;
+      if (offerSize > MAX_SIGNAL_PAYLOAD_BYTES) {
+        socket.emit('call:rejected', { callId: data.callId, reason: 'Payload panggilan tidak valid' });
+        return;
+      }
+
+      // Guard 4: Isolasi Multi-Tenant (kecuali SUPERADMIN) — pastikan target berada di sekolah yang sama
+      if (tenantId && !isSystemSuperAdmin(user.roleName)) {
+        const targetRow = await prisma.user.findUnique({
+          where: { id: String(data.targetUserId) },
+          select: { id: true, tenant_id: true, status: true },
+        }).catch(() => null);
+        const targetStatus = String(targetRow?.status || '').toUpperCase();
+        if (!targetRow || targetStatus === 'INACTIVE' || targetStatus === 'SUSPENDED' || (targetRow.tenant_id && targetRow.tenant_id !== tenantId)) {
+          socket.emit('call:rejected', { callId: data.callId, reason: 'Kontak tujuan tidak ditemukan atau tidak aktif' });
+          return;
+        }
+      }
+
+      const safeCallType: 'AUDIO' | 'VIDEO' = data.callType === 'VIDEO' ? 'VIDEO' : 'AUDIO';
+      const callerName = String(data.callerName || user.full_name || user.name || 'Penelepon').trim().slice(0, 80);
+      const callerRole = String(data.callerRole || user.roleName || 'GTK').trim().slice(0, 40);
 
       const incomingPayload = {
-        callId: data.callId,
+        callId: String(data.callId).slice(0, 80),
         callerId: user.id,
         callerName,
         callerRole,
         callerAvatar: data.callerAvatar || user.avatar,
-        callType: data.callType || 'AUDIO',
+        callType: safeCallType,
         offer: data.offer,
         threadId: data.threadId,
         initiatedAt: Date.now(),
       };
 
       socket.data.activeCall = {
-        callId: data.callId,
+        callId: incomingPayload.callId,
         peerUserId: data.targetUserId,
         threadId: data.threadId,
-        callType: data.callType || 'AUDIO',
+        callType: safeCallType,
       };
 
       emitToUser(data.targetUserId, 'call:incoming', incomingPayload);

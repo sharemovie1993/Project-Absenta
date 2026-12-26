@@ -93,7 +93,7 @@ export const ActiveCallOverlay: React.FC<ActiveCallOverlayProps> = ({
   // ── 1. MINIMIZED PICTURE-IN-PICTURE (PIP) FLOATING BADGE ────────────────
   if (isMinimized) {
     const pipNode = (
-      <div className="fixed bottom-6 right-6 sm:right-24 z-[120] animate-in fade-in slide-in-from-bottom-2 duration-200">
+      <div className="fixed bottom-24 lg:bottom-6 right-4 sm:right-24 z-[120] animate-in fade-in slide-in-from-bottom-2 duration-200">
         <div className="flex items-center gap-3 px-4 py-2.5 bg-[#111b21]/95 backdrop-blur-md text-white rounded-2xl shadow-2xl border border-emerald-500/40">
           <div className="relative">
             <span className="w-2.5 h-2.5 bg-[#25d366] rounded-full absolute -top-0.5 -right-0.5 animate-pulse" />
@@ -117,6 +117,7 @@ export const ActiveCallOverlay: React.FC<ActiveCallOverlayProps> = ({
             <button
               type="button"
               onClick={() => onSetMinimized(false)}
+              aria-label="Perbesar layar panggilan"
               className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white transition-colors cursor-pointer"
               title="Perbesar Layar"
             >
@@ -125,6 +126,7 @@ export const ActiveCallOverlay: React.FC<ActiveCallOverlayProps> = ({
             <button
               type="button"
               onClick={onEndCall}
+              aria-label="Akhiri panggilan"
               className="p-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white transition-colors cursor-pointer"
               title="Akhiri Panggilan"
             >
@@ -269,9 +271,10 @@ export const ActiveCallOverlay: React.FC<ActiveCallOverlayProps> = ({
           <button
             type="button"
             onClick={onToggleMuteAudio}
+            aria-label={isAudioMuted ? 'Nyalakan mikrofon' : 'Matikan mikrofon'}
             className={`w-12 h-12 rounded-full flex items-center justify-center transition-all cursor-pointer ${
               isAudioMuted 
-                ? 'bg-rose-600/80 text-white' 
+                ? 'bg-rose-600/85 ring-2 ring-rose-400/50 text-white' 
                 : 'bg-white/10 hover:bg-white/20 text-white'
             }`}
             title={isAudioMuted ? 'Nyalakan Mikrofon' : 'Matikan Mikrofon'}
@@ -284,9 +287,10 @@ export const ActiveCallOverlay: React.FC<ActiveCallOverlayProps> = ({
             <button
               type="button"
               onClick={onToggleDisableVideo}
+              aria-label={isVideoDisabled ? 'Nyalakan kamera' : 'Matikan kamera'}
               className={`w-12 h-12 rounded-full flex items-center justify-center transition-all cursor-pointer ${
                 isVideoDisabled 
-                  ? 'bg-rose-600/80 text-white' 
+                  ? 'bg-rose-600/85 ring-2 ring-rose-400/50 text-white' 
                   : 'bg-white/10 hover:bg-white/20 text-white'
               }`}
               title={isVideoDisabled ? 'Nyalakan Kamera' : 'Matikan Kamera'}
@@ -300,6 +304,7 @@ export const ActiveCallOverlay: React.FC<ActiveCallOverlayProps> = ({
             <button
               type="button"
               onClick={onToggleScreenShare}
+              aria-label={isScreenSharing ? 'Hentikan berbagi layar' : 'Berbagi layar'}
               className={`w-12 h-12 rounded-full flex items-center justify-center transition-all cursor-pointer ${
                 isScreenSharing 
                   ? 'bg-blue-600 text-white' 
@@ -315,6 +320,7 @@ export const ActiveCallOverlay: React.FC<ActiveCallOverlayProps> = ({
           <button
             type="button"
             onClick={onEndCall}
+            aria-label="Akhiri panggilan"
             className="w-14 h-14 rounded-full bg-rose-600 hover:bg-rose-700 active:scale-95 text-white flex items-center justify-center shadow-xl transition-all cursor-pointer"
             title="Akhiri Panggilan"
           >
