@@ -24,6 +24,7 @@ const ICE_SERVERS = [
 ];
 
 const CALL_CLAIMED_EVENT = 'absenta:webrtc-call-claimed';
+const CALL_ENDED_EVENT = 'absenta:webrtc-call-ended';
 
 // Module-level singleton ringtone state so multiple useWebRTCCall instances
 // (e.g., FloatingMessenger + CommunicationCenterPage) never stack or leak ringtones.
@@ -65,6 +66,16 @@ export function useWebRTCCall() {
   const pendingIceCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
   const disconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const durationTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const activeCallIdRef = useRef<string | null>(null);
+  activeCallIdRef.current = activeCallId;
+  const targetUserRef = useRef<{ id: string; name: string; role?: string; avatar?: string } | null>(null);
+  targetUserRef.current = targetUser;
+  const callDurationRef = useRef<number>(0);
+  callDurationRef.current = callDuration;
+  const threadIdRef = useRef<string | undefined>(undefined);
+  threadIdRef.current = threadId;
+  const callTypeRef = useRef<CallType>('AUDIO');
+  callTypeRef.current = callType;
 
   // 🔔 Web Audio Ringtone Generator (Singleton, no stacked intervals)
   const stopRingtone = useCallback(() => {
@@ -141,6 +152,11 @@ export function useWebRTCCall() {
     setIsMinimized(false);
     setCallDuration(0);
     setThreadId(undefined);
+    try {
+      (window as any).__ABSENTA_CALL_ACTION_CONSUMED__ = null;
+      (window as any).__ABSENTA_PENDING_CALL_ACTION__ = null;
+      (window as any).__ABSENTA_AUTO_ACCEPT_CALL_ID__ = null;
+    } catch {}
   }, [stopRingtone]);
 
   const startDurationTimer = useCallback(() => {
@@ -387,19 +403,22 @@ export function useWebRTCCall() {
     cleanupCall();
   };
 
-  // 4. Mengakhiri Panggilan Aktif (End Call)
-  const endCall = () => {
-    if (activeCallId && targetUser && socket) {
+  // 4. Mengakhiri Panggilan Aktif (End Call) — selalu sinkron ke lawan bicara & seluruh instance lokal
+  const endCall = useCallback(() => {
+    const cid = activeCallIdRef.current || activeCallId;
+    const peer = targetUserRef.current || targetUser;
+    if (peer?.id && socket) {
       socket.emit('call:ended', {
-        callId: activeCallId,
-        targetUserId: targetUser.id,
-        durationSeconds: callDuration,
-        threadId,
-        callType
+        callId: cid || '',
+        targetUserId: peer.id,
+        durationSeconds: callDurationRef.current,
+        threadId: threadIdRef.current,
+        callType: callTypeRef.current
       });
     }
+    window.dispatchEvent(new CustomEvent(CALL_ENDED_EVENT, { detail: { callId: cid || '' } }));
     cleanupCall();
-  };
+  }, [activeCallId, targetUser, socket, cleanupCall]);
 
   // 5. Toggle Mute Audio
   const toggleMuteAudio = () => {
@@ -501,8 +520,9 @@ export function useWebRTCCall() {
       }
     };
 
-    // E. Panggilan Selesai dari Lawan Bicara
-    const handleEnded = () => {
+    // E. Panggilan Selesai dari Lawan Bicara (atau tab lain milik sendiri)
+    const handleEnded = (data?: { callId?: string }) => {
+      window.dispatchEvent(new CustomEvent(CALL_ENDED_EVENT, { detail: { callId: data?.callId || '' } }));
       cleanupCall();
     };
 
@@ -636,11 +656,37 @@ export function useWebRTCCall() {
       setIncomingCall((prev) => (prev?.callId === claimedCallId ? null : prev));
       stopRingtone();
     };
+    const handleLocalCallEnded = () => {
+      cleanupCall();
+    };
     window.addEventListener(CALL_CLAIMED_EVENT, handleCallClaimed);
+    window.addEventListener(CALL_ENDED_EVENT, handleLocalCallEnded);
     return () => {
       window.removeEventListener(CALL_CLAIMED_EVENT, handleCallClaimed);
+      window.removeEventListener(CALL_ENDED_EVENT, handleLocalCallEnded);
     };
-  }, [stopRingtone]);
+  }, [stopRingtone, cleanupCall]);
+
+  // Jika pengguna menutup/refresh tab saat panggilan aktif, beri tahu lawan bicara agar tidak stale
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      const peer = targetUserRef.current;
+      const cid = activeCallIdRef.current;
+      if (peer?.id && socket) {
+        socket.emit('call:ended', {
+          callId: cid || '',
+          targetUserId: peer.id,
+          durationSeconds: callDurationRef.current,
+          threadId: threadIdRef.current,
+          callType: callTypeRef.current,
+        });
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, [socket]);
 
   // Stop ringtone on unmount so unmounting CommunicationCenterPage never leaks audio
   useEffect(() => {

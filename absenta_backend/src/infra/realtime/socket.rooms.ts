@@ -179,6 +179,13 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any, ioAl
         initiatedAt: Date.now(),
       };
 
+      socket.data.activeCall = {
+        callId: data.callId,
+        peerUserId: data.targetUserId,
+        threadId: data.threadId,
+        callType: data.callType || 'AUDIO',
+      };
+
       emitToUser(data.targetUserId, 'call:incoming', incomingPayload);
 
       // Simpan offer panggilan sementara di Redis (45 detik) + kirim FCM Data-Only High-Priority
@@ -234,6 +241,10 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any, ioAl
     answer: any;
   }) => {
     if (!data?.targetUserId || !data?.answer) return;
+    socket.data.activeCall = {
+      callId: data.callId,
+      peerUserId: data.targetUserId,
+    };
     emitToUser(data.targetUserId, 'call:accepted', {
       callId: data.callId,
       answer: data.answer,
@@ -256,9 +267,15 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any, ioAl
     reason?: string;
   }) => {
     if (!data?.targetUserId) return;
+    socket.data.activeCall = null;
     emitToUser(data.targetUserId, 'call:rejected', {
       callId: data.callId,
       reason: data.reason || 'Panggilan ditolak',
+      byUserId: user.id
+    });
+    emitToUser(user.id, 'call:ended', {
+      callId: data.callId,
+      durationSeconds: 0,
       byUserId: user.id
     });
     (async () => {
@@ -293,22 +310,32 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any, ioAl
     threadId?: string;
     callType?: 'AUDIO' | 'VIDEO';
   }) => {
-    if (!data?.targetUserId) return;
-    emitToUser(data.targetUserId, 'call:ended', {
-      callId: data.callId,
-      durationSeconds: data.durationSeconds || 0,
-      byUserId: user.id
-    });
+    const activeCallMeta = socket.data.activeCall;
+    const resolvedTargetId = data?.targetUserId || activeCallMeta?.peerUserId;
+    const resolvedCallId = data?.callId || activeCallMeta?.callId || '';
+    socket.data.activeCall = null;
+
+    if (!resolvedTargetId) return;
+    const endPayload = {
+      callId: resolvedCallId,
+      durationSeconds: data?.durationSeconds || 0,
+      byUserId: user.id,
+    };
+    // Kirim ke lawan bicara DAN semua tab/perangkat pengirim agar tidak ada sisi yang stale
+    emitToUser(resolvedTargetId, 'call:ended', endPayload);
+    emitToUser(user.id, 'call:ended', endPayload);
+    console.log(`[WebRTC] Call ${resolvedCallId} ended by ${user.id} -> synced to ${resolvedTargetId}`);
 
     // Hentikan dering di HP Android penerima jika penelepon membatalkan sebelum diangkat
     (async () => {
       try {
         const { cacheService } = await import('@/utils/cache.service');
-        await cacheService.delete(`call:pending:${data.targetUserId}`).catch(() => {});
+        await cacheService.delete(`call:pending:${user.id}`).catch(() => {});
+        await cacheService.delete(`call:pending:${resolvedTargetId}`).catch(() => {});
         const { fcmService } = await import('@/modules/notification/services/fcm.service');
         await fcmService.sendDataOnlyToUser(
-          data.targetUserId,
-          { type: 'CALL_CANCELLED', callId: String(data.callId || '') },
+          resolvedTargetId,
+          { type: 'CALL_CANCELLED', callId: String(resolvedCallId) },
           15_000
         );
       } catch {}
@@ -338,6 +365,39 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any, ioAl
       }
     }
     fastify.log.info(`[WebRTC] Call ${data.callId} ended by ${user.id} (duration: ${data.durationSeconds}s)`);
+  });
+
+  // 5b. Auto-akhiri panggilan di sisi lawan jika tab ditutup / aplikasi mati mendadak saat menelepon
+  socket.on('disconnect', () => {
+    const activeCallMeta = socket.data.activeCall;
+    if (!activeCallMeta?.peerUserId) return;
+    socket.data.activeCall = null;
+    const { callId: droppedCallId, peerUserId } = activeCallMeta;
+
+    setTimeout(async () => {
+      try {
+        const room = `user:${user.id}`;
+        const socketsMain = io ? await io.in(room).fetchSockets().catch(() => []) : [];
+        const socketsAlt = ioAlt && ioAlt !== io ? await ioAlt.in(room).fetchSockets().catch(() => []) : [];
+        if (socketsMain.length + socketsAlt.length > 0) return;
+
+        emitToUser(peerUserId, 'call:ended', {
+          callId: droppedCallId || '',
+          durationSeconds: 0,
+          byUserId: user.id,
+          reason: 'disconnect',
+        });
+        const { cacheService } = await import('@/utils/cache.service');
+        await cacheService.delete(`call:pending:${peerUserId}`).catch(() => {});
+        const { fcmService } = await import('@/modules/notification/services/fcm.service');
+        await fcmService.sendDataOnlyToUser(
+          peerUserId,
+          { type: 'CALL_CANCELLED', callId: String(droppedCallId || '') },
+          15_000
+        );
+        console.log(`[WebRTC] Auto-ended stale call ${droppedCallId} after ${user.id} disconnected -> notified ${peerUserId}`);
+      } catch {}
+    }, 3000);
   });
 
   // ── 6. Virtual Meeting Room Multi-Participant WebRTC Signaling ──
