@@ -211,6 +211,8 @@ export class FcmService {
         notification: {
           channelId,
           sound: 'default',
+          icon: 'ic_stat_absenta',
+          color: '#2563EB',
         },
       },
       data: stringData,

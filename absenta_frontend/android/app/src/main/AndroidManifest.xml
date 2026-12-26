@@ -40,6 +40,14 @@
             android:name=".IncomingCallActionReceiver"
             android:exported="false" />
 
+        <!-- Default FCM Notification Small Icon (Monochrome) & Accent Color -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_absenta" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_accent" />
+
         <!-- Custom FCM Service: intercept INCOMING_CALL & teruskan notif normal ke Capacitor -->
         <service
             android:name=".AbsentaCallMessagingService"
