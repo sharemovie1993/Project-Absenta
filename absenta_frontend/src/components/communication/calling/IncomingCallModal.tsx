@@ -76,7 +76,7 @@ export const IncomingCallModal: React.FC<IncomingCallModalProps> = ({
           <div className="flex flex-col items-center gap-1.5">
             <button
               type="button"
-              onClick={onAccept}
+              onClick={() => onAccept()}
               className="w-14 h-14 rounded-full bg-[#25d366] hover:bg-[#20bd5a] active:scale-90 text-white flex items-center justify-center shadow-lg transition-all cursor-pointer animate-bounce"
               title="Terima Panggilan"
             >

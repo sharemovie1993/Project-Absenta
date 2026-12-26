@@ -1,5 +1,6 @@
 package id.absenta.app;
 
+import android.app.ActivityManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -49,6 +50,12 @@ public class AbsentaCallMessagingService extends MessagingService {
     }
 
     private void handleIncomingCall(Map<String, String> data) {
+        // Jika aplikasi sudah aktif terbuka di layar depan (foreground) & layar menyala,
+        // cukup tampilkan modal panggilan masuk di dalam aplikasi (hindari 2 jalur notifikasi dobel)
+        if (isAppInForeground()) {
+            return;
+        }
+
         String callId = safeStr(data.get("callId"), "");
         String callerId = safeStr(data.get("callerId"), "");
         String callerName = safeStr(data.get("callerName"), "Penelepon Absenta");
@@ -166,6 +173,27 @@ public class AbsentaCallMessagingService extends MessagingService {
                 wl.acquire(10000);
             }
         } catch (Exception ignored) {}
+    }
+
+    private boolean isAppInForeground() {
+        try {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm != null && !pm.isInteractive()) {
+                return false;
+            }
+            ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+            if (am == null) return false;
+            java.util.List<ActivityManager.RunningAppProcessInfo> procs = am.getRunningAppProcesses();
+            if (procs == null) return false;
+            String pkg = getPackageName();
+            for (ActivityManager.RunningAppProcessInfo p : procs) {
+                if (p.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+                        && pkg.equals(p.processName)) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {}
+        return false;
     }
 
     private String safeStr(String val, String fallback) {

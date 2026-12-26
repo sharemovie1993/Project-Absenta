@@ -411,7 +411,16 @@ export function useWebRTCCall() {
 
   // 2. Menerima Panggilan Masuk (Answer Incoming Call)
   const acceptCall = async (overrideCall?: CallerInfo) => {
-    const callToAccept = overrideCall || incomingCall;
+    // Abaikan SyntheticEvent/MouseEvent bila acceptCall dipasang langsung ke onClick={acceptCall}
+    const validOverride =
+      overrideCall &&
+      typeof overrideCall === 'object' &&
+      'callId' in overrideCall &&
+      'callerId' in overrideCall &&
+      Boolean(overrideCall.callId)
+        ? overrideCall
+        : undefined;
+    const callToAccept = validOverride || incomingCall;
     if (!callToAccept || !socket || !user) return;
     stopRingtone();
     window.dispatchEvent(new CustomEvent(CALL_CLAIMED_EVENT, { detail: { callId: callToAccept.callId } }));

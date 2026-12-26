@@ -254,6 +254,13 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any, ioAl
       try {
         const { cacheService } = await import('@/utils/cache.service');
         await cacheService.delete(`call:pending:${user.id}`).catch(() => {});
+        // Otomatis tutup notifikasi heads-up / layar dering di HP penerima begitu panggilan diangkat
+        const { fcmService } = await import('@/modules/notification/services/fcm.service');
+        await fcmService.sendDataOnlyToUser(
+          user.id,
+          { type: 'CALL_CANCELLED', callId: String(data.callId || '') },
+          15_000
+        );
       } catch {}
     })();
     console.log(`[WebRTC] Call ${data.callId} accepted by ${user.id} -> forwarded to ${data.targetUserId}`);
