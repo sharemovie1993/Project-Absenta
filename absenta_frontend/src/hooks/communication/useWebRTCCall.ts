@@ -328,40 +328,41 @@ export function useWebRTCCall() {
   };
 
   // 2. Menerima Panggilan Masuk (Answer Incoming Call)
-  const acceptCall = async () => {
-    if (!incomingCall || !socket || !user) return;
+  const acceptCall = async (overrideCall?: CallerInfo) => {
+    const callToAccept = overrideCall || incomingCall;
+    if (!callToAccept || !socket || !user) return;
     stopRingtone();
-    window.dispatchEvent(new CustomEvent(CALL_CLAIMED_EVENT, { detail: { callId: incomingCall.callId } }));
+    window.dispatchEvent(new CustomEvent(CALL_CLAIMED_EVENT, { detail: { callId: callToAccept.callId } }));
 
     try {
-      const callId = incomingCall.callId;
+      const callId = callToAccept.callId;
       setActiveCallId(callId);
       setTargetUser({
-        id: incomingCall.callerId,
-        name: incomingCall.callerName,
-        role: incomingCall.callerRole,
-        avatar: incomingCall.callerAvatar
+        id: callToAccept.callerId,
+        name: callToAccept.callerName,
+        role: callToAccept.callerRole,
+        avatar: callToAccept.callerAvatar
       });
-      setCallType(incomingCall.callType);
-      setThreadId(incomingCall.threadId);
+      setCallType(callToAccept.callType);
+      setThreadId(callToAccept.threadId);
       setCallState('CONNECTED');
 
-      const stream = await acquireCallMediaStream(incomingCall.callType);
+      const stream = await acquireCallMediaStream(callToAccept.callType);
       localStreamRef.current = stream;
       setLocalStreamState(stream);
 
-      const pc = createPeerConnection(incomingCall.callerId, callId);
+      const pc = createPeerConnection(callToAccept.callerId, callId);
       stream.getTracks().forEach(track => pc.addTrack(track, stream));
 
-      if (incomingCall.offer) {
-        await pc.setRemoteDescription(new RTCSessionDescription(incomingCall.offer));
+      if (callToAccept.offer) {
+        await pc.setRemoteDescription(new RTCSessionDescription(callToAccept.offer));
         await flushPendingIceCandidates(pc);
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
 
         socket.emit('call:accepted', {
           callId,
-          targetUserId: incomingCall.callerId,
+          targetUserId: callToAccept.callerId,
           answer
         });
       }
@@ -458,12 +459,13 @@ export function useWebRTCCall() {
 
     // A. Panggilan Masuk (Incoming Call)
     const handleIncoming = (data: CallerInfo & { autoAccept?: boolean }) => {
-      setIncomingCall(data);
       if (data?.autoAccept) {
-        (window as any).__ABSENTA_AUTO_ACCEPT_CALL_ID__ = data.callId;
-      } else {
-        playRingtone();
+        // Langsung angkat tanpa menunggu siklus state React (hindari race condition)
+        void acceptCallRef.current(data);
+        return;
       }
+      setIncomingCall(data);
+      playRingtone();
     };
 
     // B. Panggilan Diterima Lawan Bicara (Call Accepted by Remote)
@@ -522,7 +524,7 @@ export function useWebRTCCall() {
   // ── Native Android Full-Screen Incoming Call Bridge (Angkat / Tolak dari lockscreen) ──
   const incomingCallRef = useRef<CallerInfo | null>(null);
   incomingCallRef.current = incomingCall;
-  const acceptCallRef = useRef<() => Promise<void>>(acceptCall);
+  const acceptCallRef = useRef<(overrideCall?: CallerInfo) => Promise<void>>(acceptCall);
   acceptCallRef.current = acceptCall;
 
   useEffect(() => {
@@ -549,7 +551,7 @@ export function useWebRTCCall() {
         const currentIncoming = incomingCallRef.current;
         if (currentIncoming && (!detail.callId || currentIncoming.callId === detail.callId)) {
           // Langsung angkat panggilan yang sudah ada di state (tidak menunggu useEffect berubah)
-          void acceptCallRef.current();
+          void acceptCallRef.current(currentIncoming);
           return;
         }
 

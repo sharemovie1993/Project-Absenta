@@ -132,9 +132,17 @@ async function getActiveMeetingsForTenant(tenantId: string) {
   return list;
 }
 
-export function registerWebRTCSignaling(socket: any, io: any, fastify: any) {
+export function registerWebRTCSignaling(socket: any, io: any, fastify: any, ioAlt?: any) {
   const user = socket.data.user || {};
   const tenantId = String(user.tenantId || '');
+
+  // Helper broadcast ke room user di semua namespace Socket.IO (baik `/` maupun `/api`)
+  const emitToUser = (targetUserId: string, event: string, payload: any) => {
+    if (!targetUserId) return;
+    const room = `user:${targetUserId}`;
+    if (io) io.to(room).emit(event, payload);
+    if (ioAlt && ioAlt !== io) ioAlt.to(room).emit(event, payload);
+  };
 
   // 0. Kirim daftar meeting aktif saat diminta
   socket.on('meeting:get_active_list', async () => {
@@ -171,7 +179,7 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any) {
         initiatedAt: Date.now(),
       };
 
-      io.to(`user:${data.targetUserId}`).emit('call:incoming', incomingPayload);
+      emitToUser(data.targetUserId, 'call:incoming', incomingPayload);
 
       // Simpan offer panggilan sementara di Redis (45 detik) + kirim FCM Data-Only High-Priority
       // agar HP Android penerima yang terkunci / app mati tetap berdering layar penuh & bisa langsung Angkat
@@ -192,6 +200,7 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any) {
         } catch {}
       })();
 
+      console.log(`[WebRTC] Call initiated from ${user.id} to ${data.targetUserId} (callId=${data.callId}, type=${data.callType})`);
       fastify.log.info(`[WebRTC] Call initiated from ${user.id} to ${data.targetUserId} (type: ${data.callType})`);
     } catch (err: any) {
       fastify.log.error(`[WebRTC] Error initiating call: ${err.message}`);
@@ -204,9 +213,13 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any) {
       const { cacheService } = await import('@/utils/cache.service');
       const key = `call:pending:${user.id}`;
       const pending = await cacheService.get<any>(key);
-      if (!pending) return;
+      if (!pending) {
+        console.log(`[WebRTC] call:claim_pending MISS for user=${user.id} callId=${data?.callId || ''}`);
+        return;
+      }
       if (data?.callId && pending.callId !== data.callId) return;
-      await cacheService.delete(key).catch(() => {});
+      // Jangan langsung hapus sebelum call:accepted agar retry tidak gagal; cukup kembalikan offer-nya
+      console.log(`[WebRTC] call:claim_pending HIT for user=${user.id} callId=${pending.callId}`);
       socket.emit('call:incoming', {
         ...pending,
         autoAccept: Boolean(data?.autoAccept),
@@ -221,11 +234,18 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any) {
     answer: any;
   }) => {
     if (!data?.targetUserId || !data?.answer) return;
-    io.to(`user:${data.targetUserId}`).emit('call:accepted', {
+    emitToUser(data.targetUserId, 'call:accepted', {
       callId: data.callId,
       answer: data.answer,
       calleeId: user.id
     });
+    (async () => {
+      try {
+        const { cacheService } = await import('@/utils/cache.service');
+        await cacheService.delete(`call:pending:${user.id}`).catch(() => {});
+      } catch {}
+    })();
+    console.log(`[WebRTC] Call ${data.callId} accepted by ${user.id} -> forwarded to ${data.targetUserId}`);
     fastify.log.info(`[WebRTC] Call ${data.callId} accepted by ${user.id}`);
   });
 
@@ -236,7 +256,7 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any) {
     reason?: string;
   }) => {
     if (!data?.targetUserId) return;
-    io.to(`user:${data.targetUserId}`).emit('call:rejected', {
+    emitToUser(data.targetUserId, 'call:rejected', {
       callId: data.callId,
       reason: data.reason || 'Panggilan ditolak',
       byUserId: user.id
@@ -258,7 +278,7 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any) {
     candidate: any;
   }) => {
     if (!data?.targetUserId || !data?.candidate) return;
-    io.to(`user:${data.targetUserId}`).emit('call:ice_candidate', {
+    emitToUser(data.targetUserId, 'call:ice_candidate', {
       callId: data.callId,
       candidate: data.candidate,
       fromUserId: user.id
@@ -274,7 +294,7 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any) {
     callType?: 'AUDIO' | 'VIDEO';
   }) => {
     if (!data?.targetUserId) return;
-    io.to(`user:${data.targetUserId}`).emit('call:ended', {
+    emitToUser(data.targetUserId, 'call:ended', {
       callId: data.callId,
       durationSeconds: data.durationSeconds || 0,
       byUserId: user.id
@@ -755,7 +775,7 @@ export function setupSocketRooms(
     });
 
     // ── WebRTC Production Calling Signaling ──
-    registerWebRTCSignaling(socket, io, fastify);
+    registerWebRTCSignaling(socket, io, fastify, ioApi);
   });
 
   ioApi.on('connection', (socket: any) => {
@@ -940,7 +960,7 @@ export function setupSocketRooms(
     });
 
     // ── WebRTC Production Calling Signaling ──
-    registerWebRTCSignaling(socket, ioApi, fastify);
+    registerWebRTCSignaling(socket, ioApi, fastify, io);
   });
 
   // ── 2-Second Realtime Ticker for Easy Tunnel Telemetry ──
