@@ -28,8 +28,6 @@ export const TeacherProgressCard: React.FC<TeacherProgressCardProps> = memo(({
   selectedMapel,
   onSelectTask,
 }) => {
-  if (!progressInfo?.tasks || progressInfo.tasks.length === 0) return null;
-
   const activeTask = useMemo(() => {
     return progressInfo?.tasks?.find(
       (t) => t.kelas_id === selectedKelas && t.mapel_id === selectedMapel
@@ -38,6 +36,8 @@ export const TeacherProgressCard: React.FC<TeacherProgressCardProps> = memo(({
 
   // Collapsed by default jika sudah ada rombel aktif yang terpilih
   const [isExpanded, setIsExpanded] = useState<boolean>(() => !selectedKelas || !selectedMapel);
+
+  if (!progressInfo?.tasks || progressInfo.tasks.length === 0) return null;
 
   // Jika sedang collapsed dan ada activeTask, render bilah ramping 1-baris (~40px)
   if (!isExpanded && activeTask) {

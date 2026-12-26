@@ -55,22 +55,20 @@ export const CbtBuktiPelanggaranModal: React.FC<CbtBuktiPelanggaranModalProps> =
   const { tenantInfo, rawSekolah } = usePrintHeaderData();
   const sekolahData = rawSekolah as any;
 
-  if (!isOpen || !peserta || !jadwal) return null;
-
   const activeTz = getTimezone();
   const tzLabel = getTimezoneLabel(activeTz);
   const kotaSekolah = sekolahData?.kota || sekolahData?.kabupaten || 'Purwakarta';
 
   // Identitas Siswa
-  const siswaNama = (peserta as any).Siswa?.nama_lengkap || (peserta as any).Siswa?.nama_siswa || 'Siswa Peserta';
-  const siswaNis = (peserta as any).Siswa?.nis || '-';
-  const siswaNisn = (peserta as any).Siswa?.nisn || '-';
-  const siswaKelas = (peserta as any).Siswa?.Kelas?.nama_kelas || '-';
+  const siswaNama = (peserta as any)?.Siswa?.nama_lengkap || (peserta as any)?.Siswa?.nama_siswa || 'Siswa Peserta';
+  const siswaNis = (peserta as any)?.Siswa?.nis || '-';
+  const siswaNisn = (peserta as any)?.Siswa?.nisn || '-';
+  const siswaKelas = (peserta as any)?.Siswa?.Kelas?.nama_kelas || '-';
 
   // Data Waktu
-  const waktuMulaiFormat = peserta.waktu_mulai ? formatLocalTimeFromISO(peserta.waktu_mulai) : '-';
-  const waktuSelesaiFormat = peserta.waktu_selesai ? formatLocalTimeFromISO(peserta.waktu_selesai) : '-';
-  const durasiMenit = peserta.durasi_pengerjaan_detik ? Math.round(peserta.durasi_pengerjaan_detik / 60) : 0;
+  const waktuMulaiFormat = peserta?.waktu_mulai ? formatLocalTimeFromISO(peserta.waktu_mulai) : '-';
+  const waktuSelesaiFormat = peserta?.waktu_selesai ? formatLocalTimeFromISO(peserta.waktu_selesai) : '-';
+  const durasiMenit = peserta?.durasi_pengerjaan_detik ? Math.round(peserta.durasi_pengerjaan_detik / 60) : 0;
 
   // Tanggal Hari Ini untuk Titimangsa
   const now = new Date();
@@ -89,7 +87,7 @@ export const CbtBuktiPelanggaranModal: React.FC<CbtBuktiPelanggaranModalProps> =
   });
 
   // Parse Log Pelanggaran
-  const rawPelanggaran: any[] = Array.isArray(peserta.log_pelanggaran_json) ? peserta.log_pelanggaran_json : [];
+  const rawPelanggaran: any[] = Array.isArray(peserta?.log_pelanggaran_json) ? peserta.log_pelanggaran_json : [];
   const normalizedViolations = rawPelanggaran.map((v, idx) => {
     let waktuStr = '-';
     if (v.waktu) {
@@ -116,13 +114,13 @@ export const CbtBuktiPelanggaranModal: React.FC<CbtBuktiPelanggaranModalProps> =
   });
 
   // Parse Jawaban Siswa
-  const rawJawaban: any[] = Array.isArray(peserta.jawaban_json) ? peserta.jawaban_json : [];
+  const rawJawaban: any[] = Array.isArray(peserta?.jawaban_json) ? peserta.jawaban_json : [];
   const totalJawabanTerisi = rawJawaban.filter((j) => Boolean(j.jawaban_siswa)).length;
-  const totalSoal = jadwal.BankSoal?.jumlah_soal || rawJawaban.length || 0;
+  const totalSoal = jadwal?.BankSoal?.jumlah_soal || rawJawaban.length || 0;
   const totalKosong = Math.max(0, totalSoal - totalJawabanTerisi);
 
   // Status Badge Helper
-  const isDisqualified = peserta.status === 'DISQUALIFIED' || normalizedViolations.length > 0;
+  const isDisqualified = peserta?.status === 'DISQUALIFIED' || normalizedViolations.length > 0;
 
   // Map kunci jawaban dari Bank Soal (jika ada)
   const bankSoalKeyMap = React.useMemo(() => {
@@ -158,7 +156,7 @@ export const CbtBuktiPelanggaranModal: React.FC<CbtBuktiPelanggaranModalProps> =
 
       // 3. Fallback kronologis: petakan ke butir di mana siswa berhenti mengerjakan
       if (!targetNo) {
-        if (vIdx === normalizedViolations.length - 1 && peserta.status === 'DISQUALIFIED') {
+        if (vIdx === normalizedViolations.length - 1 && peserta?.status === 'DISQUALIFIED') {
           targetNo = totalJawabanTerisi > 0 ? Math.min(totalSoal, totalJawabanTerisi + 1) : 1;
         } else {
           targetNo = Math.min(totalSoal, Math.max(1, totalJawabanTerisi || (vIdx + 1)));
@@ -172,14 +170,14 @@ export const CbtBuktiPelanggaranModal: React.FC<CbtBuktiPelanggaranModalProps> =
           tipe: v.tipe,
           waktuStr: v.waktuStr,
           detail: v.detail,
-          isFatal: v.urutan >= 3 || peserta.status === 'DISQUALIFIED',
+          isFatal: v.urutan >= 3 || peserta?.status === 'DISQUALIFIED',
         });
         map.set(targetNo, existing);
       }
     });
 
     return map;
-  }, [normalizedViolations, totalJawabanTerisi, totalSoal, peserta.status]);
+  }, [normalizedViolations, totalJawabanTerisi, totalSoal, peserta?.status]);
 
   // ── Analisis Forensik Perilaku Siswa (Behavioral Timing & Revisit Analytics) ──
   const behavioralStats = React.useMemo(() => {
@@ -216,10 +214,10 @@ export const CbtBuktiPelanggaranModal: React.FC<CbtBuktiPelanggaranModalProps> =
 
     const totalBenar = computedBenar > 0 || computedSalah > 0
       ? computedBenar
-      : (typeof peserta.jumlah_benar === 'number' ? peserta.jumlah_benar : 0);
+      : (typeof peserta?.jumlah_benar === 'number' ? peserta.jumlah_benar : 0);
     const totalSalah = computedBenar > 0 || computedSalah > 0
       ? computedSalah
-      : (typeof peserta.jumlah_salah === 'number' ? peserta.jumlah_salah : 0);
+      : (typeof peserta?.jumlah_salah === 'number' ? peserta.jumlah_salah : 0);
 
     const rataRataDetikPerSoal =
       questionsWithDurationCount > 0
@@ -238,9 +236,9 @@ export const CbtBuktiPelanggaranModal: React.FC<CbtBuktiPelanggaranModalProps> =
     let verdictBadge = '✅ Wajar & Analitis';
     let descriptiveVerdict = `Siswa menunjukkan pola pengerjaan yang wajar dan berintegritas. Waktu membaca dan menjawab terdistribusi secara proporsional (rata-rata ${rataRataDetikPerSoal} detik per butir soal) tanpa catatan pelanggaran layar (100% kepatuhan ruang ujian).`;
 
-    const nilaiAkhirNum = Number(peserta.nilai_akhir || 0);
+    const nilaiAkhirNum = Number(peserta?.nilai_akhir || 0);
 
-    if (peserta.status === 'DISQUALIFIED') {
+    if (peserta?.status === 'DISQUALIFIED') {
       verdictTitle = 'Sanksi Diskualifikasi Sistem Anti-Cheat';
       verdictSubtitle = 'Pelanggaran batas toleransi layar server (≥ 3x). Akses sesi dihentikan otomatis secara permanen.';
       verdictType = 'danger';
@@ -294,12 +292,14 @@ export const CbtBuktiPelanggaranModal: React.FC<CbtBuktiPelanggaranModalProps> =
     totalSoal,
     totalKosong,
     durasiMenit,
-    peserta.status,
-    peserta.nilai_akhir,
-    peserta.jumlah_benar,
-    peserta.jumlah_salah,
+    peserta?.status,
+    peserta?.nilai_akhir,
+    peserta?.jumlah_benar,
+    peserta?.jumlah_salah,
     normalizedViolations.length,
   ]);
+
+  if (!isOpen || !peserta || !jadwal) return null;
 
   const handleBrowserPrint = () => {
     if (activeTab !== 'print') {

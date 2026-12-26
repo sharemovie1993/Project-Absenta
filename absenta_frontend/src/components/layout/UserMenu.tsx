@@ -130,15 +130,6 @@ export function UserMenu({ onOpenTeacherLocator, onOpenNotifications }: UserMenu
     toast.success('Berhasil keluar dari akun!');
   };
 
-  if (isLoading) {
-    return (
-      <Button variant="outline" size="sm" className="px-3" disabled>
-        <Loader className="w-4 h-4 animate-spin mr-2" />
-        <span className="hidden md:inline">Loading...</span>
-      </Button>
-    );
-  }
-
   const primaryRoleLabel = useMemo(() => {
     const jabatanList: string[] = Array.isArray(guruProfile?.jabatan_list)
       ? guruProfile.jabatan_list
@@ -157,6 +148,15 @@ export function UserMenu({ onOpenTeacherLocator, onOpenNotifications }: UserMenu
     if (roleName === 'SISWA') return 'Siswa';
     return user?.role?.name || 'User';
   }, [user, guruProfile, roleName]);
+
+  if (isLoading) {
+    return (
+      <Button variant="outline" size="sm" className="px-3" disabled>
+        <Loader className="w-4 h-4 animate-spin mr-2" />
+        <span className="hidden md:inline">Loading...</span>
+      </Button>
+    );
+  }
 
   const initialChar = user?.full_name?.charAt(0).toUpperCase() || 'U';
 

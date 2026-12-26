@@ -349,15 +349,6 @@ export default function FloatingMessenger() {
     };
   }, [socket, selectedThreadId, queryClient, user?.id]);
 
-  // Jangan render floating widget jika sudah berada di halaman Pusat Komunikasi
-  if (isCommunicationPage || !user?.id) return null;
-
-  const handleSend = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!replyText.trim() || !selectedThreadId || sendMessageMutation.isPending) return;
-    sendMessageMutation.mutate(replyText.trim());
-  };
-
   const activeThread = threads.find((t: InternalThreadItem) => t.id === selectedThreadId);
   const isBroadcastThread =
     Boolean((activeThread as any)?.context_ref?.isBroadcast) ||
@@ -376,6 +367,15 @@ export default function FloatingMessenger() {
     if (['SUPERADMIN', 'ADMIN', 'KEPALA_SEKOLAH'].includes(r)) return true;
     return Boolean(user?.id && broadcastSenderId && user.id === broadcastSenderId);
   }, [isBroadcastThread, userRoleName, user?.id, broadcastSenderId]);
+
+  // Jangan render floating widget jika sudah berada di halaman Pusat Komunikasi
+  if (isCommunicationPage || !user?.id) return null;
+
+  const handleSend = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!replyText.trim() || !selectedThreadId || sendMessageMutation.isPending) return;
+    sendMessageMutation.mutate(replyText.trim());
+  };
 
   const handleReplyPrivatelyToSender = async () => {
     if (!broadcastSenderId || broadcastSenderId === user?.id) return;

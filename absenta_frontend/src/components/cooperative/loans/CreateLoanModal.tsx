@@ -73,12 +73,6 @@ export const CreateLoanModal = React.memo<CreateLoanModalProps>(({
   hasSimpananPokok = false,
   simpananPokokAmount = 0,
 }) => {
-  if (!isOpen) return null;
-
-  const updateForm = onFormDataChange || setFormData;
-  const isSubmitting = submitLoading || loading;
-  const isListLoading = loadingMembers || isLoadingMembers;
-
   // Safe simulation calculation if not provided externally
   const calculatedSimulation = useMemo(() => {
     if (simulation) return simulation;
@@ -90,6 +84,12 @@ export const CreateLoanModal = React.memo<CreateLoanModalProps>(({
     const monthly = months > 0 ? Math.round(total / months) : 0;
     return { interest, total, monthly };
   }, [simulation, formData.amount, formData.interestRate, formData.duration]);
+
+  if (!isOpen) return null;
+
+  const updateForm = onFormDataChange || setFormData;
+  const isSubmitting = submitLoading || loading;
+  const isListLoading = loadingMembers || isLoadingMembers;
 
   return (
     <div 

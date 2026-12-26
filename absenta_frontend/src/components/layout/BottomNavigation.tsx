@@ -430,6 +430,8 @@ export const BottomNavigation: React.FC = React.memo(() => {
     };
   }, [activeEcosystem, user, isSiswa]);
 
+  const isRoleSwitcherOpen = useRoleDashboardSwitcherStore((s) => s.isOpen);
+
   if (shouldHideNav) {
     return null;
   }
@@ -516,7 +518,7 @@ export const BottomNavigation: React.FC = React.memo(() => {
       )}
 
       {/* ── SUBKOMPONEN 4: SHOPEE-GRADE ROLE DASHBOARD SWITCHER SHEET (DIVISI) ── */}
-      {useRoleDashboardSwitcherStore((s) => s.isOpen) && (
+      {isRoleSwitcherOpen && (
         <React.Suspense fallback={null}>
           <RoleDashboardSwitcherSheet />
         </React.Suspense>
