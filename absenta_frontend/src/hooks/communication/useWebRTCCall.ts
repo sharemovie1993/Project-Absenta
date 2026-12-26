@@ -207,14 +207,15 @@ export function useWebRTCCall() {
           return await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
         }
         const err = secondErr || firstErr;
+        const detail = err?.message ? ` (${err.name || 'Error'}: ${err.message})` : '';
         if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
-          throw new Error('Izin mikrofon/kamera ditolak oleh browser atau kebijakan situs. Pastikan izin mikrofon aktif di pengaturan browser/aplikasi.');
+          throw new Error(`Izin mikrofon/kamera ditolak oleh browser atau kebijakan situs. Pastikan izin mikrofon aktif di pengaturan browser/perangkat${detail}`);
         }
         if (err?.name === 'NotFoundError' || err?.name === 'DevicesNotFoundError') {
-          throw new Error('Mikrofon tidak ditemukan pada perangkat ini.');
+          throw new Error(`Mikrofon tidak ditemukan pada perangkat ini${detail}`);
         }
         if (err?.name === 'NotReadableError' || err?.name === 'TrackStartError') {
-          throw new Error('Mikrofon sedang digunakan oleh aplikasi lain.');
+          throw new Error(`Mikrofon sedang digunakan oleh aplikasi lain${detail}`);
         }
         throw err;
       }

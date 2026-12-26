@@ -1,19 +1,30 @@
 package id.absenta.app;
 
+import android.Manifest;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.webkit.PermissionRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebChromeClient;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
+    private static final int REQ_MEDIA_PERMISSIONS = 9401;
+    private PermissionRequest pendingWebViewPermissionRequest = null;
     private void notifyWebViewMultiWindow(boolean active) {
         if (this.bridge != null && this.bridge.getWebView() != null) {
             final WebView webView = this.bridge.getWebView();
@@ -34,6 +45,46 @@ public class MainActivity extends BridgeActivity {
             WebSettings settings = webView.getSettings();
             settings.setMediaPlaybackRequiresUserGesture(false);
             settings.setJavaScriptCanOpenWindowsAutomatically(true);
+
+            // Tangani izin WebRTC (Mikrofon & Kamera) WebView secara langsung agar tidak ditolak saat izin Android sudah diberikan
+            webView.setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
+                @Override
+                public void onPermissionRequest(final PermissionRequest request) {
+                    runOnUiThread(() -> {
+                        List<String> resources = Arrays.asList(request.getResources());
+                        List<String> missingPermissions = new ArrayList<>();
+
+                        if (resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
+                            if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO)
+                                    != PackageManager.PERMISSION_GRANTED) {
+                                missingPermissions.add(Manifest.permission.RECORD_AUDIO);
+                            }
+                        }
+                        if (resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
+                            if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CAMERA)
+                                    != PackageManager.PERMISSION_GRANTED) {
+                                missingPermissions.add(Manifest.permission.CAMERA);
+                            }
+                        }
+
+                        if (missingPermissions.isEmpty()) {
+                            request.grant(request.getResources());
+                        } else {
+                            if (pendingWebViewPermissionRequest != null) {
+                                try {
+                                    pendingWebViewPermissionRequest.deny();
+                                } catch (Exception ignored) {}
+                            }
+                            pendingWebViewPermissionRequest = request;
+                            ActivityCompat.requestPermissions(
+                                MainActivity.this,
+                                missingPermissions.toArray(new String[0]),
+                                REQ_MEDIA_PERMISSIONS
+                            );
+                        }
+                    });
+                }
+            });
 
             // Terapkan Safe-Area Insets untuk HP berponi (Display Cutout / Status Bar) & Navigasi Bawah Android
             View rootView = getWindow().getDecorView().findViewById(android.R.id.content);
@@ -99,6 +150,35 @@ public class MainActivity extends BridgeActivity {
                 }, 400);
             } catch (Exception ignored) {}
         }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        if (requestCode == REQ_MEDIA_PERMISSIONS && pendingWebViewPermissionRequest != null) {
+            final PermissionRequest req = pendingWebViewPermissionRequest;
+            pendingWebViewPermissionRequest = null;
+            boolean allGranted = grantResults != null && grantResults.length > 0;
+            if (allGranted) {
+                for (int res : grantResults) {
+                    if (res != PackageManager.PERMISSION_GRANTED) {
+                        allGranted = false;
+                        break;
+                    }
+                }
+            }
+            final boolean granted = allGranted;
+            runOnUiThread(() -> {
+                try {
+                    if (granted) {
+                        req.grant(req.getResources());
+                    } else {
+                        req.deny();
+                    }
+                } catch (Exception ignored) {}
+            });
+            return;
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
     }
 
     @Override
