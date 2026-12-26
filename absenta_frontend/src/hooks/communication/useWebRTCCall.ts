@@ -177,6 +177,50 @@ export function useWebRTCCall() {
     return pc;
   }, [socket, cleanupCall, stopRingtone]);
 
+  // Helper akuisisi media lokal dengan fallback otomatis (tahan OverconstrainedError & kamera tidak tersedia)
+  const acquireCallMediaStream = useCallback(async (type: CallType): Promise<MediaStream> => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error('Perangkat atau browser tidak mendukung akses mikrofon/kamera (pastikan mengakses melalui HTTPS).');
+    }
+
+    const richAudio: MediaTrackConstraints = {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    };
+
+    try {
+      return await navigator.mediaDevices.getUserMedia({
+        audio: richAudio,
+        video: type === 'VIDEO' ? { width: { ideal: 640 }, height: { ideal: 480 } } : false,
+      });
+    } catch (firstErr: any) {
+      // Fallback 1: constraint sederhana (hindari OverconstrainedError di beberapa perangkat/WebView)
+      try {
+        return await navigator.mediaDevices.getUserMedia({
+          audio: true,
+          video: type === 'VIDEO' ? true : false,
+        });
+      } catch (secondErr: any) {
+        // Fallback 2: jika Video Call gagal karena kamera tidak ada/sibuk, tetap lanjut audio-only
+        if (type === 'VIDEO' && (secondErr?.name === 'NotFoundError' || secondErr?.name === 'NotReadableError' || secondErr?.name === 'OverconstrainedError')) {
+          return await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        }
+        const err = secondErr || firstErr;
+        if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
+          throw new Error('Izin mikrofon/kamera ditolak oleh browser atau kebijakan situs. Pastikan izin mikrofon aktif di pengaturan browser/aplikasi.');
+        }
+        if (err?.name === 'NotFoundError' || err?.name === 'DevicesNotFoundError') {
+          throw new Error('Mikrofon tidak ditemukan pada perangkat ini.');
+        }
+        if (err?.name === 'NotReadableError' || err?.name === 'TrackStartError') {
+          throw new Error('Mikrofon sedang digunakan oleh aplikasi lain.');
+        }
+        throw err;
+      }
+    }
+  }, []);
+
   // 1. Memulai Panggilan Keluar (Outgoing Call)
   const startCall = async (
     target: { id: string; name: string; role?: string; avatar?: string },
@@ -194,15 +238,8 @@ export function useWebRTCCall() {
       setThreadId(threadIdParam);
       setCallState('CALLING');
 
-      // Ambil Media Stream lokal (Mic & Camera) dengan Echo Cancellation aktif
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true
-        },
-        video: type === 'VIDEO' ? { width: { ideal: 640 }, height: { ideal: 480 } } : false
-      });
+      // Ambil Media Stream lokal (Mic & Camera) dengan Echo Cancellation aktif + fallback aman
+      const stream = await acquireCallMediaStream(type);
       localStreamRef.current = stream;
 
       const pc = createPeerConnection(target.id, callId);
@@ -248,14 +285,7 @@ export function useWebRTCCall() {
       setThreadId(incomingCall.threadId);
       setCallState('CONNECTED');
 
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true
-        },
-        video: incomingCall.callType === 'VIDEO' ? { width: { ideal: 640 }, height: { ideal: 480 } } : false
-      });
+      const stream = await acquireCallMediaStream(incomingCall.callType);
       localStreamRef.current = stream;
 
       const pc = createPeerConnection(incomingCall.callerId, callId);
