@@ -39,6 +39,8 @@ public class IncomingCallActivity extends AppCompatActivity {
 
     private String callId = "";
     private String callerId = "";
+    private String callerName = "Penelepon Absenta";
+    private String callerRole = "GTK / Sekolah";
     private String callType = "AUDIO";
     private String threadId = "";
 
@@ -57,8 +59,8 @@ public class IncomingCallActivity extends AppCompatActivity {
         Intent intent = getIntent();
         callId = safeExtra(intent, "callId", "");
         callerId = safeExtra(intent, "callerId", "");
-        String callerName = safeExtra(intent, "callerName", "Penelepon Absenta");
-        String callerRole = safeExtra(intent, "callerRole", "GTK / Sekolah");
+        callerName = safeExtra(intent, "callerName", "Penelepon Absenta");
+        callerRole = safeExtra(intent, "callerRole", "GTK / Sekolah");
         callType = safeExtra(intent, "callType", "AUDIO");
         threadId = safeExtra(intent, "threadId", "");
 
@@ -218,6 +220,8 @@ public class IncomingCallActivity extends AppCompatActivity {
         mainIntent.putExtra("absenta_call_action", "accept");
         mainIntent.putExtra("callId", callId);
         mainIntent.putExtra("callerId", callerId);
+        mainIntent.putExtra("callerName", callerName);
+        mainIntent.putExtra("callerRole", callerRole);
         mainIntent.putExtra("callType", callType);
         mainIntent.putExtra("threadId", threadId);
         startActivity(mainIntent);

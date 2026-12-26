@@ -76,6 +76,8 @@ public class AbsentaCallMessagingService extends MessagingService {
         acceptIntent.setAction(IncomingCallActionReceiver.ACTION_ACCEPT);
         acceptIntent.putExtra("callId", callId);
         acceptIntent.putExtra("callerId", callerId);
+        acceptIntent.putExtra("callerName", callerName);
+        acceptIntent.putExtra("callerRole", callerRole);
         acceptIntent.putExtra("callType", callType);
         acceptIntent.putExtra("threadId", threadId);
         PendingIntent acceptPi = PendingIntent.getBroadcast(this, 1002, acceptIntent, piFlags);

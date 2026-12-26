@@ -32,6 +32,8 @@ public class IncomingCallActionReceiver extends BroadcastReceiver {
         mainIntent.putExtra("absenta_call_action", actionType);
         mainIntent.putExtra("callId", intent.getStringExtra("callId"));
         mainIntent.putExtra("callerId", intent.getStringExtra("callerId"));
+        mainIntent.putExtra("callerName", intent.getStringExtra("callerName"));
+        mainIntent.putExtra("callerRole", intent.getStringExtra("callerRole"));
         mainIntent.putExtra("callType", intent.getStringExtra("callType"));
         mainIntent.putExtra("threadId", intent.getStringExtra("threadId"));
         context.startActivity(mainIntent);

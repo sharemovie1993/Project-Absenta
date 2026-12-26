@@ -520,6 +520,11 @@ export function useWebRTCCall() {
   }, [socket, playRingtone, stopRingtone, cleanupCall, startDurationTimer, flushPendingIceCandidates]);
 
   // ── Native Android Full-Screen Incoming Call Bridge (Angkat / Tolak dari lockscreen) ──
+  const incomingCallRef = useRef<CallerInfo | null>(null);
+  incomingCallRef.current = incomingCall;
+  const acceptCallRef = useRef<() => Promise<void>>(acceptCall);
+  acceptCallRef.current = acceptCall;
+
   useEffect(() => {
     if (!socket) return;
 
@@ -527,23 +532,63 @@ export function useWebRTCCall() {
       action?: string;
       callId?: string;
       callerId?: string;
+      callerName?: string;
+      callerRole?: string;
+      callType?: string;
+      threadId?: string;
     }) => {
       if (!detail?.action) return;
+      const actionKey = `${detail.action}:${detail.callId || 'default'}`;
+      if ((window as any).__ABSENTA_CALL_ACTION_CONSUMED__ === actionKey) {
+        return;
+      }
+      (window as any).__ABSENTA_CALL_ACTION_CONSUMED__ = actionKey;
       (window as any).__ABSENTA_PENDING_CALL_ACTION__ = null;
 
       if (detail.action === 'accept') {
-        if (incomingCall && (!detail.callId || incomingCall.callId === detail.callId)) {
-          (window as any).__ABSENTA_AUTO_ACCEPT_CALL_ID__ = incomingCall.callId;
-        } else {
+        const currentIncoming = incomingCallRef.current;
+        if (currentIncoming && (!detail.callId || currentIncoming.callId === detail.callId)) {
+          // Langsung angkat panggilan yang sudah ada di state (tidak menunggu useEffect berubah)
+          void acceptCallRef.current();
+          return;
+        }
+
+        // Tampilkan layar ActiveCallOverlay segera ("Menghubungkan...") sambil mengklaim offer dari server
+        if (detail.callerId) {
+          setActiveCallId(detail.callId || null);
+          setTargetUser({
+            id: detail.callerId,
+            name: detail.callerName || 'Penelepon Absenta',
+            role: detail.callerRole || 'GTK',
+          });
+          setCallType(detail.callType === 'VIDEO' ? 'VIDEO' : 'AUDIO');
+          setThreadId(detail.threadId || undefined);
+          setCallState('CALLING');
+        }
+
+        const emitClaim = () => {
           socket.emit('call:claim_pending', { callId: detail.callId, autoAccept: true });
+        };
+
+        if (socket.connected) {
+          emitClaim();
+        } else {
+          socket.once('connect', emitClaim);
         }
       } else if (detail.action === 'reject') {
-        if (detail.callId && detail.callerId) {
-          socket.emit('call:rejected', {
-            callId: detail.callId,
-            targetUserId: detail.callerId,
-            reason: 'Panggilan ditolak',
-          });
+        const emitReject = () => {
+          if (detail.callId && detail.callerId) {
+            socket.emit('call:rejected', {
+              callId: detail.callId,
+              targetUserId: detail.callerId,
+              reason: 'Panggilan ditolak',
+            });
+          }
+        };
+        if (socket.connected) {
+          emitReject();
+        } else {
+          socket.once('connect', emitReject);
         }
         cleanupCall();
       }
@@ -555,20 +600,28 @@ export function useWebRTCCall() {
     }
 
     const onNativeCallAction = (ev: Event) => {
-      const ce = ev as CustomEvent<{ action?: string; callId?: string; callerId?: string }>;
+      const ce = ev as CustomEvent<{
+        action?: string;
+        callId?: string;
+        callerId?: string;
+        callerName?: string;
+        callerRole?: string;
+        callType?: string;
+        threadId?: string;
+      }>;
       processNativeAction(ce.detail);
     };
 
     window.addEventListener('absenta:native-call-action', onNativeCallAction);
     return () => window.removeEventListener('absenta:native-call-action', onNativeCallAction);
-  }, [socket, incomingCall, cleanupCall]);
+  }, [socket, cleanupCall]);
 
   // Auto-accept panggilan begitu offer dari call:claim_pending diterima
   useEffect(() => {
     const autoAcceptId = (window as any).__ABSENTA_AUTO_ACCEPT_CALL_ID__;
     if (incomingCall && autoAcceptId && incomingCall.callId === autoAcceptId) {
       (window as any).__ABSENTA_AUTO_ACCEPT_CALL_ID__ = null;
-      acceptCall();
+      void acceptCallRef.current();
     }
   }, [incomingCall]);
 

@@ -125,6 +125,8 @@ public class MainActivity extends BridgeActivity {
 
         final String callId = intent.getStringExtra("callId") != null ? intent.getStringExtra("callId") : "";
         final String callerId = intent.getStringExtra("callerId") != null ? intent.getStringExtra("callerId") : "";
+        final String callerName = intent.getStringExtra("callerName") != null ? intent.getStringExtra("callerName") : "";
+        final String callerRole = intent.getStringExtra("callerRole") != null ? intent.getStringExtra("callerRole") : "";
         final String callType = intent.getStringExtra("callType") != null ? intent.getStringExtra("callType") : "AUDIO";
         final String threadId = intent.getStringExtra("threadId") != null ? intent.getStringExtra("threadId") : "";
 
@@ -138,16 +140,27 @@ public class MainActivity extends BridgeActivity {
                 payload.put("action", action);
                 payload.put("callId", callId);
                 payload.put("callerId", callerId);
+                payload.put("callerName", callerName);
+                payload.put("callerRole", callerRole);
                 payload.put("callType", callType);
                 payload.put("threadId", threadId);
                 final String jsonStr = payload.toString();
+                final String actionKey = action + ":" + (callId.isEmpty() ? "default" : callId);
 
-                webView.postDelayed(() -> {
-                    String js = "try{window.__ABSENTA_PENDING_CALL_ACTION__=" + jsonStr
-                              + ";window.dispatchEvent(new CustomEvent('absenta:native-call-action',{detail:"
-                              + jsonStr + "}));}catch(e){}";
+                final Runnable dispatchJs = () -> {
+                    String js = "try{"
+                              + "if(window.__ABSENTA_CALL_ACTION_CONSUMED__!==" + JSONObject.quote(actionKey) + "){"
+                              + "window.__ABSENTA_PENDING_CALL_ACTION__=" + jsonStr + ";"
+                              + "window.dispatchEvent(new CustomEvent('absenta:native-call-action',{detail:" + jsonStr + "}));"
+                              + "}"
+                              + "}catch(e){}";
                     webView.evaluateJavascript(js, null);
-                }, 400);
+                };
+
+                // Kirim bertahap agar aman untuk warm-resume (400ms) maupun cold-start dari lockscreen (1.5s & 3s)
+                webView.postDelayed(dispatchJs, 400);
+                webView.postDelayed(dispatchJs, 1500);
+                webView.postDelayed(dispatchJs, 3000);
             } catch (Exception ignored) {}
         }
     }
