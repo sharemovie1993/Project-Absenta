@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import toast from 'react-hot-toast';
 import { useSocket } from '@/hooks/useSocket';
 import { useAuthStore } from '@/store/authStore';
 
@@ -252,10 +253,20 @@ export function useWebRTCCall() {
     return pc;
   }, [socket, cleanupCall, stopRingtone, startDurationTimer]);
 
-  // Helper akuisisi media lokal dengan fallback otomatis (tahan OverconstrainedError & kamera tidak tersedia)
-  const acquireCallMediaStream = useCallback(async (type: CallType): Promise<MediaStream> => {
+  // Helper akuisisi media lokal dengan Graceful Degradation (Mode Dengar/Tonton Saja bila Mic/Kamera tidak tersedia)
+  const acquireCallMediaStream = useCallback(async (type: CallType): Promise<{
+    stream: MediaStream | null;
+    hasAudio: boolean;
+    hasVideo: boolean;
+    warning?: string;
+  }> => {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      throw new Error('Perangkat atau browser tidak mendukung akses mikrofon/kamera (pastikan mengakses melalui HTTPS).');
+      return {
+        stream: null,
+        hasAudio: false,
+        hasVideo: false,
+        warning: 'Perangkat tidak mendukung akses mikrofon/kamera — panggilan berjalan dalam mode dengar saja.',
+      };
     }
 
     const richAudio: MediaTrackConstraints = {
@@ -265,34 +276,75 @@ export function useWebRTCCall() {
     };
 
     try {
-      return await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         audio: richAudio,
         video: type === 'VIDEO' ? { width: { ideal: 640 }, height: { ideal: 480 } } : false,
       });
+      return {
+        stream,
+        hasAudio: stream.getAudioTracks().length > 0,
+        hasVideo: stream.getVideoTracks().length > 0,
+      };
     } catch (firstErr: any) {
       // Fallback 1: constraint sederhana (hindari OverconstrainedError di beberapa perangkat/WebView)
       try {
-        return await navigator.mediaDevices.getUserMedia({
+        const stream = await navigator.mediaDevices.getUserMedia({
           audio: true,
           video: type === 'VIDEO' ? true : false,
         });
+        return {
+          stream,
+          hasAudio: stream.getAudioTracks().length > 0,
+          hasVideo: stream.getVideoTracks().length > 0,
+        };
       } catch (secondErr: any) {
-        // Fallback 2: jika Video Call gagal karena kamera tidak ada/sibuk, tetap lanjut audio-only
-        if (type === 'VIDEO' && (secondErr?.name === 'NotFoundError' || secondErr?.name === 'NotReadableError' || secondErr?.name === 'OverconstrainedError')) {
-          return await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        // Fallback 2 (Video Call): jika kamera tidak ada/sibuk, lanjut dengan audio saja
+        if (type === 'VIDEO') {
+          try {
+            const audioOnly = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+            return {
+              stream: audioOnly,
+              hasAudio: audioOnly.getAudioTracks().length > 0,
+              hasVideo: false,
+              warning: 'Kamera tidak tersedia — panggilan video dilanjutkan dengan suara & menerima video lawan bicara.',
+            };
+          } catch {}
+          // Fallback 3 (Video Call): jika mikrofon tidak ada tapi kamera ada
+          try {
+            const videoOnly = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+            return {
+              stream: videoOnly,
+              hasAudio: false,
+              hasVideo: videoOnly.getVideoTracks().length > 0,
+              warning: 'Mikrofon tidak ditemukan — panggilan dilanjutkan tanpa mikrofon (mode dengar).',
+            };
+          } catch {}
         }
+
+        // Fallback 4: Mode Dengar/Tonton Saja (Receive-Only) tanpa membatalkan panggilan
         const err = secondErr || firstErr;
-        const detail = err?.message ? ` (${err.name || 'Error'}: ${err.message})` : '';
         if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
-          throw new Error(`Izin mikrofon/kamera ditolak oleh browser atau kebijakan situs. Pastikan izin mikrofon aktif di pengaturan browser/perangkat${detail}`);
-        }
-        if (err?.name === 'NotFoundError' || err?.name === 'DevicesNotFoundError') {
-          throw new Error(`Mikrofon tidak ditemukan pada perangkat ini${detail}`);
+          return {
+            stream: null,
+            hasAudio: false,
+            hasVideo: false,
+            warning: 'Izin mikrofon/kamera tidak aktif — panggilan dilanjutkan dalam mode dengar saja.',
+          };
         }
         if (err?.name === 'NotReadableError' || err?.name === 'TrackStartError') {
-          throw new Error(`Mikrofon sedang digunakan oleh aplikasi lain${detail}`);
+          return {
+            stream: null,
+            hasAudio: false,
+            hasVideo: false,
+            warning: 'Mikrofon sedang dipakai aplikasi lain — panggilan dilanjutkan dalam mode dengar saja.',
+          };
         }
-        throw err;
+        return {
+          stream: null,
+          hasAudio: false,
+          hasVideo: false,
+          warning: 'Mikrofon tidak ditemukan di perangkat ini — panggilan dilanjutkan dalam mode dengar saja.',
+        };
       }
     }
   }, []);
@@ -314,13 +366,27 @@ export function useWebRTCCall() {
       setThreadId(threadIdParam);
       setCallState('CALLING');
 
-      // Ambil Media Stream lokal (Mic & Camera) dengan Echo Cancellation aktif + fallback aman
-      const stream = await acquireCallMediaStream(type);
-      localStreamRef.current = stream;
-      setLocalStreamState(stream);
+      // Ambil Media Stream lokal dengan Graceful Fallback (tetap bisa lanjut Mode Dengar/Tonton Saja)
+      const media = await acquireCallMediaStream(type);
+      localStreamRef.current = media.stream;
+      setLocalStreamState(media.stream);
+      if (!media.hasAudio) setIsAudioMuted(true);
+      if (type === 'VIDEO' && !media.hasVideo) setIsVideoDisabled(true);
+      if (media.warning) {
+        toast(media.warning, { icon: '🎧', duration: 4500 });
+      }
 
       const pc = createPeerConnection(target.id, callId);
-      stream.getTracks().forEach(track => pc.addTrack(track, stream));
+      if (media.stream) {
+        media.stream.getTracks().forEach(track => pc.addTrack(track, media.stream!));
+      }
+      // Pastikan SDP tetap menerima audio/video lawan bicara meskipun perangkat ini tidak punya mic/kamera
+      if (!media.hasAudio) {
+        pc.addTransceiver('audio', { direction: 'recvonly' });
+      }
+      if (type === 'VIDEO' && !media.hasVideo) {
+        pc.addTransceiver('video', { direction: 'recvonly' });
+      }
 
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
@@ -338,7 +404,7 @@ export function useWebRTCCall() {
 
       playRingtone();
     } catch (err: any) {
-      alert('Gagal mengakses mikrofon atau kamera: ' + err.message);
+      toast.error('Gagal memulai panggilan: ' + (err?.message || 'Koneksi bermasalah'));
       cleanupCall();
     }
   };
@@ -363,12 +429,19 @@ export function useWebRTCCall() {
       setThreadId(callToAccept.threadId);
       setCallState('CONNECTED');
 
-      const stream = await acquireCallMediaStream(callToAccept.callType);
-      localStreamRef.current = stream;
-      setLocalStreamState(stream);
+      const media = await acquireCallMediaStream(callToAccept.callType);
+      localStreamRef.current = media.stream;
+      setLocalStreamState(media.stream);
+      if (!media.hasAudio) setIsAudioMuted(true);
+      if (callToAccept.callType === 'VIDEO' && !media.hasVideo) setIsVideoDisabled(true);
+      if (media.warning) {
+        toast(media.warning, { icon: '🎧', duration: 4500 });
+      }
 
       const pc = createPeerConnection(callToAccept.callerId, callId);
-      stream.getTracks().forEach(track => pc.addTrack(track, stream));
+      if (media.stream) {
+        media.stream.getTracks().forEach(track => pc.addTrack(track, media.stream!));
+      }
 
       if (callToAccept.offer) {
         await pc.setRemoteDescription(new RTCSessionDescription(callToAccept.offer));
@@ -386,7 +459,7 @@ export function useWebRTCCall() {
       startDurationTimer();
       setIncomingCall(null);
     } catch (err: any) {
-      alert('Gagal menerima panggilan: ' + err.message);
+      toast.error('Gagal menerima panggilan: ' + (err?.message || 'Koneksi bermasalah'));
       cleanupCall();
     }
   };
@@ -504,7 +577,7 @@ export function useWebRTCCall() {
 
     // C. Panggilan Ditolak Lawan Bicara
     const handleRejected = (data: { reason: string }) => {
-      alert(`Panggilan tidak terjawab: ${data.reason || 'Ditolak'}`);
+      toast(`Panggilan tidak terjawab: ${data.reason || 'Ditolak'}`, { icon: '📵' });
       cleanupCall();
     };
 
