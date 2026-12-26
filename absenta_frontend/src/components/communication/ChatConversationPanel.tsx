@@ -639,6 +639,21 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
           isOpen={isProfileOpen}
           onClose={() => setIsProfileOpen(false)}
           onSelectMember={(m) => setActionMember(m)}
+          onMessage={handleMessageMember}
+          onAudioCall={
+            onStartAudioCall
+              ? (m) => onStartAudioCall(m.user_id, m.name)
+              : onStartCall
+                ? () => onStartCall('AUDIO')
+                : undefined
+          }
+          onVideoCall={
+            onStartVideoCall
+              ? (m) => onStartVideoCall(m.user_id, m.name)
+              : onStartCall
+                ? () => onStartCall('VIDEO')
+                : undefined
+          }
         />
       )}
 

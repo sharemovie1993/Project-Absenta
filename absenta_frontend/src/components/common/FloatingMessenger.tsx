@@ -1003,6 +1003,13 @@ export default function FloatingMessenger() {
           isOpen={isProfileOpen}
           onClose={() => setIsProfileOpen(false)}
           onSelectMember={(m) => setActionMember(m)}
+          onMessage={handleMessageMember}
+          onAudioCall={(m) =>
+            void startCall({ id: m.user_id, name: m.name, role: m.role || undefined, avatar: m.avatar || undefined }, 'AUDIO', selectedThreadId || undefined)
+          }
+          onVideoCall={(m) =>
+            void startCall({ id: m.user_id, name: m.name, role: m.role || undefined, avatar: m.avatar || undefined }, 'VIDEO', selectedThreadId || undefined)
+          }
         />
       )}
 

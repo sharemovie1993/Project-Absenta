@@ -81,9 +81,20 @@ interface ThreadProfileModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSelectMember?: (member: { user_id: string; name: string; role?: string | null; avatar?: string | null }) => void;
+  onMessage?: (member: QuickActionMember) => void;
+  onAudioCall?: (member: QuickActionMember) => void;
+  onVideoCall?: (member: QuickActionMember) => void;
 }
 
-export function ThreadProfileModal({ threadId, isOpen, onClose, onSelectMember }: ThreadProfileModalProps) {
+export function ThreadProfileModal({
+  threadId,
+  isOpen,
+  onClose,
+  onSelectMember,
+  onMessage,
+  onAudioCall,
+  onVideoCall,
+}: ThreadProfileModalProps) {
   const [memberSearch, setMemberSearch] = useState('');
 
   const { data: profile, isLoading } = useQuery({
@@ -111,6 +122,15 @@ export function ThreadProfileModal({ threadId, isOpen, onClose, onSelectMember }
 
   const isGroup = profile?.type === 'GROUP';
   const target = profile?.targetUser;
+  const targetQuickMember: QuickActionMember | null =
+    !isGroup && !profile?.isBroadcast && target?.user_id
+      ? {
+          user_id: target.user_id,
+          name: target.name,
+          role: target.role_label || target.role || null,
+          avatar: target.avatar || null,
+        }
+      : null;
 
   return (
     <div
@@ -182,6 +202,51 @@ export function ThreadProfileModal({ threadId, isOpen, onClose, onSelectMember }
                     )}
                   </div>
                 </div>
+
+                {/* Tombol Aksi Cepat Kontak Direct (Pesan, Telepon, Video Call) */}
+                {targetQuickMember && (onMessage || onAudioCall || onVideoCall) && (
+                  <div className="flex items-center justify-center gap-2 pt-2">
+                    {onMessage && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onMessage(targetQuickMember);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <ChatBubbleLeftRightIcon className="w-3.5 h-3.5" />
+                        <span>Pesan</span>
+                      </button>
+                    )}
+                    {onAudioCall && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onAudioCall(targetQuickMember);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/50 dark:hover:bg-sky-900/60 text-sky-700 dark:text-sky-300 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <PhoneOutlineIcon className="w-3.5 h-3.5" />
+                        <span>Telepon</span>
+                      </button>
+                    )}
+                    {onVideoCall && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onVideoCall(targetQuickMember);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <VideoCameraIcon className="w-3.5 h-3.5" />
+                        <span>Video</span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Info Kelas (Untuk Grup Kelas) */}
