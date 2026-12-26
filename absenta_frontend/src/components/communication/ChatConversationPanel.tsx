@@ -255,7 +255,10 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
   }, [messages]);
 
   // Lawan bicara & deteksi saluran siaran satu arah (Broadcast)
-  const otherUser = thread.participants?.find(p => p.user_id !== thread.created_by) || thread.participants?.[0];
+  const otherUser =
+    thread.participants?.find((p) => p.user_id && p.user_id !== user?.id) ||
+    thread.participants?.find((p) => p.user_id !== thread.created_by) ||
+    thread.participants?.[0];
   const interlocutorName = thread.title || otherUser?.name || 'Kontak Sekolah';
   const rawInterlocutorRole = otherUser?.role_label || otherUser?.role;
   const interlocutorRole =
@@ -376,6 +379,32 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
             </button>
           )}
 
+          {!isBroadcastThread && thread.type !== 'GROUP' && (
+            <>
+              <button 
+                type="button" 
+                onClick={() => {
+                  if (onStartCall) onStartCall('AUDIO');
+                  else if (onStartAudioCall && otherUser?.user_id) onStartAudioCall(otherUser.user_id, interlocutorName);
+                }}
+                className="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer text-[#54656f] dark:text-[#aebac1] hover:text-[#00a884]" 
+                title="Panggilan Suara (Voice Call)"
+              >
+                <PhoneIcon className="w-5 h-5" />
+              </button>
+              <button 
+                type="button" 
+                onClick={() => {
+                  if (onStartCall) onStartCall('VIDEO');
+                  else if (onStartVideoCall && otherUser?.user_id) onStartVideoCall(otherUser.user_id, interlocutorName);
+                }}
+                className="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer text-[#54656f] dark:text-[#aebac1] hover:text-[#00a884]" 
+                title="Panggilan Video (Video Call)"
+              >
+                <VideoCameraIcon className="w-5 h-5" />
+              </button>
+            </>
+          )}
           <button 
             type="button" 
             onClick={() => setIsProfileOpen(true)}
@@ -383,36 +412,6 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
             title="Info Profil & Anggota Grup"
           >
             <InformationCircleIcon className="w-5 h-5" />
-          </button>
-          <button 
-            type="button" 
-            onClick={() => {
-              if (onStartCall) onStartCall('AUDIO');
-              else if (onStartAudioCall && otherUser?.user_id) onStartAudioCall(otherUser.user_id, interlocutorName);
-            }}
-            className="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer text-[#54656f] dark:text-[#aebac1] hover:text-[#00a884]" 
-            title="Panggilan Suara (Voice Call)"
-          >
-            <PhoneIcon className="w-5 h-5" />
-          </button>
-          <button 
-            type="button" 
-            onClick={() => setIsProfileOpen(true)}
-            className="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer text-[#54656f] dark:text-[#aebac1] hover:text-[#00a884]" 
-            title="Info Profil & Anggota Grup"
-          >
-            <InformationCircleIcon className="w-5 h-5" />
-          </button>
-          <button 
-            type="button" 
-            onClick={() => {
-              if (onStartCall) onStartCall('VIDEO');
-              else if (onStartVideoCall && otherUser?.user_id) onStartVideoCall(otherUser.user_id, interlocutorName);
-            }}
-            className="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer text-[#54656f] dark:text-[#aebac1] hover:text-[#00a884]" 
-            title="Panggilan Video (Video Call)"
-          >
-            <VideoCameraIcon className="w-5 h-5" />
           </button>
           <button 
             type="button" 

@@ -18,7 +18,9 @@ import {
   MagnifyingGlassIcon,
   SpeakerWaveIcon,
   SpeakerXMarkIcon,
-  InformationCircleIcon
+  InformationCircleIcon,
+  PhoneIcon,
+  VideoCameraIcon
 } from '@heroicons/react/24/outline';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { format, isToday, isYesterday } from 'date-fns';
@@ -361,6 +363,37 @@ export default function FloatingMessenger() {
     activeThreadDetail?.messages?.[0]?.sender_id ||
     '';
 
+  // Lawan bicara untuk Panggilan Suara / Video langsung dari header FloatingMessenger
+  const directPeer = useMemo(() => {
+    if (!selectedThreadId || isBroadcastThread) return null;
+    const threadType = String(activeThreadDetail?.thread?.type || activeThread?.type || 'DIRECT').toUpperCase();
+    if (threadType === 'GROUP') return null;
+
+    const participants =
+      activeThreadDetail?.thread?.participants ||
+      activeThread?.participants ||
+      [];
+    const peer = participants.find((p: any) => p?.user_id && p.user_id !== user?.id);
+    if (peer) {
+      return {
+        id: peer.user_id,
+        name: peer.name || activeThread?.title || 'Kontak Sekolah',
+        role: typeof peer.role === 'object' ? (peer.role as any)?.name : peer.role,
+        avatar: peer.avatar || (activeThread as any)?.avatar,
+      };
+    }
+    const fallbackOther = (activeThread as any)?.otherUser;
+    if (fallbackOther?.user_id && fallbackOther.user_id !== user?.id) {
+      return {
+        id: fallbackOther.user_id,
+        name: fallbackOther.name || activeThread?.title || 'Kontak Sekolah',
+        role: fallbackOther.role,
+        avatar: fallbackOther.avatar,
+      };
+    }
+    return null;
+  }, [selectedThreadId, isBroadcastThread, activeThreadDetail, activeThread, user?.id]);
+
   const canPostInBroadcast = useMemo(() => {
     if (!isBroadcastThread) return true;
     const r = userRoleName.toUpperCase();
@@ -479,6 +512,38 @@ export default function FloatingMessenger() {
               </div>
 
               <div className="flex items-center gap-0.5 shrink-0">
+                {selectedThreadId && directPeer && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void startCall(
+                          { id: directPeer.id, name: directPeer.name, role: directPeer.role, avatar: directPeer.avatar },
+                          'AUDIO',
+                          selectedThreadId
+                        )
+                      }
+                      title="Panggilan Suara (Voice Call)"
+                      className="p-1.5 rounded-lg hover:bg-white/20 text-white transition-colors cursor-pointer"
+                    >
+                      <PhoneIcon className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void startCall(
+                          { id: directPeer.id, name: directPeer.name, role: directPeer.role, avatar: directPeer.avatar },
+                          'VIDEO',
+                          selectedThreadId
+                        )
+                      }
+                      title="Panggilan Video (Video Call)"
+                      className="p-1.5 rounded-lg hover:bg-white/20 text-white transition-colors cursor-pointer"
+                    >
+                      <VideoCameraIcon className="w-4 h-4" />
+                    </button>
+                  </>
+                )}
                 {selectedThreadId && (
                   <button
                     type="button"
