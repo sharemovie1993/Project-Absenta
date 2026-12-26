@@ -1,12 +1,44 @@
+import crypto from 'crypto';
+import bcrypt from 'bcrypt';
 import QRCode from 'qrcode';
 import { prisma } from '@/utils/prisma';
 import { buildOtpAuthUri, generateBase32Secret, verifyTOTP } from '../utils/totp.util';
+
+export type TwoFactorMethod = 'TOTP' | 'STATIC_PIN';
 
 interface StoredTwoFactorPayload {
   enabled: boolean;
   secret?: string;
   pendingSecret?: string;
   enabledAt?: string | null;
+  staticPinEnabled?: boolean;
+  staticPinHash?: string;
+  staticPinUpdatedAt?: string | null;
+}
+
+const STATIC_PIN_MIN_LENGTH = 6;
+const STATIC_PIN_MAX_LENGTH = 32;
+
+function hashStaticPin(pin: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(pin, salt, 32).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
+
+function verifyStaticPin(storedHash: string | undefined, inputPin: string): boolean {
+  if (!storedHash || !inputPin) return false;
+  const parts = storedHash.split(':');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const [, salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+  try {
+    const derived = crypto.scryptSync(inputPin, salt, 32);
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
 }
 
 function getConfigKey(userId: string): string {
@@ -20,7 +52,7 @@ async function readStored2FA(userId: string, _tenantId: string): Promise<{ id: s
     select: { id: true, value: true },
   });
   if (!row?.value) {
-    return { id: null, data: { enabled: false } };
+    return { id: null, data: { enabled: false, staticPinEnabled: false } };
   }
   try {
     const parsed = JSON.parse(row.value) as StoredTwoFactorPayload;
@@ -31,10 +63,13 @@ async function readStored2FA(userId: string, _tenantId: string): Promise<{ id: s
         secret: parsed.secret,
         pendingSecret: parsed.pendingSecret,
         enabledAt: parsed.enabledAt || null,
+        staticPinEnabled: Boolean(parsed.staticPinEnabled && parsed.staticPinHash),
+        staticPinHash: parsed.staticPinHash,
+        staticPinUpdatedAt: parsed.staticPinUpdatedAt || null,
       },
     };
   } catch {
-    return { id: row.id, data: { enabled: false } };
+    return { id: row.id, data: { enabled: false, staticPinEnabled: false } };
   }
 }
 
@@ -72,12 +107,22 @@ export const twoFactorService = {
     return Boolean(String(roleName || '').trim());
   },
 
+  /**
+   * Fase awal: Metode 2FA PIN / Kode Cadangan Statis dibuka khusus untuk akun Admin & Superadmin.
+   * Siap diperluas ke role lain (mis. Guru) di satu titik ini.
+   */
+  isStaticPinEligibleRole(roleName?: string | null): boolean {
+    const normalized = String(roleName || '').toUpperCase().trim();
+    return normalized === 'ADMIN' || normalized === 'SUPERADMIN' || normalized === 'ADMIN_SEKOLAH';
+  },
+
   async listEnabledUsersForTenant(tenantId: string): Promise<Array<{
     userId: string;
     fullName: string;
     email: string;
     roleName: string;
     enabledAt: string | null;
+    methods: TwoFactorMethod[];
   }>> {
     if (!tenantId) return [];
     const rows = await prisma.config.findMany({
@@ -88,13 +133,21 @@ export const twoFactorService = {
       select: { key: true, value: true },
     });
 
-    const enabledMap = new Map<string, string | null>();
+    const enabledMap = new Map<string, { enabledAt: string | null; methods: TwoFactorMethod[] }>();
     for (const row of rows) {
       try {
         const parsed = JSON.parse(row.value) as StoredTwoFactorPayload;
-        if (parsed.enabled && parsed.secret) {
+        const methods: TwoFactorMethod[] = [];
+        if (parsed.enabled && parsed.secret) methods.push('TOTP');
+        if (parsed.staticPinEnabled && parsed.staticPinHash) methods.push('STATIC_PIN');
+        if (methods.length > 0) {
           const uid = row.key.slice('auth_2fa_user:'.length);
-          if (uid) enabledMap.set(uid, parsed.enabledAt || null);
+          if (uid) {
+            enabledMap.set(uid, {
+              enabledAt: parsed.enabledAt || parsed.staticPinUpdatedAt || null,
+              methods,
+            });
+          }
         }
       } catch {}
     }
@@ -113,13 +166,17 @@ export const twoFactorService = {
     });
 
     return users
-      .map((u) => ({
-        userId: u.id,
-        fullName: u.full_name || 'Pengguna',
-        email: u.email || '-',
-        roleName: u.Role?.name || 'Pengguna',
-        enabledAt: enabledMap.get(u.id) || null,
-      }))
+      .map((u) => {
+        const meta = enabledMap.get(u.id);
+        return {
+          userId: u.id,
+          fullName: u.full_name || 'Pengguna',
+          email: u.email || '-',
+          roleName: u.Role?.name || 'Pengguna',
+          enabledAt: meta?.enabledAt || null,
+          methods: meta?.methods || [],
+        };
+      })
       .sort((a, b) => a.fullName.localeCompare(b.fullName));
   },
 
@@ -155,6 +212,9 @@ export const twoFactorService = {
       secret: undefined,
       pendingSecret: undefined,
       enabledAt: null,
+      staticPinEnabled: false,
+      staticPinHash: undefined,
+      staticPinUpdatedAt: null,
     });
 
     try {
@@ -181,12 +241,18 @@ export const twoFactorService = {
     };
   },
 
-  async getStatus(userId: string, tenantId: string) {
+  async getStatus(userId: string, tenantId: string, roleName?: string | null) {
     const { data } = await readStored2FA(userId, tenantId);
+    const totpEnabled = Boolean(data.enabled && data.secret);
+    const staticPinEnabled = Boolean(data.staticPinEnabled && data.staticPinHash);
     return {
-      enabled: Boolean(data.enabled && data.secret),
+      enabled: totpEnabled,
       configured: Boolean(data.secret),
       enabledAt: data.enabledAt || null,
+      staticPinEnabled,
+      staticPinUpdatedAt: data.staticPinUpdatedAt || null,
+      staticPinEligible: this.isStaticPinEligibleRole(roleName),
+      anyEnabled: totpEnabled || staticPinEnabled,
     };
   },
 
@@ -233,8 +299,10 @@ export const twoFactorService = {
     }
 
     await writeStored2FA(params.userId, params.tenantId, {
+      ...current,
       enabled: true,
       secret: pendingSecret,
+      pendingSecret: undefined,
       enabledAt: new Date().toISOString(),
     });
 
@@ -271,6 +339,7 @@ export const twoFactorService = {
     }
 
     await writeStored2FA(params.userId, params.tenantId, {
+      ...current,
       enabled: false,
       secret: undefined,
       pendingSecret: undefined,
@@ -296,20 +365,156 @@ export const twoFactorService = {
     };
   },
 
+  async setStaticPin(params: {
+    userId: string;
+    tenantId: string;
+    pin: string;
+    currentPassword: string;
+    email?: string;
+  }): Promise<{ success: boolean; message: string }> {
+    const cleanPin = String(params.pin || '').trim();
+    const cleanPassword = String(params.currentPassword || '');
+
+    if (!cleanPassword) {
+      return { success: false, message: 'Masukkan kata sandi akun saat ini untuk konfirmasi.' };
+    }
+    if (cleanPin.length < STATIC_PIN_MIN_LENGTH || cleanPin.length > STATIC_PIN_MAX_LENGTH) {
+      return {
+        success: false,
+        message: `PIN / Kode Statis harus terdiri dari ${STATIC_PIN_MIN_LENGTH} hingga ${STATIC_PIN_MAX_LENGTH} karakter.`,
+      };
+    }
+    if (/\s/.test(cleanPin)) {
+      return { success: false, message: 'PIN / Kode Statis tidak boleh mengandung spasi.' };
+    }
+
+    const userRow = await prisma.user.findUnique({
+      where: { id: params.userId },
+      select: { id: true, password: true },
+    });
+    if (!userRow?.password) {
+      return { success: false, message: 'Akun tidak ditemukan.' };
+    }
+    const isPasswordValid = await bcrypt.compare(cleanPassword, userRow.password);
+    if (!isPasswordValid) {
+      return { success: false, message: 'Kata sandi saat ini tidak cocok.' };
+    }
+
+    const { data: current } = await readStored2FA(params.userId, params.tenantId);
+    const isUpdate = Boolean(current.staticPinEnabled && current.staticPinHash);
+
+    await writeStored2FA(params.userId, params.tenantId, {
+      ...current,
+      staticPinEnabled: true,
+      staticPinHash: hashStaticPin(cleanPin),
+      staticPinUpdatedAt: new Date().toISOString(),
+    });
+
+    try {
+      await prisma.activityLog.create({
+        data: {
+          tenant_id: params.tenantId || 'system',
+          user_id: params.userId,
+          action: 'TWO_FACTOR_STATIC_PIN_SET',
+          entity: 'SECURITY',
+          entity_id: params.userId,
+          metadata: JSON.stringify({
+            email: params.email || '',
+            mode: isUpdate ? 'UPDATED' : 'ENABLED',
+          }),
+        },
+      });
+    } catch {}
+
+    return {
+      success: true,
+      message: isUpdate
+        ? 'PIN / Kode Cadangan Statis 2FA berhasil diperbarui.'
+        : 'PIN / Kode Cadangan Statis 2FA berhasil diaktifkan!',
+    };
+  },
+
+  async removeStaticPin(params: {
+    userId: string;
+    tenantId: string;
+    currentPassword: string;
+    email?: string;
+  }): Promise<{ success: boolean; message: string }> {
+    const cleanPassword = String(params.currentPassword || '');
+    if (!cleanPassword) {
+      return { success: false, message: 'Masukkan kata sandi akun saat ini untuk konfirmasi.' };
+    }
+
+    const userRow = await prisma.user.findUnique({
+      where: { id: params.userId },
+      select: { id: true, password: true },
+    });
+    if (!userRow?.password) {
+      return { success: false, message: 'Akun tidak ditemukan.' };
+    }
+    const isPasswordValid = await bcrypt.compare(cleanPassword, userRow.password);
+    if (!isPasswordValid) {
+      return { success: false, message: 'Kata sandi saat ini tidak cocok.' };
+    }
+
+    const { data: current } = await readStored2FA(params.userId, params.tenantId);
+    if (!current.staticPinEnabled && !current.staticPinHash) {
+      return { success: true, message: 'PIN / Kode Cadangan Statis sudah dalam keadaan nonaktif.' };
+    }
+
+    await writeStored2FA(params.userId, params.tenantId, {
+      ...current,
+      staticPinEnabled: false,
+      staticPinHash: undefined,
+      staticPinUpdatedAt: null,
+    });
+
+    try {
+      await prisma.activityLog.create({
+        data: {
+          tenant_id: params.tenantId || 'system',
+          user_id: params.userId,
+          action: 'TWO_FACTOR_STATIC_PIN_REMOVED',
+          entity: 'SECURITY',
+          entity_id: params.userId,
+          metadata: JSON.stringify({ email: params.email || '' }),
+        },
+      });
+    } catch {}
+
+    return {
+      success: true,
+      message: 'PIN / Kode Cadangan Statis 2FA berhasil dinonaktifkan.',
+    };
+  },
+
   async verifyForLogin(userId: string, tenantId: string, code?: string): Promise<{
     required: boolean;
     valid: boolean;
     missingCode: boolean;
+    methods: TwoFactorMethod[];
+    usedMethod: TwoFactorMethod | null;
   }> {
     const { data } = await readStored2FA(userId, tenantId);
-    if (!data.enabled || !data.secret) {
-      return { required: false, valid: true, missingCode: false };
+    const totpActive = Boolean(data.enabled && data.secret);
+    const staticPinActive = Boolean(data.staticPinEnabled && data.staticPinHash);
+    const methods: TwoFactorMethod[] = [];
+    if (totpActive) methods.push('TOTP');
+    if (staticPinActive) methods.push('STATIC_PIN');
+
+    if (methods.length === 0) {
+      return { required: false, valid: true, missingCode: false, methods: [], usedMethod: null };
     }
     const cleanCode = String(code || '').trim();
     if (!cleanCode) {
-      return { required: true, valid: false, missingCode: true };
+      return { required: true, valid: false, missingCode: true, methods, usedMethod: null };
     }
-    const valid = verifyTOTP(data.secret, cleanCode);
-    return { required: true, valid, missingCode: false };
+    if (totpActive && data.secret && verifyTOTP(data.secret, cleanCode)) {
+      return { required: true, valid: true, missingCode: false, methods, usedMethod: 'TOTP' };
+    }
+    if (staticPinActive && data.staticPinHash && verifyStaticPin(data.staticPinHash, cleanCode)) {
+      return { required: true, valid: true, missingCode: false, methods, usedMethod: 'STATIC_PIN' };
+    }
+    return { required: true, valid: false, missingCode: false, methods, usedMethod: null };
   },
 };

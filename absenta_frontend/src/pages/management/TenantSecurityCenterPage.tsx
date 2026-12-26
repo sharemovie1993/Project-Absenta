@@ -95,6 +95,21 @@ function getEventBadge(action: string) {
         label: '2FA Direset Admin',
         cls: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30',
       };
+    case 'TWO_FACTOR_STATIC_PIN_SET':
+      return {
+        label: 'PIN 2FA Statis Disetel',
+        cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30',
+      };
+    case 'TWO_FACTOR_STATIC_PIN_REMOVED':
+      return {
+        label: 'PIN 2FA Statis Dihapus',
+        cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
+      };
+    case 'TWO_FACTOR_STATIC_PIN_LOGIN':
+      return {
+        label: 'Login via PIN 2FA Statis',
+        cls: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30',
+      };
     case 'PRIVILEGED_NEW_LOGIN':
       return {
         label: 'Login IP/Perangkat Baru',

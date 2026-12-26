@@ -42,7 +42,9 @@ export default function LoginPage() {
     password: ''
   });
   const [requires2fa, setRequires2fa] = useState(false);
+  const [twoFactorMethods, setTwoFactorMethods] = useState<Array<'TOTP' | 'STATIC_PIN'>>(['TOTP']);
   const [totpCode, setTotpCode] = useState('');
+  const [show2faCode, setShow2faCode] = useState(false);
   const [localError, setLocalError] = useState('');
   const [resendStatus, setResendStatus] = useState<'idle' | 'loading' | 'sent' | 'error'>('idle');
   const [resendMessage, setResendMessage] = useState<string>('');
@@ -347,12 +349,14 @@ export default function LoginPage() {
       const errorObj = err as {
         requires2fa?: boolean;
         code?: string;
+        twoFactorMethods?: Array<'TOTP' | 'STATIC_PIN'>;
         response?: {
           data?: {
             message?: string;
             reason?: string;
             error?: string;
             requires2fa?: boolean;
+            twoFactorMethods?: Array<'TOTP' | 'STATIC_PIN'>;
             redirectUrl?: string;
             tenantName?: string;
             tenantDomain?: string;
@@ -370,11 +374,27 @@ export default function LoginPage() {
         data?.error === 'INVALID_2FA_CODE';
 
       if (is2faChallenge) {
+        const resolvedMethods =
+          Array.isArray(errorObj?.twoFactorMethods) && errorObj.twoFactorMethods.length > 0
+            ? errorObj.twoFactorMethods
+            : Array.isArray(data?.twoFactorMethods) && data.twoFactorMethods.length > 0
+              ? data.twoFactorMethods
+              : (['TOTP'] as Array<'TOTP' | 'STATIC_PIN'>);
+        setTwoFactorMethods(resolvedMethods);
         setRequires2fa(true);
         if (errorObj?.code === 'TWO_FACTOR_REQUIRED' || data?.error === 'TWO_FACTOR_REQUIRED') {
           useAuthStore.setState({ error: null });
           setLocalError('');
-          toast('Masukkan 6 digit kode Google Authenticator dari HP Anda.', { icon: '🔐' });
+          const hasPin = resolvedMethods.includes('STATIC_PIN');
+          const hasTotp = resolvedMethods.includes('TOTP');
+          toast(
+            hasTotp && hasPin
+              ? 'Masukkan 6 digit Google Authenticator atau PIN Cadangan Statis Anda.'
+              : hasPin
+                ? 'Masukkan PIN 2FA Statis Anda untuk melanjutkan.'
+                : 'Masukkan 6 digit kode Google Authenticator dari HP Anda.',
+            { icon: '🔐' }
+          );
           return;
         }
       }
@@ -783,29 +803,70 @@ export default function LoginPage() {
                         </div>
                       </motion.div>
 
-                      {requires2fa && (
-                        <div className="p-4 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/30 border-2 border-emerald-300 dark:border-emerald-700/60 space-y-2.5 shadow-sm">
-                          <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                            <ShieldCheck className="w-4 h-4 shrink-0" />
-                            Verifikasi 2FA — Google Authenticator
+                      {requires2fa && (() => {
+                        const allowsStaticPin = twoFactorMethods.includes('STATIC_PIN');
+                        const allowsTotp = twoFactorMethods.includes('TOTP');
+                        const titleText =
+                          allowsTotp && allowsStaticPin
+                            ? 'Verifikasi 2FA — Authenticator / PIN Cadangan'
+                            : allowsStaticPin
+                              ? 'Verifikasi 2FA — PIN Statis'
+                              : 'Verifikasi 2FA — Google Authenticator';
+                        const descText =
+                          allowsTotp && allowsStaticPin
+                            ? 'Masukkan 6 digit Google Authenticator dari HP Anda, atau ketik PIN / Kode Cadangan Statis jika tidak memegang HP.'
+                            : allowsStaticPin
+                              ? 'Masukkan PIN 2FA Statis akun Anda untuk melanjutkan login.'
+                              : 'Buka aplikasi Google Authenticator di HP Anda lalu masukkan 6 digit kode untuk akun ini.';
+
+                        return (
+                          <div className="p-4 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/30 border-2 border-emerald-300 dark:border-emerald-700/60 space-y-2.5 shadow-sm">
+                            <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                              <ShieldCheck className="w-4 h-4 shrink-0" />
+                              {titleText}
+                            </div>
+                            <p className="text-xs text-emerald-800/80 dark:text-emerald-200/80">
+                              {descText}
+                            </p>
+                            {allowsStaticPin ? (
+                              <div className="relative">
+                                <input
+                                  type={show2faCode ? 'text' : 'password'}
+                                  autoComplete="one-time-code"
+                                  autoFocus
+                                  maxLength={32}
+                                  required
+                                  value={totpCode}
+                                  onChange={(e) => setTotpCode(e.target.value.replace(/\s/g, '').slice(0, 32))}
+                                  placeholder={allowsTotp ? 'Kode 6 digit / PIN Cadangan' : 'Masukkan PIN 2FA Statis'}
+                                  className="w-full h-12 pl-4 pr-11 rounded-xl bg-white dark:bg-slate-900 border-2 border-emerald-400 dark:border-emerald-600 text-slate-900 dark:text-emerald-300 font-mono text-base font-bold tracking-[0.2em] text-center focus:outline-none focus:border-emerald-500"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setShow2faCode((v) => !v)}
+                                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-emerald-600 cursor-pointer"
+                                  title={show2faCode ? 'Sembunyikan kode' : 'Tampilkan kode'}
+                                >
+                                  {show2faCode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                </button>
+                              </div>
+                            ) : (
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                autoComplete="one-time-code"
+                                autoFocus
+                                maxLength={6}
+                                required
+                                value={totpCode}
+                                onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                placeholder="000000"
+                                className="w-full h-12 px-4 rounded-xl bg-white dark:bg-slate-900 border-2 border-emerald-400 dark:border-emerald-600 text-slate-900 dark:text-emerald-300 font-mono text-xl font-black tracking-[0.45em] text-center focus:outline-none focus:border-emerald-500"
+                              />
+                            )}
                           </div>
-                          <p className="text-xs text-emerald-800/80 dark:text-emerald-200/80">
-                            Buka aplikasi Google Authenticator di HP Anda lalu masukkan 6 digit kode untuk akun ini.
-                          </p>
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            autoComplete="one-time-code"
-                            autoFocus
-                            maxLength={6}
-                            required
-                            value={totpCode}
-                            onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                            placeholder="000000"
-                            className="w-full h-12 px-4 rounded-xl bg-white dark:bg-slate-900 border-2 border-emerald-400 dark:border-emerald-600 text-slate-900 dark:text-emerald-300 font-mono text-xl font-black tracking-[0.45em] text-center focus:outline-none focus:border-emerald-500"
-                          />
-                        </div>
-                      )}
+                        );
+                      })()}
      
                      <div className="flex items-center justify-between py-1">
                        <label className="flex items-center gap-2 cursor-pointer select-none">

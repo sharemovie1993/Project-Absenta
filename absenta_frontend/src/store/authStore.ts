@@ -267,9 +267,12 @@ export const useAuthStore = create<AuthState>()(
             }
           } else if ((response as any)?.requires2fa || (response as any)?.error === 'TWO_FACTOR_REQUIRED') {
             set({ isLoading: false, error: null, isAuthenticated: false });
-            const twoFaErr: any = new Error(response.message || 'Masukkan 6 digit kode Google Authenticator.');
+            const twoFaErr: any = new Error(response.message || 'Masukkan kode verifikasi 2FA Anda.');
             twoFaErr.requires2fa = true;
             twoFaErr.code = 'TWO_FACTOR_REQUIRED';
+            twoFaErr.twoFactorMethods = Array.isArray((response as any)?.twoFactorMethods)
+              ? (response as any).twoFactorMethods
+              : ['TOTP'];
             throw twoFaErr;
           } else {
             const msg = response.message || 'Login failed';

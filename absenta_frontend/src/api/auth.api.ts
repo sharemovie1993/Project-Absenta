@@ -99,6 +99,10 @@ export interface TwoFactorStatusResponse {
     configured: boolean;
     enabledAt: string | null;
     eligible: boolean;
+    staticPinEnabled?: boolean;
+    staticPinUpdatedAt?: string | null;
+    staticPinEligible?: boolean;
+    anyEnabled?: boolean;
   };
 }
 
@@ -126,6 +130,23 @@ export async function enableTwoFactor(code: string): Promise<{ success: boolean;
 
 export async function disableTwoFactor(code: string): Promise<{ success: boolean; message: string }> {
   return requestWithFallback<{ success: boolean; message: string }>('post', '/auth/2fa/disable', { data: { code } });
+}
+
+export async function setTwoFactorStaticPin(
+  pin: string,
+  currentPassword: string
+): Promise<{ success: boolean; message: string }> {
+  return requestWithFallback<{ success: boolean; message: string }>('post', '/auth/2fa/static-pin', {
+    data: { pin, currentPassword },
+  });
+}
+
+export async function removeTwoFactorStaticPin(
+  currentPassword: string
+): Promise<{ success: boolean; message: string }> {
+  return requestWithFallback<{ success: boolean; message: string }>('delete', '/auth/2fa/static-pin', {
+    data: { currentPassword },
+  });
 }
 
 export async function getCurrentUser(): Promise<UserProfileResponse> {

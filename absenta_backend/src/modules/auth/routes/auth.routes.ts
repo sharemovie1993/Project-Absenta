@@ -291,4 +291,16 @@ export async function authRoutes(fastify: any) {
     config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
     handler: authController.disableTwoFactor.bind(authController),
   });
+
+  fastify.post('/2fa/static-pin', {
+    preHandler: [determineDataScope()],
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+    handler: authController.setTwoFactorStaticPin.bind(authController),
+  });
+
+  fastify.delete('/2fa/static-pin', {
+    preHandler: [determineDataScope()],
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+    handler: authController.removeTwoFactorStaticPin.bind(authController),
+  });
 }

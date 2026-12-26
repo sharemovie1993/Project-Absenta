@@ -327,7 +327,7 @@ export const authSessionController = {
 
       const { user } = await authService.login(loginInput);
 
-      // Verifikasi 2FA Google Authenticator jika akun Admin mengaktifkannya
+      // Verifikasi 2FA (Google Authenticator dan/atau PIN Statis) jika akun mengaktifkannya
       const totpCodeInput = String((request.body as any)?.totp_code || '').trim();
       const twoFaCheck = await twoFactorService.verifyForLogin(
         user.id,
@@ -336,13 +336,22 @@ export const authSessionController = {
       );
       if (twoFaCheck.required && !twoFaCheck.valid) {
         if (twoFaCheck.missingCode) {
+          const hasTotp = twoFaCheck.methods.includes('TOTP');
+          const hasPin = twoFaCheck.methods.includes('STATIC_PIN');
+          const challengeMessage =
+            hasTotp && hasPin
+              ? 'Akun ini dilindungi 2FA. Masukkan 6 digit Google Authenticator atau PIN Cadangan Statis Anda.'
+              : hasPin
+                ? 'Akun ini dilindungi 2FA Metode PIN. Masukkan PIN Statis Anda untuk melanjutkan.'
+                : 'Akun ini dilindungi Google Authenticator (2FA). Masukkan 6 digit kode untuk melanjutkan.';
           // Kembalikan HTTP 200 (step-1 2FA challenge) agar tidak memicu interceptor 401 di frontend
           reply.status(200);
           return {
             success: false,
             error: 'TWO_FACTOR_REQUIRED',
             requires2fa: true,
-            message: 'Akun ini dilindungi Google Authenticator (2FA). Masukkan 6 digit kode untuk melanjutkan.',
+            twoFactorMethods: twoFaCheck.methods,
+            message: challengeMessage,
           };
         }
         // Kode 2FA salah -> hitung ke proteksi brute-force lockout
@@ -375,8 +384,29 @@ export const authSessionController = {
           success: false,
           error: 'INVALID_2FA_CODE',
           requires2fa: true,
-          message: 'Kode 6 digit Google Authenticator tidak valid. Periksa kode terbaru di HP Anda.',
+          twoFactorMethods: twoFaCheck.methods,
+          message: twoFaCheck.methods.includes('STATIC_PIN')
+            ? 'Kode 2FA / PIN Statis tidak valid. Silakan periksa kembali dan coba lagi.'
+            : 'Kode 6 digit Google Authenticator tidak valid. Periksa kode terbaru di HP Anda.',
         };
+      }
+      if (twoFaCheck.required && twoFaCheck.valid && twoFaCheck.usedMethod === 'STATIC_PIN') {
+        try {
+          await prisma.activityLog.create({
+            data: {
+              tenant_id: user.tenant_id || 'system',
+              user_id: user.id,
+              action: 'TWO_FACTOR_STATIC_PIN_LOGIN',
+              entity: 'SECURITY',
+              entity_id: user.id,
+              metadata: JSON.stringify({
+                email: user.email,
+                domain: logDomain,
+                ip: clientIp,
+              }),
+            },
+          });
+        } catch {}
       }
 
       // --- GUARD LOGIKA (MANDATORY SECURITY CHECKS) ---
@@ -681,7 +711,7 @@ export const authSessionController = {
       }
       const roleName = user.roleName || user.role?.name || '';
       const eligible = twoFactorService.isEligibleRole(roleName);
-      const status = await twoFactorService.getStatus(user.id, user.tenantId || user.tenant_id || 'system');
+      const status = await twoFactorService.getStatus(user.id, user.tenantId || user.tenant_id || 'system', roleName);
       return {
         success: true,
         data: { ...status, eligible },
@@ -773,6 +803,66 @@ export const authSessionController = {
     } catch (err: any) {
       reply.status(500);
       return { success: false, message: 'Gagal menonaktifkan 2FA.' };
+    }
+  },
+
+  async setTwoFactorStaticPin(request: any, reply: any) {
+    try {
+      const user = request.user;
+      if (!user?.id) {
+        reply.status(401);
+        return { success: false, message: 'Unauthorized' };
+      }
+      const roleName = user.roleName || user.role?.name || '';
+      if (!twoFactorService.isStaticPinEligibleRole(roleName)) {
+        reply.status(403);
+        return { success: false, message: 'Fitur 2FA PIN / Kode Cadangan Statis saat ini hanya tersedia untuk akun Admin / Superadmin.' };
+      }
+      const pin = String((request.body as any)?.pin || '').trim();
+      const currentPassword = String((request.body as any)?.currentPassword || '');
+      const result = await twoFactorService.setStaticPin({
+        userId: user.id,
+        tenantId: user.tenantId || user.tenant_id || 'system',
+        pin,
+        currentPassword,
+        email: user.email,
+      });
+      if (!result.success) {
+        reply.status(400);
+      }
+      return result;
+    } catch (err: any) {
+      reply.status(500);
+      return { success: false, message: 'Gagal menyimpan PIN / Kode Cadangan Statis 2FA.' };
+    }
+  },
+
+  async removeTwoFactorStaticPin(request: any, reply: any) {
+    try {
+      const user = request.user;
+      if (!user?.id) {
+        reply.status(401);
+        return { success: false, message: 'Unauthorized' };
+      }
+      const roleName = user.roleName || user.role?.name || '';
+      if (!twoFactorService.isStaticPinEligibleRole(roleName)) {
+        reply.status(403);
+        return { success: false, message: 'Fitur 2FA PIN / Kode Cadangan Statis saat ini hanya tersedia untuk akun Admin / Superadmin.' };
+      }
+      const currentPassword = String((request.body as any)?.currentPassword || '');
+      const result = await twoFactorService.removeStaticPin({
+        userId: user.id,
+        tenantId: user.tenantId || user.tenant_id || 'system',
+        currentPassword,
+        email: user.email,
+      });
+      if (!result.success) {
+        reply.status(400);
+      }
+      return result;
+    } catch (err: any) {
+      reply.status(500);
+      return { success: false, message: 'Gagal menonaktifkan PIN / Kode Cadangan Statis 2FA.' };
     }
   },
 
