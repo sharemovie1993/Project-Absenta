@@ -81,12 +81,15 @@ export class PublicPortalAcademicService {
 
   /**
    * Direktori Guru & Tendik (Publik - informasi kontak pribadi di-strip).
+   * Menyelaraskan jabatan struktural secara SSOT dari OrganizationalAssignment, Role User,
+   * profil sekolah (kepala_sekolah), serta kolom guru.jabatan, dan mengurutkan pimpinan
+   * (Kepala Sekolah -> Wakasek -> Kepala TU / Kaprog -> Guru/Tendik) di urutan teratas.
    */
   public async getStaffDirectory(
     tenantId: string,
     query?: { jenis_ptk?: string; search?: string }
   ): Promise<PublicStaffMember[]> {
-    const cacheKey = `pub:staff:${tenantId}:${query?.jenis_ptk || 'ALL'}:${query?.search || ''}`;
+    const cacheKey = `pub:staff_v2:${tenantId}:${query?.jenis_ptk || 'ALL'}:${query?.search || ''}`;
     const cached = await getPublicCache<PublicStaffMember[]>(cacheKey);
     if (cached) return cached;
 
@@ -94,36 +97,139 @@ export class PublicPortalAcademicService {
     if (query?.jenis_ptk) where.jenis_ptk = query.jenis_ptk;
     if (query?.search) where.nama_guru = { contains: query.search, mode: 'insensitive' };
 
-    const gurus = await prisma.guru.findMany({
-      where,
-      select: {
-        id: true,
-        nama_guru: true,
-        nip: true,
-        foto: true,
-        jenis_kelamin: true,
-        jabatan: true,
-        pendidikan_terakhir: true,
-        jenis_ptk: true,
-        GuruMapel: { select: { Mapel: { select: { nama_mapel: true } } } },
-      },
-      orderBy: [{ jenis_ptk: 'asc' }, { nama_guru: 'asc' }],
+    const [gurus, activeAssignments, sekolah] = await Promise.all([
+      prisma.guru.findMany({
+        where,
+        select: {
+          id: true,
+          user_id: true,
+          nama_guru: true,
+          nip: true,
+          foto: true,
+          jenis_kelamin: true,
+          jabatan: true,
+          pendidikan_terakhir: true,
+          jenis_ptk: true,
+          User: { select: { Role: { select: { name: true } } } },
+          GuruMapel: { select: { Mapel: { select: { nama_mapel: true } } } },
+        },
+        orderBy: [{ jenis_ptk: 'asc' }, { nama_guru: 'asc' }],
+      }),
+      prisma.organizationalAssignment
+        .findMany({
+          where: { tenant_id: tenantId, is_active: true },
+          select: {
+            user_id: true,
+            custom_title: true,
+            Position: { select: { code: true, name: true, order: true } },
+          },
+        })
+        .catch(() => []),
+      prisma.sekolah
+        .findFirst({
+          where: { tenant_id: tenantId },
+          select: { kepala_sekolah: true },
+        })
+        .catch(() => null),
+    ]);
+
+    const normalizePersonName = (raw?: string | null): string =>
+      String(raw || '')
+        .toLowerCase()
+        .replace(/,.*$/g, '') // buang gelar belakang setelah koma (mis. ", S.Pd.", ", M.Pd.")
+        .replace(/\b(drs?|dr|prof|ir|h|hj|kh|ust|ny)\.?(\s+|$)/gi, ' ')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    const kepsekCoreName = normalizePersonName(sekolah?.kepala_sekolah);
+
+    const getPositionRank = (code?: string | null, title?: string | null): number => {
+      const c = String(code || '').toUpperCase();
+      const t = String(title || '').toLowerCase();
+      if (c === 'KEPALA_SEKOLAH' || c === 'KEPSEK' || t.includes('kepala sekolah')) return 0;
+      if (c.startsWith('WAKA') || c.includes('WAKASEK') || t.includes('wakil kepala') || t.includes('wakasek')) return 1;
+      if (c === 'TU_KEPALA' || c === 'KEPALA_TU' || c.includes('KAPROG') || c.includes('KAJUR') || t.includes('kepala program') || t.includes('kepala tata usaha') || t.includes('kepala kompetensi')) return 2;
+      if (c && c !== 'GURU' && c !== 'WALAS' && c !== 'WALI_KELAS') return 3;
+      return 4;
+    };
+
+    // Peta jabatan struktural tertinggi per user_id
+    const bestAssignmentByUser = new Map<string, { title: string; rank: number }>();
+    for (const a of activeAssignments) {
+      if (!a.user_id || !a.Position) continue;
+      const code = a.Position.code;
+      const title = (a.custom_title || a.Position.name || '').trim();
+      if (!title) continue;
+      // Lewati posisi non-struktural umum seperti wali kelas agar tidak menimpa jabatan guru jika bukan struktural
+      const upperCode = code.toUpperCase();
+      if (upperCode === 'WALAS' || upperCode === 'WALI_KELAS' || upperCode === 'GURU') continue;
+
+      const rank = getPositionRank(code, title);
+      const existing = bestAssignmentByUser.get(a.user_id);
+      if (!existing || rank < existing.rank) {
+        bestAssignmentByUser.set(a.user_id, { title, rank });
+      }
+    }
+
+    const enriched = gurus.map((g) => {
+      const roleName = String(g.User?.Role?.name || '').trim().toUpperCase();
+      const assign = g.user_id ? bestAssignmentByUser.get(g.user_id) : undefined;
+      const guruCoreName = normalizePersonName(g.nama_guru);
+
+      const isKepsekByName =
+        Boolean(kepsekCoreName && guruCoreName) &&
+        (guruCoreName === kepsekCoreName ||
+          (kepsekCoreName.length >= 6 && (guruCoreName.includes(kepsekCoreName) || kepsekCoreName.includes(guruCoreName))));
+
+      const isKepsek =
+        assign?.rank === 0 ||
+        roleName === 'KEPSEK' ||
+        roleName === 'KEPALA_SEKOLAH' ||
+        roleName === 'KEPALA SEKOLAH' ||
+        Boolean(g.jabatan && /kepala\s+sekolah/i.test(g.jabatan)) ||
+        isKepsekByName;
+
+      let resolvedJabatan: string | null = g.jabatan ? g.jabatan.trim() : null;
+      let sortRank = g.jenis_ptk === 'TENAGA_KEPENDIDIKAN' ? 6 : 5;
+
+      if (isKepsek) {
+        resolvedJabatan = 'Kepala Sekolah';
+        sortRank = 0;
+      } else if (assign) {
+        resolvedJabatan = assign.title;
+        sortRank = assign.rank;
+      } else if (resolvedJabatan) {
+        sortRank = Math.min(4, getPositionRank(null, resolvedJabatan));
+      }
+
+      return {
+        sortRank,
+        member: {
+          id: g.id,
+          nama_guru: g.nama_guru,
+          nip: maskPublicNip(g.nip),
+          foto: g.foto,
+          jenis_kelamin: g.jenis_kelamin,
+          jabatan: resolvedJabatan,
+          pendidikan_terakhir: g.pendidikan_terakhir,
+          jenis_ptk: g.jenis_ptk || 'PENDIDIK',
+          mata_pelajaran: Array.from(
+            new Set(g.GuruMapel.map((gm) => gm.Mapel?.nama_mapel).filter((m): m is string => Boolean(m)))
+          ),
+        } as PublicStaffMember,
+      };
     });
 
-    const staff: PublicStaffMember[] = gurus.map((g) => ({
-      id: g.id,
-      nama_guru: g.nama_guru,
-      nip: maskPublicNip(g.nip),
-      foto: g.foto,
-      jenis_kelamin: g.jenis_kelamin,
-      jabatan: g.jabatan,
-      pendidikan_terakhir: g.pendidikan_terakhir,
-      jenis_ptk: g.jenis_ptk || 'PENDIDIK',
-      mata_pelajaran: Array.from(
-        new Set(g.GuruMapel.map((gm) => gm.Mapel?.nama_mapel).filter((m): m is string => Boolean(m)))
-      ),
-    }));
+    enriched.sort((a, b) => {
+      if (a.sortRank !== b.sortRank) return a.sortRank - b.sortRank;
+      if (a.member.jenis_ptk !== b.member.jenis_ptk) {
+        return a.member.jenis_ptk.localeCompare(b.member.jenis_ptk);
+      }
+      return a.member.nama_guru.localeCompare(b.member.nama_guru);
+    });
 
+    const staff = enriched.map((e) => e.member);
     await setPublicCache(cacheKey, staff);
     return staff;
   }

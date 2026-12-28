@@ -36,6 +36,7 @@ export const PublicPortalStaff: React.FC<PublicPortalStaffProps> = ({ staff }) =
       const matchSearch =
         q === '' ||
         s.nama_guru.toLowerCase().includes(q) ||
+        (s.jabatan || '').toLowerCase().includes(q) ||
         s.mata_pelajaran.some((m) => m.toLowerCase().includes(q));
       return matchFilter && matchSearch;
     });
@@ -136,9 +137,19 @@ export const PublicPortalStaff: React.FC<PublicPortalStaffProps> = ({ staff }) =
                   {member.nama_guru}
                 </h4>
 
-                <p className="text-[10px] text-slate-400 font-medium mt-0.5">
-                  {member.jabatan || (member.jenis_ptk === 'PENDIDIK' ? 'Guru Pengajar' : 'Tenaga Kependidikan')}
-                </p>
+                {member.jabatan && /kepala\s+sekolah/i.test(member.jabatan) ? (
+                  <span className="mt-1 inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                    {member.jabatan}
+                  </span>
+                ) : member.jabatan && /(wakil\s+kepala|wakasek|kepala\s+program|kepala\s+tata\s+usaha|kaprog)/i.test(member.jabatan) ? (
+                  <span className="mt-1 inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-semibold">
+                    {member.jabatan}
+                  </span>
+                ) : (
+                  <p className="text-[10px] text-slate-400 font-medium mt-0.5">
+                    {member.jabatan || (member.jenis_ptk === 'PENDIDIK' ? 'Guru Pengajar' : 'Tenaga Kependidikan')}
+                  </p>
+                )}
 
                 {/* Mapel Badges */}
                 {member.mata_pelajaran.length > 0 && (
