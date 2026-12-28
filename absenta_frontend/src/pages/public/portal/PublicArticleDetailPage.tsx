@@ -13,6 +13,7 @@ import {
 import { publicPortalApi, PublicArticleDetail, PublicSchoolProfile } from '../../../api/public-portal.api';
 import { resolveProfilePhotoUrl, normalizeHtmlMediaUrls } from '../../../lib/utils';
 import { buildPublicPortalPath } from '../../../utils/publicPortalUrl';
+import { applyPageSeo } from '../../../utils/seo';
 
 export const PublicArticleDetailPage: React.FC = () => {
   const { tenantSlug, articleSlug } = useParams<{ tenantSlug?: string; articleSlug: string }>();
@@ -51,7 +52,19 @@ export const PublicArticleDetailPage: React.FC = () => {
         if (profRes.success) setProfile(profRes.data);
         if (artRes.success) {
           setArticle(artRes.data);
-          document.title = `${artRes.data.title} - ${profRes.data?.nama || 'Portal Sekolah'}`;
+          const schoolName = profRes.data?.nama || 'Portal Sekolah';
+          const plainExcerpt = (artRes.data.excerpt || artRes.data.content || '')
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 160);
+          applyPageSeo({
+            title: `${artRes.data.title} — ${schoolName}`,
+            description: plainExcerpt || `Berita dan informasi resmi dari ${schoolName}.`,
+            image: artRes.data.thumbnail_url ? resolveProfilePhotoUrl(artRes.data.thumbnail_url) : (profRes.data?.logo_url ? resolveProfilePhotoUrl(profRes.data.logo_url) : null),
+            type: 'article',
+            siteName: schoolName,
+          });
         }
       })
       .catch((err) => {

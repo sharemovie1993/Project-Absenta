@@ -26,6 +26,7 @@ import { PublicPortalNewsSlider } from './PublicPortalNewsSlider';
 import { PublicPortalHeadmaster } from './PublicPortalHeadmaster';
 import { PublicPortalFooter } from './PublicPortalFooter';
 import { buildPublicPortalPath } from '../../../utils/publicPortalUrl';
+import { applyPageSeo } from '../../../utils/seo';
 
 // Section below-the-fold & modal interaktif dimuat lazy agar initial load cepat (Core Web Vitals).
 const PublicPortalPrograms = lazy(() =>
@@ -159,7 +160,19 @@ export const PublicPortalPage: React.FC = () => {
       .then(([profRes, pulseRes, calRes, curRes, schRes, docRes, ecoRes, progRes, staffRes, achRes, hubinRes, facRes, artRes]) => {
         if (profRes.success && profRes.data) {
           setProfile(profRes.data);
-          document.title = `${profRes.data.nama} - Portal Resmi Sekolah`;
+          const p = profRes.data;
+          const loc = [p.kota, p.provinsi].filter(Boolean).join(', ');
+          const desc =
+            p.web_config?.hero_subtitle ||
+            `Website resmi ${p.nama}${loc ? ` (${loc})` : ''}. Informasi profil sekolah, program keahlian, berita terkini, prestasi siswa, PPDB, dan layanan publik digital.`;
+          const heroImg = p.web_config?.hero_images?.[0] || p.logo_url || null;
+          applyPageSeo({
+            title: `${p.nama} — Website Resmi Sekolah`,
+            description: desc,
+            image: heroImg,
+            type: 'website',
+            siteName: p.nama,
+          });
         }
         if (pulseRes.success && pulseRes.data) setLivePulse(pulseRes.data);
         if (calRes.success && calRes.data) setCalendarEkskul(calRes.data);

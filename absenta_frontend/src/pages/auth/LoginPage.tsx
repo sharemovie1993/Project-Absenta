@@ -868,7 +868,7 @@ export default function LoginPage() {
                         );
                       })()}
      
-                     <div className="flex items-center justify-between py-1">
+                     <div className="flex items-center justify-between py-1" data-nosnippet="">
                        <label className="flex items-center gap-2 cursor-pointer select-none">
                            <input
                              id="loginRememberMe"
@@ -926,7 +926,7 @@ export default function LoginPage() {
                      </motion.div>
 
                      {/* Server Domain Switcher & OTA Update Badges */}
-                     <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
+                     <div className="pt-2 flex flex-wrap items-center justify-center gap-2" data-nosnippet="">
                        <button type="button" onClick={() => setIsServerModalOpen(true)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-[11px] font-semibold transition-all cursor-pointer">
                          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                          <span className="text-slate-400">Server:</span>
@@ -954,7 +954,7 @@ export default function LoginPage() {
                      </div>
                  </form>
                </>}
-               <div className="mt-10 pt-8 border-t border-slate-100 dark:border-slate-800 text-center">
+               <div className="mt-10 pt-8 border-t border-slate-100 dark:border-slate-800 text-center" data-nosnippet="">
                  {!hideRegisterLink && <p className="text-sm text-slate-500 dark:text-slate-400 font-medium mb-4">
                       Belum memiliki akun? <button onClick={() => navigate('/register-tenant')} className="text-blue-600 font-black hover:underline px-1">Daftar Sekolah</button>
                    </p>}
