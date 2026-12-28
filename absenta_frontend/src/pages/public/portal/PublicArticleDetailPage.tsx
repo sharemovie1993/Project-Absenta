@@ -62,6 +62,7 @@ export const PublicArticleDetailPage: React.FC = () => {
             title: `${artRes.data.title} — ${schoolName}`,
             description: plainExcerpt || `Berita dan informasi resmi dari ${schoolName}.`,
             image: artRes.data.thumbnail_url ? resolveProfilePhotoUrl(artRes.data.thumbnail_url) : (profRes.data?.logo_url ? resolveProfilePhotoUrl(profRes.data.logo_url) : null),
+            favicon: profRes.data?.logo_url ? resolveProfilePhotoUrl(profRes.data.logo_url) : null,
             type: 'article',
             siteName: schoolName,
           });

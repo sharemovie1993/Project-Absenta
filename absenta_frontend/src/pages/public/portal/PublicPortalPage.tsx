@@ -170,6 +170,7 @@ export const PublicPortalPage: React.FC = () => {
             title: `${p.nama} — Website Resmi Sekolah`,
             description: desc,
             image: heroImg,
+            favicon: p.logo_url || null,
             type: 'website',
             siteName: p.nama,
           });

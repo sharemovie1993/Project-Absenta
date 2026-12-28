@@ -7,6 +7,7 @@ export interface PageSeoOptions {
   title: string;
   description?: string;
   image?: string | null;
+  favicon?: string | null;
   type?: 'website' | 'article';
   canonicalUrl?: string;
   siteName?: string;
@@ -70,5 +71,20 @@ export function applyPageSeo(opts: PageSeoOptions) {
     upsertMeta('property', 'og:image', absImage);
     upsertMeta('name', 'twitter:image', absImage);
     upsertMeta('name', 'twitter:card', 'summary_large_image');
+  }
+
+  if (opts.favicon) {
+    const absFav = opts.favicon.startsWith('http')
+      ? opts.favicon
+      : `${window.location.origin}${opts.favicon.startsWith('/') ? '' : '/'}${opts.favicon}`;
+    for (const rel of ['icon', 'shortcut icon', 'apple-touch-icon']) {
+      let link = document.head.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement | null;
+      if (!link) {
+        link = document.createElement('link');
+        link.setAttribute('rel', rel);
+        document.head.appendChild(link);
+      }
+      link.setAttribute('href', absFav);
+    }
   }
 }

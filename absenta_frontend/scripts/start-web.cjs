@@ -282,6 +282,14 @@ function injectSeoIntoHtml(baseHtml, seo) {
     extraTags.push(`<script type="application/ld+json">${safeJsonLd}</script>`);
   }
 
+  if (seo.faviconUrl) {
+    const safeFav = escapeHtmlAttr(seo.faviconUrl);
+    html = html.replace(
+      /<link\s+rel="icon"[^>]*\/?>/i,
+      `<link rel="icon" href="${safeFav}" />\n    <link rel="shortcut icon" href="${safeFav}" />\n    <link rel="apple-touch-icon" href="${safeFav}" />`
+    );
+  }
+
   html = html.replace(/<\/head>/i, `    ${extraTags.join('\n    ')}\n  </head>`);
   return html;
 }
@@ -306,6 +314,9 @@ async function resolvePageSeo(req, decodedPath) {
     profile.logo_url ||
     null;
   const defaultImageUrl = resolveAbsoluteUrl(hostInfo.origin, heroImage) || resolveAbsoluteUrl(hostInfo.origin, '/logo.png');
+  const schoolLogoUrl = resolveAbsoluteUrl(hostInfo.origin, profile.logo_url);
+  // Untuk custom domain web sekolah & portal /portal/:slug, gunakan logo masing-masing sekolah sebagai favicon
+  const faviconUrl = (hostInfo.isCustomSchoolDomain || cleanPath.startsWith('/portal/')) ? schoolLogoUrl : null;
 
   // 1. Article detail page (/berita/:slug or /portal/:tenant/berita/:slug)
   const articleMatch = cleanPath.match(/^(?:\/portal\/[^/]+)?\/berita\/([^/]+)$/i);
@@ -322,6 +333,7 @@ async function resolvePageSeo(req, decodedPath) {
         siteName: schoolName,
         ogType: 'article',
         imageUrl: artImage,
+        faviconUrl,
         jsonLd: {
           '@context': 'https://schema.org',
           '@type': 'NewsArticle',
@@ -354,6 +366,7 @@ async function resolvePageSeo(req, decodedPath) {
       siteName: schoolName,
       ogType: 'website',
       imageUrl: defaultImageUrl,
+      faviconUrl,
       jsonLd: buildSchoolJsonLd(profile, hostInfo.origin, canonicalUrl, defaultImageUrl),
     };
   }
@@ -369,6 +382,7 @@ async function resolvePageSeo(req, decodedPath) {
       siteName: schoolName,
       ogType: 'website',
       imageUrl: defaultImageUrl,
+      faviconUrl,
       jsonLd: buildSchoolJsonLd(profile, hostInfo.origin, canonicalUrl, defaultImageUrl),
     };
   }
@@ -388,6 +402,7 @@ async function resolvePageSeo(req, decodedPath) {
       siteName: schoolName,
       ogType: 'website',
       imageUrl: defaultImageUrl,
+      faviconUrl,
       jsonLd: buildSchoolJsonLd(profile, hostInfo.origin, canonicalUrl, defaultImageUrl),
     };
   }
@@ -617,6 +632,30 @@ const server = http.createServer((req, res) => {
         if (!res.writableEnded) res.end();
       });
       return;
+    }
+
+    // Dynamic per-tenant school favicon for /favicon.ico & /favicon.png on custom school domains
+    if (decodedPath === '/favicon.ico' || decodedPath === '/favicon.png') {
+      const hostInfo = resolveHostInfo(req);
+      if (hostInfo.isCustomSchoolDomain && hostInfo.identifier) {
+        getSchoolProfileCached(hostInfo.identifier)
+          .then((profile) => {
+            const logoAbs = profile && profile.logo_url ? resolveAbsoluteUrl(hostInfo.origin, profile.logo_url) : null;
+            if (logoAbs) {
+              res.writeHead(302, {
+                Location: logoAbs,
+                'Cache-Control': 'public, max-age=3600',
+              });
+              res.end();
+              return;
+            }
+            sendFileSafe(path.join(distPath, 'favicon.png'), req, res, false);
+          })
+          .catch(() => {
+            sendFileSafe(path.join(distPath, 'favicon.png'), req, res, false);
+          });
+        return;
+      }
     }
 
     const safeRelPath = path.normalize(decodedPath).replace(/^(\.\.(\/|\\|$))+/, '').replace(/^[/\\]+/, '');
