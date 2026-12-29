@@ -308,7 +308,12 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
         for (let c = 1; c <= totalCols; c++) {
           const cell = ws.getCell(rowIdx, c);
           cell.font = { name: 'Arial', size: 8 };
-          cell.alignment = { horizontal: c === 4 ? 'left' : 'center', vertical: 'middle' };
+          cell.alignment = {
+            horizontal: c === 4 ? 'left' : 'center',
+            vertical: 'middle',
+            wrapText: false,
+            shrinkToFit: c === 4,
+          };
           cell.border = thinBorder;
         }
         rowIdx++;
@@ -501,20 +506,32 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
 
           {/* Main Attendance Table */}
           {template === 'harian_12jam' ? (
-            <table className="w-full border-collapse text-black" style={{ fontSize: '8px', tableLayout: 'fixed' }}>
+            <table
+              className="w-full border-collapse text-black"
+              style={{ fontSize: '8px', tableLayout: 'fixed', lineHeight: 1.1 }}
+            >
+              <colgroup>
+                <col style={{ width: '3.5%' }} />
+                <col style={{ width: '9.5%' }} />
+                <col style={{ width: '10.5%' }} />
+                <col style={{ width: '26.5%' }} />
+                {Array.from({ length: 24 }).map((_, i) => (
+                  <col key={`col-j-${i}`} style={{ width: '2.0833%' }} />
+                ))}
+              </colgroup>
               <thead>
                 <tr className="bg-white">
-                  <th rowSpan={3} className="border border-black text-center font-bold p-0.5" style={{ width: '20px' }}>NO</th>
-                  <th rowSpan={3} className="border border-black text-center font-bold p-0.5" style={{ width: '52px' }}>NIS</th>
-                  <th rowSpan={3} className="border border-black text-center font-bold p-0.5" style={{ width: '56px' }}>NISN</th>
-                  <th rowSpan={3} className="border border-black text-left font-bold px-1.5 py-0.5">NAMA SISWA</th>
+                  <th rowSpan={3} className="border border-black text-center font-bold p-0.5 align-middle">NO</th>
+                  <th rowSpan={3} className="border border-black text-center font-bold p-0.5 align-middle">NIS</th>
+                  <th rowSpan={3} className="border border-black text-center font-bold p-0.5 align-middle">NISN</th>
+                  <th rowSpan={3} className="border border-black text-left font-bold px-1.5 py-0.5 align-middle">NAMA SISWA</th>
                   <th colSpan={12} className="border border-black text-center font-bold py-0.5 px-1 leading-tight">
                     <div>Hari / Tanggal :</div>
-                    <div className="font-normal">....................................................</div>
+                    <div className="mx-auto mt-1 mb-0.5 w-4/5 border-b border-dotted border-black" />
                   </th>
                   <th colSpan={12} className="border border-black text-center font-bold py-0.5 px-1 leading-tight">
                     <div>Hari / Tanggal :</div>
-                    <div className="font-normal">....................................................</div>
+                    <div className="mx-auto mt-1 mb-0.5 w-4/5 border-b border-dotted border-black" />
                   </th>
                 </tr>
                 <tr className="bg-white">
@@ -523,12 +540,12 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
                 </tr>
                 <tr className="bg-white">
                   {Array.from({ length: 12 }).map((_, i) => (
-                    <th key={`d1-${i}`} className="border border-black text-center font-bold p-0" style={{ width: '14.5px' }}>
+                    <th key={`d1-${i}`} className="border border-black text-center font-bold p-0" style={{ height: '14px' }}>
                       {i + 1}
                     </th>
                   ))}
                   {Array.from({ length: 12 }).map((_, i) => (
-                    <th key={`d2-${i}`} className="border border-black text-center font-bold p-0" style={{ width: '14.5px' }}>
+                    <th key={`d2-${i}`} className="border border-black text-center font-bold p-0" style={{ height: '14px' }}>
                       {i + 1}
                     </th>
                   ))}
@@ -544,25 +561,31 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
                 ) : (
                   <>
                     {normalizedStudents.map((s, idx) => (
-                      <tr key={s.id}>
-                        <td className="border border-black text-center py-0.5">{idx + 1}</td>
-                        <td className="border border-black text-center py-0.5">{s.nis}</td>
-                        <td className="border border-black text-center py-0.5">{s.nisn}</td>
-                        <td className="border border-black text-left px-1.5 py-0.5 whitespace-normal break-words leading-tight">
-                          {s.nama}
+                      <tr key={s.id} style={{ height: '17px' }}>
+                        <td className="border border-black text-center p-0 align-middle whitespace-nowrap" style={{ height: '17px' }}>
+                          {idx + 1}
+                        </td>
+                        <td className="border border-black text-center px-0.5 py-0 align-middle whitespace-nowrap overflow-hidden" style={{ height: '17px' }}>
+                          <div className="truncate leading-none">{s.nis}</div>
+                        </td>
+                        <td className="border border-black text-center px-0.5 py-0 align-middle whitespace-nowrap overflow-hidden" style={{ height: '17px' }}>
+                          <div className="truncate leading-none">{s.nisn}</div>
+                        </td>
+                        <td className="border border-black text-left px-1.5 py-0 align-middle whitespace-nowrap overflow-hidden" style={{ height: '17px' }}>
+                          <div className="truncate leading-none">{s.nama}</div>
                         </td>
                         {Array.from({ length: 24 }).map((_, i) => (
-                          <td key={i} className="border border-black py-0.5" />
+                          <td key={i} className="border border-black p-0" style={{ height: '17px' }} />
                         ))}
                       </tr>
                     ))}
-                    <tr>
-                      <td className="border border-black text-center py-0.5" />
-                      <td className="border border-black text-center py-0.5" />
-                      <td className="border border-black text-center py-0.5" />
-                      <td className="border border-black text-center py-0.5 font-bold">+++</td>
+                    <tr style={{ height: '17px' }}>
+                      <td className="border border-black text-center p-0" style={{ height: '17px' }} />
+                      <td className="border border-black text-center p-0" style={{ height: '17px' }} />
+                      <td className="border border-black text-center p-0" style={{ height: '17px' }} />
+                      <td className="border border-black text-center p-0 align-middle font-bold leading-none" style={{ height: '17px' }}>+++</td>
                       {Array.from({ length: 24 }).map((_, i) => (
-                        <td key={`end-${i}`} className="border border-black py-0.5" />
+                        <td key={`end-${i}`} className="border border-black p-0" style={{ height: '17px' }} />
                       ))}
                     </tr>
                   </>
@@ -570,27 +593,42 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
               </tbody>
             </table>
           ) : (
-            <table className="w-full border-collapse text-black" style={{ fontSize: '8px', tableLayout: 'fixed' }}>
+            <table
+              className="w-full border-collapse text-black"
+              style={{ fontSize: '8px', tableLayout: 'fixed', lineHeight: 1.1 }}
+            >
+              <colgroup>
+                <col style={{ width: '2.5%' }} />
+                <col style={{ width: '7.5%' }} />
+                <col style={{ width: '21.5%' }} />
+                <col style={{ width: '2.5%' }} />
+                {Array.from({ length: 31 }).map((_, i) => (
+                  <col key={`col-t-${i}`} style={{ width: '1.9%' }} />
+                ))}
+                <col style={{ width: '2.36%' }} />
+                <col style={{ width: '2.37%' }} />
+                <col style={{ width: '2.37%' }} />
+              </colgroup>
               <thead>
-                <tr className="bg-slate-100">
-                  <th rowSpan={2} className="border border-black text-center font-bold p-0.5" style={{ width: '20px' }}>NO</th>
-                  <th rowSpan={2} className="border border-black text-center font-bold p-0.5" style={{ width: '54px' }}>NIS</th>
-                  <th rowSpan={2} className="border border-black text-left font-bold px-1.5 py-0.5">NAMA SISWA</th>
-                  <th rowSpan={2} className="border border-black text-center font-bold p-0.5" style={{ width: '20px' }}>L/P</th>
+                <tr className="bg-white">
+                  <th rowSpan={2} className="border border-black text-center font-bold p-0.5 align-middle">NO</th>
+                  <th rowSpan={2} className="border border-black text-center font-bold p-0.5 align-middle">NIS</th>
+                  <th rowSpan={2} className="border border-black text-left font-bold px-1.5 py-0.5 align-middle">NAMA SISWA</th>
+                  <th rowSpan={2} className="border border-black text-center font-bold p-0.5 align-middle">L/P</th>
                   <th colSpan={31} className="border border-black text-center font-bold py-0.5">
                     TANGGAL ({bulanNama.toUpperCase()} {selectedYear})
                   </th>
                   <th colSpan={3} className="border border-black text-center font-bold py-0.5">REKAP</th>
                 </tr>
-                <tr className="bg-slate-100">
+                <tr className="bg-white">
                   {Array.from({ length: 31 }).map((_, i) => (
-                    <th key={`t-${i}`} className="border border-black text-center font-bold p-0" style={{ width: '16px' }}>
+                    <th key={`t-${i}`} className="border border-black text-center font-bold p-0" style={{ height: '14px' }}>
                       {i + 1}
                     </th>
                   ))}
-                  <th className="border border-black text-center font-bold p-0" style={{ width: '18px' }}>S</th>
-                  <th className="border border-black text-center font-bold p-0" style={{ width: '18px' }}>I</th>
-                  <th className="border border-black text-center font-bold p-0" style={{ width: '18px' }}>A</th>
+                  <th className="border border-black text-center font-bold p-0" style={{ height: '14px' }}>S</th>
+                  <th className="border border-black text-center font-bold p-0" style={{ height: '14px' }}>I</th>
+                  <th className="border border-black text-center font-bold p-0" style={{ height: '14px' }}>A</th>
                 </tr>
               </thead>
               <tbody>
@@ -602,15 +640,21 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
                   </tr>
                 ) : (
                   normalizedStudents.map((s, idx) => (
-                    <tr key={s.id}>
-                      <td className="border border-black text-center py-0.5">{idx + 1}</td>
-                      <td className="border border-black text-center py-0.5">{s.nis}</td>
-                      <td className="border border-black text-left px-1.5 py-0.5 whitespace-normal break-words leading-tight">
-                        {s.nama}
+                    <tr key={s.id} style={{ height: '17px' }}>
+                      <td className="border border-black text-center p-0 align-middle whitespace-nowrap" style={{ height: '17px' }}>
+                        {idx + 1}
                       </td>
-                      <td className="border border-black text-center py-0.5 font-semibold">{s.jk}</td>
+                      <td className="border border-black text-center px-0.5 py-0 align-middle whitespace-nowrap overflow-hidden" style={{ height: '17px' }}>
+                        <div className="truncate leading-none">{s.nis}</div>
+                      </td>
+                      <td className="border border-black text-left px-1.5 py-0 align-middle whitespace-nowrap overflow-hidden" style={{ height: '17px' }}>
+                        <div className="truncate leading-none">{s.nama}</div>
+                      </td>
+                      <td className="border border-black text-center p-0 align-middle font-semibold whitespace-nowrap" style={{ height: '17px' }}>
+                        {s.jk}
+                      </td>
                       {Array.from({ length: 34 }).map((_, i) => (
-                        <td key={i} className="border border-black py-0.5" />
+                        <td key={i} className="border border-black p-0" style={{ height: '17px' }} />
                       ))}
                     </tr>
                   ))
