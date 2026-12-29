@@ -28,6 +28,14 @@ export interface StudentDiffItem {
 
 export type StudentReconciliationStatus = 'MATCH' | 'MISMATCH' | 'DAPODIK_ONLY' | 'ABSENTA_ONLY';
 
+export interface BiodataCompletenessSummary {
+  filledCount: number;
+  totalFields: number;
+  percent: number;
+  isComplete: boolean;
+  missingFields: string[];
+}
+
 export interface ReconciledStudent {
   id: string;
   nisn: string;
@@ -40,6 +48,7 @@ export interface ReconciledStudent {
   rombel?: string | null;
   status: StudentReconciliationStatus;
   diffs: StudentDiffItem[];
+  biodataCompleteness?: BiodataCompletenessSummary;
   dapodikRaw?: any;
   absentaRaw?: any;
 }
@@ -166,6 +175,13 @@ export interface CompareOptions {
   checkJenisKelamin?: boolean;
   checkTanggalLahir?: boolean;
   checkTempatLahir?: boolean;
+  // 6 Butir Biodata Wajib Tambahan (SSOT Sampul Rapor & Buku Induk / Analitik Wali Kelas)
+  checkNoHp?: boolean;
+  checkAlamat?: boolean;
+  checkTinggiBadan?: boolean;
+  checkBeratBadan?: boolean;
+  checkNamaAyah?: boolean;
+  checkNamaIbu?: boolean;
   ignoreClassWhitespace?: boolean;
   onlyActiveStudents?: boolean;
 }
@@ -178,7 +194,13 @@ export const DEFAULT_DAPODIK_COMPARE_OPTIONS: CompareOptions = {
   checkKelas: true,
   checkJenisKelamin: true,
   checkTanggalLahir: true,
-  checkTempatLahir: false,
+  checkTempatLahir: true,
+  checkNoHp: true,
+  checkAlamat: true,
+  checkTinggiBadan: true,
+  checkBeratBadan: true,
+  checkNamaAyah: true,
+  checkNamaIbu: true,
   ignoreClassWhitespace: true,
   onlyActiveStudents: true,
 };
@@ -198,6 +220,12 @@ export const getDapodikStudentComparison = async (
     if (options.checkJenisKelamin !== undefined) params.check_jenis_kelamin = options.checkJenisKelamin;
     if (options.checkTanggalLahir !== undefined) params.check_tanggal_lahir = options.checkTanggalLahir;
     if (options.checkTempatLahir !== undefined) params.check_tempat_lahir = options.checkTempatLahir;
+    if (options.checkNoHp !== undefined) params.check_no_hp = options.checkNoHp;
+    if (options.checkAlamat !== undefined) params.check_alamat = options.checkAlamat;
+    if (options.checkTinggiBadan !== undefined) params.check_tinggi_badan = options.checkTinggiBadan;
+    if (options.checkBeratBadan !== undefined) params.check_berat_badan = options.checkBeratBadan;
+    if (options.checkNamaAyah !== undefined) params.check_nama_ayah = options.checkNamaAyah;
+    if (options.checkNamaIbu !== undefined) params.check_nama_ibu = options.checkNamaIbu;
     if (options.ignoreClassWhitespace !== undefined) params.ignore_class_whitespace = options.ignoreClassWhitespace;
     if (options.onlyActiveStudents !== undefined) params.only_active_students = options.onlyActiveStudents;
   }

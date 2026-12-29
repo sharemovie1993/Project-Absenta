@@ -185,12 +185,83 @@ export const DapodikCriteriaModal: React.FC<DapodikCriteriaModalProps> = ({
             <label className="flex items-center gap-2 p-2 rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
               <input
                 type="checkbox"
-                checked={compareOptions.checkTempatLahir}
+                checked={Boolean(compareOptions.checkTempatLahir)}
                 onChange={(e) => setCompareOptions({ ...compareOptions, checkTempatLahir: e.target.checked })}
                 className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
               />
               <span className="font-semibold text-slate-800 dark:text-slate-200">Tempat Lahir</span>
             </label>
+          </div>
+
+          {/* 6 Butir Biodata Wajib Tambahan (SSOT Sampul Rapor & Buku Induk / Analitik Wali Kelas) */}
+          <div className="pt-2">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                Biodata Wajib Sampul Rapor &amp; Buku Induk (SSOT Wali Kelas):
+              </span>
+              <span className="text-[10px] text-slate-400">Mendeteksi field kosong/beda terhadap Dapodik</span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <label className="flex items-center gap-2 p-2 rounded-lg border border-emerald-200/70 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/20 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(compareOptions.checkNoHp)}
+                  onChange={(e) => setCompareOptions({ ...compareOptions, checkNoHp: e.target.checked })}
+                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span className="font-semibold text-slate-800 dark:text-slate-200">No. HP / WhatsApp</span>
+              </label>
+
+              <label className="flex items-center gap-2 p-2 rounded-lg border border-emerald-200/70 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/20 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(compareOptions.checkAlamat)}
+                  onChange={(e) => setCompareOptions({ ...compareOptions, checkAlamat: e.target.checked })}
+                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span className="font-semibold text-slate-800 dark:text-slate-200">Alamat Tempat Tinggal</span>
+              </label>
+
+              <label className="flex items-center gap-2 p-2 rounded-lg border border-emerald-200/70 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/20 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(compareOptions.checkTinggiBadan)}
+                  onChange={(e) => setCompareOptions({ ...compareOptions, checkTinggiBadan: e.target.checked })}
+                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span className="font-semibold text-slate-800 dark:text-slate-200">Tinggi Badan</span>
+              </label>
+
+              <label className="flex items-center gap-2 p-2 rounded-lg border border-emerald-200/70 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/20 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(compareOptions.checkBeratBadan)}
+                  onChange={(e) => setCompareOptions({ ...compareOptions, checkBeratBadan: e.target.checked })}
+                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span className="font-semibold text-slate-800 dark:text-slate-200">Berat Badan</span>
+              </label>
+
+              <label className="flex items-center gap-2 p-2 rounded-lg border border-emerald-200/70 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/20 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(compareOptions.checkNamaAyah)}
+                  onChange={(e) => setCompareOptions({ ...compareOptions, checkNamaAyah: e.target.checked })}
+                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span className="font-semibold text-slate-800 dark:text-slate-200">Nama Ayah Kandung</span>
+              </label>
+
+              <label className="flex items-center gap-2 p-2 rounded-lg border border-emerald-200/70 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/20 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(compareOptions.checkNamaIbu)}
+                  onChange={(e) => setCompareOptions({ ...compareOptions, checkNamaIbu: e.target.checked })}
+                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span className="font-semibold text-slate-800 dark:text-slate-200">Nama Ibu Kandung</span>
+              </label>
+            </div>
           </div>
 
           {/* Opsi Khusus Normalisasi Spasi */}
@@ -221,11 +292,13 @@ export const DapodikCriteriaModal: React.FC<DapodikCriteriaModalProps> = ({
                 ...prev,
                 checkNama: true, checkNis: true, checkNisn: true, checkNik: true,
                 checkKelas: true, checkJenisKelamin: true, checkTanggalLahir: true,
-                checkTempatLahir: false, ignoreClassWhitespace: true,
+                checkTempatLahir: true, checkNoHp: true, checkAlamat: true,
+                checkTinggiBadan: true, checkBeratBadan: true, checkNamaAyah: true, checkNamaIbu: true,
+                ignoreClassWhitespace: true,
                 onlyActiveStudents: true,
               }))}
             >
-              Standar (Semua)
+              Standar SSOT (14 Butir)
             </Button>
             <Button
               size="sm"
@@ -235,7 +308,9 @@ export const DapodikCriteriaModal: React.FC<DapodikCriteriaModalProps> = ({
                 ...prev,
                 checkNama: true, checkNis: true, checkNisn: true, checkNik: true,
                 checkKelas: false, checkJenisKelamin: true, checkTanggalLahir: true,
-                checkTempatLahir: false, ignoreClassWhitespace: true,
+                checkTempatLahir: true, checkNoHp: true, checkAlamat: true,
+                checkTinggiBadan: true, checkBeratBadan: true, checkNamaAyah: true, checkNamaIbu: true,
+                ignoreClassWhitespace: true,
                 onlyActiveStudents: true,
               }))}
             >
@@ -249,7 +324,9 @@ export const DapodikCriteriaModal: React.FC<DapodikCriteriaModalProps> = ({
                 ...prev,
                 checkNama: false, checkNis: false, checkNisn: false, checkNik: false,
                 checkKelas: true, checkJenisKelamin: false, checkTanggalLahir: false,
-                checkTempatLahir: false, ignoreClassWhitespace: true,
+                checkTempatLahir: false, checkNoHp: false, checkAlamat: false,
+                checkTinggiBadan: false, checkBeratBadan: false, checkNamaAyah: false, checkNamaIbu: false,
+                ignoreClassWhitespace: true,
                 onlyActiveStudents: true,
               }))}
             >
@@ -263,7 +340,9 @@ export const DapodikCriteriaModal: React.FC<DapodikCriteriaModalProps> = ({
                 ...prev,
                 checkNama: true, checkNis: false, checkNisn: true, checkNik: false,
                 checkKelas: false, checkJenisKelamin: false, checkTanggalLahir: false,
-                checkTempatLahir: false, ignoreClassWhitespace: true,
+                checkTempatLahir: false, checkNoHp: false, checkAlamat: false,
+                checkTinggiBadan: false, checkBeratBadan: false, checkNamaAyah: false, checkNamaIbu: false,
+                ignoreClassWhitespace: true,
                 onlyActiveStudents: true,
               }))}
             >

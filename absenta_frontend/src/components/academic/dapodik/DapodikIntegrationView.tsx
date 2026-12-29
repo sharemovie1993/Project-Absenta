@@ -1714,10 +1714,20 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                               {/* 1. Status */}
                               <td className="p-2.5 whitespace-nowrap">
                                 {s.status === 'MATCH' ? (
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 shadow-xs">
-                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                                    Selaras
-                                  </span>
+                                  <div className="flex flex-col items-start gap-1">
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 shadow-xs">
+                                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                                      Selaras
+                                    </span>
+                                    {s.biodataCompleteness && !s.biodataCompleteness.isComplete && (
+                                      <span
+                                        title={`Biodata wajib belum lengkap (${s.biodataCompleteness.missingFields.join(', ')}) — juga belum terisi di Dapodik`}
+                                        className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/50"
+                                      >
+                                        Biodata {s.biodataCompleteness.filledCount}/{s.biodataCompleteness.totalFields}
+                                      </span>
+                                    )}
+                                  </div>
                                 ) : s.status === 'MISMATCH' ? (
                                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 shadow-xs">
                                     <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
@@ -1833,8 +1843,18 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                             <>
                               <td className="p-2.5 whitespace-nowrap">
                                 {renderStatusBadge(s.status)}
+                                {s.status === 'MATCH' && s.biodataCompleteness && !s.biodataCompleteness.isComplete && (
+                                  <div className="mt-1">
+                                    <span
+                                      title={`Kurang di Absenta & Dapodik: ${s.biodataCompleteness.missingFields.join(', ')}`}
+                                      className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/50"
+                                    >
+                                      Biodata {s.biodataCompleteness.filledCount}/{s.biodataCompleteness.totalFields} (kosong di Dapodik)
+                                    </span>
+                                  </div>
+                                )}
                                 {s.status === 'MISMATCH' && s.diffs && s.diffs.length > 0 && (
-                                  <div className="mt-1 flex flex-wrap gap-1 max-w-[150px]">
+                                  <div className="mt-1 flex flex-wrap gap-1 max-w-[170px]">
                                     {s.diffs.map((d) => {
                                       const isCurrentFilter = diffAttributeFilter === d.field;
                                       const shortLabel =
@@ -1843,6 +1863,12 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                                         d.field === 'tanggal_lahir' ? 'Tgl Lahir' :
                                         d.field === 'tempat_lahir' ? 'Tmp Lahir' :
                                         d.field === 'jenis_kelamin' ? 'Gender' :
+                                        d.field === 'no_hp' ? 'No. HP' :
+                                        d.field === 'alamat' ? 'Alamat' :
+                                        d.field === 'tinggi_badan' ? 'Tinggi' :
+                                        d.field === 'berat_badan' ? 'Berat' :
+                                        d.field === 'nama_ayah' ? 'Ayah' :
+                                        d.field === 'nama_ibu' ? 'Ibu' :
                                         d.field.toUpperCase();
                                       return (
                                         <button
