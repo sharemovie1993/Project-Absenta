@@ -875,7 +875,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
                           className={cn(
                             'w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left',
                             isActive
-                              ? 'bg-indigo-600 text-white shadow-xs font-bold'
+                              ? `${getEcosystemTokens('admin').activeButton} shadow-xs font-bold`
                               : navHeatmap.getHeatClassName(tab.id)
                           )}
                         >

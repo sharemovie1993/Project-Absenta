@@ -494,7 +494,7 @@ export const PembimbingPklDashboard: React.FC<PembimbingPklDashboardProps> = ({ 
                     onClick={() => handleTabSelect(tab.id)}
                     className={cn(
                       'w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-left cursor-pointer',
-                      isActive ? 'bg-gradient-to-r from-teal-600 to-emerald-700 text-white shadow-xs font-black' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60'
+                      isActive ? `${getEcosystemTokens('pembimbing_pkl').activeButton} shadow-xs font-bold` : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60'
                     )}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">

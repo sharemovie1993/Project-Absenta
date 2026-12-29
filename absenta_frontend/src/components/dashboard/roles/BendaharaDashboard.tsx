@@ -501,7 +501,7 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
                           className={cn(
                             'w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer text-left',
                             isActive
-                              ? 'bg-emerald-600 text-white shadow-xs'
+                              ? `${getEcosystemTokens('bendahara').activeButton} shadow-xs font-bold`
                               : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                           )}
                         >
