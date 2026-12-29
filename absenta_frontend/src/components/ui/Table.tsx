@@ -34,6 +34,7 @@ export interface TableProps {
   headerActions?: React.ReactNode;
   toolbarLeft?: React.ReactNode;
   toolbarRight?: React.ReactNode;
+  paginationExtra?: React.ReactNode;
   compact?: boolean;
   divider?: boolean;
   rowKey?: string | ((row: any) => string);
@@ -75,6 +76,7 @@ export function Table({
   headerActions,
   toolbarLeft,
   toolbarRight,
+  paginationExtra,
   rowKey,
   compact = false,
   divider = true,
@@ -509,8 +511,8 @@ export function Table({
 
       {/* Standardized, Centralized Premium Pagination Footer */}
       {normalizedPagination && (normalizedPagination.totalItems > 0 || normalizedPagination.totalPages >= 1) && (
-        <div className="flex items-center justify-between px-6 py-2 border-t border-gray-100 dark:border-gray-800/60 bg-gray-50/20 dark:bg-slate-950/20">
-          <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-6 py-2 border-t border-gray-100 dark:border-gray-800/60 bg-gray-50/20 dark:bg-slate-950/20">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4">
             <div className="text-[11px] text-slate-600 dark:text-slate-400 hidden sm:block font-medium">
               Menampilkan <span className="font-bold text-slate-700 dark:text-slate-300">{((normalizedPagination.currentPage || 1) - 1) * (normalizedPagination.itemsPerPage || 10) + 1}</span> - <span className="font-bold text-slate-700 dark:text-slate-300">{Math.min((normalizedPagination.currentPage || 1) * (normalizedPagination.itemsPerPage || 10), normalizedPagination.totalItems || 0)}</span> dari <span className="font-bold text-slate-700 dark:text-slate-300">{normalizedPagination.totalItems || 0}</span>
             </div>
@@ -528,6 +530,12 @@ export function Table({
                     <option key={limit} value={limit}>{limit}</option>
                   ))}
                 </select>
+              </div>
+            )}
+
+            {paginationExtra && (
+              <div className="flex items-center">
+                {paginationExtra}
               </div>
             )}
           </div>

@@ -700,6 +700,56 @@ Terima kasih.
   const siswas = useMemo(() => listRes?.data || [], [listRes]);
   const totalPages = listRes?.pagination?.totalPages || 1;
   const totalItems = listRes?.pagination?.total || 0;
+  const genderSummary = listRes?.pagination?.genderSummary;
+
+  const genderCounterBadges = useMemo(() => {
+    if (!genderSummary) return null;
+    const { lakiLaki, perempuan, lainnya } = genderSummary;
+    return (
+      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+        <button
+          type="button"
+          onClick={() => {
+            setFilterGender(filterGender === 'L' ? '' : 'L');
+            setCurrentPage(1);
+          }}
+          title="Klik untuk memfilter siswa Laki-laki"
+          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border font-semibold transition-all cursor-pointer ${
+            filterGender === 'L'
+              ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
+              : 'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border-sky-200/80 dark:border-sky-800/60 hover:bg-sky-100 dark:hover:bg-sky-900/50'
+          }`}
+        >
+          <span className={`w-1.5 h-1.5 rounded-full ${filterGender === 'L' ? 'bg-white' : 'bg-sky-500'}`} />
+          <span>Laki-laki:</span>
+          <strong className="font-bold tabular-nums">{lakiLaki.toLocaleString('id-ID')}</strong>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setFilterGender(filterGender === 'P' ? '' : 'P');
+            setCurrentPage(1);
+          }}
+          title="Klik untuk memfilter siswa Perempuan"
+          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border font-semibold transition-all cursor-pointer ${
+            filterGender === 'P'
+              ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+              : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200/80 dark:border-rose-800/60 hover:bg-rose-100 dark:hover:bg-rose-900/50'
+          }`}
+        >
+          <span className={`w-1.5 h-1.5 rounded-full ${filterGender === 'P' ? 'bg-white' : 'bg-rose-500'}`} />
+          <span>Perempuan:</span>
+          <strong className="font-bold tabular-nums">{perempuan.toLocaleString('id-ID')}</strong>
+        </button>
+        {lainnya > 0 && (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 font-medium">
+            <span>Belum diisi:</span>
+            <strong className="font-bold tabular-nums">{lainnya.toLocaleString('id-ID')}</strong>
+          </span>
+        )}
+      </div>
+    );
+  }, [genderSummary, filterGender]);
 
   const allVisibleSelected = useMemo(() => {
     if (siswas.length === 0) return false;
@@ -1915,6 +1965,11 @@ Terima kasih.
               }}
               renderCard={renderSiswaMobileCard}
             />
+            {genderCounterBadges && (
+              <div className="flex items-center justify-center px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs">
+                {genderCounterBadges}
+              </div>
+            )}
           </div>
         ) : (
           <div className="hidden md:block">
@@ -1936,6 +1991,7 @@ Terima kasih.
                   setCurrentPage(1);
                 }
               }}
+              paginationExtra={genderCounterBadges}
               selectedRowKeys={selectedIds}
               onSelectedRowKeysChange={setSelectedIds}
               toolbarLeft={

@@ -28,6 +28,11 @@ export interface PaginatedResponse<T> {
     limit: number;
     total: number;
     totalPages: number;
+    genderSummary?: {
+      lakiLaki: number;
+      perempuan: number;
+      lainnya: number;
+    };
   };
 }
 

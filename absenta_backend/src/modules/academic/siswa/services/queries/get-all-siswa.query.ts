@@ -55,7 +55,7 @@ export async function getAllSiswaQuery(
     jurusanId,
     tahunPelajaranId,
     semesterId
-  )}:sc:${scopeSignature}`;
+  )}:sc:${scopeSignature}:v2`;
 
   if (!isSearchable) {
     const cached = await cacheService.get<PaginatedSiswaResponse>(cacheKey);
@@ -272,7 +272,29 @@ export async function getAllSiswaQuery(
 
   const skip = (page - 1) * limit;
 
-  const total = await siswaDb.siswa.count({ where: whereClause });
+  const [total, genderGroups] = await Promise.all([
+    siswaDb.siswa.count({ where: whereClause }),
+    siswaDb.siswa.groupBy({
+      by: ['jenis_kelamin'],
+      where: whereClause,
+      _count: { _all: true },
+    }),
+  ]);
+
+  let lakiLaki = 0;
+  let perempuan = 0;
+  let lainnya = 0;
+  for (const row of genderGroups) {
+    const cnt = row._count._all || 0;
+    const rawJk = String(row.jenis_kelamin || '').trim().toUpperCase();
+    if (rawJk === 'L' || rawJk === 'LAKI-LAKI' || rawJk === 'LAKI LAKI' || rawJk === 'MALE') {
+      lakiLaki += cnt;
+    } else if (rawJk === 'P' || rawJk === 'PEREMPUAN' || rawJk === 'FEMALE') {
+      perempuan += cnt;
+    } else {
+      lainnya += cnt;
+    }
+  }
 
   const siswa = await siswaDb.siswa.findMany({
     where: whereClause,
@@ -487,6 +509,11 @@ export async function getAllSiswaQuery(
       limit,
       total,
       totalPages,
+      genderSummary: {
+        lakiLaki,
+        perempuan,
+        lainnya,
+      },
     },
   };
 
