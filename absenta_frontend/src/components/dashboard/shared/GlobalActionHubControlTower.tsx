@@ -182,9 +182,13 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
     };
 
     const handleRemindWa = (phone: string, message?: string) => {
-      const encoded = encodeURIComponent(
-        message || "Assalamu'alaikum, mohon tindak lanjut tugas yang masih menunggu di Absenta. Terima kasih."
-      );
+      const baseMsg =
+        message || "Assalamu'alaikum, mohon tindak lanjut tugas yang masih menunggu di Absenta. Terima kasih.";
+      const finalMsg =
+        mode === 'executive'
+          ? baseMsg.replace(/pengingat ramah dari Admin Sekolah/i, 'arahan & pengingat dari Kepala Sekolah')
+          : baseMsg;
+      const encoded = encodeURIComponent(finalMsg);
       window.open(`https://wa.me/${phone}?text=${encoded}`, '_blank', 'noopener,noreferrer');
     };
 

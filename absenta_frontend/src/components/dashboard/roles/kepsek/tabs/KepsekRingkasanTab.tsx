@@ -37,6 +37,11 @@ import type { KepsekTabId } from '../types';
 const DailyExecutiveBriefingModal = lazy(
   () => import('@/components/reporting/daily-briefing/DailyExecutiveBriefingModal')
 );
+const GlobalActionHubControlTower = lazy(() =>
+  import('@/components/dashboard/shared/GlobalActionHubControlTower').then((m) => ({
+    default: m.GlobalActionHubControlTower,
+  }))
+);
 
 export interface KepsekRingkasanTabProps {
   stats: any;
@@ -216,6 +221,15 @@ export const KepsekRingkasanTab: React.FC<KepsekRingkasanTabProps> = React.memo(
           />
         </Suspense>
       )}
+
+      {/* 2B. Radar Kepatuhan Tugas Lintas Divisi (SSOT Control Tower — Mode Eksekutif) */}
+      <Suspense
+        fallback={
+          <div className="h-44 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 animate-pulse" />
+        }
+      >
+        <GlobalActionHubControlTower mode="executive" />
+      </Suspense>
 
       {/* 3. Grafik Kehadiran & Distribusi (Komponen Terpadu Admin & Kepsek) */}
       <SchoolAttendanceAnalytics
