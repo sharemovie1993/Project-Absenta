@@ -549,6 +549,22 @@ export const UnifiedStaffDashboard: React.FC = () => {
     }
   }, [activeTab]);
 
+  // Sinkronisasi CSS variable --ecosystem-accent (scrollbar & aksen global SSOT) setiap kali tab aktif berubah
+  useEffect(() => {
+    const resolvedEco =
+      activeTab === 'ringkasan'
+        ? isKepsek
+          ? 'kepsek'
+          : isPureGerbangStaff
+          ? 'satpam'
+          : 'portal'
+        : resolveEcosystemFromTab(activeTab);
+    const activeTokens = getEcosystemTokens(resolvedEco);
+    if (typeof document !== 'undefined' && activeTokens?.accentHex) {
+      document.documentElement.style.setProperty('--ecosystem-accent', activeTokens.accentHex);
+    }
+  }, [activeTab, isKepsek, isPureGerbangStaff]);
+
   // ⚡ Keep-Alive Lazy-Mount Tab Cache:
   // Tab hanya di-mount ke DOM saat pertama kali dikunjungi (Lazy),
   // dan dipertahankan di memori DOM saat beralih tab (Keep-Alive) agar state, form, & scroll position tidak hilang.

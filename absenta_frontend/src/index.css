@@ -133,7 +133,7 @@ html[data-theme="dark"] {
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background-color: #94a3b8;
+  background-color: var(--ecosystem-accent, #94a3b8);
 }
 
 html[data-theme="dark"] *::-webkit-scrollbar-track {
@@ -147,7 +147,7 @@ html[data-theme="dark"] *::-webkit-scrollbar-thumb {
 }
 
 html[data-theme="dark"] *::-webkit-scrollbar-thumb:hover {
-  background-color: #64748b;
+  background-color: var(--ecosystem-accent, #64748b);
 }
 
 /* Utility to completely hide scrollbars across Chrome, Safari, Edge, Firefox, and Android WebView */
@@ -190,7 +190,7 @@ html[data-theme="dark"] *::-webkit-scrollbar-thumb:hover {
 }
 
 .role-dashboard-sidebar-scroll:hover::-webkit-scrollbar-thumb {
-  background-color: rgba(100, 116, 139, 0.75);
+  background-color: var(--ecosystem-accent, rgba(100, 116, 139, 0.75));
 }
 
 html[data-theme="dark"] .role-dashboard-sidebar-scroll {
@@ -202,7 +202,7 @@ html[data-theme="dark"] .role-dashboard-sidebar-scroll::-webkit-scrollbar-thumb 
 }
 
 html[data-theme="dark"] .role-dashboard-sidebar-scroll:hover::-webkit-scrollbar-thumb {
-  background-color: rgba(148, 163, 184, 0.75);
+  background-color: var(--ecosystem-accent, rgba(148, 163, 184, 0.75));
 }
 
 ::selection {

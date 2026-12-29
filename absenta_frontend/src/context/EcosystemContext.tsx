@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useMemo } from 'react';
+import React, { createContext, useContext, useEffect, useMemo } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import {
   type EcosystemType,
@@ -134,6 +134,12 @@ export const EcosystemProvider: React.FC<EcosystemProviderProps> = ({
       isLayer2: theme.isLayer2,
     };
   }, [resolvedEcosystem]);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined' && value.tokens?.accentHex) {
+      document.documentElement.style.setProperty('--ecosystem-accent', value.tokens.accentHex);
+    }
+  }, [value.tokens?.accentHex]);
 
   return (
     <EcosystemContext.Provider value={value}>

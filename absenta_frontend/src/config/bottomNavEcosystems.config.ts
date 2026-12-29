@@ -178,6 +178,8 @@ export interface EcosystemColorTokens {
   heroBg: string;
   heroBorder: string;
   heroGlow: string;
+  /** Warna hex aksen ekosistem untuk CSS variable (--ecosystem-accent, mis. scrollbar hover) */
+  accentHex: string;
 }
 
 export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorTokens {
@@ -203,6 +205,7 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         heroBg: 'linear-gradient(135deg, #022c22 0%, #065f46 52%, #064e3b 100%)',
         heroBorder: 'border-emerald-500/30',
         heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(52, 211, 153, 0.20), transparent 62%)',
+        accentHex: '#059669',
       };
     case 'hubin':
     case 'bkk':
@@ -224,6 +227,7 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         heroBg: 'linear-gradient(135deg, #431407 0%, #9a3412 52%, #7c2d12 100%)',
         heroBorder: 'border-amber-500/30',
         heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(251, 191, 36, 0.22), transparent 62%)',
+        accentHex: '#ea580c',
       };
     case 'kesiswaan':
     case 'ketarunaan':
@@ -247,6 +251,7 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         heroBg: 'linear-gradient(135deg, #4c0519 0%, #9f1239 52%, #881337 100%)',
         heroBorder: 'border-rose-500/30',
         heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(251, 113, 133, 0.20), transparent 62%)',
+        accentHex: '#e11d48',
       };
     case 'walas':
       return {
@@ -266,6 +271,7 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         heroBg: 'linear-gradient(135deg, #0c4a6e 0%, #0369a1 52%, #075985 100%)',
         heroBorder: 'border-sky-400/30',
         heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(56, 189, 248, 0.22), transparent 62%)',
+        accentHex: '#0284c7',
       };
     case 'kaprog':
       return {
@@ -285,6 +291,7 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         heroBg: 'linear-gradient(135deg, #451a03 0%, #92400e 52%, #78350f 100%)',
         heroBorder: 'border-amber-400/30',
         heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(251, 191, 36, 0.22), transparent 62%)',
+        accentHex: '#d97706',
       };
     case 'tu':
       return {
@@ -304,6 +311,7 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         heroBg: 'linear-gradient(135deg, #172554 0%, #1d4ed8 55%, #1e3a8a 100%)',
         heroBorder: 'border-blue-400/30',
         heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(96, 165, 250, 0.22), transparent 62%)',
+        accentHex: '#1d4ed8',
       };
     case 'bpbk':
       return {
@@ -323,6 +331,7 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         heroBg: 'linear-gradient(135deg, #1e1b4b 0%, #4c1d95 55%, #3b0764 100%)',
         heroBorder: 'border-purple-400/30',
         heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(192, 132, 252, 0.18), transparent 62%)',
+        accentHex: '#7c3aed',
       };
     case 'sarpras':
     case 'toolman':
@@ -343,6 +352,7 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         heroBg: 'linear-gradient(135deg, #042f2e 0%, #0f766e 52%, #115e59 100%)',
         heroBorder: 'border-teal-400/30',
         heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(45, 212, 191, 0.20), transparent 62%)',
+        accentHex: '#0f766e',
       };
     case 'koperasi':
       return {
@@ -362,6 +372,7 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         heroBg: 'linear-gradient(135deg, #052e16 0%, #15803d 52%, #166534 100%)',
         heroBorder: 'border-emerald-400/30',
         heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(74, 222, 128, 0.20), transparent 62%)',
+        accentHex: '#15803d',
       };
     case 'admin':
       return {
@@ -381,6 +392,7 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         heroBg: 'linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #0f172a 100%)',
         heroBorder: 'border-slate-700/60',
         heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(59, 130, 246, 0.18), transparent 62%)',
+        accentHex: '#334155',
       };
     case 'kepsek':
       return {
@@ -400,6 +412,7 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         heroBg: 'linear-gradient(135deg, #0b1120 0%, #1e3a5f 55%, #0f172a 100%)',
         heroBorder: 'border-sky-400/25',
         heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(56, 189, 248, 0.20), transparent 62%)',
+        accentHex: '#1e3a5f',
       };
     case 'portal':
     case 'siswa':
@@ -421,6 +434,7 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         heroBg: 'linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #0f172a 100%)',
         heroBorder: 'border-slate-700/60',
         heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(59, 130, 246, 0.18), transparent 62%)',
+        accentHex: '#475569',
       };
   }
 }
