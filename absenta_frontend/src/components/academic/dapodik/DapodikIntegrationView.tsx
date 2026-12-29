@@ -339,6 +339,8 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
       queryClient.invalidateQueries({ queryKey: ['rapor'] });
       queryClient.invalidateQueries({ queryKey: ['walas'] });
       queryClient.invalidateQueries({ queryKey: ['academic'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard-global-action-hub'] });
+      queryClient.invalidateQueries({ queryKey: ['my-action-hub'] });
       refetchComparison();
     },
     onError: (err: any) => {
@@ -802,6 +804,8 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
     queryClient.invalidateQueries({ queryKey: ['rapor'] });
     queryClient.invalidateQueries({ queryKey: ['walas'] });
     queryClient.invalidateQueries({ queryKey: ['academic'] });
+    queryClient.invalidateQueries({ queryKey: ['dashboard-global-action-hub'] });
+    queryClient.invalidateQueries({ queryKey: ['my-action-hub'] });
     refetchComparison();
 
     if (successCount > 0) {

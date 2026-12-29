@@ -157,6 +157,8 @@ export const DapodikGtkSyncPanel: React.FC<DapodikGtkSyncPanelProps> = ({
       }
       setSelectedIds([]);
       queryClient.invalidateQueries({ queryKey: ['dapodik-gtk-comparison'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard-global-action-hub'] });
+      queryClient.invalidateQueries({ queryKey: ['my-action-hub'] });
     },
     onError: (err: any) => {
       toast.error(err?.response?.data?.message || err?.message || 'Gagal menyinkronkan data GTK');

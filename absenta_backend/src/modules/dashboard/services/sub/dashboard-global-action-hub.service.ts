@@ -83,6 +83,7 @@ const SCAN_CONCURRENCY = 12;
 
 const getRedisCacheKey = (tenantId: string) => `global_action_hub:v3:${tenantId}`;
 const getRedisLockKey = (tenantId: string) => `global_action_hub:lock:v3:${tenantId}`;
+const getRedisStaleKey = (tenantId: string) => `global_action_hub:stale:v3:${tenantId}`;
 
 function isTaskCompletedItem(task: GlobalActionTaskItem): boolean {
   if (task.progress && task.progress.total > 0 && task.progress.percent >= 100) {
@@ -135,6 +136,13 @@ export function clearGlobalActionHubCache(tenantId?: string): void {
   if (entry) {
     // Tandai stale agar permintaan berikutnya langsung mengembalikan snapshot lama sambil revalidate di background
     entry.staleAt = 0;
+  }
+  // Tandai stale lintas 4 worker PM2 via Redis (tanpa menghapus snapshot agar tidak cold-start kosong)
+  const redis = getRedisConnection();
+  if (redis) {
+    redis.set(getRedisStaleKey(tenantId), '1', 'EX', GLOBAL_HARD_TTL_SEC).catch((err: any) => {
+      appLogger.warn({ tenantId, err: err?.message }, '[GlobalActionHub] Redis stale mark failed');
+    });
   }
 }
 
@@ -241,13 +249,19 @@ export class DashboardGlobalActionHubService {
       }
     }
 
-    // 2. Cek apakah worker ini atau worker lain sedang memindai
+    // 2. Cek apakah worker ini atau worker lain sedang memindai, dan cek apakah snapshot ditandai stale lintas worker
     let isCurrentlyScanning = inFlightScans.has(tenantId);
-    if (!isCurrentlyScanning && redis) {
+    if (redis) {
       try {
-        isCurrentlyScanning = Boolean(await redis.get(getRedisLockKey(tenantId)));
+        if (!isCurrentlyScanning) {
+          isCurrentlyScanning = Boolean(await redis.get(getRedisLockKey(tenantId)));
+        }
+        if (!isStale && snapshot) {
+          const markedStale = await redis.get(getRedisStaleKey(tenantId));
+          if (markedStale) isStale = true;
+        }
       } catch (err: any) {
-        appLogger.warn({ tenantId, err: err?.message }, '[GlobalActionHub] Redis lock check failed');
+        appLogger.warn({ tenantId, err: err?.message }, '[GlobalActionHub] Redis lock/stale check failed');
       }
     }
 
@@ -275,6 +289,7 @@ export class DashboardGlobalActionHubService {
           if (redis) {
             try {
               await redis.set(getRedisCacheKey(tenantId), JSON.stringify(fresh), 'EX', GLOBAL_HARD_TTL_SEC);
+              await redis.del(getRedisStaleKey(tenantId));
             } catch (err: any) {
               appLogger.warn({ tenantId, err: err?.message }, '[GlobalActionHub] Redis snapshot write failed');
             }

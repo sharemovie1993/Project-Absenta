@@ -1,5 +1,6 @@
 import { dapodikService, DapodikService } from '../services/dapodik.service';
 import { dapodikGtkService, DapodikGtkService } from '../services/dapodik-gtk.service';
+import { clearDashboardActionHubCache } from '@/modules/dashboard/services/sub/dashboard-action-hub.service';
 
 export const dapodikController = {
   /**
@@ -211,6 +212,8 @@ export const dapodikController = {
         }
       );
 
+      clearDashboardActionHubCache(tenantId);
+
       return reply.status(200).send(result);
     } catch (err: any) {
       return reply.status(500).send({
@@ -265,6 +268,8 @@ export const dapodikController = {
         { action, gtkList, fields_to_update },
         { userId: user.id || user.userId, org: user.org }
       );
+
+      clearDashboardActionHubCache(tenantId);
 
       return reply.status(200).send(result);
     } catch (err: any) {
