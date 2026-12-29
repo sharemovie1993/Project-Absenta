@@ -5,6 +5,7 @@ import App from './App.tsx'
 import { ErrorBoundary } from './components/common/ErrorBoundary'
 import { LogService } from './utils/LogService';
 import { toLocalDate } from './utils/attendance/time';
+import { tryRecoverFromStaleChunk } from './utils/chunkRecovery';
 
 // Bersihkan cache jaringan lama (absenta_cached_route) yang pernah disimpan versi sebelumnya.
 // Cache ini tidak digunakan lagi agar badge Lokal/Tunnel selalu akurat lintas jaringan.
@@ -42,29 +43,19 @@ try {
   }
 } catch { /* ignore */ }
 
-// Global Production & Development Auto-Recovery for Stale Chunk Deployments
+// Global Production & Development Auto-Recovery for Stale Chunk Deployments (SSOT)
 window.addEventListener('vite:preloadError', (event) => {
-  console.warn('[Absenta] 🔄 Stale chunk detected after new deployment. Auto-reloading page...', event);
-  const lastReload = sessionStorage.getItem('absenta_last_chunk_reload');
-  const now = Date.now();
-  if (!lastReload || now - Number(lastReload) > 10000) {
-    sessionStorage.setItem('absenta_last_chunk_reload', String(now));
-    window.location.reload();
-  }
+  event.preventDefault();
+  tryRecoverFromStaleChunk(event, true);
 });
 
-// Catch unhandled dynamic import / MIME type mismatch errors and auto-recover
 window.addEventListener('error', (event) => {
-  const msg = event.error?.message || event.message || '';
-  const isChunkError = /Failed to fetch dynamically imported module|ChunkLoadError|Loading chunk|Expected a JavaScript-or-Wasm module script/i.test(msg);
-  if (isChunkError) {
-    console.warn('[Absenta] 🔄 Chunk import MIME/Network mismatch detected. Auto-recovering...', msg);
-    const lastReload = sessionStorage.getItem('absenta_last_chunk_reload');
-    const now = Date.now();
-    if (!lastReload || now - Number(lastReload) > 10000) {
-      sessionStorage.setItem('absenta_last_chunk_reload', String(now));
-      window.location.reload();
-    }
+  tryRecoverFromStaleChunk(event.error || event.message);
+});
+
+window.addEventListener('unhandledrejection', (event) => {
+  if (tryRecoverFromStaleChunk(event.reason)) {
+    event.preventDefault();
   }
 });
 

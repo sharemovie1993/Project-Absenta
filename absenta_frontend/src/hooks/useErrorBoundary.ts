@@ -1,5 +1,6 @@
 import { useState, useCallback } from 'react';
 import { LogService } from '../utils/LogService';
+import { isStaleChunkError, tryRecoverFromStaleChunk } from '../utils/chunkRecovery';
 
 interface ErrorInfo {
   componentStack: string;
@@ -28,6 +29,11 @@ export const useErrorBoundary = (options: UseErrorBoundaryOptions = {}) => {
   });
 
   const handleError = useCallback((error: Error, errorInfo: ErrorInfo) => {
+    // Auto-recover silently jika terjadi stale chunk pasca-deploy
+    if (tryRecoverFromStaleChunk(error)) {
+      return;
+    }
+
     const errorId = `error_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
     // Log error details
@@ -63,6 +69,10 @@ export const useErrorBoundary = (options: UseErrorBoundaryOptions = {}) => {
   }, [onError]);
 
   const handleRetry = useCallback(() => {
+    if (state.error && isStaleChunkError(state.error)) {
+      window.location.reload();
+      return;
+    }
     if (retryCount < maxRetries) {
       setRetryCount(prev => prev + 1);
       setState({
@@ -75,7 +85,7 @@ export const useErrorBoundary = (options: UseErrorBoundaryOptions = {}) => {
       // Max retries reached, reload the page
       window.location.reload();
     }
-  }, [retryCount, maxRetries]);
+  }, [retryCount, maxRetries, state.error]);
 
   const handleGoHome = useCallback(() => {
     window.location.href = '/';
@@ -83,8 +93,8 @@ export const useErrorBoundary = (options: UseErrorBoundaryOptions = {}) => {
 
   const getErrorMessage = useCallback((error: Error): string => {
     // Provide user-friendly error messages
-    if (error.message.includes('ChunkLoadError')) {
-      return 'Aplikasi telah diperbarui. Silakan muat ulang halaman.';
+    if (isStaleChunkError(error)) {
+      return 'Aplikasi baru saja diperbarui. Silakan klik Coba Lagi untuk memuat versi terbaru.';
     }
     
     if (error.message.includes('Network')) {

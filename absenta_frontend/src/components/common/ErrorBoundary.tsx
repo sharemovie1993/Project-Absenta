@@ -4,6 +4,7 @@ import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import { useErrorBoundary } from '../../hooks/useErrorBoundary';
+import { tryRecoverFromStaleChunk } from '../../utils/chunkRecovery';
 
 interface Props {
   children: ReactNode;
@@ -35,6 +36,10 @@ export const ErrorBoundary: React.FC<Props> = ({ children, fallback, onError, sh
     };
 
     const handlePromiseRejection = (event: PromiseRejectionEvent) => {
+      if (tryRecoverFromStaleChunk(event.reason)) {
+        event.preventDefault();
+        return;
+      }
       const reasonStr = String(event.reason || '');
       if (
         reasonStr.includes('play()') || 
