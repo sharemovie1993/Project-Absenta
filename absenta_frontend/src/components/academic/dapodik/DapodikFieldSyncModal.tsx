@@ -703,9 +703,26 @@ export const DapodikFieldSyncModal: React.FC<DapodikFieldSyncModalProps> = ({
                     )}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="text-slate-400">
-                        {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-                      </span>
+                      <input
+                        type="checkbox"
+                        checked={allChecked}
+                        ref={(el) => {
+                          if (el) el.indeterminate = someChecked;
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => {
+                          e.stopPropagation();
+                          toggleGroupAll(group.id, e as unknown as React.MouseEvent);
+                        }}
+                        aria-label={`Pilih semua kolom di kelompok ${group.title}`}
+                        title={allChecked ? `Batal pilih semua ${group.title}` : `Pilih semua ${group.title}`}
+                        className={cn(
+                          'rounded w-4 h-4 cursor-pointer shrink-0',
+                          group.danger
+                            ? 'text-rose-600 focus:ring-rose-500 border-rose-300'
+                            : 'text-indigo-600 focus:ring-indigo-500 border-slate-300'
+                        )}
+                      />
                       <div
                         className={cn(
                           'p-1.5 rounded-lg shrink-0',
@@ -745,23 +762,28 @@ export const DapodikFieldSyncModal: React.FC<DapodikFieldSyncModalProps> = ({
                       </div>
                     </div>
 
-                    {/* Master Group Select-All Button */}
-                    <button
-                      type="button"
-                      onClick={(e) => toggleGroupAll(group.id, e)}
-                      className={cn(
-                        'px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors shrink-0 cursor-pointer',
-                        allChecked
-                          ? group.danger
-                            ? 'bg-rose-600 text-white border-rose-600'
-                            : 'bg-indigo-600 text-white border-indigo-600'
-                          : someChecked
-                            ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-300 dark:border-indigo-700'
-                            : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50'
-                      )}
-                    >
-                      {allChecked ? 'Batal Semua' : 'Pilih Semua'}
-                    </button>
+                    {/* Master Group Select-All Button & Expand Chevron */}
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => toggleGroupAll(group.id, e)}
+                        className={cn(
+                          'px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer',
+                          allChecked
+                            ? group.danger
+                              ? 'bg-rose-600 text-white border-rose-600'
+                              : 'bg-indigo-600 text-white border-indigo-600'
+                            : someChecked
+                              ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-300 dark:border-indigo-700'
+                              : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50'
+                        )}
+                      >
+                        {allChecked ? 'Batal Semua' : 'Pilih Semua'}
+                      </button>
+                      <span className="text-slate-400">
+                        {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                      </span>
+                    </div>
                   </div>
 
                   {/* Group Fields Grid */}
