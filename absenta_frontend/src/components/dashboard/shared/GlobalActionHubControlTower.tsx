@@ -13,6 +13,8 @@ import {
   UserCheck,
   ChevronDown,
   ChevronUp,
+  Search,
+  X,
 } from 'lucide-react';
 import {
   getGlobalActionHub,
@@ -66,12 +68,13 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
     const navigate = useNavigate();
     const [selectedRole, setSelectedRole] = useState<'ALL' | GlobalActionRoleKey>('ALL');
     const [selectedUrgency, setSelectedUrgency] = useState<'ALL' | GlobalActionUrgency>('ALL');
+    const [searchQuery, setSearchQuery] = useState('');
     const [showAll, setShowAll] = useState(false);
 
     const { data: res, isLoading, isFetching, refetch } = useQuery({
       queryKey: ['dashboard-global-action-hub'],
       queryFn: () => getGlobalActionHub(false),
-      staleTime: 30 * 1000,
+      staleTime: 60 * 1000,
     });
 
     const payload = res?.data;
@@ -80,12 +83,17 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
     const tasks = payload?.tasks || [];
 
     const filteredTasks = useMemo(() => {
+      const q = searchQuery.trim().toLowerCase();
       return tasks.filter((t) => {
         if (selectedRole !== 'ALL' && t.roleKey !== selectedRole) return false;
         if (selectedUrgency !== 'ALL' && t.urgency !== selectedUrgency) return false;
+        if (q) {
+          const hay = `${t.title} ${t.subtitle} ${t.roleLabel} ${t.pic?.name || ''} ${t.pic?.unit || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
         return true;
       });
-    }, [tasks, selectedRole, selectedUrgency]);
+    }, [tasks, selectedRole, selectedUrgency, searchQuery]);
 
     const visibleTasks = showAll ? filteredTasks : filteredTasks.slice(0, 8);
 
@@ -96,7 +104,7 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
 
     const handleRemindWa = (phone: string, message?: string) => {
       const encoded = encodeURIComponent(
-        message || 'Assalamu\'alaikum, mohon tindak lanjut tugas yang masih menunggu di Absenta. Terima kasih.'
+        message || "Assalamu'alaikum, mohon tindak lanjut tugas yang masih menunggu di Absenta. Terima kasih."
       );
       window.open(`https://wa.me/${phone}?text=${encoded}`, '_blank', 'noopener,noreferrer');
     };
@@ -105,13 +113,18 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
       <HubCard
         className={className}
         title={
-          <span className="flex items-center gap-2">
+          <span className="flex items-center gap-2 flex-wrap">
             <Radar size={16} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
             <span>
               {mode === 'executive'
                 ? 'Radar Kepatuhan Tugas Lintas Divisi'
                 : 'Control Tower • Radar Tugas Lintas Jabatan'}
             </span>
+            {summary?.scannedUsersCount ? (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/70">
+                SSOT • {summary.scannedUsersCount} PTK Dipindai
+              </span>
+            ) : null}
           </span>
         }
         rightAction={
@@ -126,7 +139,7 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
               type="button"
               onClick={handleForceRefresh}
               disabled={isFetching}
-              title="Pindai ulang seluruh divisi"
+              title="Pindai ulang seluruh PTK & divisi (SSOT Action Hub)"
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer disabled:opacity-50"
             >
               <RefreshCw size={12} className={cn(isFetching && 'animate-spin')} />
@@ -159,7 +172,7 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
               <span className="text-base font-black tabular-nums">
                 {summary?.totalTasks ?? 0}
                 <span className="text-[11px] font-semibold ml-1 opacity-70">
-                  ({summary?.divisionsAffected ?? 0} divisi)
+                  ({summary?.divisionsAffected ?? 0} posisi)
                 </span>
               </span>
             </button>
@@ -208,71 +221,99 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
           </div>
         )}
 
-        {/* 2. Filter Pill per Jabatan / Divisi */}
+        {/* 2. Pencarian Cepat PIC / Tugas + Filter Pill per Jabatan / Divisi */}
         {!isLoading && divisions.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedRole('ALL');
-                setShowAll(false);
-              }}
-              className={cn(
-                'shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer flex items-center gap-1.5',
-                selectedRole === 'ALL'
-                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
-                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+          <div className="space-y-2">
+            <div className="relative">
+              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setShowAll(false);
+                }}
+                placeholder="Cari nama PIC / guru / jurusan / jenis tugas..."
+                className="w-full pl-8 pr-8 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  aria-label="Hapus pencarian"
+                >
+                  <X size={13} />
+                </button>
               )}
-            >
-              <span>Semua Posisi</span>
-              <span
+            </div>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedRole('ALL');
+                  setShowAll(false);
+                }}
                 className={cn(
-                  'px-1.5 py-0.2 rounded-md text-[10px] font-black',
-                  selectedRole === 'ALL' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                  'shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer flex items-center gap-1.5',
+                  selectedRole === 'ALL'
+                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
                 )}
               >
-                {summary?.totalTasks ?? 0}
-              </span>
-            </button>
-
-            {divisions.map((div) => {
-              const active = selectedRole === div.roleKey;
-              const hasIssues = div.totalTasks > 0;
-              return (
-                <button
-                  key={div.roleKey}
-                  type="button"
-                  onClick={() => {
-                    setSelectedRole(div.roleKey);
-                    setShowAll(false);
-                  }}
+                <span>Semua Posisi</span>
+                <span
                   className={cn(
-                    'shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer flex items-center gap-1.5',
-                    active
-                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
-                      : hasIssues
-                      ? 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
-                      : 'bg-slate-50/70 dark:bg-slate-900/40 text-slate-400 dark:text-slate-500 border-slate-200/60 dark:border-slate-800'
+                    'px-1.5 py-0.2 rounded-md text-[10px] font-black',
+                    selectedRole === 'ALL'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
                   )}
                 >
-                  <span>{div.roleLabel}</span>
-                  <span
+                  {summary?.totalTasks ?? 0}
+                </span>
+              </button>
+
+              {divisions.map((div) => {
+                const active = selectedRole === div.roleKey;
+                const hasIssues = div.totalTasks > 0;
+                return (
+                  <button
+                    key={div.roleKey}
+                    type="button"
+                    onClick={() => {
+                      setSelectedRole(div.roleKey);
+                      setShowAll(false);
+                    }}
                     className={cn(
-                      'px-1.5 py-0.2 rounded-md text-[10px] font-black tabular-nums',
+                      'shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer flex items-center gap-1.5',
                       active
-                        ? 'bg-white/20 text-white'
-                        : div.criticalCount > 0
-                        ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300'
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
                         : hasIssues
-                        ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300'
-                        : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400'
+                        ? 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        : 'bg-slate-50/70 dark:bg-slate-900/40 text-slate-400 dark:text-slate-500 border-slate-200/60 dark:border-slate-800'
                     )}
                   >
-                    {hasIssues ? div.totalTasks : '✓'}
-                  </span>
-                </button>
-              );
-            })}
+                    <span>{div.roleLabel}</span>
+                    <span
+                      className={cn(
+                        'px-1.5 py-0.2 rounded-md text-[10px] font-black tabular-nums',
+                        active
+                          ? 'bg-white/20 text-white'
+                          : div.criticalCount > 0
+                          ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300'
+                          : hasIssues
+                          ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300'
+                          : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400'
+                      )}
+                    >
+                      {hasIssues ? div.totalTasks : '✓'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -306,7 +347,7 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
                     style.border
                   )}
                 >
-                  <div className="min-w-0 space-y-1">
+                  <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span
                         className={cn(
@@ -332,10 +373,37 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
                       {task.subtitle}
                     </p>
 
+                    {task.progress && (
+                      <div className="pt-1 max-w-md space-y-1">
+                        <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                          <span>{task.progress.label}</span>
+                          <span className="font-mono font-bold">{task.progress.percent}%</span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                          <div
+                            className={cn(
+                              'h-full rounded-full transition-all',
+                              task.progress.variant === 'rose'
+                                ? 'bg-rose-500'
+                                : task.progress.variant === 'amber'
+                                ? 'bg-amber-500'
+                                : task.progress.variant === 'emerald'
+                                ? 'bg-emerald-500'
+                                : 'bg-indigo-500'
+                            )}
+                            style={{ width: `${Math.min(100, Math.max(0, task.progress.percent))}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
                     {task.pic && (
                       <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 pt-0.5">
                         <UserCheck size={12} className="text-indigo-500 shrink-0" />
-                        <span>PIC: {task.pic.name}</span>
+                        <span>
+                          PIC: {task.pic.name}
+                          {task.pic.extraCount ? ` (+${task.pic.extraCount} lainnya)` : ''}
+                        </span>
                         {task.pic.unit && (
                           <span className="text-slate-400 dark:text-slate-500">• {task.pic.unit}</span>
                         )}

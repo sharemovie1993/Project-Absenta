@@ -255,15 +255,7 @@ export async function getMyActionHub(): Promise<ActionHubResponse> {
   });
 }
 
-export type GlobalActionRoleKey =
-  | 'KAPROG'
-  | 'WALIKELAS'
-  | 'GURU'
-  | 'KURIKULUM'
-  | 'HUBIN'
-  | 'TU'
-  | 'SARPRAS'
-  | 'KESISWAAN';
+export type GlobalActionRoleKey = string;
 
 export type GlobalActionUrgency = 'CRITICAL' | 'WARNING' | 'INFO';
 
@@ -272,6 +264,7 @@ export interface GlobalActionPic {
   unit?: string | null;
   phone?: string | null;
   userId?: string | null;
+  extraCount?: number;
 }
 
 export interface GlobalActionTaskItem {
@@ -284,14 +277,23 @@ export interface GlobalActionTaskItem {
   count: number;
   countLabel: string;
   pic?: GlobalActionPic | null;
+  progress?: {
+    current: number;
+    total: number;
+    percent: number;
+    label: string;
+    variant?: 'rose' | 'amber' | 'indigo' | 'emerald';
+  };
   targetPath: string;
   actionLabel: string;
   waMessage?: string;
+  source?: 'SSOT_ACTION_HUB' | 'GLOBAL_QUEUE';
 }
 
 export interface GlobalActionDivisionSummary {
   roleKey: GlobalActionRoleKey;
   roleLabel: string;
+  order?: number;
   totalTasks: number;
   totalPendingCount: number;
   criticalCount: number;
@@ -308,6 +310,7 @@ export interface GlobalActionHubResponse {
       warningCount: number;
       infoCount: number;
       divisionsAffected: number;
+      scannedUsersCount?: number;
       generatedAt: string;
     };
     divisions: GlobalActionDivisionSummary[];
