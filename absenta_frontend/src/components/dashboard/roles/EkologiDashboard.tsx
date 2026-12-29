@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
+import { getEcosystemTokens } from '@/config/bottomNavEcosystems.config';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -230,7 +231,7 @@ export const EkologiDashboard: React.FC<EkologiDashboardProps> = React.memo(() =
           {/* Left Sticky Sidebar */}
           <aside className="hidden lg:block self-start space-y-2.5 pb-12">
             {/* Compact Emerald Identity Mini Card */}
-            <div className="p-3 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-600 to-teal-700 text-white shadow-xs space-y-2 border border-emerald-500/40 relative overflow-hidden">
+            <div className={cn("p-3 rounded-2xl text-white shadow-xs space-y-2 border relative overflow-hidden", getEcosystemTokens('ekologi').heroBorder)} style={{ background: getEcosystemTokens('ekologi').heroBg }}>
               <div
                 className="absolute -top-6 -right-6 w-20 h-20 bg-white/10 rounded-full blur-xl pointer-events-none"
                 aria-hidden="true"

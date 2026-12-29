@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback, Suspense } from 'react';
+import { getEcosystemTokens } from '@/config/bottomNavEcosystems.config';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -324,7 +325,7 @@ export const KesiswaanDashboard: React.FC<KesiswaanDashboardProps> = ({ user }) 
         {/* Left Column: Sidebar Controls (Desktop sticky & independent scroll with elegant sleek scrollbar) */}
         <aside className="hidden lg:block self-start space-y-3 pb-12">
           {/* Identitas Kesiswaan Ringkas & Minimalis (Ecosystem Banner Accent) */}
-          <div className="p-3.5 rounded-2xl bg-gradient-to-r from-rose-600 via-rose-600 to-red-700 text-white shadow-xs space-y-2.5 border border-rose-500/40 relative overflow-hidden">
+          <div className={cn("p-3.5 rounded-2xl text-white shadow-xs space-y-2.5 border relative overflow-hidden", getEcosystemTokens('kesiswaan').heroBorder)} style={{ background: getEcosystemTokens('kesiswaan').heroBg }}>
             <div className="absolute -top-6 -right-6 w-20 h-20 bg-white/10 rounded-full blur-xl pointer-events-none" aria-hidden="true" />
             <div className="flex items-center gap-3 relative z-10">
               <div className="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-xs border border-white/30 text-white flex items-center justify-center font-black text-xs tracking-wider shrink-0 overflow-hidden shadow-xs">

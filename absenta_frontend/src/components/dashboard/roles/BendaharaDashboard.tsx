@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { getEcosystemTokens } from '@/config/bottomNavEcosystems.config';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -434,7 +435,7 @@ export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultF
         {/* Left Sidebar Controls */}
         <aside className="hidden lg:block self-start space-y-3 pb-12">
           {/* Identity Card */}
-          <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-700 via-teal-700 to-slate-800 text-white shadow-xs space-y-2.5 border border-emerald-600/40">
+          <div className={cn("p-3.5 rounded-2xl text-white shadow-xs space-y-2.5 border", getEcosystemTokens('bendahara').heroBorder)} style={{ background: getEcosystemTokens('bendahara').heroBg }}>
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
                 <Landmark className="w-5 h-5 text-white" />
