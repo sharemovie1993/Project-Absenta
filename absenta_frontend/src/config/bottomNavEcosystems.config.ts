@@ -174,6 +174,10 @@ export interface EcosystemColorTokens {
   shadowClass: string;
   focusRingClass: string;
   accentClass: string;
+  /** SSOT Desktop & Unified Hero Banner palette (deep rich non-neon tone) */
+  heroBg: string;
+  heroBorder: string;
+  heroGlow: string;
 }
 
 export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorTokens {
@@ -196,6 +200,9 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         shadowClass: 'shadow-emerald-900/20',
         focusRingClass: 'focus:ring-emerald-500/20',
         accentClass: 'accent-emerald-600 text-emerald-600',
+        heroBg: 'linear-gradient(135deg, #022c22 0%, #065f46 52%, #064e3b 100%)',
+        heroBorder: 'border-emerald-500/30',
+        heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(52, 211, 153, 0.20), transparent 62%)',
       };
     case 'hubin':
     case 'bkk':
@@ -214,6 +221,9 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         shadowClass: 'shadow-orange-900/20',
         focusRingClass: 'focus:ring-orange-500/20',
         accentClass: 'accent-orange-600 text-orange-600',
+        heroBg: 'linear-gradient(135deg, #431407 0%, #9a3412 52%, #7c2d12 100%)',
+        heroBorder: 'border-amber-500/30',
+        heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(251, 191, 36, 0.22), transparent 62%)',
       };
     case 'kesiswaan':
     case 'ketarunaan':
@@ -234,6 +244,9 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         shadowClass: 'shadow-rose-900/20',
         focusRingClass: 'focus:ring-rose-500/20',
         accentClass: 'accent-rose-600 text-rose-600',
+        heroBg: 'linear-gradient(135deg, #4c0519 0%, #9f1239 52%, #881337 100%)',
+        heroBorder: 'border-rose-500/30',
+        heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(251, 113, 133, 0.20), transparent 62%)',
       };
     case 'walas':
       return {
@@ -250,6 +263,9 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         shadowClass: 'shadow-sky-900/20',
         focusRingClass: 'focus:ring-sky-500/20',
         accentClass: 'accent-sky-600 text-sky-600',
+        heroBg: 'linear-gradient(135deg, #0c4a6e 0%, #0369a1 52%, #075985 100%)',
+        heroBorder: 'border-sky-400/30',
+        heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(56, 189, 248, 0.22), transparent 62%)',
       };
     case 'kaprog':
       return {
@@ -266,6 +282,9 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         shadowClass: 'shadow-amber-900/20',
         focusRingClass: 'focus:ring-amber-500/20',
         accentClass: 'accent-amber-600 text-amber-600',
+        heroBg: 'linear-gradient(135deg, #451a03 0%, #92400e 52%, #78350f 100%)',
+        heroBorder: 'border-amber-400/30',
+        heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(251, 191, 36, 0.22), transparent 62%)',
       };
     case 'tu':
       return {
@@ -282,6 +301,9 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         shadowClass: 'shadow-indigo-950/20',
         focusRingClass: 'focus:ring-indigo-500/20',
         accentClass: 'accent-indigo-600 text-indigo-600',
+        heroBg: 'linear-gradient(135deg, #172554 0%, #1d4ed8 55%, #1e3a8a 100%)',
+        heroBorder: 'border-blue-400/30',
+        heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(96, 165, 250, 0.22), transparent 62%)',
       };
     case 'bpbk':
       return {
@@ -298,6 +320,9 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         shadowClass: 'shadow-purple-900/20',
         focusRingClass: 'focus:ring-purple-500/20',
         accentClass: 'accent-purple-600 text-purple-600',
+        heroBg: 'linear-gradient(135deg, #1e1b4b 0%, #4c1d95 55%, #3b0764 100%)',
+        heroBorder: 'border-purple-400/30',
+        heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(192, 132, 252, 0.18), transparent 62%)',
       };
     case 'sarpras':
     case 'toolman':
@@ -315,6 +340,9 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         shadowClass: 'shadow-teal-900/20',
         focusRingClass: 'focus:ring-teal-500/20',
         accentClass: 'accent-teal-600 text-teal-600',
+        heroBg: 'linear-gradient(135deg, #042f2e 0%, #0f766e 52%, #115e59 100%)',
+        heroBorder: 'border-teal-400/30',
+        heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(45, 212, 191, 0.20), transparent 62%)',
       };
     case 'koperasi':
       return {
@@ -331,6 +359,9 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         shadowClass: 'shadow-emerald-900/20',
         focusRingClass: 'focus:ring-emerald-500/20',
         accentClass: 'accent-emerald-600 text-emerald-600',
+        heroBg: 'linear-gradient(135deg, #052e16 0%, #15803d 52%, #166534 100%)',
+        heroBorder: 'border-emerald-400/30',
+        heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(74, 222, 128, 0.20), transparent 62%)',
       };
     case 'admin':
       return {
@@ -347,6 +378,9 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         shadowClass: 'shadow-slate-950/20',
         focusRingClass: 'focus:ring-slate-500/20',
         accentClass: 'accent-slate-800 text-slate-800',
+        heroBg: 'linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #0f172a 100%)',
+        heroBorder: 'border-slate-700/60',
+        heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(59, 130, 246, 0.18), transparent 62%)',
       };
     case 'kepsek':
       return {
@@ -363,6 +397,9 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         shadowClass: 'shadow-indigo-950/20',
         focusRingClass: 'focus:ring-indigo-500/20',
         accentClass: 'accent-indigo-600 text-indigo-600',
+        heroBg: 'linear-gradient(135deg, #0b1120 0%, #1e3a5f 55%, #0f172a 100%)',
+        heroBorder: 'border-sky-400/25',
+        heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(56, 189, 248, 0.20), transparent 62%)',
       };
     case 'portal':
     case 'siswa':
@@ -381,6 +418,9 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
         shadowClass: 'shadow-indigo-600/25',
         focusRingClass: 'focus:ring-indigo-500/20',
         accentClass: 'accent-indigo-600 text-indigo-600',
+        heroBg: 'linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #0f172a 100%)',
+        heroBorder: 'border-slate-700/60',
+        heroGlow: 'radial-gradient(560px circle at 92% 14%, rgba(59, 130, 246, 0.18), transparent 62%)',
       };
   }
 }

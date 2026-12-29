@@ -20,6 +20,37 @@ export interface EcosystemContextValue {
 export const EcosystemContext = createContext<EcosystemContextValue | null>(null);
 
 /**
+ * Resolusi SSOT nama tab dashboard ke EcosystemType.
+ * Dipakai bersama oleh resolveEcosystemFromUrl (Mobile/Router) dan UnifiedStaffDashboard (Desktop Hero).
+ */
+export function resolveEcosystemFromTab(currentTab?: string | null): EcosystemType {
+  if (!currentTab) return 'portal';
+  if (currentTab === 'kaprog') return 'kaprog';
+  if (currentTab === 'binaan' || currentTab === 'walas') return 'walas';
+  if (currentTab === 'kepegawaian' || currentTab === 'tu') return 'tu';
+  if (currentTab === 'kurikulum') return 'kurikulum';
+  if (currentTab === 'bendahara') return 'bendahara';
+  if (currentTab === 'kesiswaan') return 'kesiswaan';
+  if (currentTab === 'ekologi') return 'ekologi';
+  if (currentTab === 'dhuha') return 'dhuha';
+  if (currentTab === 'ketarunaan') return 'ketarunaan';
+  if (currentTab === 'hubin') return 'hubin';
+  if (currentTab === 'bkk') return 'bkk';
+  if (currentTab === 'bk' || currentTab === 'bpbk') return 'bpbk';
+  if (currentTab === 'sarpras') return 'sarpras';
+  if (currentTab === 'toolman') return 'toolman';
+  if (currentTab === 'ekskul') return 'ekskul';
+  if (currentTab === 'pembimbing_pkl') return 'pembimbing_pkl';
+  if (currentTab === 'satpam' || currentTab === 'gerbang') return 'satpam';
+  if (currentTab === 'koperasi') return 'koperasi';
+  if (currentTab === 'kelola' || currentTab === 'piket') return 'piket';
+  if (currentTab === 'admin') return 'admin';
+  if (currentTab === 'kepsek') return 'kepsek';
+  if (currentTab === 'siswa') return 'siswa';
+  return 'portal';
+}
+
+/**
  * Otomatis mendeteksi ekosistem divisi aktif dari URL Pathname & Query Params
  */
 export function resolveEcosystemFromUrl(
@@ -41,26 +72,7 @@ export function resolveEcosystemFromUrl(
   if (pathname.startsWith('/academic') || pathname.startsWith('/users')) return 'admin';
 
   if (pathname.startsWith('/dashboard') || pathname === '/') {
-    if (currentTab === 'kaprog') return 'kaprog';
-    if (currentTab === 'binaan' || currentTab === 'walas') return 'walas';
-    if (currentTab === 'kepegawaian' || currentTab === 'tu') return 'tu';
-    if (currentTab === 'kurikulum') return 'kurikulum';
-    if (currentTab === 'kesiswaan') return 'kesiswaan';
-    if (currentTab === 'ekologi') return 'ekologi';
-    if (currentTab === 'dhuha') return 'dhuha';
-    if (currentTab === 'ketarunaan') return 'ketarunaan';
-    if (currentTab === 'hubin') return 'hubin';
-    if (currentTab === 'bkk') return 'bkk';
-    if (currentTab === 'bk' || currentTab === 'bpbk') return 'bpbk';
-    if (currentTab === 'sarpras') return 'sarpras';
-    if (currentTab === 'toolman') return 'toolman';
-    if (currentTab === 'ekskul') return 'ekskul';
-    if (currentTab === 'pembimbing_pkl') return 'pembimbing_pkl';
-    if (currentTab === 'satpam' || currentTab === 'gerbang') return 'satpam';
-    if (currentTab === 'koperasi') return 'koperasi';
-    if (currentTab === 'kelola' || currentTab === 'piket') return 'piket';
-    if (currentTab === 'admin') return 'admin';
-    if (currentTab === 'siswa') return 'siswa';
+    return resolveEcosystemFromTab(currentTab);
   }
 
   return 'portal';

@@ -122,9 +122,11 @@ const DknPrintModal = lazy(() =>
 
 export interface TataUsahaDashboardProps {
   user?: Record<string, unknown>;
+  /** Sembunyikan Desktop Hero Banner internal saat dirender di dalam UnifiedStaffDashboard (anti double-hero) */
+  hideHero?: boolean;
 }
 
-export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: propUser }) => {
+export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: propUser, hideHero = false }) => {
   const navigate = useNavigate();
   const { user: authUser } = useAuthStore();
   const currentUser = (propUser || authUser) as {
@@ -415,7 +417,8 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
         />
       </div>
 
-      {/* ─── 1B. DESKTOP HEADER BANNER: IDENTITAS RESMI DINAMIS ─── */}
+      {/* ─── 1B. DESKTOP HEADER BANNER: IDENTITAS RESMI DINAMIS (Hanya saat standalone, anti double-hero) ─── */}
+      {!hideHero && (
       <div className="hidden lg:block bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white p-5 sm:p-6 rounded-2xl shadow-lg relative overflow-hidden">
         <div className="absolute right-0 top-0 w-80 h-80 bg-blue-500/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
 
@@ -452,6 +455,7 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
           </div>
         </div>
       </div>
+      )}
 
       {/* ─── MOBILE CONTROLS (< lg): MOBILE SUBTAB SIDEBAR ─── */}
       <div className="lg:hidden space-y-3">
