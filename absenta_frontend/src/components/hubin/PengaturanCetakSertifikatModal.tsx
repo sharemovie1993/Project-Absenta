@@ -276,6 +276,10 @@ interface PengaturanCetakSertifikatModalProps {
   currentSettings: SertifikatPklPrintSettings;
   onSave: (newSettings: SertifikatPklPrintSettings) => void;
   onOpenVisualEditor?: () => void;
+  /** ID Tahun Pelajaran agar template terikat per konteks akademik */
+  tahunPelajaranId?: string;
+  /** Label Tahun Pelajaran untuk badge konteks di header modal (opsional) */
+  tahunAjaranLabel?: string;
   defaultData?: {
     namaSekolah?: string;
     kepalaSekolah?: string;
@@ -293,6 +297,8 @@ export const PengaturanCetakSertifikatModal: React.FC<PengaturanCetakSertifikatM
   currentSettings,
   onSave,
   onOpenVisualEditor,
+  tahunPelajaranId,
+  tahunAjaranLabel,
   defaultData,
 }) => {
   const queryClient = useQueryClient();
@@ -300,11 +306,10 @@ export const PengaturanCetakSertifikatModal: React.FC<PengaturanCetakSertifikatM
   const [activeTab, setActiveTab] = useState<SettingsTabId>('design');
   const [isSaving, setIsSaving] = useState(false);
 
-  // SSOT DB-First: Selalu tarik konfigurasi terbaru dari DB saat modal dibuka agar
-  // browser baru / localStorage kosong tidak pernah menimpa template resmi di DB.
+  // SSOT DB-First per Tahun Pelajaran: selalu tarik konfigurasi terbaru sesuai konteks TP
   const { data: globalHubinSettings } = useQuery({
-    queryKey: ['hubin-settings-global'],
-    queryFn: () => hubinApi.getSettings({}),
+    queryKey: ['hubin-settings-global', tahunPelajaranId || 'active'],
+    queryFn: () => hubinApi.getSettings(tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : {}),
     enabled: isOpen,
     staleTime: 30 * 1000,
   });
@@ -372,16 +377,25 @@ export const PengaturanCetakSertifikatModal: React.FC<PengaturanCetakSertifikatM
     setIsSaving(true);
     try {
       saveStoredSertifikatSettings(formState);
-      // Persist ke DB tenant agar berlaku untuk seluruh operator/admin/kaprog sekolah
+      const effectiveTpId = tahunPelajaranId || globalHubinSettings?.tahun_pelajaran_id || undefined;
+      // Persist ke DB tenant terikat per Tahun Pelajaran agar arsip angkatan lama tidak berubah
       try {
-        await hubinApi.updateSettings({ sertifikatTemplateConfig: formState });
+        await hubinApi.updateSettings({
+          ...(effectiveTpId ? { tahun_pelajaran_id: effectiveTpId } : {}),
+          sertifikatTemplateConfig: formState,
+        });
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ['hubin-settings-global'] }),
+          queryClient.invalidateQueries({ queryKey: ['hubin-settings-summary'] }),
           queryClient.invalidateQueries({ queryKey: ['hubin-settings'] }),
           queryClient.invalidateQueries({ queryKey: ['hubin-sertifikat-data'] }),
           queryClient.invalidateQueries({ queryKey: ['sertifikat-pkl-data'] }),
         ]);
-        toast.success('Pengaturan & template sertifikat disimpan permanen ke server!');
+        toast.success(
+          tahunAjaranLabel
+            ? `Template sertifikat TP ${tahunAjaranLabel} disimpan permanen ke server!`
+            : 'Pengaturan & template sertifikat disimpan permanen ke server!'
+        );
       } catch (err: any) {
         const status = err?.response?.status;
         if (status === 403) {

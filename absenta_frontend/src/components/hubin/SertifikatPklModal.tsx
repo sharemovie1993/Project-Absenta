@@ -109,17 +109,22 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
     const next: SertifikatPklPrintSettings = { ...settings, templateVariant: nextVariant };
     setSettings(next);
     saveStoredSertifikatSettings(next);
+    const tpId = pklData?.tahun_pelajaran_id || defaultData?.tahun_pelajaran_id || undefined;
     try {
-      await hubinApi.updateSettings({ sertifikatTemplateConfig: next });
+      await hubinApi.updateSettings({
+        ...(tpId ? { tahun_pelajaran_id: tpId } : {}),
+        sertifikatTemplateConfig: next,
+      });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['sertifikat-pkl-data'] }),
         queryClient.invalidateQueries({ queryKey: ['hubin-sertifikat-data'] }),
         queryClient.invalidateQueries({ queryKey: ['hubin-settings-global'] }),
+        queryClient.invalidateQueries({ queryKey: ['hubin-settings-summary'] }),
       ]);
-      toast.success('Template sertifikat disimpan sebagai default sekolah.');
+      toast.success('Template sertifikat disimpan untuk Tahun Pelajaran ini.');
     } catch (err: any) {
       if (err?.response?.status === 403) {
-        toast.info('Pratinjau sementara (hanya Admin/Hubin yang dapat mengubah template default sekolah).');
+        toast.info('Pratinjau sementara (hanya Admin/Hubin yang dapat mengubah template resmi).');
       } else {
         toast.warning('Gagal menyimpan template ke server.');
       }
@@ -1597,6 +1602,7 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
         currentSettings={settings}
         onSave={updateSettings}
         onOpenVisualEditor={() => setIsVisualEditorOpen(true)}
+        tahunPelajaranId={pklData?.tahun_pelajaran_id || defaultData?.tahun_pelajaran_id || undefined}
         defaultData={{
           namaSekolah: certData.sekolah?.nama,
           kepalaSekolah: certData.sekolah?.kepala_sekolah,

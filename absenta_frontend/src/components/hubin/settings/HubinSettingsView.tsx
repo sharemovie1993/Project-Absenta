@@ -11,7 +11,6 @@ import {
   Settings,
   X,
   RotateCcw,
-  LayoutTemplate,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { cn } from '@/lib/utils';
@@ -33,8 +32,6 @@ import { HubinSiklusRekapTable } from './HubinSiklusRekapTable';
 import {
   PengaturanCetakSertifikatModal,
   mergeSertifikatSettings,
-  SERTIFIKAT_VARIANT_LABELS,
-  type SertifikatTemplateVariant,
 } from '../PengaturanCetakSertifikatModal';
 
 const PeriodeOperasionalKbmView = lazy(
@@ -136,10 +133,17 @@ export const HubinSettingsView: React.FC<UniversalHubinSettingsViewProps> = Reac
     }));
   }, [rawSummary, tpOptions, activeYear, tahunPelajaranId]);
 
-  // Modal State for Tab 1 (Sertifikat Year Slot & Template Design)
+  // Modal State for Tab 1 (Sertifikat Year Slot & Template Design per TP)
   const [selectedYearRow, setSelectedYearRow] = useState<HubinSettingSummaryRow | null>(null);
   const [isYearModalOpen, setIsYearModalOpen] = useState(false);
+  const [selectedTemplateYearRow, setSelectedTemplateYearRow] = useState<HubinSettingSummaryRow | null>(null);
   const [isCertDesignModalOpen, setIsCertDesignModalOpen] = useState(false);
+
+  const handleEditTemplateForYear = useCallback((row: HubinSettingSummaryRow) => {
+    if (readOnly) return;
+    setSelectedTemplateYearRow(row);
+    setIsCertDesignModalOpen(true);
+  }, [readOnly]);
 
   const handleEditYear = useCallback((row: HubinSettingSummaryRow) => {
     if (readOnly) return;
@@ -300,47 +304,12 @@ export const HubinSettingsView: React.FC<UniversalHubinSettingsViewProps> = Reac
             </div>
           </div>
 
-          <div className="p-3.5 sm:p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-            <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200/70 dark:border-amber-800/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                <LayoutTemplate size={18} />
-              </div>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100">
-                    Desain &amp; Template Cetak Sertifikat PKL (Global Sekolah)
-                  </p>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60">
-                    {SERTIFIKAT_VARIANT_LABELS[
-                      (globalSettings?.sertifikatTemplateConfig?.templateVariant as SertifikatTemplateVariant) ||
-                        'CLASSIC_FORMAL'
-                    ] || 'Klasik Dinas (Formal)'}
-                  </span>
-                </div>
-                <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Berlaku sebagai template bawaan untuk seluruh cetakan sertifikat di modul Hubin maupun Cetak Rapor.
-                </p>
-              </div>
-            </div>
-            {!readOnly && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setIsCertDesignModalOpen(true)}
-                className="rounded-xl text-xs font-bold shrink-0"
-              >
-                <LayoutTemplate size={14} className="mr-1.5" />
-                Atur Desain &amp; Template
-              </Button>
-            )}
-          </div>
-
           <HubinSettingsRekapTable
             rows={summaryRows}
             isLoading={isLoadingSummary}
             activeTahunAjaran={activeYear?.nama}
             onEditYear={handleEditYear}
+            onEditTemplate={readOnly ? undefined : handleEditTemplateForYear}
           />
         </div>
       )}
@@ -461,13 +430,21 @@ export const HubinSettingsView: React.FC<UniversalHubinSettingsViewProps> = Reac
         }}
       />
 
-      {/* Modal Desain & Template Sertifikat Global Sekolah (SSOT) */}
+      {/* Modal Desain & Template Sertifikat Terikat Per Tahun Pelajaran (SSOT) */}
       {isCertDesignModalOpen && (
         <PengaturanCetakSertifikatModal
           isOpen={isCertDesignModalOpen}
-          onClose={() => setIsCertDesignModalOpen(false)}
-          currentSettings={mergeSertifikatSettings(globalSettings?.sertifikatTemplateConfig)}
+          onClose={() => {
+            setIsCertDesignModalOpen(false);
+            setSelectedTemplateYearRow(null);
+          }}
+          tahunPelajaranId={selectedTemplateYearRow?.tahun_pelajaran_id || tahunPelajaranId || activeYear?.id || undefined}
+          tahunAjaranLabel={selectedTemplateYearRow?.tahun_ajaran || activeYear?.nama || undefined}
+          currentSettings={mergeSertifikatSettings(
+            selectedTemplateYearRow?.sertifikatTemplateConfig ?? globalSettings?.sertifikatTemplateConfig
+          )}
           onSave={() => {
+            refetchSummary();
             queryClient.invalidateQueries({ queryKey: ['hubin-settings-global'] });
             queryClient.invalidateQueries({ queryKey: ['hubin-sertifikat-data'] });
             queryClient.invalidateQueries({ queryKey: ['sertifikat-pkl-data'] });

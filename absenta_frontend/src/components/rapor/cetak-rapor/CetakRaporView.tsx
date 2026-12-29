@@ -269,10 +269,11 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
     getStoredSertifikatSettings()
   );
 
-  // SSOT DB-First: Sinkronkan pengaturan template sertifikat dari DB agar localStorage kosong tidak menimpa DB
+  // SSOT DB-First per Tahun Pelajaran: Sinkronkan pengaturan template sertifikat dari DB sesuai TP terpilih
   const { data: globalHubinSettings } = useQuery({
-    queryKey: ['hubin-settings-global'],
-    queryFn: () => hubinApi.getSettings({}),
+    queryKey: ['hubin-settings-global', selectedTahunPelajaran || 'active'],
+    queryFn: () =>
+      hubinApi.getSettings(selectedTahunPelajaran ? { tahun_pelajaran_id: selectedTahunPelajaran } : {}),
     enabled: Boolean(sertifikatPklOnly || isCertSettingsOpen || selectedSertifikatPklStudent),
     staleTime: 60 * 1000,
   });
@@ -1750,6 +1751,7 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
           <PengaturanCetakSertifikatModal
             isOpen={isCertSettingsOpen}
             onClose={() => setIsCertSettingsOpen(false)}
+            tahunPelajaranId={selectedTahunPelajaran || undefined}
             currentSettings={sertifikatSettings}
             onSave={(newSettings) => {
               setSertifikatSettings(newSettings);

@@ -699,18 +699,27 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
         setPreviewTemplateOverride(nextVariant);
         const nextSettings = { ...effectiveSettings, templateVariant: nextVariant };
         saveStoredSertifikatSettings(nextSettings);
+        const effectiveTpId =
+          (certDetail as any)?.tahun_pelajaran_id ||
+          (placement as any)?.tahun_pelajaran_id ||
+          tahunPelajaranId ||
+          undefined;
         try {
-          await hubinApi.updateSettings({ sertifikatTemplateConfig: nextSettings });
+          await hubinApi.updateSettings({
+            ...(effectiveTpId ? { tahun_pelajaran_id: effectiveTpId } : {}),
+            sertifikatTemplateConfig: nextSettings,
+          });
           setSettingsRevision((v) => v + 1);
           await Promise.all([
             queryClient.invalidateQueries({ queryKey: ['hubin-sertifikat-data'] }),
             queryClient.invalidateQueries({ queryKey: ['sertifikat-pkl-data'] }),
             queryClient.invalidateQueries({ queryKey: ['hubin-settings-global'] }),
+            queryClient.invalidateQueries({ queryKey: ['hubin-settings-summary'] }),
           ]);
-          toast.success('Template sertifikat disimpan sebagai default sekolah.');
+          toast.success('Template sertifikat disimpan untuk Tahun Pelajaran ini.');
         } catch (err: any) {
           if (err?.response?.status === 403) {
-            toast('Pratinjau sementara — hanya Admin/Hubin yang dapat mengubah template default sekolah.', { icon: 'ℹ️' });
+            toast('Pratinjau sementara — hanya Admin/Hubin yang dapat mengubah template resmi.', { icon: 'ℹ️' });
           } else {
             toast.error('Gagal menyimpan perubahan template ke server.');
           }
@@ -1233,6 +1242,12 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
       <PengaturanCetakSertifikatModal
         isOpen={isTemplateSettingsOpen}
         onClose={() => setIsTemplateSettingsOpen(false)}
+        tahunPelajaranId={
+          (certDetail as any)?.tahun_pelajaran_id ||
+          (placement as any)?.tahun_pelajaran_id ||
+          tahunPelajaranId ||
+          undefined
+        }
         currentSettings={effectiveSettings}
         onSave={() => {
           setPreviewTemplateOverride(null);

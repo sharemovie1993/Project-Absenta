@@ -9,9 +9,11 @@ import {
   Building2,
   FileText,
   UserCheck,
+  LayoutTemplate,
 } from 'lucide-react';
 import { Button, Badge } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import { SERTIFIKAT_VARIANT_LABELS, type SertifikatTemplateVariant } from '../PengaturanCetakSertifikatModal';
 
 export interface HubinSettingSummaryRow {
   tahun_pelajaran_id: string;
@@ -35,6 +37,8 @@ export interface HubinSettingSummaryRow {
   visitRequirePhoto?: boolean;
   visitRequireSignature?: boolean;
   visitRequireJournal?: boolean;
+  sertifikatTemplateConfig?: Record<string, any> | null;
+  sertifikatTemplateIsScoped?: boolean;
 }
 
 export interface HubinSettingsRekapTableProps {
@@ -42,6 +46,7 @@ export interface HubinSettingsRekapTableProps {
   isLoading: boolean;
   activeTahunAjaran?: string;
   onEditYear: (row: HubinSettingSummaryRow) => void;
+  onEditTemplate?: (row: HubinSettingSummaryRow) => void;
 }
 
 const yearLabel = (tahun: string, isActive?: boolean): string => {
@@ -57,6 +62,7 @@ export const HubinSettingsRekapTable: React.FC<HubinSettingsRekapTableProps> = R
   isLoading,
   activeTahunAjaran,
   onEditYear,
+  onEditTemplate,
 }) => {
   const configuredCount = rows.filter((r) => r.is_configured).length;
 
@@ -98,8 +104,9 @@ export const HubinSettingsRekapTable: React.FC<HubinSettingsRekapTableProps> = R
                   <th className="text-left px-3 py-3.5 min-w-[200px]">Nomor Surat Resmi TU</th>
                   <th className="text-left px-3 py-3.5 w-48">Titimangsa &amp; Kota</th>
                   <th className="text-center px-3 py-3.5 w-24">Durasi JP</th>
+                  <th className="text-left px-3 py-3.5 min-w-[160px]">Desain Template</th>
                   <th className="text-left px-3 py-3.5 min-w-[180px]">Penandatangan Sertifikat</th>
-                  <th className="text-center px-4 py-3.5 w-28">Aksi</th>
+                  <th className="text-center px-4 py-3.5 w-44">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
@@ -200,6 +207,28 @@ export const HubinSettingsRekapTable: React.FC<HubinSettingsRekapTableProps> = R
                         )}
                       </td>
 
+                      {/* Desain Template (Terikat Per TP) */}
+                      <td className="px-3 py-3.5">
+                        {(() => {
+                          const variant = (row.sertifikatTemplateConfig?.templateVariant as SertifikatTemplateVariant) || 'CLASSIC_FORMAL';
+                          const label = SERTIFIKAT_VARIANT_LABELS[variant] || 'Klasik Dinas (Formal)';
+                          return (
+                            <div className="space-y-0.5">
+                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-800 dark:text-slate-100">
+                                <LayoutTemplate className="w-3 h-3 text-amber-500 shrink-0" />
+                                <span className="truncate max-w-[155px]">{label}</span>
+                              </span>
+                              <span className={cn(
+                                'text-[10px] block font-semibold',
+                                row.sertifikatTemplateIsScoped ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'
+                              )}>
+                                {row.sertifikatTemplateIsScoped ? 'Terikat TP ini' : 'Warisan Default'}
+                              </span>
+                            </div>
+                          );
+                        })()}
+                      </td>
+
                       {/* Penandatangan Sertifikat */}
                       <td className="px-3 py-3.5">
                         {isConfigured && row.penandatanganNama ? (
@@ -218,16 +247,31 @@ export const HubinSettingsRekapTable: React.FC<HubinSettingsRekapTableProps> = R
 
                       {/* Aksi Button */}
                       <td className="px-4 py-3.5 text-center">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant={isActive ? 'primary' : 'outline'}
-                          onClick={() => onEditYear(row)}
-                          className="text-xs font-bold rounded-xl h-8 gap-1.5 px-3"
-                        >
-                          <PencilLine className="w-3.5 h-3.5" />
-                          <span>Atur Slot</span>
-                        </Button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={isActive ? 'primary' : 'outline'}
+                            onClick={() => onEditYear(row)}
+                            className="text-xs font-bold rounded-xl h-8 gap-1 px-2.5"
+                          >
+                            <PencilLine className="w-3.5 h-3.5" />
+                            <span>Slot</span>
+                          </Button>
+                          {onEditTemplate && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => onEditTemplate(row)}
+                              className="text-xs font-bold rounded-xl h-8 gap-1 px-2.5 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40"
+                              title={`Atur desain template sertifikat khusus TP ${row.tahun_ajaran}`}
+                            >
+                              <LayoutTemplate className="w-3.5 h-3.5" />
+                              <span>Desain</span>
+                            </Button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
