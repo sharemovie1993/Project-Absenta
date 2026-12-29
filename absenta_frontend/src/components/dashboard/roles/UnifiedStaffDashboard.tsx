@@ -2162,6 +2162,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
                   hasGerbangDuty={hasGerbangDuty}
                   isPureGerbang={isPureGerbangStaff}
                   isPendidik={isEffectivePendidik}
+                  assignedRoleTabs={tabs.filter((t) => t.group === 'role')}
                   timelineItems={timelineItems || []}
                   operationalPeriods={operationalPeriods}
                   onNavigateTab={handleTabChange}

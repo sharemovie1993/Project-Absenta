@@ -147,6 +147,7 @@ interface StaffBerandaTabProps {
   hasGerbangDuty?: boolean;
   isPureGerbang?: boolean;
   isPendidik?: boolean;
+  assignedRoleTabs?: Array<{ id: string; label: string; fullLabel?: string; icon?: React.ComponentType<any> }>;
   timelineItems?: TimelineItem[];
   operationalPeriods?: KbmOperationalPeriodSummary[];
   onNavigateTab: (tabId: string) => void;
@@ -167,6 +168,7 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
   hasGerbangDuty = false,
   isPureGerbang = false,
   isPendidik = true,
+  assignedRoleTabs = [],
   timelineItems = [],
   operationalPeriods = [],
   onNavigateTab,
@@ -1476,43 +1478,212 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
           </Suspense>
         </div>
       ) : (
-        /* BERANDA STAF TU / TENAGA KEPENDIDIKAN (Tanpa Penugasan Struktural & Non-Gerbang) */
+        /* BERANDA PEGAWAI HARIAN — PTK TENAGA KEPENDIDIKAN (TU / STAF NON-MENGAJAR) */
         <div className="space-y-4">
-          <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs">
+          {/* Fase Sekolah Ringkas */}
+          <GlobalSchoolPhaseBanner compact={true} />
+
+          {/* 1. Header Sambutan & Ringkasan Kehadiran Pribadi Bulan Ini */}
+          <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
+              <div className="min-w-0">
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold mb-2">
                   <Sparkles size={12} />
-                  <span>Beranda Staf &amp; Tenaga Kependidikan</span>
+                  <span>Beranda Tenaga Kependidikan</span>
                 </div>
-                <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
+                <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white truncate">
                   Selamat Datang, {guruNama || user?.full_name || 'Staf'}
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                  Anda masuk sebagai Tenaga Kependidikan / Staf tanpa penugasan unit struktural aktif. Gunakan menu di bawah untuk mengakses layanan kepegawaian dan koperasi.
+                  {assignedRoleTabs.length > 0 ? (
+                    <>
+                      Anda bertugas pada unit kerja{' '}
+                      <span className="font-semibold text-slate-700 dark:text-slate-200">
+                        {assignedRoleTabs.map((rt) => rt.label).join(', ')}
+                      </span>
+                      . Pantau kehadiran harian, buka ruang kerja jabatan, dan selesaikan tugas kedinasan Anda di sini.
+                    </>
+                  ) : (
+                    'Pantau status kehadiran harian, tugas kedinasan, dan akses layanan kepegawaian sekolah Anda di sini.'
+                  )}
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                {isMeetingScanAvailable && (
+                  <button
+                    type="button"
+                    onClick={() => setIsScanSosialisasiOpen(true)}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-2xs',
+                      isMyAttendanceDone
+                        ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                        : 'bg-violet-600 hover:bg-violet-700 text-white'
+                    )}
+                  >
+                    <QrCode size={14} />
+                    <span>{isMyAttendanceDone ? 'Hadir Rapat' : 'Scan QR Rapat'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => onNavigateTab('koperasi')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors cursor-pointer"
+                  onClick={() => setShowIzinModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors cursor-pointer"
                 >
-                  <Wallet size={14} className="text-emerald-600" />
-                  <span>Koperasi Saya</span>
+                  <FileEdit size={14} className="text-amber-600" />
+                  <span>Ajukan Izin / Cuti</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigateTab('profil')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors cursor-pointer shadow-2xs"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors cursor-pointer shadow-2xs"
                 >
                   <Users size={14} />
-                  <span>Profil Staf</span>
+                  <span>Profil &amp; Berkas</span>
                 </button>
+              </div>
+            </div>
+
+            {/* KPI Kehadiran Pribadi Bulan Ini */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-800/50">
+                <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 block">
+                  Hadir Bulan Ini
+                </span>
+                <span className="text-lg font-black text-emerald-800 dark:text-emerald-200 tabular-nums">
+                  {loadingRekap ? '…' : rekapStats.HADIR || 0}
+                  <span className="text-[11px] font-semibold ml-1 opacity-75">hari</span>
+                </span>
+              </div>
+              <div className="px-3.5 py-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/50">
+                <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 block">
+                  Terlambat
+                </span>
+                <span className="text-lg font-black text-amber-800 dark:text-amber-200 tabular-nums">
+                  {loadingRekap ? '…' : rekapStats.TERLAMBAT || 0}
+                  <span className="text-[11px] font-semibold ml-1 opacity-75">hari</span>
+                </span>
+              </div>
+              <div className="px-3.5 py-2.5 rounded-xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200/60 dark:border-sky-800/50">
+                <span className="text-[11px] font-semibold text-sky-700 dark:text-sky-300 block">
+                  Dinas Luar
+                </span>
+                <span className="text-lg font-black text-sky-800 dark:text-sky-200 tabular-nums">
+                  {loadingRekap ? '…' : rekapStats.DISPEN || 0}
+                  <span className="text-[11px] font-semibold ml-1 opacity-75">hari</span>
+                </span>
+              </div>
+              <div className="px-3.5 py-2.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/60 dark:border-rose-800/50">
+                <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300 block">
+                  Izin / Sakit
+                </span>
+                <span className="text-lg font-black text-rose-800 dark:text-rose-200 tabular-nums">
+                  {loadingRekap ? '…' : (rekapStats.IZIN || 0) + (rekapStats.SAKIT || 0)}
+                  <span className="text-[11px] font-semibold ml-1 opacity-75">hari</span>
+                </span>
               </div>
             </div>
           </div>
 
+          {/* 2. Kartu Ruang Kerja & Penugasan Unit Struktural Aktif */}
+          {assignedRoleTabs.length > 0 && (
+            <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Briefcase size={16} className="text-indigo-600 dark:text-indigo-400" />
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    Ruang Kerja &amp; Penugasan Saya
+                  </h3>
+                </div>
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  {assignedRoleTabs.length} Unit Aktif
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {assignedRoleTabs.map((rt) => {
+                  const RoleIcon = rt.icon || Briefcase;
+                  return (
+                    <button
+                      key={rt.id}
+                      type="button"
+                      onClick={() => onNavigateTab(rt.id)}
+                      className="group p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 hover:bg-indigo-50/70 dark:hover:bg-indigo-950/30 hover:border-indigo-300 dark:hover:border-indigo-700 transition-all text-left flex items-center justify-between gap-3 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 flex items-center justify-center shrink-0 text-indigo-600 dark:text-indigo-400 group-hover:scale-105 transition-transform shadow-2xs">
+                          <RoleIcon size={18} />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                            {rt.label}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {rt.fullLabel || `Buka ruang kerja ${rt.label}`}
+                          </div>
+                        </div>
+                      </div>
+                      <ArrowRight
+                        size={16}
+                        className="text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 group-hover:translate-x-0.5 transition-all shrink-0"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 3. Pintasan Layanan Pegawai */}
+          <HubCard bodyClassName="py-2.5 sm:py-3 px-2 sm:px-3">
+            <HubActionGrid
+              variant="slider"
+              items={[
+                {
+                  id: 'tendik-info',
+                  label: 'Informasi',
+                  icon: LayoutDashboard,
+                  iconColorClass: 'text-indigo-600 dark:text-indigo-400',
+                  onClick: () => onNavigateTab('informasi_umum'),
+                },
+                {
+                  id: 'tendik-denah',
+                  label: 'Denah Sekolah',
+                  icon: MapPin,
+                  iconColorClass: 'text-teal-600 dark:text-teal-400',
+                  onClick: () => navigate('/dashboard?tab=informasi_umum&subtab=denah'),
+                },
+                {
+                  id: 'tendik-saran',
+                  label: 'Kotak Saran',
+                  icon: MessageCircle,
+                  iconColorClass: 'text-sky-600 dark:text-sky-400',
+                  onClick: () => navigate('/dashboard?tab=informasi_umum&subtab=kotak_saran'),
+                },
+                {
+                  id: 'tendik-koperasi',
+                  label: 'Koperasi Saya',
+                  icon: Wallet,
+                  iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+                  onClick: () => onNavigateTab('koperasi'),
+                },
+                {
+                  id: 'tendik-izin',
+                  label: 'Ajukan Izin',
+                  icon: FileEdit,
+                  iconColorClass: 'text-amber-600 dark:text-amber-400',
+                  onClick: () => setShowIzinModal(true),
+                },
+                {
+                  id: 'tendik-profil',
+                  label: 'Profil & Berkas',
+                  icon: Users,
+                  iconColorClass: 'text-violet-600 dark:text-violet-400',
+                  onClick: () => onNavigateTab('profil'),
+                },
+              ]}
+            />
+          </HubCard>
+
+          {/* 4. Daftar Tugas & Disposisi */}
           <TeacherActionHubWidget
             summary={actionHubData.summary}
             actions={actionHubData.actions}
