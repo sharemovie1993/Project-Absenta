@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { FileSpreadsheet, Loader2 } from 'lucide-react';
+import { FileSpreadsheet, Layers, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   PrintDocumentSheet,
@@ -11,9 +11,108 @@ import {
 } from '@/components/ui/PrintHeader';
 import { getSiswaList } from '@/api/academic/siswa.api';
 import { normalizeStudentIdentity } from '@/utils/academic/academicIdentityNormalizer';
+import { resolveProfilePhotoUrl } from '@/lib/utils';
 import type { Kelas, Siswa } from '@/types/academic';
 
 type DaftarHadirTemplate = 'harian_12jam' | 'bulanan_31';
+
+interface NormalizedAttendanceStudent {
+  id: string;
+  nis: string;
+  nisn: string;
+  nama: string;
+  jk: string;
+}
+
+const normalizeStudentsForAttendance = (raw: Siswa[]): NormalizedAttendanceStudent[] =>
+  [...raw]
+    .sort((a, b) => (a.nama_siswa || '').localeCompare(b.nama_siswa || '', 'id'))
+    .map((s) => {
+      const norm = normalizeStudentIdentity(s as any);
+      const rawJk = String(s.jenis_kelamin || '').trim().toUpperCase();
+      const jkShort =
+        rawJk === 'L' || rawJk.startsWith('LAKI') || rawJk === 'MALE'
+          ? 'L'
+          : rawJk === 'P' || rawJk.startsWith('PEREMPUAN') || rawJk === 'FEMALE'
+            ? 'P'
+            : '-';
+      return {
+        id: s.id,
+        nis: norm.nis && norm.nis !== '-' ? norm.nis : s.nis || '-',
+        nisn: norm.nisn && norm.nisn !== '-' ? norm.nisn : s.nisn || '-',
+        nama: (norm.nama || s.nama_siswa || '').toUpperCase(),
+        jk: jkShort,
+      };
+    });
+
+const resolveKelasTingkat = (k: Kelas | null | undefined): string => {
+  if (!k) return '';
+  if (k.tingkat !== undefined && k.tingkat !== null && String(k.tingkat).trim() !== '') {
+    return String(k.tingkat).trim();
+  }
+  const m = String(k.nama_kelas || '').trim().match(/^(XIII|XII|XI|X|13|12|11|10|9|8|7)\b/i);
+  if (!m) return '';
+  const tok = m[1].toUpperCase();
+  if (tok === 'X') return '10';
+  if (tok === 'XI') return '11';
+  if (tok === 'XII') return '12';
+  if (tok === 'XIII') return '13';
+  return tok;
+};
+
+const resolveKelasJurusan = (k: Kelas | null | undefined): string =>
+  (k?.Jurusan as any)?.nama ||
+  (k?.Jurusan as any)?.nama_jurusan ||
+  (k as any)?.ProgramKeahlian?.nama ||
+  '-';
+
+const makeUniqueExcelSheetName = (rawName: string, usedNames: Set<string>): string => {
+  const cleaned = (rawName || 'Sheet')
+    .replace(/[\\/*?:[\]]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 31) || 'Sheet';
+  let candidate = cleaned;
+  let counter = 2;
+  while (usedNames.has(candidate.toLowerCase())) {
+    const suffix = ` (${counter++})`;
+    candidate = `${cleaned.slice(0, 31 - suffix.length)}${suffix}`;
+  }
+  usedNames.add(candidate.toLowerCase());
+  return candidate;
+};
+
+/**
+ * Konversi data URI / URL gambar (termasuk SVG/WEBP) ke PNG base64 agar 100% didukung ExcelJS.
+ */
+const rasterizeLogoToPngBase64 = (src: string | null | undefined): Promise<string | null> =>
+  new Promise((resolve) => {
+    if (!src) return resolve(null);
+    // Jika sudah PNG/JPEG data URI, tetap aman dipakai langsung
+    if (/^data:image\/png;base64,/i.test(src)) {
+      return resolve(src);
+    }
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const size = 180;
+        const canvas = document.createElement('canvas');
+        const ratio = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1;
+        canvas.width = ratio >= 1 ? size : Math.round(size * ratio);
+        canvas.height = ratio >= 1 ? Math.round(size / ratio) : size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return resolve(null);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/png'));
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
 
 interface SiswaDaftarHadirModalProps {
   isOpen: boolean;
@@ -50,6 +149,7 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
   const [showLogoDaerah, setShowLogoDaerah] = useState<boolean>(true);
   const [showLogoSekolah, setShowLogoSekolah] = useState<boolean>(true);
   const [isExportingExcel, setIsExportingExcel] = useState<boolean>(false);
+  const [isExportingTingkat, setIsExportingTingkat] = useState<boolean>(false);
 
   const headerData = usePrintHeaderData();
 
@@ -66,6 +166,20 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
     () => kelasList.find((k) => k.id === selectedKelasId) || null,
     [kelasList, selectedKelasId]
   );
+
+  const activeTingkat = useMemo(
+    () => resolveKelasTingkat(selectedKelas) || resolveKelasTingkat(kelasList[0]),
+    [selectedKelas, kelasList]
+  );
+
+  const kelasInActiveTingkat = useMemo(() => {
+    if (!activeTingkat) return [];
+    return kelasList
+      .filter((k) => resolveKelasTingkat(k) === activeTingkat)
+      .sort((a, b) =>
+        (a.nama_kelas || '').localeCompare(b.nama_kelas || '', 'id', { numeric: true })
+      );
+  }, [kelasList, activeTingkat]);
 
   const { data: siswaRes, isLoading, isFetching } = useQuery({
     queryKey: [
@@ -94,28 +208,10 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
     staleTime: 60 * 1000,
   });
 
-  const normalizedStudents = useMemo(() => {
-    const raw: Siswa[] = siswaRes?.data || [];
-    return [...raw]
-      .sort((a, b) => (a.nama_siswa || '').localeCompare(b.nama_siswa || '', 'id'))
-      .map((s) => {
-        const norm = normalizeStudentIdentity(s as any);
-        const rawJk = String(s.jenis_kelamin || '').trim().toUpperCase();
-        const jkShort =
-          rawJk === 'L' || rawJk.startsWith('LAKI') || rawJk === 'MALE'
-            ? 'L'
-            : rawJk === 'P' || rawJk.startsWith('PEREMPUAN') || rawJk === 'FEMALE'
-              ? 'P'
-              : '-';
-        return {
-          id: s.id,
-          nis: norm.nis && norm.nis !== '-' ? norm.nis : s.nis || '-',
-          nisn: norm.nisn && norm.nisn !== '-' ? norm.nisn : s.nisn || '-',
-          nama: (norm.nama || s.nama_siswa || '').toUpperCase(),
-          jk: jkShort,
-        };
-      });
-  }, [siswaRes]);
+  const normalizedStudents = useMemo(
+    () => normalizeStudentsForAttendance(siswaRes?.data || []),
+    [siswaRes]
+  );
 
   const genderStats = useMemo(() => {
     let l = 0;
@@ -129,15 +225,409 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
 
   const orientation: 'portrait' | 'landscape' = template === 'bulanan_31' ? 'landscape' : 'portrait';
   const kelasLabel = selectedKelas?.nama_kelas || 'Semua Kelas';
-  const jurusanLabel =
-    (selectedKelas?.Jurusan as any)?.nama ||
-    (selectedKelas?.Jurusan as any)?.nama_jurusan ||
-    (selectedKelas as any)?.ProgramKeahlian?.nama ||
-    '-';
+  const jurusanLabel = resolveKelasJurusan(selectedKelas);
   const tahunAjaranText =
     tahunPelajaranLabel ||
     `${selectedYear}/${selectedYear + 1}`;
   const bulanNama = BULAN_LIST[selectedMonth] || 'Januari';
+  const schoolNameDisplay = headerData.tenantInfo?.name || 'Sekolah';
+
+  /**
+   * Menyiapkan logo Pemda & Sekolah ke dalam workbook ExcelJS (hanya 1x per workbook,
+   * lalu ID gambarnya dipakai ulang di seluruh sheet agar ukuran file tetap ringkas).
+   */
+  const prepareWorkbookLogos = async (workbook: any) => {
+    let logoDaerahImgId: number | null = null;
+    let logoSekolahImgId: number | null = null;
+
+    const daerahSrc =
+      headerData.logoDaerahBase64 ||
+      (headerData.tenantInfo?.logo_daerah_url
+        ? resolveProfilePhotoUrl(headerData.tenantInfo.logo_daerah_url)
+        : null);
+    const sekolahSrc =
+      headerData.logoSekolahBase64 ||
+      (headerData.tenantInfo?.logo_url
+        ? resolveProfilePhotoUrl(headerData.tenantInfo.logo_url)
+        : null);
+
+    const [daerahPng, sekolahPng] = await Promise.all([
+      showLogoDaerah ? rasterizeLogoToPngBase64(daerahSrc) : Promise.resolve(null),
+      showLogoSekolah ? rasterizeLogoToPngBase64(sekolahSrc) : Promise.resolve(null),
+    ]);
+
+    if (daerahPng) {
+      logoDaerahImgId = workbook.addImage({ base64: daerahPng, extension: 'png' });
+    }
+    if (sekolahPng) {
+      logoSekolahImgId = workbook.addImage({ base64: sekolahPng, extension: 'png' });
+    }
+    return { logoDaerahImgId, logoSekolahImgId };
+  };
+
+  /**
+   * Merender 1 worksheet Daftar Hadir lengkap (Kop Surat + Logo Kiri/Kanan + Tabel Fixed Row + TTD).
+   */
+  const buildAttendanceWorksheet = (
+    workbook: any,
+    sheetName: string,
+    kelasObj: Kelas | null,
+    students: NormalizedAttendanceStudent[],
+    logoDaerahImgId: number | null,
+    logoSekolahImgId: number | null
+  ) => {
+    const isHarian = template === 'harian_12jam';
+    const totalCols = isHarian ? 28 : 39;
+    const kLabel = kelasObj?.nama_kelas || kelasLabel;
+    const jLabel = resolveKelasJurusan(kelasObj);
+
+    const ws = workbook.addWorksheet(sheetName, {
+      pageSetup: {
+        paperSize: 9, // A4
+        orientation,
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: students.length <= 42 ? 1 : 0,
+        margins: { left: 0.3, right: 0.3, top: 0.35, bottom: 0.35, header: 0.15, footer: 0.15 },
+      },
+      views: [{ showGridLines: true }],
+    });
+
+    const thinBorder: any = {
+      top: { style: 'thin', color: { argb: 'FF000000' } },
+      left: { style: 'thin', color: { argb: 'FF000000' } },
+      bottom: { style: 'thin', color: { argb: 'FF000000' } },
+      right: { style: 'thin', color: { argb: 'FF000000' } },
+    };
+
+    // Column widths terlebih dahulu supaya posisi anchor logo tepat
+    ws.getColumn(1).width = 4.2;  // NO
+    ws.getColumn(2).width = 12.5; // NIS
+    ws.getColumn(3).width = 13.5; // NISN
+    ws.getColumn(4).width = 29;   // NAMA SISWA
+    if (isHarian) {
+      for (let c = 5; c <= 28; c++) ws.getColumn(c).width = 3.0;
+    } else {
+      ws.getColumn(5).width = 4.5; // L/P
+      for (let c = 6; c <= 36; c++) ws.getColumn(c).width = 2.85;
+      for (let c = 37; c <= 39; c++) ws.getColumn(c).width = 4.0;
+    }
+
+    // =========================================================================
+    // KOP SURAT RESMI + LOGO KIRI (PEMDA) & LOGO KANAN (SEKOLAH)
+    // =========================================================================
+    const info = headerData.tenantInfo || {};
+    const rawHeaderLines = Array.isArray(info.print_header_lines) && info.print_header_lines.length > 0
+      ? info.print_header_lines.map((l: any) => (typeof l === 'string' ? l : l?.text || '')).filter(Boolean)
+      : [
+          info.nama_dinas_atas || 'PEMERINTAH DAERAH PROVINSI JAWA BARAT',
+          info.nama_dinas_bawah || 'DINAS PENDIDIKAN',
+          info.nama_cabang_dinas || '',
+          info.name || 'SEKOLAH',
+        ].filter(Boolean);
+
+    const kopStartCol = 3; // Sisakan ruang kiri untuk logo Pemda
+    const kopEndCol = isHarian ? totalCols - 4 : totalCols - 5; // Sisakan ruang kanan untuk logo Sekolah
+
+    let curRow = 1;
+    rawHeaderLines.forEach((line: string, idx: number) => {
+      const isSchoolName = idx === rawHeaderLines.length - 1;
+      ws.mergeCells(curRow, kopStartCol, curRow, kopEndCol);
+      const cell = ws.getCell(curRow, kopStartCol);
+      cell.value = line.toUpperCase();
+      cell.font = { name: 'Arial', size: isSchoolName ? 13 : 10, bold: true };
+      cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      ws.getRow(curRow).height = isSchoolName ? 18 : 14;
+      curRow++;
+    });
+
+    const alamatParts = [info.address, info.phone ? `Telp: ${info.phone}` : ''].filter(Boolean).join(' | ');
+    if (alamatParts) {
+      ws.mergeCells(curRow, kopStartCol, curRow, kopEndCol);
+      const cell = ws.getCell(curRow, kopStartCol);
+      cell.value = alamatParts;
+      cell.font = { name: 'Arial', size: 8.5 };
+      cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      ws.getRow(curRow).height = 13;
+      curRow++;
+    }
+
+    const webEmailParts = [
+      info.website ? `Website: ${info.website}` : '',
+      info.email ? `Email: ${info.email}` : '',
+    ].filter(Boolean).join(' | ');
+    if (webEmailParts) {
+      ws.mergeCells(curRow, kopStartCol, curRow, kopEndCol);
+      const cell = ws.getCell(curRow, kopStartCol);
+      cell.value = webEmailParts;
+      cell.font = { name: 'Arial', size: 8.5 };
+      cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      ws.getRow(curRow).height = 13;
+      curRow++;
+    }
+
+    // Pastikan tinggi area Kop minimal 5 baris agar logo tidak menabrak garis pembatas
+    while (curRow <= 6) {
+      ws.getRow(curRow).height = 12;
+      curRow++;
+    }
+
+    // Garis ganda pemisah Kop Surat
+    const dividerRow = curRow - 1;
+    for (let c = 1; c <= totalCols; c++) {
+      ws.getCell(dividerRow, c).border = {
+        bottom: { style: 'double', color: { argb: 'FF000000' } },
+      };
+    }
+
+    // Sematkan Logo Pemda (Kiri) & Logo Sekolah (Kanan)
+    if (logoDaerahImgId !== null) {
+      ws.addImage(logoDaerahImgId, {
+        tl: { col: 0.35, row: 0.25 },
+        ext: { width: 64, height: 68 },
+      });
+    }
+    if (logoSekolahImgId !== null) {
+      ws.addImage(logoSekolahImgId, {
+        tl: { col: isHarian ? totalCols - 3.6 : totalCols - 4.2, row: 0.25 },
+        ext: { width: 66, height: 66 },
+      });
+    }
+
+    // Spasi 1 baris setelah Kop
+    ws.getRow(curRow).height = 6;
+    curRow++;
+
+    // =========================================================================
+    // JUDUL DOKUMEN & METADATA KELAS
+    // =========================================================================
+    const docTitle = isHarian
+      ? 'DAFTAR HADIR HARIAN SISWA'
+      : `DAFTAR HADIR BULANAN SISWA — ${bulanNama.toUpperCase()} ${selectedYear}`;
+
+    ws.mergeCells(curRow, 1, curRow, totalCols);
+    const titleCell = ws.getCell(curRow, 1);
+    titleCell.value = docTitle;
+    titleCell.font = { name: 'Arial', size: 11, bold: true };
+    titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getRow(curRow).height = 16;
+    curRow++;
+
+    ws.mergeCells(curRow, 1, curRow, totalCols);
+    const tpCell = ws.getCell(curRow, 1);
+    tpCell.value = `TAHUN PELAJARAN ${tahunAjaranText}`;
+    tpCell.font = { name: 'Arial', size: 9.5, bold: true };
+    tpCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getRow(curRow).height = 14;
+    curRow++;
+
+    ws.getRow(curRow).height = 6;
+    curRow++;
+
+    ws.mergeCells(curRow, 1, curRow, 6);
+    ws.getCell(curRow, 1).value = `Program Keahlian : ${jLabel}`;
+    ws.getCell(curRow, 1).font = { name: 'Arial', size: 9, bold: true };
+    ws.getRow(curRow).height = 14;
+    curRow++;
+
+    ws.mergeCells(curRow, 1, curRow, 6);
+    ws.getCell(curRow, 1).value = `Tingkat/Konsentrasi Keahlian : ${kLabel}`;
+    ws.getCell(curRow, 1).font = { name: 'Arial', size: 9, bold: true };
+    ws.getRow(curRow).height = 14;
+    curRow++;
+
+    ws.getRow(curRow).height = 5;
+    curRow++;
+
+    // =========================================================================
+    // HEADER TABEL
+    // =========================================================================
+    const headerStartRow = curRow;
+
+    if (isHarian) {
+      ws.mergeCells(headerStartRow, 1, headerStartRow + 2, 1);
+      ws.mergeCells(headerStartRow, 2, headerStartRow + 2, 2);
+      ws.mergeCells(headerStartRow, 3, headerStartRow + 2, 3);
+      ws.mergeCells(headerStartRow, 4, headerStartRow + 2, 4);
+
+      ws.getCell(headerStartRow, 1).value = 'NO';
+      ws.getCell(headerStartRow, 2).value = 'NIS';
+      ws.getCell(headerStartRow, 3).value = 'NISN';
+      ws.getCell(headerStartRow, 4).value = 'NAMA SISWA';
+
+      ws.mergeCells(headerStartRow, 5, headerStartRow, 16);
+      ws.getCell(headerStartRow, 5).value = 'Hari / Tanggal :\n....................................................';
+      ws.mergeCells(headerStartRow, 17, headerStartRow, 28);
+      ws.getCell(headerStartRow, 17).value = 'Hari / Tanggal :\n....................................................';
+
+      ws.mergeCells(headerStartRow + 1, 5, headerStartRow + 1, 16);
+      ws.getCell(headerStartRow + 1, 5).value = 'JAM KE-';
+      ws.mergeCells(headerStartRow + 1, 17, headerStartRow + 1, 28);
+      ws.getCell(headerStartRow + 1, 17).value = 'JAM KE-';
+
+      for (let i = 0; i < 12; i++) {
+        ws.getCell(headerStartRow + 2, 5 + i).value = i + 1;
+        ws.getCell(headerStartRow + 2, 17 + i).value = i + 1;
+      }
+
+      for (let r = headerStartRow; r <= headerStartRow + 2; r++) {
+        ws.getRow(r).height = r === headerStartRow ? 26 : 15;
+        for (let c = 1; c <= totalCols; c++) {
+          const cell = ws.getCell(r, c);
+          cell.font = { name: 'Arial', size: 8, bold: true };
+          cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+          cell.border = thinBorder;
+        }
+      }
+      curRow = headerStartRow + 3;
+    } else {
+      ws.mergeCells(headerStartRow, 1, headerStartRow + 1, 1);
+      ws.mergeCells(headerStartRow, 2, headerStartRow + 1, 2);
+      ws.mergeCells(headerStartRow, 3, headerStartRow + 1, 3);
+      ws.mergeCells(headerStartRow, 4, headerStartRow + 1, 4);
+      ws.mergeCells(headerStartRow, 5, headerStartRow + 1, 5);
+
+      ws.getCell(headerStartRow, 1).value = 'NO';
+      ws.getCell(headerStartRow, 2).value = 'NIS';
+      ws.getCell(headerStartRow, 3).value = 'NISN';
+      ws.getCell(headerStartRow, 4).value = 'NAMA SISWA';
+      ws.getCell(headerStartRow, 5).value = 'L/P';
+
+      ws.mergeCells(headerStartRow, 6, headerStartRow, 36);
+      ws.getCell(headerStartRow, 6).value = `TANGGAL (${bulanNama.toUpperCase()} ${selectedYear})`;
+      ws.mergeCells(headerStartRow, 37, headerStartRow, 39);
+      ws.getCell(headerStartRow, 37).value = 'REKAP';
+
+      for (let d = 1; d <= 31; d++) {
+        ws.getCell(headerStartRow + 1, 5 + d).value = d;
+      }
+      ws.getCell(headerStartRow + 1, 37).value = 'S';
+      ws.getCell(headerStartRow + 1, 38).value = 'I';
+      ws.getCell(headerStartRow + 1, 39).value = 'A';
+
+      for (let r = headerStartRow; r <= headerStartRow + 1; r++) {
+        ws.getRow(r).height = 18;
+        for (let c = 1; c <= totalCols; c++) {
+          const cell = ws.getCell(r, c);
+          cell.font = { name: 'Arial', size: 8, bold: true };
+          cell.alignment = { horizontal: 'center', vertical: 'middle' };
+          cell.border = thinBorder;
+        }
+      }
+      curRow = headerStartRow + 2;
+    }
+
+    // =========================================================================
+    // BARIS DATA SISWA (FIXED ROW HEIGHT)
+    // =========================================================================
+    let countL = 0;
+    let countP = 0;
+    students.forEach((s, idx) => {
+      if (s.jk === 'L') countL++;
+      else if (s.jk === 'P') countP++;
+
+      ws.getRow(curRow).height = 16;
+      ws.getCell(curRow, 1).value = idx + 1;
+      ws.getCell(curRow, 2).value = s.nis;
+      ws.getCell(curRow, 3).value = s.nisn;
+      ws.getCell(curRow, 4).value = s.nama;
+      if (!isHarian) {
+        ws.getCell(curRow, 5).value = s.jk;
+      }
+
+      for (let c = 1; c <= totalCols; c++) {
+        const cell = ws.getCell(curRow, c);
+        cell.font = { name: 'Arial', size: 8 };
+        cell.alignment = {
+          horizontal: c === 4 ? 'left' : 'center',
+          vertical: 'middle',
+          wrapText: false,
+          shrinkToFit: c === 4,
+        };
+        cell.border = thinBorder;
+      }
+      curRow++;
+    });
+
+    // Baris penutup +++ (1:1 Cetak Berkas Akademik)
+    if (isHarian) {
+      ws.getRow(curRow).height = 16;
+      ws.getCell(curRow, 4).value = '+++';
+      for (let c = 1; c <= totalCols; c++) {
+        const cell = ws.getCell(curRow, c);
+        cell.font = { name: 'Arial', size: 8, bold: true };
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        cell.border = thinBorder;
+      }
+      curRow++;
+    }
+
+    // Summary Row
+    ws.mergeCells(curRow, 1, curRow, totalCols);
+    const sumCell = ws.getCell(curRow, 1);
+    sumCell.value = `Rekapitulasi Kelas ${kLabel}  —  Laki-laki: ${countL}  |  Perempuan: ${countP}  |  Total Siswa: ${students.length}`;
+    sumCell.font = { name: 'Arial', size: 8.5, bold: true };
+    sumCell.alignment = { horizontal: 'left', vertical: 'middle' };
+    ws.getRow(curRow).height = 18;
+    curRow += 2;
+
+    // Blok Tanda Tangan (Kepala Sekolah & Wali Kelas)
+    const kepsekNama = (headerData.rawSekolah as any)?.kepala_sekolah || '........................................';
+    const kepsekNip = (headerData.rawSekolah as any)?.nip_kepala_sekolah || '';
+    const walasNama =
+      (kelasObj as any)?.WaliKelas?.nama_guru ||
+      (kelasObj as any)?.wali_kelas?.nama_guru ||
+      '........................................';
+    const walasNip =
+      (kelasObj as any)?.WaliKelas?.nip ||
+      (kelasObj as any)?.wali_kelas?.nip ||
+      '';
+
+    const rightStart = isHarian ? 18 : 27;
+    ws.mergeCells(curRow, 2, curRow, 6);
+    ws.getCell(curRow, 2).value = 'Mengetahui,';
+    ws.getCell(curRow, 2).font = { name: 'Arial', size: 8.5 };
+
+    ws.mergeCells(curRow + 1, 2, curRow + 1, 6);
+    ws.getCell(curRow + 1, 2).value = 'Kepala Sekolah';
+    ws.getCell(curRow + 1, 2).font = { name: 'Arial', size: 8.5 };
+
+    ws.mergeCells(curRow + 1, rightStart, curRow + 1, totalCols);
+    ws.getCell(curRow + 1, rightStart).value = `Wali Kelas ${kLabel}`;
+    ws.getCell(curRow + 1, rightStart).font = { name: 'Arial', size: 8.5 };
+
+    ws.mergeCells(curRow + 5, 2, curRow + 5, 6);
+    ws.getCell(curRow + 5, 2).value = kepsekNama;
+    ws.getCell(curRow + 5, 2).font = { name: 'Arial', size: 8.5, bold: true, underline: true };
+
+    ws.mergeCells(curRow + 5, rightStart, curRow + 5, totalCols);
+    ws.getCell(curRow + 5, rightStart).value = walasNama;
+    ws.getCell(curRow + 5, rightStart).font = { name: 'Arial', size: 8.5, bold: true, underline: true };
+
+    if (kepsekNip) {
+      ws.mergeCells(curRow + 6, 2, curRow + 6, 6);
+      ws.getCell(curRow + 6, 2).value = `NIP. ${kepsekNip}`;
+      ws.getCell(curRow + 6, 2).font = { name: 'Arial', size: 8 };
+    }
+    if (walasNip) {
+      ws.mergeCells(curRow + 6, rightStart, curRow + 6, totalCols);
+      ws.getCell(curRow + 6, rightStart).value = `NIP. ${walasNip}`;
+      ws.getCell(curRow + 6, rightStart).font = { name: 'Arial', size: 8 };
+    }
+  };
+
+  const triggerExcelDownload = async (workbook: any, fileName: string) => {
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const handleExportExcel = async () => {
     if (!selectedKelasId || normalizedStudents.length === 0) {
@@ -146,219 +636,121 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
     }
 
     setIsExportingExcel(true);
-    const toastId = toast.loading('Menyiapkan berkas Excel Daftar Hadir...');
+    const toastId = toast.loading(`Menyiapkan Excel Daftar Hadir ${kelasLabel}...`);
     try {
       const ExcelJS = (await import('exceljs')).default;
       const workbook = new ExcelJS.Workbook();
-      workbook.creator = headerData?.namaSekolah || 'Absenta';
+      workbook.creator = schoolNameDisplay;
       workbook.created = new Date();
 
-      const sheetName = `Daftar Hadir ${kelasLabel}`.replace(/[\\/*?:[\]]/g, '').slice(0, 31);
-      const ws = workbook.addWorksheet(sheetName, {
-        pageSetup: {
-          paperSize: 9, // A4
-          orientation,
-          fitToPage: true,
-          fitToWidth: 1,
-          fitToHeight: 0,
-          margins: { left: 0.35, right: 0.35, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 },
-        },
-      });
+      const { logoDaerahImgId, logoSekolahImgId } = await prepareWorkbookLogos(workbook);
+      const usedNames = new Set<string>();
+      const sheetName = makeUniqueExcelSheetName(kelasLabel, usedNames);
 
-      const isHarian = template === 'harian_12jam';
-      const totalCols = isHarian ? 28 : 39; // Harian (1:1 Cetak Berkas): 4 info (NO,NIS,NISN,NAMA) + 24 jam | Bulanan: 5 info + 31 tgl + 3 rekap (S,I,A)
+      buildAttendanceWorksheet(
+        workbook,
+        sheetName,
+        selectedKelas,
+        normalizedStudents,
+        logoDaerahImgId,
+        logoSekolahImgId
+      );
 
-      const thinBorder: any = {
-        top: { style: 'thin', color: { argb: 'FF000000' } },
-        left: { style: 'thin', color: { argb: 'FF000000' } },
-        bottom: { style: 'thin', color: { argb: 'FF000000' } },
-        right: { style: 'thin', color: { argb: 'FF000000' } },
-      };
-
-      // Kop Ringkas Institusi
-      const schoolTitle = (headerData?.namaSekolah || 'SEKOLAH').toUpperCase();
-      const docTitle = isHarian
-        ? 'DAFTAR HADIR HARIAN SISWA'
-        : `DAFTAR HADIR BULANAN SISWA — ${bulanNama.toUpperCase()} ${selectedYear}`;
-
-      ws.mergeCells(1, 1, 1, totalCols);
-      const r1 = ws.getCell(1, 1);
-      r1.value = schoolTitle;
-      r1.font = { name: 'Arial', size: 12, bold: true };
-      r1.alignment = { horizontal: 'center', vertical: 'middle' };
-
-      ws.mergeCells(2, 1, 2, totalCols);
-      const r2 = ws.getCell(2, 1);
-      r2.value = docTitle;
-      r2.font = { name: 'Arial', size: 11, bold: true };
-      r2.alignment = { horizontal: 'center', vertical: 'middle' };
-
-      ws.mergeCells(3, 1, 3, totalCols);
-      const r3 = ws.getCell(3, 1);
-      r3.value = `TAHUN PELAJARAN ${tahunAjaranText}`;
-      r3.font = { name: 'Arial', size: 9.5, bold: true };
-      r3.alignment = { horizontal: 'center', vertical: 'middle' };
-
-      ws.mergeCells(5, 1, 5, 4);
-      ws.getCell(5, 1).value = `Program Keahlian : ${jurusanLabel}`;
-      ws.getCell(5, 1).font = { name: 'Arial', size: 9, bold: true };
-
-      ws.mergeCells(6, 1, 6, 4);
-      ws.getCell(6, 1).value = `Tingkat/Konsentrasi Keahlian : ${kelasLabel}`;
-      ws.getCell(6, 1).font = { name: 'Arial', size: 9, bold: true };
-
-      // Column widths
-      ws.getColumn(1).width = 4.5;  // NO
-      ws.getColumn(2).width = 13;   // NIS
-      ws.getColumn(3).width = 14;   // NISN
-      ws.getColumn(4).width = 30;   // NAMA SISWA
-
-      const headerStartRow = 8;
-
-      if (isHarian) {
-        for (let c = 5; c <= 28; c++) ws.getColumn(c).width = 3.1;
-
-        // 3-row header 1:1 Cetak Berkas Akademik (pdfAcademicAttendance.ts)
-        ws.mergeCells(headerStartRow, 1, headerStartRow + 2, 1);
-        ws.mergeCells(headerStartRow, 2, headerStartRow + 2, 2);
-        ws.mergeCells(headerStartRow, 3, headerStartRow + 2, 3);
-        ws.mergeCells(headerStartRow, 4, headerStartRow + 2, 4);
-
-        ws.getCell(headerStartRow, 1).value = 'NO';
-        ws.getCell(headerStartRow, 2).value = 'NIS';
-        ws.getCell(headerStartRow, 3).value = 'NISN';
-        ws.getCell(headerStartRow, 4).value = 'NAMA SISWA';
-
-        ws.mergeCells(headerStartRow, 5, headerStartRow, 16);
-        ws.getCell(headerStartRow, 5).value = 'Hari / Tanggal :\n....................................................';
-        ws.mergeCells(headerStartRow, 17, headerStartRow, 28);
-        ws.getCell(headerStartRow, 17).value = 'Hari / Tanggal :\n....................................................';
-
-        ws.mergeCells(headerStartRow + 1, 5, headerStartRow + 1, 16);
-        ws.getCell(headerStartRow + 1, 5).value = 'JAM KE-';
-        ws.mergeCells(headerStartRow + 1, 17, headerStartRow + 1, 28);
-        ws.getCell(headerStartRow + 1, 17).value = 'JAM KE-';
-
-        for (let i = 0; i < 12; i++) {
-          ws.getCell(headerStartRow + 2, 5 + i).value = i + 1;
-          ws.getCell(headerStartRow + 2, 17 + i).value = i + 1;
-        }
-
-        for (let r = headerStartRow; r <= headerStartRow + 2; r++) {
-          ws.getRow(r).height = r === headerStartRow ? 26 : 15;
-          for (let c = 1; c <= totalCols; c++) {
-            const cell = ws.getCell(r, c);
-            cell.font = { name: 'Arial', size: 8, bold: true };
-            cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-            cell.border = thinBorder;
-          }
-        }
-      } else {
-        ws.getColumn(5).width = 4.5;  // L/P
-        for (let c = 6; c <= 36; c++) ws.getColumn(c).width = 2.9;
-        for (let c = 37; c <= 39; c++) ws.getColumn(c).width = 4.2;
-
-        ws.mergeCells(headerStartRow, 1, headerStartRow + 1, 1);
-        ws.mergeCells(headerStartRow, 2, headerStartRow + 1, 2);
-        ws.mergeCells(headerStartRow, 3, headerStartRow + 1, 3);
-        ws.mergeCells(headerStartRow, 4, headerStartRow + 1, 4);
-        ws.mergeCells(headerStartRow, 5, headerStartRow + 1, 5);
-
-        ws.getCell(headerStartRow, 1).value = 'NO';
-        ws.getCell(headerStartRow, 2).value = 'NIS';
-        ws.getCell(headerStartRow, 3).value = 'NISN';
-        ws.getCell(headerStartRow, 4).value = 'NAMA SISWA';
-        ws.getCell(headerStartRow, 5).value = 'L/P';
-
-        ws.mergeCells(headerStartRow, 6, headerStartRow, 36);
-        ws.getCell(headerStartRow, 6).value = `TANGGAL (${bulanNama.toUpperCase()} ${selectedYear})`;
-        ws.mergeCells(headerStartRow, 37, headerStartRow, 39);
-        ws.getCell(headerStartRow, 37).value = 'REKAP';
-
-        for (let d = 1; d <= 31; d++) {
-          ws.getCell(headerStartRow + 1, 5 + d).value = d;
-        }
-        ws.getCell(headerStartRow + 1, 37).value = 'S';
-        ws.getCell(headerStartRow + 1, 38).value = 'I';
-        ws.getCell(headerStartRow + 1, 39).value = 'A';
-
-        for (let r = headerStartRow; r <= headerStartRow + 1; r++) {
-          ws.getRow(r).height = 18;
-          for (let c = 1; c <= totalCols; c++) {
-            const cell = ws.getCell(r, c);
-            cell.font = { name: 'Arial', size: 8, bold: true };
-            cell.alignment = { horizontal: 'center', vertical: 'middle' };
-            cell.border = thinBorder;
-          }
-        }
-      }
-
-      // Data Rows
-      let rowIdx = isHarian ? headerStartRow + 3 : headerStartRow + 2;
-      normalizedStudents.forEach((s, idx) => {
-        ws.getRow(rowIdx).height = 16;
-        ws.getCell(rowIdx, 1).value = idx + 1;
-        ws.getCell(rowIdx, 2).value = s.nis;
-        ws.getCell(rowIdx, 3).value = s.nisn;
-        ws.getCell(rowIdx, 4).value = s.nama;
-        if (!isHarian) {
-          ws.getCell(rowIdx, 5).value = s.jk;
-        }
-
-        for (let c = 1; c <= totalCols; c++) {
-          const cell = ws.getCell(rowIdx, c);
-          cell.font = { name: 'Arial', size: 8 };
-          cell.alignment = {
-            horizontal: c === 4 ? 'left' : 'center',
-            vertical: 'middle',
-            wrapText: false,
-            shrinkToFit: c === 4,
-          };
-          cell.border = thinBorder;
-        }
-        rowIdx++;
-      });
-
-      // Baris penutup +++ (1:1 Cetak Berkas Akademik)
-      if (isHarian) {
-        ws.getRow(rowIdx).height = 16;
-        ws.getCell(rowIdx, 4).value = '+++';
-        for (let c = 1; c <= totalCols; c++) {
-          const cell = ws.getCell(rowIdx, c);
-          cell.font = { name: 'Arial', size: 8, bold: true };
-          cell.alignment = { horizontal: 'center', vertical: 'middle' };
-          cell.border = thinBorder;
-        }
-        rowIdx++;
-      }
-
-      // Summary Row
-      ws.mergeCells(rowIdx, 1, rowIdx, totalCols);
-      const sumCell = ws.getCell(rowIdx, 1);
-      sumCell.value = `Rekapitulasi Kelas ${kelasLabel}  —  Laki-laki: ${genderStats.lakiLaki}  |  Perempuan: ${genderStats.perempuan}  |  Total Siswa: ${genderStats.total}`;
-      sumCell.font = { name: 'Arial', size: 8.5, bold: true };
-      sumCell.alignment = { horizontal: 'left', vertical: 'middle' };
-      ws.getRow(rowIdx).height = 20;
-
-      const buffer = await workbook.xlsx.writeBuffer();
-      const blob = new Blob([buffer], {
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
       const safeKelas = kelasLabel.replace(/[^a-zA-Z0-9_-]+/g, '_');
-      a.href = url;
-      a.download = isHarian
-        ? `Daftar_Hadir_Harian_${safeKelas}.xlsx`
-        : `Daftar_Hadir_Bulanan_${safeKelas}_${bulanNama}_${selectedYear}.xlsx`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast.success('Berkas Excel Daftar Hadir berhasil diunduh!', { id: toastId });
+      const fileName =
+        template === 'harian_12jam'
+          ? `Daftar_Hadir_Harian_${safeKelas}.xlsx`
+          : `Daftar_Hadir_Bulanan_${safeKelas}_${bulanNama}_${selectedYear}.xlsx`;
+
+      await triggerExcelDownload(workbook, fileName);
+      toast.success(`Excel Daftar Hadir ${kelasLabel} berhasil diunduh!`, { id: toastId });
     } catch (err: any) {
       console.error('[Excel Daftar Hadir Error]:', err);
       toast.error(err?.message || 'Gagal mengekspor Excel.', { id: toastId });
     } finally {
       setIsExportingExcel(false);
+    }
+  };
+
+  const handleExportExcelPerTingkat = async () => {
+    if (!activeTingkat || kelasInActiveTingkat.length === 0) {
+      toast.error('Tidak ada kelas pada tingkat yang dipilih.');
+      return;
+    }
+
+    setIsExportingTingkat(true);
+    const totalKelas = kelasInActiveTingkat.length;
+    const toastId = toast.loading(`Memuat data ${totalKelas} kelas Tingkat ${activeTingkat}...`);
+    try {
+      const ExcelJS = (await import('exceljs')).default;
+      const workbook = new ExcelJS.Workbook();
+      workbook.creator = schoolNameDisplay;
+      workbook.created = new Date();
+
+      const { logoDaerahImgId, logoSekolahImgId } = await prepareWorkbookLogos(workbook);
+
+      // Ambil siswa tiap kelas secara bertahap (chunk 5 paralel) agar cepat & aman untuk API
+      const results: Array<{ kelas: Kelas; students: NormalizedAttendanceStudent[] }> = [];
+      const chunkSize = 5;
+      for (let i = 0; i < totalKelas; i += chunkSize) {
+        const chunk = kelasInActiveTingkat.slice(i, i + chunkSize);
+        toast.loading(
+          `Memuat kelas ${Math.min(i + chunk.length, totalKelas)}/${totalKelas} (Tingkat ${activeTingkat})...`,
+          { id: toastId }
+        );
+        const chunkRes = await Promise.all(
+          chunk.map(async (k) => {
+            const res = await getSiswaList(
+              1,
+              250,
+              '',
+              k.id,
+              statusFilter || 'AKTIF',
+              '',
+              '',
+              '',
+              jurusanId || '',
+              tahunPelajaranId || '',
+              semesterId || ''
+            );
+            return {
+              kelas: k,
+              students: normalizeStudentsForAttendance(res?.data || []),
+            };
+          })
+        );
+        results.push(...chunkRes);
+      }
+
+      toast.loading(`Menyusun ${results.length} sheet Excel Tingkat ${activeTingkat}...`, { id: toastId });
+      const usedNames = new Set<string>();
+      for (const item of results) {
+        const sheetName = makeUniqueExcelSheetName(item.kelas.nama_kelas, usedNames);
+        buildAttendanceWorksheet(
+          workbook,
+          sheetName,
+          item.kelas,
+          item.students,
+          logoDaerahImgId,
+          logoSekolahImgId
+        );
+      }
+
+      const fileName =
+        template === 'harian_12jam'
+          ? `Daftar_Hadir_Harian_Tingkat_${activeTingkat}.xlsx`
+          : `Daftar_Hadir_Bulanan_Tingkat_${activeTingkat}_${bulanNama}_${selectedYear}.xlsx`;
+
+      await triggerExcelDownload(workbook, fileName);
+      toast.success(
+        `Excel Tingkat ${activeTingkat} (${results.length} sheet kelas) berhasil diunduh!`,
+        { id: toastId }
+      );
+    } catch (err: any) {
+      console.error('[Excel Per Tingkat Error]:', err);
+      toast.error(err?.message || 'Gagal mengekspor Excel per tingkat.', { id: toastId });
+    } finally {
+      setIsExportingTingkat(false);
     }
   };
 
@@ -377,19 +769,39 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
       onToggleLogoSekolah={setShowLogoSekolah}
       documentId={`Daftar_Hadir_${kelasLabel.replace(/\s+/g, '_')}`}
       extraActions={
-        <button
-          type="button"
-          disabled={isExportingExcel || isLoading || normalizedStudents.length === 0}
-          onClick={handleExportExcel}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-xs transition cursor-pointer"
-        >
-          {isExportingExcel ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          ) : (
-            <FileSpreadsheet className="w-3.5 h-3.5" />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            disabled={isExportingExcel || isExportingTingkat || isLoading || normalizedStudents.length === 0}
+            onClick={handleExportExcel}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+            title={`Unduh Excel untuk kelas ${kelasLabel} saja`}
+          >
+            {isExportingExcel ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+            )}
+            <span>Excel Kelas</span>
+          </button>
+
+          {activeTingkat && kelasInActiveTingkat.length > 0 && (
+            <button
+              type="button"
+              disabled={isExportingExcel || isExportingTingkat}
+              onClick={handleExportExcelPerTingkat}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-50 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+              title={`Unduh 1 file Excel berisi ${kelasInActiveTingkat.length} sheet untuk semua kelas Tingkat ${activeTingkat}`}
+            >
+              {isExportingTingkat ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Layers className="w-3.5 h-3.5" />
+              )}
+              <span>Excel Tingkat {activeTingkat} ({kelasInActiveTingkat.length} Kelas)</span>
+            </button>
           )}
-          <span>Export Excel (.xlsx)</span>
-        </button>
+        </div>
       }
       subHeader={
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 text-xs">
@@ -466,7 +878,7 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
           orientation={orientation}
           pageNumber={1}
           totalPages={1}
-          footerText={`Daftar Hadir ${kelasLabel} — ${headerData?.namaSekolah || 'Sekolah'}`}
+          footerText={`Daftar Hadir ${kelasLabel} — ${schoolNameDisplay}`}
           style={{ letterSpacing: 'normal' }}
         >
           <PrintHeader
