@@ -37,8 +37,11 @@ import { DokumenRaporActionControls } from './DokumenRaporActionControls';
 import { AcademicOrchestratorTable } from './AcademicOrchestratorTable';
 import {
   getStoredSertifikatSettings,
+  mergeSertifikatSettings,
+  saveStoredSertifikatSettings,
   type SertifikatPklPrintSettings,
 } from '../../hubin/PengaturanCetakSertifikatModal';
+import { hubinApi } from '@/api/hubin.api';
 import type { UkkStudentItem } from '../../academic/ukk/UkkSertifikatModal';
 import { CetakRaporHeaderCard } from './CetakRaporHeaderCard';
 import { useRaporPklPrint, KelasOptionItem } from './useRaporPklPrint';
@@ -265,6 +268,22 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
   const [sertifikatSettings, setSertifikatSettings] = useState<SertifikatPklPrintSettings>(() =>
     getStoredSertifikatSettings()
   );
+
+  // SSOT DB-First: Sinkronkan pengaturan template sertifikat dari DB agar localStorage kosong tidak menimpa DB
+  const { data: globalHubinSettings } = useQuery({
+    queryKey: ['hubin-settings-global'],
+    queryFn: () => hubinApi.getSettings({}),
+    enabled: Boolean(sertifikatPklOnly || isCertSettingsOpen || selectedSertifikatPklStudent),
+    staleTime: 60 * 1000,
+  });
+
+  useEffect(() => {
+    if (globalHubinSettings?.sertifikatTemplateConfig && typeof globalHubinSettings.sertifikatTemplateConfig === 'object') {
+      const merged = mergeSertifikatSettings(globalHubinSettings.sertifikatTemplateConfig);
+      setSertifikatSettings(merged);
+      saveStoredSertifikatSettings(merged);
+    }
+  }, [globalHubinSettings?.sertifikatTemplateConfig]);
   const [selectedTranskripStudent, setSelectedTranskripStudent] = useState<LegerStudent | null>(null);
   const [selectedBiodataStudent, setSelectedBiodataStudent] = useState<LegerStudent | null>(null);
   const [selectedP5Student, setSelectedP5Student] = useState<LegerStudent | null>(null);

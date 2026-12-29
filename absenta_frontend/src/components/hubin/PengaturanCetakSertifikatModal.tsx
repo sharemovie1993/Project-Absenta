@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   SlidersHorizontal,
   X,
@@ -33,6 +34,14 @@ export type SertifikatTemplateVariant =
   | 'MODERN_NAVY_GOLD'
   | 'CUSTOM_BLANKO'
   | 'CUSTOM_LAYOUT';
+
+export const SERTIFIKAT_VARIANT_LABELS: Record<SertifikatTemplateVariant, string> = {
+  CLASSIC_FORMAL: 'Klasik Dinas (Formal)',
+  CLASSIC_EXTENDED: 'Klasik Lengkap (Redaksi & NISN)',
+  MODERN_NAVY_GOLD: 'Modern Navy-Gold',
+  CUSTOM_BLANKO: 'Blanko Kustom (Gambar)',
+  CUSTOM_LAYOUT: 'Desain Bebas (Visual Editor)',
+};
 
 export interface SertifikatPklPrintSettings {
   templateVariant: SertifikatTemplateVariant;
@@ -286,15 +295,30 @@ export const PengaturanCetakSertifikatModal: React.FC<PengaturanCetakSertifikatM
   onOpenVisualEditor,
   defaultData,
 }) => {
+  const queryClient = useQueryClient();
   const [formState, setFormState] = useState<SertifikatPklPrintSettings>(currentSettings);
   const [activeTab, setActiveTab] = useState<SettingsTabId>('design');
   const [isSaving, setIsSaving] = useState(false);
 
+  // SSOT DB-First: Selalu tarik konfigurasi terbaru dari DB saat modal dibuka agar
+  // browser baru / localStorage kosong tidak pernah menimpa template resmi di DB.
+  const { data: globalHubinSettings } = useQuery({
+    queryKey: ['hubin-settings-global'],
+    queryFn: () => hubinApi.getSettings({}),
+    enabled: isOpen,
+    staleTime: 30 * 1000,
+  });
+
   useEffect(() => {
     if (isOpen) {
-      setFormState({ ...DEFAULT_SERTIFIKAT_SETTINGS, ...currentSettings });
+      const dbConfig = globalHubinSettings?.sertifikatTemplateConfig;
+      if (dbConfig && typeof dbConfig === 'object') {
+        setFormState({ ...DEFAULT_SERTIFIKAT_SETTINGS, ...currentSettings, ...dbConfig });
+      } else {
+        setFormState({ ...DEFAULT_SERTIFIKAT_SETTINGS, ...currentSettings });
+      }
     }
-  }, [isOpen, currentSettings]);
+  }, [isOpen, currentSettings, globalHubinSettings?.sertifikatTemplateConfig]);
 
   if (!isOpen) return null;
 
@@ -351,9 +375,20 @@ export const PengaturanCetakSertifikatModal: React.FC<PengaturanCetakSertifikatM
       // Persist ke DB tenant agar berlaku untuk seluruh operator/admin/kaprog sekolah
       try {
         await hubinApi.updateSettings({ sertifikatTemplateConfig: formState });
-        toast.success('Pengaturan & template sertifikat disimpan!');
-      } catch {
-        toast.success('Pengaturan cetak sertifikat disimpan secara lokal!');
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['hubin-settings-global'] }),
+          queryClient.invalidateQueries({ queryKey: ['hubin-settings'] }),
+          queryClient.invalidateQueries({ queryKey: ['hubin-sertifikat-data'] }),
+          queryClient.invalidateQueries({ queryKey: ['sertifikat-pkl-data'] }),
+        ]);
+        toast.success('Pengaturan & template sertifikat disimpan permanen ke server!');
+      } catch (err: any) {
+        const status = err?.response?.status;
+        if (status === 403) {
+          toast.warning('Hanya tersimpan lokal di browser ini. Hubungi Admin/Hubin untuk mengubah template resmi sekolah.');
+        } else {
+          toast.warning('Gagal menyimpan ke server — perubahan sementara tersimpan lokal di browser ini.');
+        }
       }
       onSave(formState);
       onClose();
@@ -969,9 +1004,9 @@ export const PengaturanCetakSertifikatModal: React.FC<PengaturanCetakSertifikatM
 
           {activeTab === 'issuer' && (
             <div className="space-y-3">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Isi kolom di bawah hanya jika ingin menimpa data otomatis dari sistem &amp; penempatan DUDI.
-              </p>
+              <div className="p-2.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/50 text-[11px] text-amber-900 dark:text-amber-200">
+                <strong>Override Opsional:</strong> Kosongkan kolom di bawah agar otomatis mengikuti slot resmi per Tahun Pelajaran di <strong>Pusat Pengaturan Hubin → Nomor Surat &amp; Sertifikat</strong>.
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 block mb-1">

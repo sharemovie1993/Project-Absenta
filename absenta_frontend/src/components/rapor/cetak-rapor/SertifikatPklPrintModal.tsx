@@ -19,6 +19,7 @@ import { toast } from 'react-hot-toast';
 import {
   PengaturanCetakSertifikatModal,
   getStoredSertifikatSettings,
+  saveStoredSertifikatSettings,
   mergeSertifikatSettings,
   type SertifikatTemplateVariant,
 } from '@/components/hubin/PengaturanCetakSertifikatModal';
@@ -693,7 +694,28 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
         { id: 'CUSTOM_LAYOUT', label: 'Desain Bebas (Editor)' },
       ]}
       selectedTemplate={effectiveSettings.templateVariant}
-      onTemplateChange={(id) => setPreviewTemplateOverride(id as SertifikatTemplateVariant)}
+      onTemplateChange={async (id) => {
+        const nextVariant = id as SertifikatTemplateVariant;
+        setPreviewTemplateOverride(nextVariant);
+        const nextSettings = { ...effectiveSettings, templateVariant: nextVariant };
+        saveStoredSertifikatSettings(nextSettings);
+        try {
+          await hubinApi.updateSettings({ sertifikatTemplateConfig: nextSettings });
+          setSettingsRevision((v) => v + 1);
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: ['hubin-sertifikat-data'] }),
+            queryClient.invalidateQueries({ queryKey: ['sertifikat-pkl-data'] }),
+            queryClient.invalidateQueries({ queryKey: ['hubin-settings-global'] }),
+          ]);
+          toast.success('Template sertifikat disimpan sebagai default sekolah.');
+        } catch (err: any) {
+          if (err?.response?.status === 403) {
+            toast('Pratinjau sementara — hanya Admin/Hubin yang dapat mengubah template default sekolah.', { icon: 'ℹ️' });
+          } else {
+            toast.error('Gagal menyimpan perubahan template ke server.');
+          }
+        }
+      }}
       extraActions={
         <div className="flex items-center gap-1.5">
           <Button

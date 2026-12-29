@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { 
   Award, 
   Printer, 
@@ -73,6 +73,7 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
   siswaPklId,
   defaultData,
 }) => {
+  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<'ALL' | 'FRONT' | 'BACK'>('ALL');
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -99,6 +100,30 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
   const updateSettings = (newSettings: SertifikatPklPrintSettings) => {
     setSettings(newSettings);
     saveStoredSertifikatSettings(newSettings);
+    queryClient.invalidateQueries({ queryKey: ['sertifikat-pkl-data'] });
+    queryClient.invalidateQueries({ queryKey: ['hubin-sertifikat-data'] });
+    queryClient.invalidateQueries({ queryKey: ['hubin-settings-global'] });
+  };
+
+  const handleQuickTemplateChange = async (nextVariant: SertifikatTemplateVariant) => {
+    const next: SertifikatPklPrintSettings = { ...settings, templateVariant: nextVariant };
+    setSettings(next);
+    saveStoredSertifikatSettings(next);
+    try {
+      await hubinApi.updateSettings({ sertifikatTemplateConfig: next });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['sertifikat-pkl-data'] }),
+        queryClient.invalidateQueries({ queryKey: ['hubin-sertifikat-data'] }),
+        queryClient.invalidateQueries({ queryKey: ['hubin-settings-global'] }),
+      ]);
+      toast.success('Template sertifikat disimpan sebagai default sekolah.');
+    } catch (err: any) {
+      if (err?.response?.status === 403) {
+        toast.info('Pratinjau sementara (hanya Admin/Hubin yang dapat mengubah template default sekolah).');
+      } else {
+        toast.warning('Gagal menyimpan template ke server.');
+      }
+    }
   };
 
   const handleQuickToggle = (key: keyof SertifikatPklPrintSettings) => {
@@ -544,7 +569,7 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
             value={settings.templateVariant}
             onChange={(e) => {
               const nextVariant = e.target.value as SertifikatTemplateVariant;
-              updateSettings({ ...settings, templateVariant: nextVariant });
+              handleQuickTemplateChange(nextVariant);
             }}
             aria-label="Pilih Varian Template Sertifikat"
             className="hidden sm:block px-2.5 py-1.5 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer"
