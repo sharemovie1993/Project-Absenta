@@ -24,6 +24,17 @@ import { Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 
+export interface DapodikFieldSyncProgress {
+  processed: number;
+  total: number;
+  successCount: number;
+  failedCount: number;
+  currentBatch: number;
+  totalBatches: number;
+  status: 'RUNNING' | 'DONE' | 'ERROR';
+  errorMessage?: string;
+}
+
 export interface DapodikFieldSyncModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -37,6 +48,7 @@ export interface DapodikFieldSyncModalProps {
   }>;
   onConfirm: (selectedFields: string[]) => void;
   isLoading?: boolean;
+  progress?: DapodikFieldSyncProgress | null;
 }
 
 type FieldCategory =
@@ -463,6 +475,7 @@ export const DapodikFieldSyncModal: React.FC<DapodikFieldSyncModalProps> = ({
   targetStudents,
   onConfirm,
   isLoading = false,
+  progress = null,
 }) => {
   // Default aman & SSOT: langsung centang 10 Butir Wajib Sampul Rapor & Buku Induk (tanpa kelas_id)
   const [selectedFields, setSelectedFields] = useState<Record<string, boolean>>(() =>
@@ -582,6 +595,93 @@ export const DapodikFieldSyncModal: React.FC<DapodikFieldSyncModalProps> = ({
         </div>
 
         {/* Modal Body */}
+        {progress ? (
+          <div className="p-6 sm:p-8 space-y-5">
+            <div className="flex flex-col items-center text-center space-y-2">
+              <div
+                className={cn(
+                  'w-12 h-12 rounded-2xl flex items-center justify-center border shadow-xs',
+                  progress.status === 'DONE'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+                    : progress.status === 'ERROR'
+                    ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800'
+                    : 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800'
+                )}
+              >
+                {progress.status === 'DONE' ? (
+                  <CheckCircle2 className="w-6 h-6" />
+                ) : progress.status === 'ERROR' ? (
+                  <AlertTriangle className="w-6 h-6" />
+                ) : (
+                  <RefreshCw className="w-6 h-6 animate-spin" />
+                )}
+              </div>
+              <h4 className="text-base font-extrabold text-slate-900 dark:text-white">
+                {progress.status === 'DONE'
+                  ? 'Pembaruan Data Dapodik Selesai!'
+                  : progress.status === 'ERROR'
+                  ? 'Sinkronisasi Terhenti Sebagian'
+                  : 'Sedang Memperbarui Data Siswa...'}
+              </h4>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md">
+                {progress.status === 'DONE'
+                  ? `Seluruh ${progress.total} siswa telah diproses (${activeFieldKeys.length} kolom terpilih).`
+                  : progress.status === 'ERROR'
+                  ? progress.errorMessage || 'Terjadi kendala pada sebagian batch sinkronisasi.'
+                  : `Memproses batch ${progress.currentBatch} dari ${progress.totalBatches}. Mohon jangan tutup halaman ini.`}
+              </p>
+            </div>
+
+            {/* Progress Bar Real-Time */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span className="text-slate-700 dark:text-slate-200 tabular-nums">
+                  {progress.processed} / {progress.total} Siswa
+                </span>
+                <span className="text-indigo-600 dark:text-indigo-400 font-mono tabular-nums">
+                  {progress.total > 0 ? Math.min(100, Math.round((progress.processed / progress.total) * 100)) : 0}%
+                </span>
+              </div>
+              <div className="h-3 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden border border-slate-200/70 dark:border-slate-700">
+                <div
+                  className={cn(
+                    'h-full rounded-full transition-all duration-300 ease-out',
+                    progress.status === 'DONE'
+                      ? 'bg-emerald-500'
+                      : progress.status === 'ERROR'
+                      ? 'bg-rose-500'
+                      : 'bg-indigo-600'
+                  )}
+                  style={{
+                    width: `${progress.total > 0 ? Math.min(100, Math.round((progress.processed / progress.total) * 100)) : 0}%`,
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* 3 KPI Counters */}
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-800/50 text-center">
+                <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 block">Berhasil</span>
+                <span className="text-lg font-black text-emerald-800 dark:text-emerald-200 tabular-nums">
+                  {progress.successCount}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/60 dark:border-rose-800/50 text-center">
+                <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300 block">Gagal</span>
+                <span className="text-lg font-black text-rose-800 dark:text-rose-200 tabular-nums">
+                  {progress.failedCount}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700 text-center">
+                <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block">Sisa</span>
+                <span className="text-lg font-black text-slate-800 dark:text-slate-100 tabular-nums">
+                  {Math.max(0, progress.total - progress.processed)}
+                </span>
+              </div>
+            </div>
+          </div>
+        ) : (
         <div className="p-5 overflow-y-auto space-y-4">
           {/* Quick Preset Buttons */}
           <div className="space-y-2 p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800">
@@ -890,13 +990,23 @@ export const DapodikFieldSyncModal: React.FC<DapodikFieldSyncModalProps> = ({
             </div>
           </div>
         </div>
+        )}
 
         {/* Modal Footer */}
         <div className="px-5 py-3.5 border-t border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-slate-50/70 dark:bg-slate-800/40 shrink-0">
           <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 min-w-0">
             <Info className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
             <span className="truncate">
-              {activeFieldKeys.length === 0 ? (
+              {progress ? (
+                progress.status === 'RUNNING' ? (
+                  <span>Sinkronisasi per batch 50 siswa sedang berjalan...</span>
+                ) : (
+                  <span>
+                    Selesai: <strong>{progress.successCount} berhasil</strong>
+                    {progress.failedCount > 0 ? `, ${progress.failedCount} gagal` : ''}.
+                  </span>
+                )
+              ) : activeFieldKeys.length === 0 ? (
                 <span className="text-rose-500 font-bold">Pilih minimal 1 kolom data</span>
               ) : (
                 <span>
@@ -909,20 +1019,35 @@ export const DapodikFieldSyncModal: React.FC<DapodikFieldSyncModalProps> = ({
           </div>
 
           <div className="flex items-center justify-end gap-2 shrink-0">
-            <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={isLoading}>
-              Batal
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              onClick={handleSubmit}
-              disabled={isLoading || activeFieldKeys.length === 0}
-              className="gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold"
-            >
-              <RefreshCw className={cn('w-3.5 h-3.5', isLoading && 'animate-spin')} />
-              <span>{isLoading ? 'Memperbarui...' : `Perbarui ${targetStudents.length} Siswa`}</span>
-            </Button>
+            {progress ? (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={onClose}
+                disabled={progress.status === 'RUNNING'}
+                className="gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold"
+              >
+                <span>{progress.status === 'RUNNING' ? 'Memproses...' : 'Selesai & Tutup'}</span>
+              </Button>
+            ) : (
+              <>
+                <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={isLoading}>
+                  Batal
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={handleSubmit}
+                  disabled={isLoading || activeFieldKeys.length === 0}
+                  className="gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold"
+                >
+                  <RefreshCw className={cn('w-3.5 h-3.5', isLoading && 'animate-spin')} />
+                  <span>{isLoading ? 'Memperbarui...' : `Perbarui ${targetStudents.length} Siswa`}</span>
+                </Button>
+              </>
+            )}
           </div>
         </div>
       </div>

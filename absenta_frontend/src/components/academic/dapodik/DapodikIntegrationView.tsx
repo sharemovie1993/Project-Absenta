@@ -46,7 +46,7 @@ import { DapodikCriteriaModal } from './DapodikCriteriaModal';
 import { DapodikRombelMappingModal } from './DapodikRombelMappingModal';
 import { DapodikToolsModal, type DapodikToolKey } from './DapodikToolsModal';
 import { DapodikLppdUsiaModal } from './DapodikLppdUsiaModal';
-import { DapodikFieldSyncModal } from './DapodikFieldSyncModal';
+import { DapodikFieldSyncModal, type DapodikFieldSyncProgress } from './DapodikFieldSyncModal';
 const DapodikGtkSyncPanel = React.lazy(() =>
   import('./DapodikGtkSyncPanel').then((m) => ({ default: m.DapodikGtkSyncPanel }))
 );
@@ -102,6 +102,7 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
   // Granular Field Sync State (Pilih Kolom Pembaruan Data dari Dapodik)
   const [isFieldSyncModalOpen, setIsFieldSyncModalOpen] = useState(false);
   const [fieldSyncTargetStudents, setFieldSyncTargetStudents] = useState<ReconciledStudent[]>([]);
+  const [fieldSyncProgress, setFieldSyncProgress] = useState<DapodikFieldSyncProgress | null>(null);
 
   // Mutasi / Keluar State (Terintegrasi Langsung dengan Modul Data Siswa Absenta)
   const [isMutasiModalOpen, setIsMutasiModalOpen] = useState(false);
@@ -663,7 +664,7 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
     setIsFieldSyncModalOpen(true);
   };
 
-  const handleExecuteFieldSync = (selectedFields: string[]) => {
+  const handleExecuteFieldSync = async (selectedFields: string[]) => {
     if (!fieldSyncTargetStudents || fieldSyncTargetStudents.length === 0) {
       toast.warning('Tidak ada siswa yang dipilih.');
       return;
@@ -739,13 +740,75 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
       return;
     }
 
-    setIsFieldSyncModalOpen(false);
-    toast.info(`Memproses sinkronisasi data Dapodik untuk ${targets.length} siswa...`);
-    syncMutation.mutate({
-      action: 'UPDATE_SELECTED',
-      fields_to_update: selectedFields,
-      students: targets,
+    const BATCH_SIZE = 50;
+    const totalBatches = Math.ceil(targets.length / BATCH_SIZE);
+    let processed = 0;
+    let successCount = 0;
+    let failedCount = 0;
+    let lastError = '';
+
+    setFieldSyncProgress({
+      processed: 0,
+      total: targets.length,
+      successCount: 0,
+      failedCount: 0,
+      currentBatch: 1,
+      totalBatches,
+      status: 'RUNNING',
     });
+
+    for (let i = 0; i < totalBatches; i++) {
+      const batch = targets.slice(i * BATCH_SIZE, (i + 1) * BATCH_SIZE);
+      setFieldSyncProgress((prev) =>
+        prev ? { ...prev, currentBatch: i + 1 } : prev
+      );
+      try {
+        const res = await syncDapodikStudents({
+          action: 'UPDATE_SELECTED',
+          fields_to_update: selectedFields,
+          students: batch,
+        });
+        const updatedInBatch =
+          typeof (res as any)?.data?.updated === 'number'
+            ? (res as any).data.updated
+            : batch.length;
+        const failedInBatch = Math.max(0, batch.length - updatedInBatch);
+        successCount += updatedInBatch;
+        failedCount += failedInBatch;
+      } catch (err: any) {
+        failedCount += batch.length;
+        lastError = err?.response?.data?.message || err?.message || 'Gagal memproses batch';
+      }
+      processed += batch.length;
+      setFieldSyncProgress({
+        processed,
+        total: targets.length,
+        successCount,
+        failedCount,
+        currentBatch: i + 1,
+        totalBatches,
+        status: processed >= targets.length ? (failedCount > 0 && successCount === 0 ? 'ERROR' : 'DONE') : 'RUNNING',
+        errorMessage: lastError || undefined,
+      });
+    }
+
+    setSelectedStudentIds(new Set());
+    queryClient.invalidateQueries({ queryKey: ['dapodik-student-comparison'] });
+    queryClient.invalidateQueries({ queryKey: ['siswa'] });
+    queryClient.invalidateQueries({ queryKey: ['students'] });
+    queryClient.invalidateQueries({ queryKey: ['siswa-detail'] });
+    queryClient.invalidateQueries({ queryKey: ['siswa-profile'] });
+    queryClient.invalidateQueries({ queryKey: ['buku-induk'] });
+    queryClient.invalidateQueries({ queryKey: ['rapor'] });
+    queryClient.invalidateQueries({ queryKey: ['walas'] });
+    queryClient.invalidateQueries({ queryKey: ['academic'] });
+    refetchComparison();
+
+    if (successCount > 0) {
+      toast.success(`Berhasil memperbarui ${successCount} dari ${targets.length} siswa dari Dapodik.`);
+    } else if (lastError) {
+      toast.error(lastError);
+    }
   };
 
   const handleBulkImport = () => {
@@ -2470,10 +2533,15 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
       {/* Modal Granular Kolom Dapodik Sync */}
       <DapodikFieldSyncModal
         isOpen={isFieldSyncModalOpen}
-        onClose={() => setIsFieldSyncModalOpen(false)}
+        onClose={() => {
+          if (fieldSyncProgress?.status === 'RUNNING') return;
+          setIsFieldSyncModalOpen(false);
+          setFieldSyncProgress(null);
+        }}
         targetStudents={fieldSyncTargetStudents}
         onConfirm={handleExecuteFieldSync}
-        isLoading={syncMutation.isPending}
+        isLoading={syncMutation.isPending || fieldSyncProgress?.status === 'RUNNING'}
+        progress={fieldSyncProgress}
       />
     </div>
   );
