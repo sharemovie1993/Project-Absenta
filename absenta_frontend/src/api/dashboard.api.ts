@@ -263,6 +263,7 @@ export interface GlobalActionPic {
   name: string;
   unit?: string | null;
   phone?: string | null;
+  foto?: string | null;
   userId?: string | null;
   extraCount?: number;
 }

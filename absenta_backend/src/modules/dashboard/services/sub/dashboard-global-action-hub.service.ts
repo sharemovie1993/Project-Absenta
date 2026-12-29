@@ -13,6 +13,7 @@ export interface GlobalActionPic {
   name: string;
   unit?: string | null;
   phone?: string | null;
+  foto?: string | null;
   userId?: string | null;
   extraCount?: number;
 }
@@ -79,8 +80,8 @@ const GLOBAL_HARD_TTL_SEC = 15 * 60; // 15 menit snapshot Redis lintas worker PM
 const SCAN_LOCK_TTL_SEC = 180;
 const SCAN_CONCURRENCY = 12;
 
-const getRedisCacheKey = (tenantId: string) => `global_action_hub:v1:${tenantId}`;
-const getRedisLockKey = (tenantId: string) => `global_action_hub:lock:${tenantId}`;
+const getRedisCacheKey = (tenantId: string) => `global_action_hub:v2:${tenantId}`;
+const getRedisLockKey = (tenantId: string) => `global_action_hub:lock:v2:${tenantId}`;
 
 export function clearGlobalActionHubCache(tenantId?: string): void {
   if (!tenantId) {
@@ -317,6 +318,7 @@ export class DashboardGlobalActionHubService {
             id: true,
             nama_guru: true,
             no_hp: true,
+            foto: true,
           },
         },
       },
@@ -408,7 +410,7 @@ export class DashboardGlobalActionHubService {
    */
   private async scanAllUsersViaSsotActionHub(
     tenantId: string,
-    users: Array<{ id: string; full_name: string; no_hp: string | null; Guru: { id: string; nama_guru: string; no_hp: string | null } | null }>
+    users: Array<{ id: string; full_name: string; no_hp: string | null; Guru: { id: string; nama_guru: string; no_hp: string | null; foto: string | null } | null }>
   ): Promise<GlobalActionTaskItem[]> {
     const dedupMap = new Map<
       string,
@@ -416,7 +418,7 @@ export class DashboardGlobalActionHubService {
         item: UnifiedActionItem;
         roleKey: string;
         roleLabel: string;
-        pics: Array<{ name: string; phone: string | null; userId: string }>;
+        pics: Array<{ name: string; phone: string | null; foto: string | null; userId: string }>;
       }
     >();
 
@@ -434,6 +436,7 @@ export class DashboardGlobalActionHubService {
         const { user, actions } = r.value;
         const picName = user.Guru?.nama_guru || user.full_name || 'PTK';
         const picPhone = sanitizePhoneForWa(user.Guru?.no_hp || user.no_hp);
+        const picFoto = user.Guru?.foto || null;
 
         for (const action of actions) {
           const roleKey = String(action.roleGroup?.key || action.division || 'LAINNYA').toUpperCase();
@@ -443,14 +446,14 @@ export class DashboardGlobalActionHubService {
           const existing = dedupMap.get(dedupKey);
           if (existing) {
             if (!existing.pics.some((p) => p.userId === user.id)) {
-              existing.pics.push({ name: picName, phone: picPhone, userId: user.id });
+              existing.pics.push({ name: picName, phone: picPhone, foto: picFoto, userId: user.id });
             }
           } else {
             dedupMap.set(dedupKey, {
               item: action,
               roleKey,
               roleLabel: meta.label,
-              pics: [{ name: picName, phone: picPhone, userId: user.id }],
+              pics: [{ name: picName, phone: picPhone, foto: picFoto, userId: user.id }],
             });
           }
         }
@@ -481,6 +484,7 @@ export class DashboardGlobalActionHubService {
               name: primaryPic.name,
               unit: roleLabel,
               phone: primaryPic.phone,
+              foto: primaryPic.foto,
               userId: primaryPic.userId,
               extraCount,
             }

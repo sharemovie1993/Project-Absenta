@@ -24,6 +24,7 @@ import {
   type GlobalActionUrgency,
 } from '@/api/dashboard.api';
 import { HubCard } from '@/components/ui/hub';
+import { PersonPhoto } from '@/components/ui/PersonPhoto';
 import { cn } from '@/lib/utils';
 
 interface GlobalActionHubControlTowerProps {
@@ -473,106 +474,121 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
               const completed = isTaskCompleted(task);
               const subtitleClean = cleanSubtitle(task.subtitle);
               const btnLabel = cleanActionLabel(task.actionLabel);
+              const picName = task.pic?.name || task.roleLabel;
 
               return (
                 <div
                   key={task.id}
                   className={cn(
-                    'px-3 py-2.5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2.5',
+                    'flex items-stretch hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors',
                     completed && 'opacity-70'
                   )}
                 >
-                  {/* Kolom Kiri: Indikator + Judul + PIC + 1-baris deskripsi */}
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span
-                        className={cn(
-                          'w-2 h-2 rounded-full shrink-0',
-                          completed ? 'bg-emerald-500' : URGENCY_DOT[task.urgency]
-                        )}
-                      />
-                      <h4 className="text-xs font-extrabold text-slate-900 dark:text-white leading-snug truncate max-w-full sm:max-w-[360px]">
-                        {task.title}
-                      </h4>
-                      {selectedRole === 'ALL' && (
-                        <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
-                          {task.roleLabel}
-                        </span>
-                      )}
-                      <span
-                        className={cn(
-                          'px-1.5 py-0.2 rounded text-[10px] font-bold border shrink-0 tabular-nums',
-                          completed
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
-                            : URGENCY_BADGE[task.urgency]
-                        )}
-                      >
-                        {task.countLabel}
-                      </span>
-                      {task.pic && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 truncate">
-                          <UserCheck size={11} className="text-indigo-500 shrink-0" />
-                          <span className="truncate">
-                            {task.pic.name}
-                            {task.pic.extraCount ? ` (+${task.pic.extraCount})` : ''}
+                  {/* Paling Kiri: PersonPhoto Merged Penuh Atas-ke-Bawah */}
+                  <PersonPhoto
+                    name={picName}
+                    foto={task.pic?.foto}
+                    variant="portrait"
+                    size="sm"
+                    className="w-14 sm:w-16 !h-auto min-h-[68px] self-stretch rounded-none border-0 border-r border-slate-200/80 dark:border-slate-800 shrink-0"
+                  />
+
+                  {/* Konten Utama Fokus PIC + Aksi Kanan */}
+                  <div className="flex-1 min-w-0 px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      {/* Baris 1: Fokus Utama -> NAMA PIC + Badge Urgensi & Jabatan */}
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          className={cn(
+                            'w-2 h-2 rounded-full shrink-0',
+                            completed ? 'bg-emerald-500' : URGENCY_DOT[task.urgency]
+                          )}
+                        />
+                        <h4 className="text-[13px] font-black text-slate-900 dark:text-white leading-tight truncate max-w-full sm:max-w-[320px]">
+                          {picName}
+                          {task.pic?.extraCount ? (
+                            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 ml-1">
+                              (+{task.pic.extraCount})
+                            </span>
+                          ) : null}
+                        </h4>
+                        {selectedRole === 'ALL' && (
+                          <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+                            {task.roleLabel}
                           </span>
-                        </span>
-                      )}
-                    </div>
-
-                    <p
-                      className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 pl-3.5"
-                      title={subtitleClean}
-                    >
-                      {subtitleClean}
-                    </p>
-                  </div>
-
-                  {/* Kolom Kanan: Progress Mini Inline + Tombol Aksi */}
-                  <div className="flex items-center gap-2 shrink-0 self-end sm:self-center pl-3.5 sm:pl-0">
-                    {task.progress && (
-                      <div className="hidden md:flex items-center gap-1.5 w-28" title={task.progress.label}>
-                        <div className="flex-1 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                          <div
-                            className={cn(
-                              'h-full rounded-full',
-                              completed
-                                ? 'bg-emerald-500'
-                                : task.progress.variant === 'rose'
-                                ? 'bg-rose-500'
-                                : task.progress.variant === 'amber'
-                                ? 'bg-amber-500'
-                                : 'bg-indigo-500'
-                            )}
-                            style={{ width: `${Math.min(100, Math.max(0, task.progress.percent))}%` }}
-                          />
-                        </div>
-                        <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 w-8 text-right tabular-nums">
-                          {task.progress.percent}%
+                        )}
+                        <span
+                          className={cn(
+                            'px-1.5 py-0.2 rounded text-[10px] font-bold border shrink-0 tabular-nums',
+                            completed
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
+                              : URGENCY_BADGE[task.urgency]
+                          )}
+                        >
+                          {task.countLabel}
                         </span>
                       </div>
-                    )}
 
-                    {!completed && task.pic?.phone && (
+                      {/* Baris 2: Judul Tugas */}
+                      <div className="text-xs font-bold text-slate-700 dark:text-slate-200 leading-snug truncate">
+                        {task.title}
+                      </div>
+
+                      {/* Baris 3: Detail Ringkas 1 Baris */}
+                      <p
+                        className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1"
+                        title={subtitleClean}
+                      >
+                        {subtitleClean}
+                      </p>
+                    </div>
+
+                    {/* Kolom Kanan: Progress Mini Inline + Tombol Aksi */}
+                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                      {task.progress && (
+                        <div className="hidden md:flex items-center gap-1.5 w-28" title={task.progress.label}>
+                          <div className="flex-1 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                            <div
+                              className={cn(
+                                'h-full rounded-full',
+                                completed
+                                  ? 'bg-emerald-500'
+                                  : task.progress.variant === 'rose'
+                                  ? 'bg-rose-500'
+                                  : task.progress.variant === 'amber'
+                                  ? 'bg-amber-500'
+                                  : 'bg-indigo-500'
+                              )}
+                              style={{ width: `${Math.min(100, Math.max(0, task.progress.percent))}%` }}
+                            />
+                          </div>
+                          <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 w-8 text-right tabular-nums">
+                            {task.progress.percent}%
+                          </span>
+                        </div>
+                      )}
+
+                      {!completed && task.pic?.phone && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemindWa(task.pic!.phone!, task.waMessage)}
+                          title={`Ingatkan ${picName} via WhatsApp`}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 transition-colors cursor-pointer"
+                        >
+                          <MessageCircle size={11} />
+                          <span>WA</span>
+                        </button>
+                      )}
+
                       <button
                         type="button"
-                        onClick={() => handleRemindWa(task.pic!.phone!, task.waMessage)}
-                        title={`Ingatkan ${task.pic.name} via WhatsApp`}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 transition-colors cursor-pointer"
+                        onClick={() => navigate(task.targetPath)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 transition-colors cursor-pointer"
                       >
-                        <MessageCircle size={11} />
-                        <span>WA</span>
+                        <span>{btnLabel}</span>
+                        <ArrowRight size={11} />
                       </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => navigate(task.targetPath)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 transition-colors cursor-pointer"
-                    >
-                      <span>{btnLabel}</span>
-                      <ArrowRight size={11} />
-                    </button>
+                    </div>
                   </div>
                 </div>
               );
