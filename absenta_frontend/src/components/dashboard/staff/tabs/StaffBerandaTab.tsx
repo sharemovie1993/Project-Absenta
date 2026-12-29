@@ -21,6 +21,7 @@ import {
   Trophy,
   Eye,
   MapPin,
+  MessageCircle,
   Lock,
   LayoutDashboard,
   Calendar,
@@ -754,6 +755,20 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
         onClick: () => setIsScanSosialisasiOpen(true),
       }
     ] : []),
+    {
+      id: 'denah_sekolah',
+      label: 'Denah Sekolah',
+      icon: MapPin,
+      iconColorClass: 'text-teal-600 dark:text-teal-400',
+      onClick: () => navigate('/dashboard?tab=informasi_umum&subtab=denah'),
+    },
+    {
+      id: 'kotak_saran',
+      label: 'Kotak Saran',
+      icon: MessageCircle,
+      iconColorClass: 'text-indigo-600 dark:text-indigo-400',
+      onClick: () => navigate('/dashboard?tab=informasi_umum&subtab=kotak_saran'),
+    },
     {
       id: 'leaderboard',
       label: 'Klasemen Guru',

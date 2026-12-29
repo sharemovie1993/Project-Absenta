@@ -17,6 +17,7 @@ import {
   CheckSquare,
   PiggyBank,
   MessageSquare,
+  MapPin,
   ClipboardCheck,
   Scale
 } from 'lucide-react';
@@ -317,10 +318,17 @@ export function useBottomNavTabs(): UseBottomNavTabsReturn {
         // 4. Center FAB (Elevated Notch): Menu Aksi Cepat & Seluruh Jabatan
         const portalExtraChildren: MobileBottomSubItem[] = [
           {
+            id: 'denah_sekolah',
+            label: 'Denah Sekolah',
+            icon: MapPin,
+            targetPath: '/dashboard?tab=informasi_umum&subtab=denah',
+            color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400',
+          },
+          {
             id: 'kotak_saran',
             label: 'Kotak Saran',
             icon: MessageSquare,
-            targetPath: '/dashboard?tab=kotak_saran',
+            targetPath: '/dashboard?tab=informasi_umum&subtab=kotak_saran',
             color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400',
           },
           ...(isAdmin || isAdminRole || isKepsek

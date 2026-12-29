@@ -448,6 +448,8 @@ export const UnifiedStaffDashboard: React.FC = () => {
       ? 'binaan'
       : rawRequestedTab === 'jadwal' || rawRequestedTab === 'action_hub' || rawRequestedTab === 'rekap_mapel'
       ? 'ringkasan'
+      : rawRequestedTab === 'kotak_saran' || rawRequestedTab === 'denah'
+      ? 'informasi_umum'
       : rawRequestedTab;
   const activeTab = requestedTab || defaultTabId;
 
@@ -459,6 +461,10 @@ export const UnifiedStaffDashboard: React.FC = () => {
       setSearchParams({ tab: 'ringkasan', subtab: 'tugas' }, { replace: true });
     } else if (rawRequestedTab === 'rekap_mapel') {
       setSearchParams({ tab: 'ringkasan', subtab: 'rekap' }, { replace: true });
+    } else if (rawRequestedTab === 'kotak_saran') {
+      setSearchParams({ tab: 'informasi_umum', subtab: 'kotak_saran' }, { replace: true });
+    } else if (rawRequestedTab === 'denah') {
+      setSearchParams({ tab: 'informasi_umum', subtab: 'denah' }, { replace: true });
     }
   }, [rawRequestedTab, setSearchParams]);
 
@@ -1169,22 +1175,13 @@ export const UnifiedStaffDashboard: React.FC = () => {
       });
     }
 
-    // 1.2 Informasi Umum (Public-to-Staff untuk SEMUA role: Guru, Staf TU, & Manajemen tanpa filter)
+    // 1.2 Informasi Umum (Hub Internal Sekolah: Pengumuman, Denah Sekolah, & Kotak Saran)
     generalTabs.push({
       id: 'informasi_umum',
       label: 'Informasi',
-      fullLabel: 'Informasi Umum Sekolah',
+      fullLabel: 'Informasi Internal, Denah & Kotak Saran',
       group: 'general',
       icon: Globe,
-    });
-
-    // 1.3 Kotak Saran Digital PKKS (terbuka untuk seluruh staf & pengelola)
-    generalTabs.push({
-      id: 'kotak_saran',
-      label: 'Saran',
-      fullLabel: 'Kotak Saran & Aspirasi',
-      group: 'general',
-      icon: MessageCircle,
     });
 
     // 3. Wali Kelas (Khusus Guru Wali Kelas Rombel Binaan)
@@ -1415,15 +1412,6 @@ export const UnifiedStaffDashboard: React.FC = () => {
         icon: isPureGerbangStaff ? ShieldCheck : ClipboardList,
       });
     }
-
-    // 11b. Denah Sekolah & Pembagian Rapor (Universal untuk seluruh Guru & Staf)
-    generalTabs.push({
-      id: 'denah',
-      label: 'Denah',
-      fullLabel: 'Denah Sekolah & Pembagian Rapor',
-      group: 'general',
-      icon: MapPin,
-    });
 
     // 12. Profil Pengguna / Guru / Staf
     generalTabs.push({
@@ -1857,33 +1845,69 @@ export const UnifiedStaffDashboard: React.FC = () => {
             </div>
           </div>
 
-          {/* Right Action: Sesuai Role Pengguna */}
-          {(isWaliKelas || isPetugasKelas) && (
+          {/* Right Quick Actions: Denah, Kotak Saran & Presensi Kegiatan */}
+          <div className="flex items-center gap-2 flex-wrap shrink-0 self-start sm:self-auto">
             <button
               type="button"
               onClick={() => {
-                if (isWaliKelas) {
-                  useMobileSubtabSidebarStore.getState().close();
-                  setSearchParams({ tab: 'binaan', subtab: 'kegiatan' }, { replace: true });
-                } else {
-                  navigate('/attendance/ops?tab=sesi&subtab=kegiatan');
-                }
+                useMobileSubtabSidebarStore.getState().close();
+                setSearchParams({ tab: 'informasi_umum', subtab: 'denah' }, { replace: true });
               }}
-              className="group relative px-4 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-600 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white font-black text-xs flex items-center gap-2.5 shrink-0 self-start sm:self-auto shadow-md shadow-amber-950/30 border border-amber-300/30 transition-all duration-200 active:scale-95 cursor-pointer"
+              title="Buka Denah Sekolah & Pembagian Rapor"
+              className={cn(
+                "px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border backdrop-blur-md transition-all cursor-pointer active:scale-95",
+                activeTab === 'informasi_umum' && searchParams.get('subtab') === 'denah'
+                  ? "bg-white text-slate-900 border-white shadow-sm"
+                  : "bg-white/10 hover:bg-white/20 text-white border-white/20"
+              )}
             >
-              <div className="p-1.5 rounded-xl bg-white/20 backdrop-blur-md border border-white/20 group-hover:scale-110 transition-transform">
-                <Flag className="w-4 h-4 text-white" />
-              </div>
-              <div className="text-left">
-                <span className="text-[9px] font-black text-amber-100 uppercase tracking-wider block">
-                  PRESENSI KEGIATAN
-                </span>
-                <span className="text-xs font-black text-white tracking-tight group-hover:underline">
-                  Apel, Upacara &amp; Pembiasaan ➔
-                </span>
-              </div>
+              <MapPin className="w-3.5 h-3.5 shrink-0" />
+              <span>Denah</span>
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => {
+                useMobileSubtabSidebarStore.getState().close();
+                setSearchParams({ tab: 'informasi_umum', subtab: 'kotak_saran' }, { replace: true });
+              }}
+              title="Buka Kotak Saran & Aspirasi Internal"
+              className={cn(
+                "px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border backdrop-blur-md transition-all cursor-pointer active:scale-95",
+                activeTab === 'informasi_umum' && searchParams.get('subtab') === 'kotak_saran'
+                  ? "bg-white text-slate-900 border-white shadow-sm"
+                  : "bg-white/10 hover:bg-white/20 text-white border-white/20"
+              )}
+            >
+              <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>Saran</span>
+            </button>
+            {(isWaliKelas || isPetugasKelas) && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (isWaliKelas) {
+                    useMobileSubtabSidebarStore.getState().close();
+                    setSearchParams({ tab: 'binaan', subtab: 'kegiatan' }, { replace: true });
+                  } else {
+                    navigate('/attendance/ops?tab=sesi&subtab=kegiatan');
+                  }
+                }}
+                className="group relative px-4 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-600 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white font-black text-xs flex items-center gap-2.5 shrink-0 shadow-md shadow-amber-950/30 border border-amber-300/30 transition-all duration-200 active:scale-95 cursor-pointer"
+              >
+                <div className="p-1.5 rounded-xl bg-white/20 backdrop-blur-md border border-white/20 group-hover:scale-110 transition-transform">
+                  <Flag className="w-4 h-4 text-white" />
+                </div>
+                <div className="text-left">
+                  <span className="text-[9px] font-black text-amber-100 uppercase tracking-wider block">
+                    PRESENSI KEGIATAN
+                  </span>
+                  <span className="text-xs font-black text-white tracking-tight group-hover:underline">
+                    Apel, Upacara &amp; Pembiasaan ➔
+                  </span>
+                </div>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Tab Navigation Row Inset (Desktop) dengan Tombol Geser Kiri / Kanan */}
@@ -2080,7 +2104,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
       {/* TAB CONTENT AREA (Keep-Alive Lazy-Mount Engine: 0ms Switch)       */}
       {/* ────────────────────────────────────────────────────────────────── */}
       <div className="w-full min-w-0">
-        {/* 🌐 TAB INFORMASI UMUM (TERBUKA UNTUK SEMUA ROLE TANPA FILTER) */}
+        {/* 🌐 TAB INFORMASI UMUM (HUB INTERNAL: PENGUMUMAN, DENAH SEKOLAH, & KOTAK SARAN) */}
         {visitedTabs.has('informasi_umum') && (
           <div
             key="tab-informasi_umum"
@@ -2089,19 +2113,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
             className={cn("w-full min-w-0", activeTab === 'informasi_umum' ? "block" : "hidden")}
           >
             <Suspense fallback={<div className="py-20 flex justify-center"><Loader /></div>}>
-              <InformasiUmumDashboardTab />
-            </Suspense>
-          </div>
-        )}
-        {visitedTabs.has('kotak_saran') && (
-          <div
-            key="tab-kotak_saran"
-            role="tabpanel"
-            aria-hidden={activeTab !== 'kotak_saran'}
-            className={cn("w-full min-w-0", activeTab === 'kotak_saran' ? "block" : "hidden")}
-          >
-            <Suspense fallback={<div className="py-20 flex justify-center"><Loader /></div>}>
-              <KotakSaranView hideLayout />
+              <InformasiUmumDashboardTab highlightKelasNama={waliKelasNama || undefined} />
             </Suspense>
           </div>
         )}
@@ -2719,29 +2731,6 @@ export const UnifiedStaffDashboard: React.FC = () => {
               />
             </Suspense>
           </div>
-          </EcosystemProvider>
-        )}
-
-        {/* 🗺️ TAB DENAH SEKOLAH & PEMBAGIAN RAPOR */}
-        {visitedTabs.has('denah') && (
-          <EcosystemProvider ecosystem='portal' as={React.Fragment}>
-            <div
-              key="tab-denah"
-              role="tabpanel"
-              aria-hidden={activeTab !== 'denah'}
-              className={cn("w-full min-w-0", activeTab === 'denah' ? "block" : "hidden")}
-            >
-              <Suspense fallback={<div className="py-12 flex justify-center"><Loader /></div>}>
-                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-xs h-[68vh] min-h-[460px] max-h-[780px]">
-                  <DenahSpasialView
-                    hideLayout={true}
-                    readOnly={true}
-                    highlightKelasNama={waliKelasNama || undefined}
-                    eventName="Denah Sekolah & Pembagian Rapor"
-                  />
-                </div>
-              </Suspense>
-            </div>
           </EcosystemProvider>
         )}
 

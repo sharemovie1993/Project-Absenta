@@ -1,4 +1,5 @@
-import React, { useState, useMemo, lazy, Suspense } from 'react';
+import React, { useState, useMemo, useEffect, lazy, Suspense } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Globe,
@@ -21,6 +22,8 @@ import {
   Activity,
   Leaf,
   Trophy,
+  MapPin,
+  MessageCircle,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { dashboardHolisticApi } from '@/api/dashboard-holistic.api';
@@ -67,6 +70,16 @@ const KaihMonitoringView = lazy(() =>
     default: m.KaihMonitoringView,
   }))
 );
+const DenahSpasialView = lazy(() =>
+  import('@/components/spasial/DenahSpasialView').then((m) => ({
+    default: m.DenahSpasialView,
+  }))
+);
+const KotakSaranView = lazy(() =>
+  import('@/components/saran/KotakSaranView').then((m) => ({
+    default: m.KotakSaranView,
+  }))
+);
 
 type InfoSection =
   | 'holistic'
@@ -79,13 +92,55 @@ type InfoSection =
   | 'kinerja'
   | 'operasional'
   | 'struktur'
-  | 'bkk';
+  | 'bkk'
+  | 'denah'
+  | 'kotak_saran';
 
-export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
+const VALID_INFO_SECTIONS: ReadonlySet<InfoSection> = new Set<InfoSection>([
+  'holistic',
+  'live_kbm',
+  'rapor',
+  'prestasi',
+  'ketarunaan',
+  'kaih',
+  'ekologi',
+  'kinerja',
+  'operasional',
+  'struktur',
+  'bkk',
+  'denah',
+  'kotak_saran',
+]);
+
+interface InformasiUmumDashboardTabProps {
+  highlightKelasNama?: string;
+}
+
+export const InformasiUmumDashboardTab: React.FC<InformasiUmumDashboardTabProps> = React.memo(({
+  highlightKelasNama,
+}) => {
   const { jenjang } = useJenjang();
   const isSmk = ['SMK', 'MAK'].includes(String(jenjang || '').toUpperCase());
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [section, setSection] = useState<InfoSection>('holistic');
+  const urlSubtab = searchParams.get('subtab') as InfoSection | null;
+  const [section, setSection] = useState<InfoSection>(() =>
+    urlSubtab && VALID_INFO_SECTIONS.has(urlSubtab) ? urlSubtab : 'holistic'
+  );
+
+  // Sinkronkan sub-tab dari URL (?tab=informasi_umum&subtab=denah | kotak_saran | ...)
+  useEffect(() => {
+    if (urlSubtab && VALID_INFO_SECTIONS.has(urlSubtab) && urlSubtab !== section) {
+      setSection(urlSubtab);
+    }
+  }, [urlSubtab, section]);
+
+  const handleSelectSection = (nextSection: InfoSection) => {
+    setSection(nextSection);
+    if (searchParams.get('tab') === 'informasi_umum') {
+      setSearchParams({ tab: 'informasi_umum', subtab: nextSection }, { replace: true });
+    }
+  };
   const [raporSubView, setRaporSubView] = useState<'readiness' | 'input' | 'eskul'>('readiness');
   const [searchQuery, setSearchQuery] = useState('');
   const [opsScope, setOpsScope] = useState<'1_minggu' | '1_bulan' | '1_semester' | '1_tahun'>('1_bulan');
@@ -184,6 +239,8 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
     { id: 'kinerja', label: 'Kinerja Guru', icon: Award },
     { id: 'operasional', label: 'Agenda, Piket & Hadir', icon: Calendar },
     { id: 'struktur', label: 'Struktur Sekolah', icon: Network },
+    { id: 'denah', label: 'Denah Sekolah', icon: MapPin },
+    { id: 'kotak_saran', label: 'Kotak Saran', icon: MessageCircle },
     ...(isSmk ? [{ id: 'bkk' as InfoSection, label: 'BKK & Alumni', icon: Briefcase }] : []),
   ];
 
@@ -222,7 +279,7 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setSection(item.id)}
+                onClick={() => handleSelectSection(item.id)}
                 className={cn(
                   'shrink-0 lg:w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left',
                   active
@@ -267,6 +324,25 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
         {section === 'kaih' && (
           <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
             <KaihMonitoringView isEmbedded={true} readOnly={true} />
+          </Suspense>
+        )}
+
+        {section === 'denah' && (
+          <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-xs h-[68vh] min-h-[460px] max-h-[780px]">
+              <DenahSpasialView
+                hideLayout={true}
+                readOnly={true}
+                highlightKelasNama={highlightKelasNama || undefined}
+                eventName="Denah Sekolah & Pembagian Rapor"
+              />
+            </div>
+          </Suspense>
+        )}
+
+        {section === 'kotak_saran' && (
+          <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
+            <KotakSaranView hideLayout />
           </Suspense>
         )}
 
