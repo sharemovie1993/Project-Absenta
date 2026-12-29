@@ -59,6 +59,12 @@ export interface KelasResponse {
   _count?: {
     Siswa: number;
   };
+  gender_counts?: {
+    laki_laki: number;
+    perempuan: number;
+    lainnya: number;
+    total: number;
+  };
 }
 
 export interface PaginationParams {
@@ -100,7 +106,46 @@ const JURUSAN_CLASS_INCLUDE = {
 };
 
 export class KelasService {
-  private withDerivedWaliKelas(kelas: any): KelasResponse {
+  private async computeGenderCountsByKelas(
+    tenantId: string,
+    kelasIds: string[]
+  ): Promise<Map<string, { laki_laki: number; perempuan: number; lainnya: number; total: number }>> {
+    const result = new Map<string, { laki_laki: number; perempuan: number; lainnya: number; total: number }>();
+    if (kelasIds.length === 0) return result;
+
+    const grouped = await prisma.siswa.groupBy({
+      by: ['kelas_id', 'jenis_kelamin'],
+      where: {
+        tenant_id: tenantId,
+        status: 'AKTIF',
+        kelas_id: { in: kelasIds },
+      },
+      _count: { _all: true },
+    });
+
+    for (const row of grouped) {
+      if (!row.kelas_id) continue;
+      const entry = result.get(row.kelas_id) || { laki_laki: 0, perempuan: 0, lainnya: 0, total: 0 };
+      const count = row._count._all;
+      const jk = String(row.jenis_kelamin || '').trim().toUpperCase();
+      if (jk === 'L' || jk.startsWith('LAKI') || jk === 'MALE') {
+        entry.laki_laki += count;
+      } else if (jk === 'P' || jk.startsWith('PEREMPUAN') || jk === 'FEMALE') {
+        entry.perempuan += count;
+      } else {
+        entry.lainnya += count;
+      }
+      entry.total += count;
+      result.set(row.kelas_id, entry);
+    }
+
+    return result;
+  }
+
+  private withDerivedWaliKelas(
+    kelas: any,
+    genderCounts?: { laki_laki: number; perempuan: number; lainnya: number; total: number }
+  ): KelasResponse {
     const assignments: Array<{ id: string; Guru: { id: string; nama_guru: string } }> = [];
     const orgAssigns: any[] = Array.isArray(kelas?.OrganizationalAssignments) ? kelas.OrganizationalAssignments : [];
     for (const a of orgAssigns) {
@@ -128,6 +173,12 @@ export class KelasService {
       kode_jurusan: derivedKodeJurusan,
       nama_jurusan: derivedNamaJurusan,
       WaliKelas: assignments,
+      gender_counts: genderCounts || {
+        laki_laki: 0,
+        perempuan: 0,
+        lainnya: 0,
+        total: kelas?._count?.Siswa || 0,
+      },
     };
   }
 
@@ -280,9 +331,13 @@ export class KelasService {
     });
 
     const totalPages = Math.ceil(total / limit);
+    const genderMap = await this.computeGenderCountsByKelas(
+      tenantId,
+      kelas.map((k: any) => k.id)
+    );
 
     return {
-      data: kelas.map((k: any) => this.withDerivedWaliKelas(k)),
+      data: kelas.map((k: any) => this.withDerivedWaliKelas(k, genderMap.get(k.id))),
       pagination: {
         page,
         limit,
@@ -326,7 +381,8 @@ export class KelasService {
     });
 
     if (!kelas) return null;
-    return this.withDerivedWaliKelas(kelas);
+    const genderMap = await this.computeGenderCountsByKelas(tenantId, [kelas.id]);
+    return this.withDerivedWaliKelas(kelas, genderMap.get(kelas.id));
   }
 
   async getKelasReference(tenantId: string, org: any, params?: { includeInactive?: boolean }): Promise<{ id: string; nama_kelas: string; tingkat: number; jurusan: string }[]> {

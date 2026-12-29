@@ -194,6 +194,13 @@ export interface Kelas {
   _count?: {
     Siswa: number;
   };
+  jumlah_siswa?: number;
+  gender_counts?: {
+    laki_laki: number;
+    perempuan: number;
+    lainnya?: number;
+    total: number;
+  };
   
   // Relations
   Tenant?: Tenant;

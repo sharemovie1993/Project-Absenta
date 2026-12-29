@@ -49,6 +49,7 @@ interface KelasListProps {
   onAddBulk?: () => void;
   onImport?: () => void;
   onExport?: () => void;
+  onOpenRekap?: () => void;
   isExporting?: boolean;
   refreshTrigger?: number;
   guruId?: string;
@@ -65,6 +66,7 @@ const KelasList = React.memo<KelasListProps>(({
   onAddBulk,
   onImport,
   onExport,
+  onOpenRekap,
   isExporting = false,
   refreshTrigger = 0,
   guruId = '',
@@ -188,9 +190,23 @@ const KelasList = React.memo<KelasListProps>(({
     }
     return list.map(k => ({
       ...k,
-      jumlah_siswa: k._count?.Siswa || 0
+      jumlah_siswa: k.gender_counts?.total ?? k._count?.Siswa ?? 0,
+      jumlah_laki: k.gender_counts?.laki_laki ?? 0,
+      jumlah_perempuan: k.gender_counts?.perempuan ?? 0,
     }));
   }, [kelasList, tingkatList]);
+
+  const visibleGenderTotals = useMemo(() => {
+    let laki = 0;
+    let perempuan = 0;
+    let total = 0;
+    for (const k of mappedKelasList) {
+      laki += k.jumlah_laki || 0;
+      perempuan += k.jumlah_perempuan || 0;
+      total += k.jumlah_siswa || 0;
+    }
+    return { laki, perempuan, total };
+  }, [mappedKelasList]);
 
   // Toggle active status handler
   const handleToggleActive = async (kelas: Kelas) => {
@@ -387,6 +403,26 @@ const KelasList = React.memo<KelasListProps>(({
       )
     },
     { 
+      key: 'jumlah_laki', 
+      label: 'L',
+      sortable: true,
+      render: (val: number) => (
+        <span className="inline-flex items-center justify-center min-w-[28px] px-2 py-0.5 rounded-md text-xs font-bold bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/50 tabular-nums">
+          {val || 0}
+        </span>
+      )
+    },
+    { 
+      key: 'jumlah_perempuan', 
+      label: 'P',
+      sortable: true,
+      render: (val: number) => (
+        <span className="inline-flex items-center justify-center min-w-[28px] px-2 py-0.5 rounded-md text-xs font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/50 tabular-nums">
+          {val || 0}
+        </span>
+      )
+    },
+    { 
       key: 'jumlah_siswa', 
       label: 'Jumlah Siswa',
       sortable: true,
@@ -397,10 +433,10 @@ const KelasList = React.memo<KelasListProps>(({
             "flex items-center gap-1.5 px-2.5 py-1 rounded-lg w-fit transition-all",
             count === 0 
               ? "bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 font-extrabold animate-pulse"
-              : "text-gray-600 dark:text-gray-400"
+              : "text-gray-700 dark:text-gray-300 font-semibold"
           )}>
             <Users className={cn("w-3.5 h-3.5", count === 0 ? "text-rose-500" : "text-gray-400")} />
-            <span className="text-xs">{count} siswa</span>
+            <span className="text-xs tabular-nums">{count} siswa</span>
           </div>
         );
       }
@@ -512,7 +548,7 @@ const KelasList = React.memo<KelasListProps>(({
             )}
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-1">
-            {waliKelasNama ? `Walas: ${waliKelasNama}` : 'Walas: -'} • {count} Siswa
+            {waliKelasNama ? `Walas: ${waliKelasNama}` : 'Walas: -'} • {count} Siswa (L: {kelas.gender_counts?.laki_laki ?? 0}, P: {kelas.gender_counts?.perempuan ?? 0})
           </p>
         </div>
 
@@ -658,6 +694,18 @@ const KelasList = React.memo<KelasListProps>(({
                   </Button>
                )}
                
+               {onOpenRekap && (
+                 <Button
+                   variant="toolbarOutline"
+                   size="toolbar"
+                   onClick={onOpenRekap}
+                   className="rounded-xl border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                 >
+                   <FileSpreadsheet className="w-3.5 h-3.5 mr-1.5" />
+                   Rekap Kelas
+                 </Button>
+               )}
+
                <Button
                  variant="toolbarOutline"
                  size="toolbar"
@@ -841,6 +889,17 @@ const KelasList = React.memo<KelasListProps>(({
                       Import
                     </Button>
                   )}
+                  {onOpenRekap && (
+                    <Button
+                      onClick={onOpenRekap}
+                      variant="toolbarOutline"
+                      size="toolbar"
+                      className="border-emerald-200 text-emerald-700"
+                    >
+                      <FileSpreadsheet className="w-4 h-4 mr-1.5" />
+                      Rekap
+                    </Button>
+                  )}
                   {onExport && (
                     <Button
                       onClick={onExport}
@@ -902,6 +961,21 @@ const KelasList = React.memo<KelasListProps>(({
                   setCurrentPage(1);
                 }
               }}
+              paginationExtra={
+                mappedKelasList.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800/50 font-semibold tabular-nums">
+                      Laki-laki: <strong>{visibleGenderTotals.laki}</strong>
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-800/50 font-semibold tabular-nums">
+                      Perempuan: <strong>{visibleGenderTotals.perempuan}</strong>
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-semibold tabular-nums">
+                      Total: <strong>{visibleGenderTotals.total}</strong>
+                    </span>
+                  </div>
+                ) : null
+              }
               selectedRowKeys={selectedIds}
               onSelectedRowKeysChange={setSelectedIds}
               toolbarLeft={
@@ -961,6 +1035,18 @@ const KelasList = React.memo<KelasListProps>(({
                       </Button>
                    )}
                    
+                   {onOpenRekap && (
+                     <Button
+                       variant="toolbarOutline"
+                       size="toolbar"
+                       onClick={onOpenRekap}
+                       className="rounded-xl border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                     >
+                       <FileSpreadsheet className="w-3.5 h-3.5 mr-1.5" />
+                       Rekap Kelas
+                     </Button>
+                   )}
+
                    <Button
                      variant="toolbarOutline"
                      size="toolbar"

@@ -24,6 +24,7 @@ import { cn } from '@/lib/utils';
 
 const KelasForm = lazy(() => import('./KelasForm').then(m => ({ default: m.KelasForm })));
 const ExcelImportModal = lazy(() => import('../shared/ExcelImportModal').then(m => ({ default: m.ExcelImportModal })));
+const KelasRekapPrintModal = lazy(() => import('./KelasRekapPrintModal').then(m => ({ default: m.KelasRekapPrintModal })));
 
 export interface UniversalKelasViewProps {
   jurusanId?: string;
@@ -112,6 +113,7 @@ export const KelasView: React.FC<UniversalKelasViewProps> = React.memo(({
   const [isExporting, setIsExporting] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [rekapOpen, setRekapOpen] = useState(false);
   const [subMode, setSubMode] = useState<'manual' | null>(null);
 
   const sortedTingkatStats = useMemo(() => {
@@ -157,10 +159,13 @@ export const KelasView: React.FC<UniversalKelasViewProps> = React.memo(({
 
         exportDataToExcel<Kelas>(response.data, [
           { header: 'Nama Kelas', accessor: (row: Kelas) => row.nama_kelas, width: 20 },
-          { header: 'Tingkat', accessor: (row: Kelas) => `Kelas ${row.tingkat}`, width: 15 },
+          { header: 'Tingkat', accessor: (row: Kelas) => `Kelas ${row.tingkat}`, width: 14 },
           { header: 'Jurusan', accessor: (row: Kelas) => row.Jurusan?.nama || 'Umum', width: 25 },
-          { header: 'Wali Kelas', accessor: (row: Kelas) => row.WaliKelas?.[0]?.Guru?.nama_guru || '-', width: 25 },
-          { header: 'Siswa', accessor: (row: Kelas) => row._count?.Siswa || 0, width: 10 }
+          { header: 'Wali Kelas', accessor: (row: Kelas) => row.WaliKelas?.[0]?.Guru?.nama_guru || '-', width: 26 },
+          { header: 'Laki-laki (L)', accessor: (row: Kelas) => row.gender_counts?.laki_laki ?? 0, width: 14 },
+          { header: 'Perempuan (P)', accessor: (row: Kelas) => row.gender_counts?.perempuan ?? 0, width: 14 },
+          { header: 'Total Siswa', accessor: (row: Kelas) => row.gender_counts?.total ?? row._count?.Siswa ?? 0, width: 13 },
+          { header: 'Status', accessor: (row: Kelas) => (row.is_active ? 'Aktif' : 'Nonaktif'), width: 12 },
         ], filename, titleLabel);
         toast.success('Data kelas berhasil diekspor.');
       } else {
@@ -293,6 +298,7 @@ export const KelasView: React.FC<UniversalKelasViewProps> = React.memo(({
           onView={handleViewKelas}
           onImport={canCreate ? () => setImportOpen(true) : undefined}
           onExport={handleExport}
+          onOpenRekap={() => setRekapOpen(true)}
           isExporting={isExporting}
           refreshTrigger={refreshTrigger}
           guruId={propGuruId}
@@ -375,6 +381,19 @@ export const KelasView: React.FC<UniversalKelasViewProps> = React.memo(({
         onClose={() => setBulkOpen(false)}
         onSuccess={() => setRefreshTrigger(prev => prev + 1)}
       />
+
+      {rekapOpen && (
+        <Suspense fallback={null}>
+          <KelasRekapPrintModal
+            isOpen={rekapOpen}
+            onClose={() => setRekapOpen(false)}
+            jurusanId={effectiveJurusanId}
+            jurusanNama={isJurusanScoped ? effectiveJurusanNama : undefined}
+            guruId={propGuruId}
+            activeTahunPelajaran={stats?.tahun_pelajaran?.tahun || undefined}
+          />
+        </Suspense>
+      )}
     </div>
   );
 });

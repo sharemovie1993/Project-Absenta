@@ -201,11 +201,15 @@ export const KelasTreeDiagram: React.FC<KelasTreeDiagramProps> = React.memo(({
                     {/* TINGKAT BOX */}
                     {(() => {
                       const activeListCount = list.filter(k => k.is_active).length;
+                      const tingkatL = list.reduce((sum, k) => sum + (k.gender_counts?.laki_laki ?? 0), 0);
+                      const tingkatP = list.reduce((sum, k) => sum + (k.gender_counts?.perempuan ?? 0), 0);
+                      const tingkatTot = list.reduce((sum, k) => sum + (k.gender_counts?.total ?? k._count?.Siswa ?? 0), 0);
                       return (
-                        <div className={cn("text-white py-2.5 px-6 rounded-2xl shadow-lg border border-transparent font-black tracking-wider text-center mb-6 min-w-[160px]", theme.boxBg)}>
+                        <div className={cn("text-white py-2.5 px-5 rounded-2xl shadow-lg border border-transparent font-black tracking-wider text-center mb-6 min-w-[180px]", theme.boxBg)}>
                           <h4 className="text-xs uppercase font-extrabold font-sans flex flex-col items-center leading-tight">
                             <span className="mb-0.5">TINGKAT {toRoman(tingkat)}</span>
-                            <span className="text-[10px] opacity-90 font-bold">({activeListCount} ROMBEL)</span>
+                            <span className="text-[10px] opacity-90 font-bold">({activeListCount} ROMBEL • {tingkatTot} SISWA)</span>
+                            <span className="text-[9.5px] opacity-85 font-semibold mt-0.5">L: {tingkatL} • P: {tingkatP}</span>
                           </h4>
                         </div>
                       );
@@ -250,15 +254,24 @@ export const KelasTreeDiagram: React.FC<KelasTreeDiagramProps> = React.memo(({
                                 {kelas.nama_kelas}
                               </div>
                               
-                              {/* Student Count */}
-                              <div className={cn(
-                                "flex items-center gap-1 text-[11px] font-bold rounded px-1.5 py-0.5 transition-all",
-                                siswaCount === 0 
-                                  ? "text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/30 font-black animate-pulse"
-                                  : "text-slate-400 dark:text-slate-550"
-                              )}>
-                                <Users className={cn("w-3.5 h-3.5 flex-shrink-0", siswaCount === 0 ? "text-rose-500" : "text-slate-400")} />
-                                <span>{siswaCount}</span>
+                              {/* Student Count + L/P */}
+                              <div className="flex flex-col">
+                                <div className={cn(
+                                  "flex items-center gap-1 text-[11px] font-bold rounded px-1.5 py-0.5 transition-all",
+                                  siswaCount === 0 
+                                    ? "text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/30 font-black animate-pulse"
+                                    : "text-slate-600 dark:text-slate-300"
+                                )}>
+                                  <Users className={cn("w-3.5 h-3.5 flex-shrink-0", siswaCount === 0 ? "text-rose-500" : "text-slate-400")} />
+                                  <span>{siswaCount}</span>
+                                </div>
+                                {siswaCount > 0 && (
+                                  <div className="flex items-center gap-1 px-1.5 text-[9.5px] font-bold leading-tight">
+                                    <span className="text-sky-600 dark:text-sky-400">L:{kelas.gender_counts?.laki_laki ?? 0}</span>
+                                    <span className="text-slate-300 dark:text-slate-600">•</span>
+                                    <span className="text-rose-600 dark:text-rose-400">P:{kelas.gender_counts?.perempuan ?? 0}</span>
+                                  </div>
+                                )}
                               </div>
                             </div>
 
