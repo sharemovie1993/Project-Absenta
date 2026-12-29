@@ -166,7 +166,7 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
       });
 
       const isHarian = template === 'harian_12jam';
-      const totalCols = isHarian ? 29 : 39; // Harian: 5 info + 24 jam | Bulanan: 5 info + 31 tgl + 3 rekap (S,I,A)
+      const totalCols = isHarian ? 28 : 39; // Harian (1:1 Cetak Berkas): 4 info (NO,NIS,NISN,NAMA) + 24 jam | Bulanan: 5 info + 31 tgl + 3 rekap (S,I,A)
 
       const thinBorder: any = {
         top: { style: 'thin', color: { argb: 'FF000000' } },
@@ -200,70 +200,61 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
       r3.alignment = { horizontal: 'center', vertical: 'middle' };
 
       ws.mergeCells(5, 1, 5, 4);
-      ws.getCell(5, 1).value = `Program / Konsentrasi Keahlian : ${jurusanLabel}`;
+      ws.getCell(5, 1).value = `Program Keahlian : ${jurusanLabel}`;
       ws.getCell(5, 1).font = { name: 'Arial', size: 9, bold: true };
 
       ws.mergeCells(6, 1, 6, 4);
-      ws.getCell(6, 1).value = `Kelas / Rombel : ${kelasLabel}`;
+      ws.getCell(6, 1).value = `Tingkat/Konsentrasi Keahlian : ${kelasLabel}`;
       ws.getCell(6, 1).font = { name: 'Arial', size: 9, bold: true };
-
-      ws.mergeCells(6, totalCols - 8, 6, totalCols);
-      const infoCountCell = ws.getCell(6, totalCols - 8);
-      infoCountCell.value = `L: ${genderStats.lakiLaki}  |  P: ${genderStats.perempuan}  |  Total: ${genderStats.total} Siswa`;
-      infoCountCell.font = { name: 'Arial', size: 9, bold: true };
-      infoCountCell.alignment = { horizontal: 'right' };
 
       // Column widths
       ws.getColumn(1).width = 4.5;  // NO
-      ws.getColumn(2).width = 12;   // NIS
-      ws.getColumn(3).width = 13;   // NISN
-      ws.getColumn(4).width = 28;   // NAMA SISWA
-      ws.getColumn(5).width = 4.5;  // L/P
+      ws.getColumn(2).width = 13;   // NIS
+      ws.getColumn(3).width = 14;   // NISN
+      ws.getColumn(4).width = 30;   // NAMA SISWA
 
       const headerStartRow = 8;
 
       if (isHarian) {
-        for (let c = 6; c <= 29; c++) ws.getColumn(c).width = 3.2;
+        for (let c = 5; c <= 28; c++) ws.getColumn(c).width = 3.1;
 
-        // 3-row header matching official school Daftar Hadir Harian format
+        // 3-row header 1:1 Cetak Berkas Akademik (pdfAcademicAttendance.ts)
         ws.mergeCells(headerStartRow, 1, headerStartRow + 2, 1);
         ws.mergeCells(headerStartRow, 2, headerStartRow + 2, 2);
         ws.mergeCells(headerStartRow, 3, headerStartRow + 2, 3);
         ws.mergeCells(headerStartRow, 4, headerStartRow + 2, 4);
-        ws.mergeCells(headerStartRow, 5, headerStartRow + 2, 5);
 
         ws.getCell(headerStartRow, 1).value = 'NO';
         ws.getCell(headerStartRow, 2).value = 'NIS';
         ws.getCell(headerStartRow, 3).value = 'NISN';
         ws.getCell(headerStartRow, 4).value = 'NAMA SISWA';
-        ws.getCell(headerStartRow, 5).value = 'L/P';
 
-        ws.mergeCells(headerStartRow, 6, headerStartRow, 17);
-        ws.getCell(headerStartRow, 6).value = 'Hari / Tanggal : ............................................';
-        ws.mergeCells(headerStartRow, 18, headerStartRow, 29);
-        ws.getCell(headerStartRow, 18).value = 'Hari / Tanggal : ............................................';
+        ws.mergeCells(headerStartRow, 5, headerStartRow, 16);
+        ws.getCell(headerStartRow, 5).value = 'Hari / Tanggal :\n....................................................';
+        ws.mergeCells(headerStartRow, 17, headerStartRow, 28);
+        ws.getCell(headerStartRow, 17).value = 'Hari / Tanggal :\n....................................................';
 
-        ws.mergeCells(headerStartRow + 1, 6, headerStartRow + 1, 17);
-        ws.getCell(headerStartRow + 1, 6).value = 'JAM KE-';
-        ws.mergeCells(headerStartRow + 1, 18, headerStartRow + 1, 29);
-        ws.getCell(headerStartRow + 1, 18).value = 'JAM KE-';
+        ws.mergeCells(headerStartRow + 1, 5, headerStartRow + 1, 16);
+        ws.getCell(headerStartRow + 1, 5).value = 'JAM KE-';
+        ws.mergeCells(headerStartRow + 1, 17, headerStartRow + 1, 28);
+        ws.getCell(headerStartRow + 1, 17).value = 'JAM KE-';
 
         for (let i = 0; i < 12; i++) {
-          ws.getCell(headerStartRow + 2, 6 + i).value = i + 1;
-          ws.getCell(headerStartRow + 2, 18 + i).value = i + 1;
+          ws.getCell(headerStartRow + 2, 5 + i).value = i + 1;
+          ws.getCell(headerStartRow + 2, 17 + i).value = i + 1;
         }
 
         for (let r = headerStartRow; r <= headerStartRow + 2; r++) {
-          ws.getRow(r).height = r === headerStartRow ? 22 : 16;
+          ws.getRow(r).height = r === headerStartRow ? 26 : 15;
           for (let c = 1; c <= totalCols; c++) {
             const cell = ws.getCell(r, c);
             cell.font = { name: 'Arial', size: 8, bold: true };
             cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
             cell.border = thinBorder;
           }
         }
       } else {
+        ws.getColumn(5).width = 4.5;  // L/P
         for (let c = 6; c <= 36; c++) ws.getColumn(c).width = 2.9;
         for (let c = 37; c <= 39; c++) ws.getColumn(c).width = 4.2;
 
@@ -297,7 +288,6 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
             const cell = ws.getCell(r, c);
             cell.font = { name: 'Arial', size: 8, bold: true };
             cell.alignment = { horizontal: 'center', vertical: 'middle' };
-            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
             cell.border = thinBorder;
           }
         }
@@ -306,12 +296,14 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
       // Data Rows
       let rowIdx = isHarian ? headerStartRow + 3 : headerStartRow + 2;
       normalizedStudents.forEach((s, idx) => {
-        ws.getRow(rowIdx).height = 17;
+        ws.getRow(rowIdx).height = 16;
         ws.getCell(rowIdx, 1).value = idx + 1;
         ws.getCell(rowIdx, 2).value = s.nis;
         ws.getCell(rowIdx, 3).value = s.nisn;
         ws.getCell(rowIdx, 4).value = s.nama;
-        ws.getCell(rowIdx, 5).value = s.jk;
+        if (!isHarian) {
+          ws.getCell(rowIdx, 5).value = s.jk;
+        }
 
         for (let c = 1; c <= totalCols; c++) {
           const cell = ws.getCell(rowIdx, c);
@@ -321,6 +313,19 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
         }
         rowIdx++;
       });
+
+      // Baris penutup +++ (1:1 Cetak Berkas Akademik)
+      if (isHarian) {
+        ws.getRow(rowIdx).height = 16;
+        ws.getCell(rowIdx, 4).value = '+++';
+        for (let c = 1; c <= totalCols; c++) {
+          const cell = ws.getCell(rowIdx, c);
+          cell.font = { name: 'Arial', size: 8, bold: true };
+          cell.alignment = { horizontal: 'center', vertical: 'middle' };
+          cell.border = thinBorder;
+        }
+        rowIdx++;
+      }
 
       // Summary Row
       ws.mergeCells(rowIdx, 1, rowIdx, totalCols);
@@ -476,57 +481,54 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
             </p>
           </div>
 
-          {/* Class Info Metadata */}
-          <div className="flex items-start justify-between text-[10px] text-black font-semibold mb-2">
+          {/* Class Info Metadata (1:1 Cetak Berkas Akademik) */}
+          <div className="flex items-start justify-between text-[10px] text-black font-bold mb-2">
             <table className="border-collapse">
               <tbody>
                 <tr>
-                  <td className="pr-2 py-0.5">Program / Konsentrasi Keahlian</td>
+                  <td className="pr-3 py-0.5">Program Keahlian</td>
                   <td className="px-1">:</td>
                   <td>{jurusanLabel}</td>
                 </tr>
                 <tr>
-                  <td className="pr-2 py-0.5">Kelas / Rombel</td>
+                  <td className="pr-3 py-0.5">Tingkat/Konsentrasi Keahlian</td>
                   <td className="px-1">:</td>
                   <td>{kelasLabel}</td>
                 </tr>
               </tbody>
             </table>
-            <div className="text-right text-[9.5px] leading-relaxed">
-              <div>Laki-laki: <strong>{genderStats.lakiLaki}</strong> &nbsp;|&nbsp; Perempuan: <strong>{genderStats.perempuan}</strong></div>
-              <div>Jumlah Siswa: <strong>{genderStats.total}</strong></div>
-            </div>
           </div>
 
           {/* Main Attendance Table */}
           {template === 'harian_12jam' ? (
-            <table className="w-full border-collapse text-black" style={{ fontSize: '8.5px', tableLayout: 'fixed' }}>
+            <table className="w-full border-collapse text-black" style={{ fontSize: '8px', tableLayout: 'fixed' }}>
               <thead>
-                <tr className="bg-slate-100">
-                  <th rowSpan={3} className="border border-black text-center font-bold p-0.5" style={{ width: '22px' }}>NO</th>
-                  <th rowSpan={3} className="border border-black text-center font-bold p-0.5" style={{ width: '54px' }}>NIS</th>
-                  <th rowSpan={3} className="border border-black text-center font-bold p-0.5" style={{ width: '58px' }}>NISN</th>
+                <tr className="bg-white">
+                  <th rowSpan={3} className="border border-black text-center font-bold p-0.5" style={{ width: '20px' }}>NO</th>
+                  <th rowSpan={3} className="border border-black text-center font-bold p-0.5" style={{ width: '52px' }}>NIS</th>
+                  <th rowSpan={3} className="border border-black text-center font-bold p-0.5" style={{ width: '56px' }}>NISN</th>
                   <th rowSpan={3} className="border border-black text-left font-bold px-1.5 py-0.5">NAMA SISWA</th>
-                  <th rowSpan={3} className="border border-black text-center font-bold p-0.5" style={{ width: '22px' }}>L/P</th>
-                  <th colSpan={12} className="border border-black text-center font-bold py-0.5 px-1">
-                    Hari / Tanggal : ............................................
+                  <th colSpan={12} className="border border-black text-center font-bold py-0.5 px-1 leading-tight">
+                    <div>Hari / Tanggal :</div>
+                    <div className="font-normal">....................................................</div>
                   </th>
-                  <th colSpan={12} className="border border-black text-center font-bold py-0.5 px-1">
-                    Hari / Tanggal : ............................................
+                  <th colSpan={12} className="border border-black text-center font-bold py-0.5 px-1 leading-tight">
+                    <div>Hari / Tanggal :</div>
+                    <div className="font-normal">....................................................</div>
                   </th>
                 </tr>
-                <tr className="bg-slate-100">
+                <tr className="bg-white">
                   <th colSpan={12} className="border border-black text-center font-bold py-0.5">JAM KE-</th>
                   <th colSpan={12} className="border border-black text-center font-bold py-0.5">JAM KE-</th>
                 </tr>
-                <tr className="bg-slate-100">
+                <tr className="bg-white">
                   {Array.from({ length: 12 }).map((_, i) => (
-                    <th key={`d1-${i}`} className="border border-black text-center font-bold p-0" style={{ width: '14px' }}>
+                    <th key={`d1-${i}`} className="border border-black text-center font-bold p-0" style={{ width: '14.5px' }}>
                       {i + 1}
                     </th>
                   ))}
                   {Array.from({ length: 12 }).map((_, i) => (
-                    <th key={`d2-${i}`} className="border border-black text-center font-bold p-0" style={{ width: '14px' }}>
+                    <th key={`d2-${i}`} className="border border-black text-center font-bold p-0" style={{ width: '14.5px' }}>
                       {i + 1}
                     </th>
                   ))}
@@ -535,25 +537,35 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
               <tbody>
                 {normalizedStudents.length === 0 ? (
                   <tr>
-                    <td colSpan={29} className="border border-black text-center py-4 text-slate-500">
+                    <td colSpan={28} className="border border-black text-center py-4 text-slate-500">
                       Belum ada siswa terdaftar di kelas ini.
                     </td>
                   </tr>
                 ) : (
-                  normalizedStudents.map((s, idx) => (
-                    <tr key={s.id}>
-                      <td className="border border-black text-center py-0.5">{idx + 1}</td>
-                      <td className="border border-black text-center py-0.5">{s.nis}</td>
-                      <td className="border border-black text-center py-0.5">{s.nisn}</td>
-                      <td className="border border-black text-left px-1.5 py-0.5 whitespace-normal break-words leading-tight">
-                        {s.nama}
-                      </td>
-                      <td className="border border-black text-center py-0.5 font-semibold">{s.jk}</td>
+                  <>
+                    {normalizedStudents.map((s, idx) => (
+                      <tr key={s.id}>
+                        <td className="border border-black text-center py-0.5">{idx + 1}</td>
+                        <td className="border border-black text-center py-0.5">{s.nis}</td>
+                        <td className="border border-black text-center py-0.5">{s.nisn}</td>
+                        <td className="border border-black text-left px-1.5 py-0.5 whitespace-normal break-words leading-tight">
+                          {s.nama}
+                        </td>
+                        {Array.from({ length: 24 }).map((_, i) => (
+                          <td key={i} className="border border-black py-0.5" />
+                        ))}
+                      </tr>
+                    ))}
+                    <tr>
+                      <td className="border border-black text-center py-0.5" />
+                      <td className="border border-black text-center py-0.5" />
+                      <td className="border border-black text-center py-0.5" />
+                      <td className="border border-black text-center py-0.5 font-bold">+++</td>
                       {Array.from({ length: 24 }).map((_, i) => (
-                        <td key={i} className="border border-black py-0.5" />
+                        <td key={`end-${i}`} className="border border-black py-0.5" />
                       ))}
                     </tr>
-                  ))
+                  </>
                 )}
               </tbody>
             </table>
