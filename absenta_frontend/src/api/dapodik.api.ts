@@ -283,6 +283,7 @@ export const syncDapodikStudents = async (
 
 export interface ReconciledGtk {
   id: string;
+  absentaId?: string | null;
   nip: string | null;
   nuptk: string | null;
   nik: string | null;
@@ -293,6 +294,8 @@ export interface ReconciledGtk {
   status_kepegawaian?: string | null;
   jenis_ptk_dapodik?: string | null;
   jenis_ptk?: 'PENDIDIK' | 'TENAGA_KEPENDIDIKAN';
+  jabatan?: string | null;
+  tmt_guru?: string | null;
   agama?: string | null;
   no_hp?: string | null;
   email?: string | null;
@@ -347,6 +350,7 @@ export interface SyncGtkPayload {
     status_kepegawaian?: string | null;
     jenis_ptk?: string | null;
     jabatan?: string | null;
+    tmt_guru?: string | null;
     agama?: string | null;
     no_hp?: string | null;
     email?: string | null;

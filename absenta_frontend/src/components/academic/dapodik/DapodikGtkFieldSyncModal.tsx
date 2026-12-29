@@ -81,26 +81,27 @@ const GTK_CATEGORY_GROUPS: Array<{
 ];
 
 const AVAILABLE_GTK_FIELDS: GtkFieldDef[] = [
-  // Identitas
-  { key: 'nip', label: 'NIP (18 Digit)', description: 'Nomor Induk Pegawai resmi PNS/PPPK dari Dapodik.', category: 'identitas', isSsot: true },
-  { key: 'nuptk', label: 'NUPTK (16 Digit)', description: 'Nomor Unik Pendidik dan Tenaga Kependidikan.', category: 'identitas', isSsot: true },
-  { key: 'nik', label: 'NIK (16 Digit)', description: 'Nomor Induk Kependudukan PTK sesuai KTP/KK.', category: 'identitas', isSsot: true },
-  { key: 'jenis_kelamin', label: 'Jenis Kelamin (L/P)', description: 'Jenis kelamin resmi PTK di Dapodik.', category: 'identitas', isSsot: true },
-  { key: 'tempat_lahir', label: 'Tempat Lahir', description: 'Kota/kabupaten tempat lahir resmi PTK.', category: 'identitas', isSsot: true },
-  { key: 'tanggal_lahir', label: 'Tanggal Lahir', description: 'Tanggal lahir format YYYY-MM-DD.', category: 'identitas', isSsot: true },
-  { key: 'agama', label: 'Agama', description: 'Agama PTK sesuai data Dapodik.', category: 'identitas' },
-  { key: 'nama_ibu_kandung', label: 'Nama Ibu Kandung', description: 'Nama ibu kandung PTK untuk validasi kepegawaian.', category: 'identitas' },
+  // Identitas (7 kolom resmi getGtk + 1 opsional)
+  { key: 'nip', label: 'NIP (18 Digit)', description: 'Nomor Induk Pegawai resmi PNS/PPPK dari Dapodik (getGtk).', category: 'identitas', isSsot: true },
+  { key: 'nuptk', label: 'NUPTK (16 Digit)', description: 'Nomor Unik Pendidik dan Tenaga Kependidikan (getGtk).', category: 'identitas', isSsot: true },
+  { key: 'nik', label: 'NIK (16 Digit)', description: 'Nomor Induk Kependudukan PTK sesuai KTP/KK (getGtk).', category: 'identitas', isSsot: true },
+  { key: 'jenis_kelamin', label: 'Jenis Kelamin (L/P)', description: 'Jenis kelamin resmi PTK di Dapodik (getGtk).', category: 'identitas', isSsot: true },
+  { key: 'tempat_lahir', label: 'Tempat Lahir', description: 'Kota/kabupaten tempat lahir resmi PTK (getGtk).', category: 'identitas', isSsot: true },
+  { key: 'tanggal_lahir', label: 'Tanggal Lahir', description: 'Tanggal lahir format YYYY-MM-DD (getGtk).', category: 'identitas', isSsot: true },
+  { key: 'agama', label: 'Agama', description: 'Agama PTK sesuai data Dapodik (agama_id_str).', category: 'identitas', isSsot: true },
+  { key: 'nama_ibu_kandung', label: 'Nama Ibu Kandung (Opsional)', description: 'Hanya diperbarui jika sumber Dapodik menyediakan nama ibu kandung.', category: 'identitas' },
 
-  // Kepegawaian
-  { key: 'status_kepegawaian', label: 'Status Kepegawaian', description: 'PNS, PPPK, GTY/PTY, Guru Honor Sekolah, dll.', category: 'kepegawaian', isSsot: true },
-  { key: 'jenis_ptk', label: 'Jenis PTK (Guru / Tendik)', description: 'Klasifikasi Pendidik vs Tenaga Kependidikan (TU).', category: 'kepegawaian', isSsot: true },
-  { key: 'jabatan', label: 'Jabatan / Tugas', description: 'Mengisi jabatan PTK jika masih kosong di Absenta.', category: 'kepegawaian' },
-  { key: 'pangkat_golongan', label: 'Pangkat / Golongan', description: 'Pangkat dan golongan ruang ASN (jika tersedia).', category: 'kepegawaian' },
-  { key: 'pendidikan_terakhir', label: 'Pendidikan Terakhir', description: 'Jenjang pendidikan terakhir (S1, S2, D3, SMA, dll.).', category: 'kepegawaian' },
+  // Kepegawaian (6 kolom resmi getGtk)
+  { key: 'status_kepegawaian', label: 'Status Kepegawaian', description: 'PNS, PPPK, GTY/PTY, Guru Honor Sekolah (status_kepegawaian_id_str).', category: 'kepegawaian', isSsot: true },
+  { key: 'jenis_ptk', label: 'Jenis PTK (Guru / Tendik)', description: 'Klasifikasi Pendidik vs Tenaga Kependidikan (jenis_ptk_id_str).', category: 'kepegawaian', isSsot: true },
+  { key: 'jabatan', label: 'Jabatan PTK', description: 'Jabatan fungsional/mapel resmi dari Dapodik (jabatan_ptk_id_str).', category: 'kepegawaian', isSsot: true },
+  { key: 'pangkat_golongan', label: 'Pangkat / Golongan', description: 'Pangkat dan golongan ruang terakhir (pangkat_golongan_terakhir).', category: 'kepegawaian', isSsot: true },
+  { key: 'pendidikan_terakhir', label: 'Pendidikan Terakhir', description: 'Jenjang pendidikan terakhir PTK (pendidikan_terakhir).', category: 'kepegawaian', isSsot: true },
+  { key: 'tmt_guru', label: 'TMT Tugas / Pengangkatan', description: 'Tanggal surat tugas PTK di sekolah (tanggal_surat_tugas).', category: 'kepegawaian', isSsot: true },
 
-  // Kontak & Alamat
-  { key: 'no_hp', label: 'No. HP / WhatsApp', description: 'Nomor telepon seluler aktif PTK (otomatis dinormalisasi).', category: 'kontak_alamat', isSsot: true },
-  { key: 'alamat', label: 'Alamat Domisili', description: 'Alamat tempat tinggal lengkap PTK.', category: 'kontak_alamat' },
+  // Kontak & Alamat (Opsional — tidak selalu dikirim oleh WebService getGtk)
+  { key: 'no_hp', label: 'No. HP / WhatsApp (Opsional)', description: 'Hanya diperbarui jika tersedia pada payload Dapodik.', category: 'kontak_alamat' },
+  { key: 'alamat', label: 'Alamat Domisili (Opsional)', description: 'Hanya diperbarui jika tersedia pada payload Dapodik.', category: 'kontak_alamat' },
 ];
 
 const ALL_GTK_KEYS = AVAILABLE_GTK_FIELDS.map((f) => f.key);
@@ -131,7 +132,7 @@ export const DapodikGtkFieldSyncModal: React.FC<DapodikGtkFieldSyncModalProps> =
   progress = null,
 }) => {
   const [selectedFields, setSelectedFields] = useState<Record<string, boolean>>(() =>
-    buildSelectionMap(ALL_GTK_KEYS)
+    buildSelectionMap(SSOT_GTK_KEYS)
   );
   const [expandedGroups, setExpandedGroups] = useState<Record<GtkFieldCategory, boolean>>({
     identitas: true,
@@ -341,7 +342,7 @@ export const DapodikGtkFieldSyncModal: React.FC<DapodikGtkFieldSyncModalProps> =
                   )}
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>{SSOT_GTK_KEYS.length} Butir Wajib SSOT</span>
+                  <span>{SSOT_GTK_KEYS.length} Kolom Resmi getGtk</span>
                 </button>
                 <button
                   type="button"

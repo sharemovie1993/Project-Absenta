@@ -8,6 +8,7 @@ import type { StudentDiffItem, StudentReconciliationStatus } from './dapodik.ser
 
 export interface ReconciledGtk {
   id: string; // Absenta Guru ID or Dapodik ptk_id
+  absentaId?: string | null;
   nip: string | null;
   nuptk: string | null;
   nik: string | null;
@@ -18,6 +19,8 @@ export interface ReconciledGtk {
   status_kepegawaian?: string | null;
   jenis_ptk_dapodik?: string | null;
   jenis_ptk?: 'PENDIDIK' | 'TENAGA_KEPENDIDIKAN';
+  jabatan?: string | null;
+  tmt_guru?: string | null;
   agama?: string | null;
   no_hp?: string | null;
   email?: string | null;
@@ -79,6 +82,7 @@ export interface SyncGtkPayload {
     status_kepegawaian?: string | null;
     jenis_ptk?: string | null;
     jabatan?: string | null;
+    tmt_guru?: string | null;
     agama?: string | null;
     no_hp?: string | null;
     email?: string | null;
@@ -397,6 +401,8 @@ export class DapodikGtkService {
       const dStatusKepeg = String(row.status_kepegawaian_id_str || row.status_kepegawaian || '').trim() || null;
       const dJenisPtkStr = String(row.jenis_ptk_id_str || row.jenis_ptk || '').trim() || null;
       const dJenisPtk = classifyJenisPtk(dJenisPtkStr);
+      const dJabatan = String(row.jabatan_ptk_id_str || row.jabatan_ptk || dJenisPtkStr || '').trim() || null;
+      const dTmtGuru = normalizeDateStr(row.tanggal_surat_tugas || row.tmt_pengangkatan);
       const dAgama = String(row.agama_id_str || row.agama || '').trim() || null;
       const dNoHp = String(row.no_hp || row.nomor_telepon_seluler || row.no_telepon_rumah || '').trim() || null;
       const dEmail = String(row.email || '').trim().toLowerCase() || null;
@@ -439,6 +445,8 @@ export class DapodikGtkService {
           status_kepegawaian: dStatusKepeg,
           jenis_ptk_dapodik: dJenisPtkStr,
           jenis_ptk: dJenisPtk,
+          jabatan: dJabatan,
+          tmt_guru: dTmtGuru,
           agama: dAgama,
           no_hp: dNoHp,
           email: dEmail,
@@ -464,6 +472,12 @@ export class DapodikGtkService {
       const aTglLahir = normalizeDateStr(matched.tanggal_lahir);
       const aTempatLahir = (matched.tempat_lahir || '').trim();
       const aStatusKepeg = (matched.status_kepegawaian || '').trim();
+      const aAgama = (matched.agama || '').trim();
+      const aJenisPtk = matched.jenis_ptk === 'TENAGA_KEPENDIDIKAN' ? 'TENAGA_KEPENDIDIKAN' : 'PENDIDIK';
+      const aJabatan = (matched.jabatan || '').trim();
+      const aPendidikan = (matched.pendidikan_terakhir || '').trim();
+      const aPangkat = (matched.pangkat_golongan || '').trim();
+      const aTmtGuru = normalizeDateStr(matched.tmt_guru);
 
       if (dNip && dNip !== aNip) {
         diffs.push({ field: 'nip', label: 'NIP', dapodikValue: dNip, absentaValue: matched.nip || null });
@@ -483,8 +497,26 @@ export class DapodikGtkService {
       if (dTempatLahir && dTempatLahir.toLowerCase() !== aTempatLahir.toLowerCase()) {
         diffs.push({ field: 'tempat_lahir', label: 'Tempat Lahir', dapodikValue: dTempatLahir, absentaValue: matched.tempat_lahir || null });
       }
+      if (dAgama && dAgama.toLowerCase() !== aAgama.toLowerCase()) {
+        diffs.push({ field: 'agama', label: 'Agama', dapodikValue: dAgama, absentaValue: matched.agama || null });
+      }
       if (dStatusKepeg && dStatusKepeg.toLowerCase() !== aStatusKepeg.toLowerCase()) {
         diffs.push({ field: 'status_kepegawaian', label: 'Status Kepegawaian', dapodikValue: dStatusKepeg, absentaValue: matched.status_kepegawaian || null });
+      }
+      if (dJenisPtkStr && dJenisPtk !== aJenisPtk) {
+        diffs.push({ field: 'jenis_ptk', label: 'Jenis PTK', dapodikValue: dJenisPtk, absentaValue: aJenisPtk });
+      }
+      if (dJabatan && dJabatan.toLowerCase() !== aJabatan.toLowerCase()) {
+        diffs.push({ field: 'jabatan', label: 'Jabatan PTK', dapodikValue: dJabatan, absentaValue: matched.jabatan || null });
+      }
+      if (dPendidikan && dPendidikan.toLowerCase() !== aPendidikan.toLowerCase()) {
+        diffs.push({ field: 'pendidikan_terakhir', label: 'Pendidikan Terakhir', dapodikValue: dPendidikan, absentaValue: matched.pendidikan_terakhir || null });
+      }
+      if (dPangkat && dPangkat.toLowerCase() !== aPangkat.toLowerCase()) {
+        diffs.push({ field: 'pangkat_golongan', label: 'Pangkat / Golongan', dapodikValue: dPangkat, absentaValue: matched.pangkat_golongan || null });
+      }
+      if (dTmtGuru && dTmtGuru !== aTmtGuru) {
+        diffs.push({ field: 'tmt_guru', label: 'TMT Tugas', dapodikValue: dTmtGuru, absentaValue: matched.tmt_guru || null });
       }
 
       const status: StudentReconciliationStatus = diffs.length > 0 ? 'MISMATCH' : 'MATCH';
@@ -493,6 +525,7 @@ export class DapodikGtkService {
 
       gtkList.push({
         id: matched.id,
+        absentaId: matched.id,
         nip: dNip || matched.nip || null,
         nuptk: dNuptk || matched.nuptk || null,
         nik: dNik || matched.nik || null,
@@ -503,6 +536,8 @@ export class DapodikGtkService {
         status_kepegawaian: dStatusKepeg || matched.status_kepegawaian || null,
         jenis_ptk_dapodik: dJenisPtkStr || matched.jabatan || null,
         jenis_ptk: dJenisPtk,
+        jabatan: dJabatan || matched.jabatan || null,
+        tmt_guru: dTmtGuru || aTmtGuru || null,
         agama: dAgama || matched.agama || null,
         no_hp: dNoHp || matched.no_hp || null,
         email: dEmail || matched.User?.email || null,
@@ -650,8 +685,11 @@ export class DapodikGtkService {
           if (shouldUpdate('jenis_ptk') && item.jenis_ptk) {
             updateData.jenis_ptk = classifyJenisPtk(item.jenis_ptk);
           }
-          if (shouldUpdate('jabatan') && item.jabatan && !existing.jabatan) {
+          if (shouldUpdate('jabatan') && item.jabatan) {
             updateData.jabatan = String(item.jabatan).trim();
+          }
+          if (shouldUpdate('tmt_guru') && item.tmt_guru) {
+            updateData.tmt_guru = String(item.tmt_guru).trim();
           }
           if (shouldUpdate('agama') && item.agama) updateData.agama = String(item.agama).trim();
           if (shouldUpdate('no_hp') && item.no_hp) {
@@ -688,6 +726,7 @@ export class DapodikGtkService {
               status_kepegawaian: item.status_kepegawaian || undefined,
               jenis_ptk: classifyJenisPtk(item.jenis_ptk || item.jabatan),
               jabatan: item.jabatan || undefined,
+              tmt_guru: item.tmt_guru || undefined,
               agama: item.agama || undefined,
               no_hp: item.no_hp || undefined,
               email: item.email || undefined,
