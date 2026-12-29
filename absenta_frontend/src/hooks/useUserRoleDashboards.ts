@@ -393,8 +393,8 @@ export function useUserRoleDashboards() {
       });
     }
 
-    // 14b. Bendahara BOS / BOPD (Langsung di bawah Kepala Sekolah)
-    if (isBendahara || isBendaharaBos || isBendaharaBopd || isAdminRole || isKepsek || can('dashboard.view.bendahara')) {
+    // 14b. Bendahara BOS / BOPD (Murni petugas BENDAHARA_BOS / BENDAHARA_BOPD, bukan TU Keuangan)
+    if (isBendaharaBos || isBendaharaBopd || isAdminRole || isKepsek) {
       const bendaharaLabel =
         isBendaharaBos && !isBendaharaBopd && !isAdminRole && !isKepsek
           ? 'Bendahara BOS'

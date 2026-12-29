@@ -4,6 +4,7 @@ import {
   type PerencanaanActor,
   canViewPerencanaan,
   canManagePerencanaan,
+  canManageBku,
   getPerencanaanWorkspace,
   createRkjm,
   updateRkjm,
@@ -74,6 +75,15 @@ function manageGuard(handler: (request: any, tenantId: string, actor: Perencanaa
   });
 }
 
+function manageBkuGuard(handler: (request: any, tenantId: string, actor: PerencanaanActor) => Promise<any>) {
+  return wrap(async (request, tenantId, actor) => {
+    if (!(await canManageBku(tenantId, actor))) {
+      throw new PerencanaanError('Hanya petugas Bendahara BOS/BOPD (atau Pimpinan/Admin) yang berhak mengelola BKU BOS/BOPD.', 403);
+    }
+    return handler(request, tenantId, actor);
+  });
+}
+
 export async function perencanaanRoutes(fastify: any) {
   const pre = { preHandler: [determineDataScope()] };
 
@@ -109,7 +119,7 @@ export async function perencanaanRoutes(fastify: any) {
   fastify.put('/rkas/:id', pre, manageGuard(async (req, tenantId) => updateRkas(tenantId, String(req.params.id), req.body)));
   fastify.delete('/rkas/:id', pre, manageGuard(async (req, tenantId) => deleteRkas(tenantId, String(req.params.id))));
 
-  // BKU & Realisasi Belanja (Bendahara BOS / BOPD)
+  // BKU & Realisasi Belanja (Bendahara BOS / BOPD — murni petugas BOS/BOPD)
   fastify.get(
     '/bku',
     pre,
@@ -127,14 +137,14 @@ export async function perencanaanRoutes(fastify: any) {
           triwulan: q.triwulan ? Number(q.triwulan) : undefined,
           month: q.month ? Number(q.month) : undefined,
         }),
-        canManagePerencanaan(tenantId, actor),
+        canManageBku(tenantId, actor),
       ]);
       return { ...bku, can_manage: canManage };
     })
   );
-  fastify.post('/bku', pre, manageGuard(async (req, tenantId, actor) => createBkuTransaksi(tenantId, req.body, actor)));
-  fastify.put('/bku/:id', pre, manageGuard(async (req, tenantId) => updateBkuTransaksi(tenantId, String(req.params.id), req.body)));
-  fastify.delete('/bku/:id', pre, manageGuard(async (req, tenantId) => deleteBkuTransaksi(tenantId, String(req.params.id))));
+  fastify.post('/bku', pre, manageBkuGuard(async (req, tenantId, actor) => createBkuTransaksi(tenantId, req.body, actor)));
+  fastify.put('/bku/:id', pre, manageBkuGuard(async (req, tenantId) => updateBkuTransaksi(tenantId, String(req.params.id), req.body)));
+  fastify.delete('/bku/:id', pre, manageBkuGuard(async (req, tenantId) => deleteBkuTransaksi(tenantId, String(req.params.id))));
 
   // Preset RKJM / RKT / RKAS Siap Pakai (8 SNP)
   fastify.post('/preset', pre, manageGuard(async (req, tenantId, actor) => applyPerencanaanPreset(tenantId, req.body, actor)));

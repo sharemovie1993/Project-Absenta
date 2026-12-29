@@ -63,11 +63,25 @@ export async function canViewPerencanaan(tenantId: string, actor: PerencanaanAct
   return codes.length > 0;
 }
 
+const BKU_MANAGER_POSITIONS = new Set(['BENDAHARA_BOS', 'BENDAHARA_BOPD']);
+
 export async function canManagePerencanaan(tenantId: string, actor: PerencanaanActor): Promise<boolean> {
   const role = String(actor.roleName || '').toUpperCase();
   if (ADMIN_ROLES.has(role) || role === 'TU') return true;
   const codes = await getUserPositionCodes(tenantId, actor.userId);
   return codes.some((c) => MANAGER_POSITIONS.has(c));
+}
+
+/**
+ * SSOT Guard Penatausahaan BOS/BOPD (BKU):
+ * Murni hanya untuk petugas yang di-assign sebagai BENDAHARA_BOS / BENDAHARA_BOPD
+ * (beserta Admin/Kepala Sekolah), TIDAK termasuk TU_KEUANGAN.
+ */
+export async function canManageBku(tenantId: string, actor: PerencanaanActor): Promise<boolean> {
+  const role = String(actor.roleName || '').toUpperCase();
+  if (ADMIN_ROLES.has(role)) return true;
+  const codes = await getUserPositionCodes(tenantId, actor.userId);
+  return codes.some((c) => BKU_MANAGER_POSITIONS.has(c));
 }
 
 export const SNP_OPTIONS = [

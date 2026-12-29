@@ -171,13 +171,10 @@ export function useCapabilities() {
       isKoperasiAuditor ||
       hasCoopManagementCap;
 
-    // Bendahara Dana BOS & BOPD (langsung di bawah Kepala Sekolah)
+    // Bendahara Dana BOS & BOPD (murni hanya untuk petugas yang di-assign sebagai BENDAHARA_BOS / BENDAHARA_BOPD)
     const isBendaharaBos = userPositions.includes('BENDAHARA_BOS');
     const isBendaharaBopd = userPositions.includes('BENDAHARA_BOPD');
-    const isBendahara =
-      isBendaharaBos ||
-      isBendaharaBopd ||
-      can('dashboard.view.bendahara');
+    const isBendahara = isBendaharaBos || isBendaharaBopd;
 
     // ═══════════════════════════════════════════════════════════════════
     // LEVEL 3: KOORDINATOR UNIT & PEMBINA

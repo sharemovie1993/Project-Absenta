@@ -78,20 +78,20 @@ const formatRp = (val: number): string =>
 export const BendaharaDashboard: React.FC<BendaharaDashboardProps> = ({ defaultFundScope }) => {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { isBendaharaBos, isBendaharaBopd, isAdmin, isKepsek, isTu } = useCapabilities();
+  const { isBendaharaBos, isBendaharaBopd, isAdmin, isKepsek } = useCapabilities();
   const filter = useAcademicFilter({ enableTp: true });
   const effectiveTpId = filter.values.tahunPelajaranId || undefined;
   const { isMobileSidebarOpen, setIsMobileSidebarOpen, openMobileSidebar } =
     useMobileSubtabSidebar('bendahara');
 
-  const canSwitchAllFunds = isAdmin || isKepsek || isTu || (isBendaharaBos && isBendaharaBopd);
+  const canSwitchAllFunds = isAdmin || isKepsek || (isBendaharaBos && isBendaharaBopd);
 
   const initialScope: 'ALL' | 'BOS' | 'BOPD' = useMemo(() => {
     if (defaultFundScope) return defaultFundScope;
-    if (isBendaharaBos && !isBendaharaBopd && !isAdmin && !isKepsek && !isTu) return 'BOS';
-    if (isBendaharaBopd && !isBendaharaBos && !isAdmin && !isKepsek && !isTu) return 'BOPD';
+    if (isBendaharaBos && !isBendaharaBopd && !isAdmin && !isKepsek) return 'BOS';
+    if (isBendaharaBopd && !isBendaharaBos && !isAdmin && !isKepsek) return 'BOPD';
     return 'ALL';
-  }, [defaultFundScope, isBendaharaBos, isBendaharaBopd, isAdmin, isKepsek, isTu]);
+  }, [defaultFundScope, isBendaharaBos, isBendaharaBopd, isAdmin, isKepsek]);
 
   const subtabParam = searchParams.get('subtab') as BendaharaTab | null;
   const [activeTab, setActiveTab] = useState<BendaharaTab>(

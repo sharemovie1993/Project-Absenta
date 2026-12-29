@@ -1273,8 +1273,8 @@ export const UnifiedStaffDashboard: React.FC = () => {
       });
     }
 
-    // 4.6b Bendahara BOS / BOPD (Langsung di bawah Kepala Sekolah)
-    if (isBendahara || isBendaharaBos || isBendaharaBopd || (isAdminRole && !isKepsek) || can('dashboard.view.bendahara')) {
+    // 4.6b Bendahara BOS / BOPD (Murni hanya untuk petugas yang di-assign BENDAHARA_BOS / BENDAHARA_BOPD, bukan TU Keuangan)
+    if (isBendaharaBos || isBendaharaBopd || (isAdminRole && !isKepsek)) {
       const isBosOnly = isBendaharaBos && !isBendaharaBopd && !isAdminRole;
       const isBopdOnly = isBendaharaBopd && !isBendaharaBos && !isAdminRole;
       roleTabs.push({
@@ -1534,7 +1534,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
     if (activeTab === 'toolman' && (isToolman || isKabeng || isAdminRole || can('sarpras.view') || can('sarpras.manage'))) return;
     if (activeTab === 'ekskul' && (isPembinaEskul || isPelatihEskul || isKesiswaan || isAdminRole || can('kesiswaan.view') || can('kesiswaan.manage'))) return;
     if (activeTab === 'koperasi' && (isKoperasi || isDelegatedChairman || isAdminRole || can('coop.pos.access') || can('coop.manage'))) return;
-    if (activeTab === 'bendahara' && (isBendahara || isBendaharaBos || isBendaharaBopd || isAdminRole || isKepsek || can('dashboard.view.bendahara'))) return;
+    if (activeTab === 'bendahara' && (isBendaharaBos || isBendaharaBopd || isAdminRole || isKepsek)) return;
     if (activeTab === 'satpam' && (hasGerbangDuty || isGerbang || isPureGerbangStaff || isAdminRole || can('attendance.gate.scan'))) return;
 
     // Tunggu sampai tabs siap sebelum melakukan fallback
