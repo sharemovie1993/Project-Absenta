@@ -61,6 +61,9 @@ export interface StudentEwsItem {
   mapel_merah_count?: number;
   risk_score?: number;
   risk_factors?: string[];
+  parent_phone?: string | null;
+  walas_pembinaan_count?: number;
+  bk_referral_pending_count?: number;
 }
 
 export interface Holistic360Summary {

@@ -190,6 +190,53 @@ export class DashboardHolisticAnalyticsService {
           ewsPolicy
         );
         const topEws = mergedEws.slice(0, 100);
+        const topEwsIds = topEws.map((item) => item.siswa_id);
+
+        // Enrich kontak orang tua (untuk WA 1-klik Walas) serta status pembinaan Walas & rujukan BK
+        const [contactRows, rujukanRows] = topEwsIds.length > 0
+          ? await Promise.all([
+              prisma.siswa.findMany({
+                where: { id: { in: topEwsIds }, tenant_id: tenantId },
+                select: {
+                  id: true,
+                  no_hp: true,
+                  no_hp_ayah: true,
+                  no_hp_ibu: true,
+                  no_hp_ortu: true,
+                },
+              }),
+              prisma.rujukanKasus.findMany({
+                where: {
+                  siswa_id: { in: topEwsIds },
+                  tenant_id: tenantId,
+                  deleted_at: null,
+                  tanggal: { gte: window.startDate },
+                },
+                select: {
+                  siswa_id: true,
+                  rujukan_ke: true,
+                  status: true,
+                },
+              }).catch(() => []),
+            ])
+          : [[], []];
+
+        const phoneBySiswa = new Map<string, string | null>();
+        for (const c of contactRows) {
+          const phone = c.no_hp_ibu || c.no_hp_ayah || c.no_hp_ortu || c.no_hp || null;
+          phoneBySiswa.set(c.id, phone ? String(phone).trim() : null);
+        }
+
+        const walasPembinaanBySiswa = new Map<string, number>();
+        const bkReferralPendingBySiswa = new Map<string, number>();
+        for (const r of rujukanRows) {
+          const target = String(r.rujukan_ke || '').toLowerCase();
+          if (target.includes('wali kelas')) {
+            walasPembinaanBySiswa.set(r.siswa_id, (walasPembinaanBySiswa.get(r.siswa_id) || 0) + 1);
+          } else if (r.status === 'DIUSULKAN' || r.status === 'DISETUJUI') {
+            bkReferralPendingBySiswa.set(r.siswa_id, (bkReferralPendingBySiswa.get(r.siswa_id) || 0) + 1);
+          }
+        }
 
         const enrichedEws = topEws.map((item) => {
           const extra = signalsMap.get(item.siswa_id);
@@ -200,6 +247,9 @@ export class DashboardHolisticAnalyticsService {
             bk_active_count: extra?.bk_active_count ?? 0,
             bk_total_count: extra?.bk_total_count ?? 0,
             mapel_merah_count: extra?.mapel_merah_count ?? 0,
+            parent_phone: phoneBySiswa.get(item.siswa_id) ?? null,
+            walas_pembinaan_count: walasPembinaanBySiswa.get(item.siswa_id) ?? 0,
+            bk_referral_pending_count: bkReferralPendingBySiswa.get(item.siswa_id) ?? 0,
           };
         });
 

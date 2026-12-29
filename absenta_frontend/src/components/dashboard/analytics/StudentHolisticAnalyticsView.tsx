@@ -1,6 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
 import {
   Calendar,
   TrendingUp,
@@ -21,7 +20,10 @@ import {
   Clock,
   Trophy,
   Settings2,
+  MessageCircle,
+  ClipboardCheck,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -48,6 +50,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/utils';
 import { EwsPolicyConfigModal } from './EwsPolicyConfigModal';
+import { WalasEwsActionModal, type WalasEwsActionMode } from './WalasEwsActionModal';
+import { SiswaDetailModal } from '@/components/academic/siswa/SiswaDetailModal';
 
 export interface StudentHolisticAnalyticsViewProps {
   defaultScope?: HolisticScope;
@@ -99,7 +103,6 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
   onOpenBkStudent,
   publicView = false,
 }) => {
-  const [, setSearchParams] = useSearchParams();
   const isClassScoped = Boolean(fixedKelasId);
   const isBpbkMode = mode === 'bpbk';
   const [scope, setScope] = useState<HolisticScope>(defaultScope);
@@ -112,18 +115,44 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
   const [ewsPage, setEwsPage] = useState(1);
   const EWS_PAGE_SIZE = 15;
   const [isEwsPolicyOpen, setIsEwsPolicyOpen] = useState(false);
+  const [selectedProfileSiswaId, setSelectedProfileSiswaId] = useState<string | null>(null);
+  const [walasActionModal, setWalasActionModal] = useState<{
+    isOpen: boolean;
+    mode: WalasEwsActionMode;
+    student: StudentEwsItem | null;
+  }>({ isOpen: false, mode: 'pembinaan', student: null });
 
-  const handleQuickRujukBk = () => {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.set('tab', 'binaan');
-        next.set('subtab', 'disiplin');
-        return next;
-      },
-      { replace: true }
-    );
-  };
+  const handleOpenWalasAction = useCallback((mode: WalasEwsActionMode, student: StudentEwsItem) => {
+    setWalasActionModal({ isOpen: true, mode, student });
+  }, []);
+
+  const handleWhatsAppParent = useCallback((student: StudentEwsItem) => {
+    const issues: string[] = [];
+    if (student.total_alpa > 0) issues.push(`Alpa ${student.total_alpa} hari`);
+    if (student.alpa_streak >= 2) issues.push(`Alpa berturut-turut ${student.alpa_streak} hari`);
+    if ((student.mapel_merah_count || 0) > 0) issues.push(`${student.mapel_merah_count} mapel di bawah KKM`);
+    if ((student.pelanggaran_poin || 0) > 0) issues.push(`Pelanggaran ${student.pelanggaran_poin} poin`);
+
+    const msg =
+      `Assalamu'alaikum Wr. Wb. Bapak/Ibu Orang Tua/Wali dari *${student.nama_siswa}* (${student.kelas_nama}).\n\n` +
+      `Saya selaku Wali Kelas ingin menyampaikan pemantauan perkembangan Ananda di sekolah:\n` +
+      (issues.length > 0 ? issues.map((i) => `• ${i}`).join('\n') : '• Memerlukan perhatian kehadiran & belajar') +
+      `\n\nMohon kerja sama dan konfirmasi Bapak/Ibu agar kita dapat membina Ananda bersama. Terima kasih.`;
+
+    const rawPhone = (student.parent_phone || '').replace(/\D/g, '');
+    if (!rawPhone) {
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(msg).catch(() => {});
+      }
+      toast.info(
+        `Nomor HP orang tua ${student.nama_siswa} belum tercatat. Draf pesan WA sudah disalin ke clipboard.`
+      );
+      return;
+    }
+
+    const waPhone = rawPhone.startsWith('0') ? `62${rawPhone.slice(1)}` : rawPhone.startsWith('62') ? rawPhone : `62${rawPhone}`;
+    window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+  }, []);
 
   const { data: res, isLoading, isFetching, refetch } = useQuery({
     queryKey: ['holistic-student-analytics', scope, fixedJurusanId || '', fixedKelasId || '', publicView ? 'public' : 'scoped'],
@@ -1553,7 +1582,18 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                             paginatedEws?.map((s) => (
                               <tr key={s.siswa_id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                           <td className="py-2 pr-3">
-                            <span className="font-bold text-slate-800 dark:text-slate-100">{s.nama_siswa}</span>
+                            {!publicView ? (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedProfileSiswaId(s.siswa_id)}
+                                className="font-bold text-slate-800 dark:text-slate-100 hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline text-left cursor-pointer"
+                                title="Klik untuk melihat Profil 360° & Timeline Siswa"
+                              >
+                                {s.nama_siswa}
+                              </button>
+                            ) : (
+                              <span className="font-bold text-slate-800 dark:text-slate-100">{s.nama_siswa}</span>
+                            )}
                             {!isClassScoped && (
                               <span className="ml-2 text-[11px] text-slate-400">{s.kelas_nama}</span>
                             )}
@@ -1604,9 +1644,21 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                                   {s.pelanggaran_poin} pt
                                 </span>
                               )}
+                              {(s.walas_pembinaan_count || 0) > 0 && (
+                                <span
+                                  className="rounded bg-blue-100 dark:bg-blue-950/70 px-1.5 py-0.5 text-[10px] font-bold text-blue-700 dark:text-blue-300"
+                                  title={`${s.walas_pembinaan_count} catatan pembinaan Wali Kelas pada periode ini`}
+                                >
+                                  Dibina Walas
+                                </span>
+                              )}
                               {(s.bk_active_count || 0) > 0 ? (
                                 <span className="rounded bg-emerald-100 dark:bg-emerald-950/70 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
                                   BK Aktif
+                                </span>
+                              ) : (s.bk_referral_pending_count || 0) > 0 ? (
+                                <span className="rounded bg-sky-100 dark:bg-sky-950/70 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300">
+                                  Dirujuk BK
                                 </span>
                               ) : s.risk_level === 'HIGH' && (s.bk_total_count || 0) === 0 ? (
                                 <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
@@ -1653,16 +1705,38 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                                   <HeartHandshake className="w-3 h-3" />
                                   Bimbing
                                 </button>
-                              ) : isClassScoped && s.risk_level === 'HIGH' && (s.bk_active_count || 0) === 0 ? (
-                                <button
-                                  type="button"
-                                  onClick={handleQuickRujukBk}
-                                  className="inline-flex items-center gap-1 rounded-md bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 px-2 py-0.5 text-[10px] font-bold transition-colors cursor-pointer"
-                                  title="Buka tab Disiplin & Rujukan BK Kelas"
-                                >
-                                  <HeartHandshake className="w-3 h-3" />
-                                  Rujuk BK
-                                </button>
+                              ) : isClassScoped && !publicView ? (
+                                <div className="inline-flex items-center gap-1 flex-wrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleWhatsAppParent(s)}
+                                    className="inline-flex items-center gap-1 rounded-md bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/50 px-2 py-0.5 text-[10px] font-bold transition-colors cursor-pointer"
+                                    title={s.parent_phone ? `Hubungi Ortu via WA (${s.parent_phone})` : 'Salin draf pesan WA untuk Orang Tua'}
+                                  >
+                                    <MessageCircle className="w-3 h-3" />
+                                    WA Ortu
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenWalasAction('pembinaan', s)}
+                                    className="inline-flex items-center gap-1 rounded-md bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/50 px-2 py-0.5 text-[10px] font-bold transition-colors cursor-pointer"
+                                    title="Catat pembinaan awal tingkat Wali Kelas (Tier 1)"
+                                  >
+                                    <ClipboardCheck className="w-3 h-3" />
+                                    Bina
+                                  </button>
+                                  {(s.bk_active_count || 0) === 0 && (s.bk_referral_pending_count || 0) === 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenWalasAction('rujuk_bk', s)}
+                                      className="inline-flex items-center gap-1 rounded-md bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/50 px-2 py-0.5 text-[10px] font-bold transition-colors cursor-pointer"
+                                      title="Kirim rujukan kasus ke Tim BP/BK (Tier 2–3)"
+                                    >
+                                      <HeartHandshake className="w-3 h-3" />
+                                      Rujuk BK
+                                    </button>
+                                  )}
+                                </div>
                               ) : null}
                             </div>
                           </td>
@@ -1987,6 +2061,21 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
         onSaved={() => {
           refetch();
         }}
+      />
+      <WalasEwsActionModal
+        isOpen={walasActionModal.isOpen}
+        mode={walasActionModal.mode}
+        student={walasActionModal.student}
+        onClose={() => setWalasActionModal((prev) => ({ ...prev, isOpen: false }))}
+        onSuccess={() => {
+          refetch();
+        }}
+      />
+      <SiswaDetailModal
+        isOpen={Boolean(selectedProfileSiswaId)}
+        siswaId={selectedProfileSiswaId}
+        onClose={() => setSelectedProfileSiswaId(null)}
+        canEdit={false}
       />
     </div>
   );
