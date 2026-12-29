@@ -118,6 +118,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     icon: Scale,
     targetPath: '/dashboard?tab=kepegawaian&subtab=ppid',
     color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400',
+    anyOfCapabilities: ['tu.humas.guestbook.view', 'tu.humas.guestbook.manage', 'public.portal.articles.manage', 'tu.staff.manage'],
   },
   {
     id: 'berita_web',
@@ -127,6 +128,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     icon: Newspaper,
     targetPath: '/dashboard?tab=kepegawaian&subtab=berita_web',
     color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400',
+    anyOfCapabilities: ['public.portal.articles.manage', 'tu.humas.guestbook.manage', 'tu.staff.manage'],
   },
   {
     id: 'proker_divisi',
@@ -136,6 +138,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     icon: ClipboardList,
     targetPath: '/dashboard?tab=kepegawaian&subtab=proker_divisi',
     color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400',
+    anyOfCapabilities: ['tu.staff.manage', 'correspondence.outbox.sign'],
   },
   {
     id: 'kotak_saran',
@@ -145,6 +148,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     icon: MessageCircle,
     targetPath: '/dashboard?tab=kepegawaian&subtab=kotak_saran',
     color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400',
+    anyOfCapabilities: ['tu.humas.guestbook.view', 'tu.humas.guestbook.manage', 'tu.staff.manage'],
   },
   {
     id: 'pkks',
@@ -154,6 +158,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     icon: ClipboardCheck,
     targetPath: '/dashboard?tab=kepegawaian&subtab=pkks',
     color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400',
+    anyOfCapabilities: ['tu.staff.manage', 'correspondence.outbox.sign'],
   },
   {
     id: 'perencanaan',
@@ -163,6 +168,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     icon: FileText,
     targetPath: '/dashboard?tab=kepegawaian&subtab=perencanaan',
     color: 'bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400',
+    anyOfCapabilities: ['tu.finance.reports.view', 'tu.finance.invoices.view.list', 'tu.staff.manage'],
   },
   {
     id: 'surat-keterangan',
@@ -224,7 +230,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     icon: School,
     targetPath: '/dashboard?tab=kepegawaian&subtab=data-kelas',
     color: 'bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400',
-    anyOfCapabilities: ['academic.structures.view.list', 'academic.dapodik.view', 'academic.dapodik.manage'],
+    anyOfCapabilities: ['academic.structures.manage', 'academic.students.manage', 'academic.dapodik.view', 'academic.dapodik.manage', 'tu.kurikulum.dkn.view'],
   },
   {
     id: 'buku-induk',

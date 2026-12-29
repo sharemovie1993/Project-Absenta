@@ -311,6 +311,50 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
   const visibleCategories = useMemo(() => getVisibleTuCategories(navTabs), [navTabs]);
   const allowedTabIds = useMemo(() => new Set<TuTabId>(navTabs?.map((t) => t.id) || []), [navTabs]);
 
+  // Default Landing Tab Berbasis Fokus Kerja Jabatan TU (Zero-Click to Main Job)
+  // Untuk jabatan tunggal, langsung arahkan ke ruang kerja utamanya; untuk TU_KEPALA / TU MULTI / Admin tetap ke 'beranda'.
+  const defaultTuTab = useMemo<TuTabId>(() => {
+    if (isAdmin || isTUKepala) return 'beranda';
+    const specializedRoles = [
+      isTUKeuangan,
+      isTUPersuratan,
+      isTUKepegawaian,
+      isTUSarpras,
+      isTUKesiswaan,
+      isTUHumas,
+      isTUKurikulum,
+      isTUPerpustakaan,
+      isTUIt,
+      isTULayananKhusus,
+    ].filter(Boolean).length;
+
+    if (specializedRoles !== 1) return 'beranda';
+
+    if (isTUKeuangan && allowedTabIds.has('keuangan-spp')) return 'keuangan-spp';
+    if (isTUPersuratan && allowedTabIds.has('surat-masuk')) return 'surat-masuk';
+    if (isTUKepegawaian && allowedTabIds.has('kepegawaian')) return 'kepegawaian';
+    if (isTUSarpras && allowedTabIds.has('sarpras-inventaris')) return 'sarpras-inventaris';
+    if (isTUKesiswaan && allowedTabIds.has('data-siswa')) return 'data-siswa';
+    if (isTUHumas && allowedTabIds.has('ppid')) return 'ppid';
+    if (isTUKurikulum && allowedTabIds.has('dkn')) return 'dkn';
+    if (isTUPerpustakaan && allowedTabIds.has('bast-ijazah')) return 'bast-ijazah';
+    return 'beranda';
+  }, [
+    isAdmin,
+    isTUKepala,
+    isTUKeuangan,
+    isTUPersuratan,
+    isTUKepegawaian,
+    isTUSarpras,
+    isTUKesiswaan,
+    isTUHumas,
+    isTUKurikulum,
+    isTUPerpustakaan,
+    isTUIt,
+    isTULayananKhusus,
+    allowedTabIds,
+  ]);
+
   const [searchParams, setSearchParams] = useSearchParams();
   const subtabParam = searchParams.get('subtab') as TuTabId | null;
 
@@ -319,7 +363,7 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
     if (subtabParam && allowedTabIds.has(subtabParam)) {
       return subtabParam;
     }
-    return 'beranda';
+    return defaultTuTab;
   });
 
   // Keep-Alive Cache: Catat tab yang pernah dibuka agar TIDAK DIHANCURKAN saat switch tab
@@ -330,10 +374,10 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
       setActiveTab((curr) => (curr !== subtabParam ? subtabParam : curr));
       setVisitedTabs((prev) => (prev.has(subtabParam) ? prev : new Set(prev).add(subtabParam)));
     } else if (!subtabParam || !allowedTabIds.has(subtabParam)) {
-      setActiveTab('beranda');
-      setVisitedTabs((prev) => (prev.has('beranda') ? prev : new Set(prev).add('beranda')));
+      setActiveTab(defaultTuTab);
+      setVisitedTabs((prev) => (prev.has(defaultTuTab) ? prev : new Set(prev).add(defaultTuTab)));
     }
-  }, [subtabParam, allowedTabIds]);
+  }, [subtabParam, allowedTabIds, defaultTuTab]);
 
   const handleTabSelect = useCallback(
     (tabId: TuTabId) => {
@@ -341,14 +385,14 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
       setActiveTab(tabId);
       setVisitedTabs((prev) => (prev.has(tabId) ? prev : new Set(prev).add(tabId)));
 
-      const currentSubtab = (searchParams.get('subtab') as TuTabId | null) || 'beranda';
+      const currentSubtab = (searchParams.get('subtab') as TuTabId | null) || defaultTuTab;
       if (currentSubtab !== tabId) {
         setSearchParams(
           (prev) => {
             const next = new URLSearchParams(prev);
             const parentTab = prev.get('tab') || 'tu';
             next.set('tab', parentTab);
-            if (tabId === 'beranda') {
+            if (tabId === defaultTuTab) {
               next.delete('subtab');
             } else {
               next.set('subtab', tabId);
@@ -359,7 +403,7 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
         );
       }
     },
-    [allowedTabIds, searchParams, setSearchParams]
+    [allowedTabIds, searchParams, setSearchParams, defaultTuTab]
   );
 
   // Floating Modals State (1-Click Action Center)
