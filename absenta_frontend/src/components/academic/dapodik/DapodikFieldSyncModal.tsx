@@ -1,10 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Calendar,
   Hash,
   User,
   AlertTriangle,
-  CheckCircle2,
   Sparkles,
   ShieldCheck,
   RefreshCw,
@@ -14,7 +13,12 @@ import {
   MapPin,
   CreditCard,
   Users,
-  Check,
+  HeartPulse,
+  School,
+  ChevronDown,
+  ChevronRight,
+  CheckCircle2,
+  UserCheck,
 } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -35,232 +39,423 @@ export interface DapodikFieldSyncModalProps {
   isLoading?: boolean;
 }
 
+type FieldCategory =
+  | 'identitas'
+  | 'kontak_alamat'
+  | 'fisik_bantuan'
+  | 'ortu'
+  | 'wali'
+  | 'registrasi'
+  | 'rombel';
+
 interface FieldDefinition {
   key: string;
   label: string;
   description: string;
-  icon: React.ComponentType<{ className?: string }>;
-  category: 'identitas' | 'kelahiran' | 'profil' | 'biodata' | 'ortu' | 'rombel';
+  category: FieldCategory;
+  isSsot?: boolean;
   badge?: string;
-  badgeVariant?: 'safe' | 'warning' | 'danger';
+  badgeVariant?: 'ssot' | 'safe' | 'danger';
 }
 
-const AVAILABLE_FIELDS: FieldDefinition[] = [
-  // Kelahiran
-  {
-    key: 'tanggal_lahir',
-    label: 'Tanggal Lahir',
-    description: 'Menyelaraskan format tanggal lahir (YYYY-MM-DD) dari Dapodik.',
-    icon: Calendar,
-    category: 'kelahiran',
-    badge: 'Aman',
-    badgeVariant: 'safe',
-  },
-  {
-    key: 'tempat_lahir',
-    label: 'Tempat Lahir',
-    description: 'Menyelaraskan kota tempat lahir resmi dari Dapodik.',
-    icon: MapPin,
-    category: 'kelahiran',
-    badge: 'Aman',
-    badgeVariant: 'safe',
-  },
+interface CategoryGroupConfig {
+  id: FieldCategory;
+  title: string;
+  subtitle: string;
+  icon: React.ComponentType<{ className?: string }>;
+  defaultExpanded: boolean;
+  danger?: boolean;
+}
 
-  // Nomor Induk & Identitas
+const CATEGORY_GROUPS: CategoryGroupConfig[] = [
+  {
+    id: 'identitas',
+    title: 'Identitas Pokok & Kelahiran',
+    subtitle: 'Nomor induk resmi, kependudukan, nama, gender, TTL, dan agama',
+    icon: CreditCard,
+    defaultExpanded: true,
+  },
+  {
+    id: 'kontak_alamat',
+    title: 'Kontak, Alamat & Wilayah Domisili',
+    subtitle: 'No. HP, email akun, alamat jalan, RT/RW, desa/kelurahan, koordinat & transportasi',
+    icon: MapPin,
+    defaultExpanded: true,
+  },
+  {
+    id: 'fisik_bantuan',
+    title: 'Data Fisik & Bantuan Sosial (KIP/KPS)',
+    subtitle: 'Tinggi/berat badan, anak ke-, kebutuhan khusus, dan status bantuan',
+    icon: HeartPulse,
+    defaultExpanded: true,
+  },
+  {
+    id: 'ortu',
+    title: 'Data Ayah & Ibu Kandung',
+    subtitle: 'Nama, pekerjaan, pendidikan, penghasilan orang tua, dan kontak',
+    icon: Users,
+    defaultExpanded: true,
+  },
+  {
+    id: 'wali',
+    title: 'Data Wali Siswa',
+    subtitle: 'Nama, pekerjaan, dan penghasilan wali (jika ada)',
+    icon: UserCheck,
+    defaultExpanded: false,
+  },
+  {
+    id: 'registrasi',
+    title: 'Registrasi & Sekolah Asal',
+    subtitle: 'Sekolah asal (SMP/MTs), tanggal masuk, dan jenis pendaftaran',
+    icon: School,
+    defaultExpanded: false,
+  },
+  {
+    id: 'rombel',
+    title: 'Rombongan Belajar & Kelas',
+    subtitle: 'Berpengaruh langsung terhadap penempatan kelas aktif siswa di Absenta',
+    icon: AlertTriangle,
+    defaultExpanded: false,
+    danger: true,
+  },
+];
+
+const AVAILABLE_FIELDS: FieldDefinition[] = [
+  // 1. Identitas Pokok & Kelahiran
   {
     key: 'nisn',
     label: 'NISN (10 Digit)',
-    description: 'Menyelaraskan Nomor Induk Siswa Nasional 10 digit Dapodik.',
-    icon: Hash,
+    description: 'Nomor Induk Siswa Nasional resmi Dapodik.',
     category: 'identitas',
-    badge: 'Identitas',
-    badgeVariant: 'safe',
-  },
-  {
-    key: 'nis',
-    label: 'NIS / NIPD',
-    description: 'Menyelaraskan Nomor Induk Siswa / NIPD lokal sekolah.',
-    icon: Hash,
-    category: 'identitas',
-    badge: 'Sekolah',
-    badgeVariant: 'safe',
+    isSsot: true,
+    badge: 'SSOT Wajib',
+    badgeVariant: 'ssot',
   },
   {
     key: 'nik',
     label: 'NIK (16 Digit)',
-    description: 'Menyelaraskan Nomor Induk Kependudukan (KTP/KK) siswa.',
-    icon: CreditCard,
+    description: 'Nomor Induk Kependudukan siswa (KTP/KK).',
     category: 'identitas',
-    badge: 'Dukcapil',
-    badgeVariant: 'safe',
+    isSsot: true,
+    badge: 'SSOT Wajib',
+    badgeVariant: 'ssot',
   },
-
-  // Profil Personal
+  {
+    key: 'nis',
+    label: 'NIS / NIPD',
+    description: 'Nomor Induk Siswa lokal sekolah.',
+    category: 'identitas',
+  },
+  {
+    key: 'no_kk',
+    label: 'Nomor KK',
+    description: 'Nomor Kartu Keluarga dari Dapodik.',
+    category: 'identitas',
+  },
   {
     key: 'nama',
     label: 'Nama Lengkap Siswa',
-    description: 'Menyelaraskan ejaan penulisan nama resmi siswa dari Dapodik.',
-    icon: User,
-    category: 'profil',
+    description: 'Ejaan nama resmi peserta didik di Dapodik.',
+    category: 'identitas',
   },
   {
     key: 'jenis_kelamin',
     label: 'Jenis Kelamin (L/P)',
-    description: 'Menyelaraskan status jenis kelamin resmi (Laki-laki/Perempuan).',
-    icon: Users,
-    category: 'profil',
+    description: 'Laki-laki (L) atau Perempuan (P).',
+    category: 'identitas',
   },
-
-  // Biodata Lanjutan (Opsional)
+  {
+    key: 'tempat_lahir',
+    label: 'Tempat Lahir',
+    description: 'Kota/kabupaten tempat lahir resmi.',
+    category: 'identitas',
+    isSsot: true,
+    badge: 'SSOT Wajib',
+    badgeVariant: 'ssot',
+  },
+  {
+    key: 'tanggal_lahir',
+    label: 'Tanggal Lahir',
+    description: 'Tanggal lahir format YYYY-MM-DD.',
+    category: 'identitas',
+    isSsot: true,
+    badge: 'SSOT Wajib',
+    badgeVariant: 'ssot',
+  },
   {
     key: 'agama',
     label: 'Agama',
-    description: 'Menarik agama siswa jika tersedia pada payload Dapodik.',
-    icon: User,
-    category: 'biodata',
-    badge: 'Opsional',
-    badgeVariant: 'safe',
+    description: 'Agama siswa sesuai Dapodik.',
+    category: 'identitas',
+  },
+
+  // 2. Kontak, Alamat & Wilayah Domisili
+  {
+    key: 'no_hp',
+    label: 'No. HP / WhatsApp',
+    description: 'Nomor telepon seluler siswa.',
+    category: 'kontak_alamat',
+    isSsot: true,
+    badge: 'SSOT Wajib',
+    badgeVariant: 'ssot',
   },
   {
     key: 'alamat',
-    label: 'Alamat Jalan / Domisili',
-    description: 'Menarik alamat tempat tinggal siswa dari Dapodik (tidak menimpa jika kosong).',
-    icon: MapPin,
-    category: 'biodata',
-    badge: 'Opsional',
-    badgeVariant: 'safe',
-  },
-  {
-    key: 'no_hp',
-    label: 'Nomor HP Siswa',
-    description: 'Menarik nomor HP seluler siswa jika tersedia di Dapodik.',
-    icon: Hash,
-    category: 'biodata',
-    badge: 'Opsional',
-    badgeVariant: 'safe',
+    label: 'Alamat Tempat Tinggal',
+    description: 'Alamat jalan / domisili utama siswa.',
+    category: 'kontak_alamat',
+    isSsot: true,
+    badge: 'SSOT Wajib',
+    badgeVariant: 'ssot',
   },
   {
     key: 'email',
-    label: 'Email Siswa',
-    description: 'Menarik alamat email siswa dari Dapodik jika tersedia.',
-    icon: User,
-    category: 'biodata',
-    badge: 'Opsional',
-    badgeVariant: 'safe',
+    label: 'Email Akun Siswa',
+    description: 'Disinkronkan aman ke akun login siswa (jika belum dipakai user lain).',
+    category: 'kontak_alamat',
   },
+  {
+    key: 'rt',
+    label: 'RT',
+    description: 'Nomor Rukun Tetangga domisili.',
+    category: 'kontak_alamat',
+  },
+  {
+    key: 'rw',
+    label: 'RW',
+    description: 'Nomor Rukun Warga domisili.',
+    category: 'kontak_alamat',
+  },
+  {
+    key: 'dusun',
+    label: 'Dusun / Lingkungan',
+    description: 'Nama dusun tempat tinggal.',
+    category: 'kontak_alamat',
+  },
+  {
+    key: 'kelurahan',
+    label: 'Desa / Kelurahan',
+    description: 'Nama desa/kelurahan dari Dapodik.',
+    category: 'kontak_alamat',
+  },
+  {
+    key: 'kecamatan',
+    label: 'Kecamatan',
+    description: 'Nama kecamatan domisili.',
+    category: 'kontak_alamat',
+  },
+  {
+    key: 'kode_pos',
+    label: 'Kode Pos',
+    description: 'Kode pos wilayah domisili.',
+    category: 'kontak_alamat',
+  },
+  {
+    key: 'lintang',
+    label: 'Koordinat Lintang',
+    description: 'Titik latitude lokasi rumah siswa.',
+    category: 'kontak_alamat',
+  },
+  {
+    key: 'bujur',
+    label: 'Koordinat Bujur',
+    description: 'Titik longitude lokasi rumah siswa.',
+    category: 'kontak_alamat',
+  },
+  {
+    key: 'transportasi',
+    label: 'Alat Transportasi',
+    description: 'Moda transportasi siswa ke sekolah.',
+    category: 'kontak_alamat',
+  },
+
+  // 3. Fisik & Bantuan Sosial
   {
     key: 'tinggi_badan',
     label: 'Tinggi Badan (cm)',
-    description: 'Menarik data tinggi badan siswa dari Dapodik.',
-    icon: Sliders,
-    category: 'biodata',
-    badge: 'Opsional',
-    badgeVariant: 'safe',
+    description: 'Data periodik tinggi badan siswa.',
+    category: 'fisik_bantuan',
+    isSsot: true,
+    badge: 'SSOT Wajib',
+    badgeVariant: 'ssot',
   },
   {
     key: 'berat_badan',
     label: 'Berat Badan (kg)',
-    description: 'Menarik data berat badan siswa dari Dapodik.',
-    icon: Sliders,
-    category: 'biodata',
-    badge: 'Opsional',
-    badgeVariant: 'safe',
+    description: 'Data periodik berat badan siswa.',
+    category: 'fisik_bantuan',
+    isSsot: true,
+    badge: 'SSOT Wajib',
+    badgeVariant: 'ssot',
   },
   {
     key: 'anak_ke',
     label: 'Anak Ke-',
-    description: 'Menarik urutan anak dalam keluarga dari Dapodik.',
-    icon: Hash,
-    category: 'biodata',
-    badge: 'Opsional',
-    badgeVariant: 'safe',
+    description: 'Urutan anak dalam keluarga.',
+    category: 'fisik_bantuan',
   },
   {
-    key: 'sekolah_asal',
-    label: 'Sekolah Asal (SMP/MTs)',
-    description: 'Menarik nama sekolah asal siswa jika tersedia di Dapodik.',
-    icon: MapPin,
-    category: 'biodata',
-    badge: 'Opsional',
-    badgeVariant: 'safe',
+    key: 'kebutuhan_khusus',
+    label: 'Kebutuhan Khusus',
+    description: 'Keterangan kebutuhan khusus dari Dapodik.',
+    category: 'fisik_bantuan',
+  },
+  {
+    key: 'penerima_kps',
+    label: 'Penerima KPS/PKH',
+    description: 'Status penerima KPS/PKH.',
+    category: 'fisik_bantuan',
+  },
+  {
+    key: 'penerima_kip',
+    label: 'Penerima KIP',
+    description: 'Status penerima Kartu Indonesia Pintar.',
+    category: 'fisik_bantuan',
+  },
+  {
+    key: 'no_kip',
+    label: 'Nomor KIP',
+    description: 'Nomor Kartu Indonesia Pintar.',
+    category: 'fisik_bantuan',
   },
 
-  // Data Orang Tua & Wali (Opsional)
+  // 4. Data Ayah & Ibu Kandung
   {
     key: 'nama_ayah',
     label: 'Nama Ayah Kandung',
-    description: 'Menyelaraskan nama ayah ke biodata siswa & tabel OrangTuaSiswa.',
-    icon: Users,
+    description: 'Nama lengkap ayah kandung siswa.',
     category: 'ortu',
-    badge: 'Orang Tua',
-    badgeVariant: 'safe',
-  },
-  {
-    key: 'pekerjaan_ayah',
-    label: 'Pekerjaan Ayah',
-    description: 'Menarik pekerjaan ayah ke biodata & OrangTuaSiswa.',
-    icon: Users,
-    category: 'ortu',
-    badge: 'Orang Tua',
-    badgeVariant: 'safe',
+    isSsot: true,
+    badge: 'SSOT Wajib',
+    badgeVariant: 'ssot',
   },
   {
     key: 'nama_ibu',
     label: 'Nama Ibu Kandung',
-    description: 'Menyelaraskan nama ibu kandung ke biodata & OrangTuaSiswa.',
-    icon: Users,
+    description: 'Nama lengkap ibu kandung siswa.',
     category: 'ortu',
-    badge: 'Orang Tua',
-    badgeVariant: 'safe',
+    isSsot: true,
+    badge: 'SSOT Wajib',
+    badgeVariant: 'ssot',
+  },
+  {
+    key: 'pekerjaan_ayah',
+    label: 'Pekerjaan Ayah',
+    description: 'Pekerjaan utama ayah.',
+    category: 'ortu',
   },
   {
     key: 'pekerjaan_ibu',
     label: 'Pekerjaan Ibu',
-    description: 'Menarik pekerjaan ibu ke biodata & OrangTuaSiswa.',
-    icon: Users,
+    description: 'Pekerjaan utama ibu.',
     category: 'ortu',
-    badge: 'Orang Tua',
-    badgeVariant: 'safe',
+  },
+  {
+    key: 'pendidikan_ayah',
+    label: 'Pendidikan Ayah',
+    description: 'Jenjang pendidikan terakhir ayah.',
+    category: 'ortu',
+  },
+  {
+    key: 'pendidikan_ibu',
+    label: 'Pendidikan Ibu',
+    description: 'Jenjang pendidikan terakhir ibu.',
+    category: 'ortu',
+  },
+  {
+    key: 'penghasilan_ayah',
+    label: 'Penghasilan Ayah',
+    description: 'Rentang penghasilan bulanan ayah.',
+    category: 'ortu',
+  },
+  {
+    key: 'penghasilan_ibu',
+    label: 'Penghasilan Ibu',
+    description: 'Rentang penghasilan bulanan ibu.',
+    category: 'ortu',
   },
   {
     key: 'no_hp_ortu',
     label: 'No. HP Orang Tua',
-    description: 'Menarik nomor telepon orang tua dari Dapodik jika tersedia.',
-    icon: Hash,
+    description: 'Nomor telepon kontak orang tua.',
     category: 'ortu',
-    badge: 'Orang Tua',
-    badgeVariant: 'safe',
   },
+
+  // 5. Data Wali
   {
     key: 'nama_wali',
     label: 'Nama Wali',
-    description: 'Menarik nama wali siswa dari Dapodik jika tersedia.',
-    icon: User,
-    category: 'ortu',
-    badge: 'Wali',
-    badgeVariant: 'safe',
+    description: 'Nama wali siswa (jika tinggal bersama wali).',
+    category: 'wali',
   },
   {
     key: 'pekerjaan_wali',
     label: 'Pekerjaan Wali',
-    description: 'Menarik pekerjaan wali siswa dari Dapodik jika tersedia.',
-    icon: User,
-    category: 'ortu',
-    badge: 'Wali',
-    badgeVariant: 'safe',
+    description: 'Pekerjaan utama wali siswa.',
+    category: 'wali',
+  },
+  {
+    key: 'penghasilan_wali',
+    label: 'Penghasilan Wali',
+    description: 'Rentang penghasilan wali siswa.',
+    category: 'wali',
   },
 
-  // Rombel & Kelas
+  // 6. Registrasi & Sekolah Asal
+  {
+    key: 'sekolah_asal',
+    label: 'Sekolah Asal (SMP/MTs)',
+    description: 'Nama sekolah jenjang sebelumnya.',
+    category: 'registrasi',
+  },
+  {
+    key: 'tanggal_masuk',
+    label: 'Tanggal Masuk Sekolah',
+    description: 'Tanggal resmi diterima di sekolah.',
+    category: 'registrasi',
+  },
+  {
+    key: 'jenis_pendaftaran',
+    label: 'Jenis Pendaftaran',
+    description: 'Siswa Baru (BARU) atau Pindahan (PINDAHAN).',
+    category: 'registrasi',
+  },
+
+  // 7. Rombel & Kelas
   {
     key: 'kelas_id',
     label: 'Rombel & Kelas (Pindahkan Kelas)',
     description: 'Memindahkan kelas aktif siswa di Absenta mengikuti rombongan belajar Dapodik.',
-    icon: AlertTriangle,
     category: 'rombel',
     badge: 'Berdampak pada Rombel',
     badgeVariant: 'danger',
   },
 ];
+
+const ALL_NON_ROMBEL_KEYS = AVAILABLE_FIELDS.filter((f) => f.key !== 'kelas_id').map((f) => f.key);
+const ALL_KEYS = AVAILABLE_FIELDS.map((f) => f.key);
+const SSOT_10_KEYS = AVAILABLE_FIELDS.filter((f) => f.isSsot).map((f) => f.key);
+const BIRTH_ONLY_KEYS = ['tempat_lahir', 'tanggal_lahir'];
+
+const buildSelectionMap = (keys: string[]): Record<string, boolean> => {
+  const keySet = new Set(keys);
+  const map: Record<string, boolean> = {};
+  for (const f of AVAILABLE_FIELDS) {
+    map[f.key] = keySet.has(f.key);
+  }
+  return map;
+};
+
+const isExactSelection = (map: Record<string, boolean>, expectedKeys: string[]): boolean => {
+  const expectedSet = new Set(expectedKeys);
+  let activeCount = 0;
+  for (const f of AVAILABLE_FIELDS) {
+    const checked = Boolean(map[f.key]);
+    if (checked) activeCount++;
+    if (checked !== expectedSet.has(f.key)) return false;
+  }
+  return activeCount === expectedSet.size;
+};
 
 export const DapodikFieldSyncModal: React.FC<DapodikFieldSyncModalProps> = ({
   isOpen,
@@ -269,17 +464,36 @@ export const DapodikFieldSyncModal: React.FC<DapodikFieldSyncModalProps> = ({
   onConfirm,
   isLoading = false,
 }) => {
-  // State granular pilihan kolom yang akan ditarik
-  const [selectedFields, setSelectedFields] = useState<Record<string, boolean>>({
-    tanggal_lahir: true,
-    tempat_lahir: true,
-    nisn: false,
-    nis: false,
-    nik: false,
-    nama: false,
-    jenis_kelamin: false,
-    kelas_id: false, // Default aman: dikecualikan agar tidak merusak kelas Absenta
+  // Default aman & SSOT: langsung centang 10 Butir Wajib Sampul Rapor & Buku Induk (tanpa kelas_id)
+  const [selectedFields, setSelectedFields] = useState<Record<string, boolean>>(() =>
+    buildSelectionMap(SSOT_10_KEYS)
+  );
+
+  const [expandedGroups, setExpandedGroups] = useState<Record<FieldCategory, boolean>>(() => {
+    const init: Record<FieldCategory, boolean> = {
+      identitas: true,
+      kontak_alamat: true,
+      fisik_bantuan: true,
+      ortu: true,
+      wali: false,
+      registrasi: false,
+      rombel: false,
+    };
+    for (const g of CATEGORY_GROUPS) {
+      init[g.id] = g.defaultExpanded;
+    }
+    return init;
   });
+
+  const activeFieldKeys = useMemo(
+    () => AVAILABLE_FIELDS.filter((f) => Boolean(selectedFields[f.key])).map((f) => f.key),
+    [selectedFields]
+  );
+
+  const activeFieldLabels = useMemo(
+    () => AVAILABLE_FIELDS.filter((f) => Boolean(selectedFields[f.key])).map((f) => f.label),
+    [selectedFields]
+  );
 
   if (!isOpen) return null;
 
@@ -290,94 +504,38 @@ export const DapodikFieldSyncModal: React.FC<DapodikFieldSyncModalProps> = ({
     }));
   };
 
-  // Quick Preset Handlers
-  const applyPresetHanyaLahir = () => {
-    setSelectedFields({
-      tanggal_lahir: true,
-      tempat_lahir: true,
-      nisn: false,
-      nis: false,
-      nik: false,
-      nama: false,
-      jenis_kelamin: false,
-      kelas_id: false,
+  const toggleGroupExpand = (catId: FieldCategory) => {
+    setExpandedGroups((prev) => ({
+      ...prev,
+      [catId]: !prev[catId],
+    }));
+  };
+
+  const toggleGroupAll = (catId: FieldCategory, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const groupFields = AVAILABLE_FIELDS.filter((f) => f.category === catId);
+    const allChecked = groupFields.every((f) => Boolean(selectedFields[f.key]));
+    setSelectedFields((prev) => {
+      const next = { ...prev };
+      for (const f of groupFields) {
+        next[f.key] = !allChecked;
+      }
+      return next;
     });
   };
 
-  const applyPresetBiodataTanpaKelas = () => {
-    setSelectedFields({
-      tanggal_lahir: true,
-      tempat_lahir: true,
-      nisn: true,
-      nis: true,
-      nik: true,
-      nama: true,
-      jenis_kelamin: true,
-      kelas_id: false,
-    });
-  };
+  // Preset Handlers (akurat sesuai seluruh daftar kolom)
+  const applyPresetSsot10 = () => setSelectedFields(buildSelectionMap(SSOT_10_KEYS));
+  const applyPresetBiodataLengkap = () => setSelectedFields(buildSelectionMap(ALL_NON_ROMBEL_KEYS));
+  const applyPresetSemuaTermasukKelas = () => setSelectedFields(buildSelectionMap(ALL_KEYS));
+  const applyPresetHanyaLahir = () => setSelectedFields(buildSelectionMap(BIRTH_ONLY_KEYS));
+  const applyPresetKosongkan = () => setSelectedFields(buildSelectionMap([]));
 
-  const applyPresetSemuaTermasukKelas = () => {
-    setSelectedFields({
-      tanggal_lahir: true,
-      tempat_lahir: true,
-      nisn: true,
-      nis: true,
-      nik: true,
-      nama: true,
-      jenis_kelamin: true,
-      kelas_id: true,
-    });
-  };
-
-  const applyPresetKustomReset = () => {
-    setSelectedFields({
-      tanggal_lahir: false,
-      tempat_lahir: false,
-      nisn: false,
-      nis: false,
-      nik: false,
-      nama: false,
-      jenis_kelamin: false,
-      kelas_id: false,
-    });
-  };
-
-  const activeFieldKeys = Object.entries(selectedFields)
-    .filter(([_, isChecked]) => isChecked)
-    .map(([key]) => key);
-
-  const isBirthOnly =
-    selectedFields.tempat_lahir &&
-    selectedFields.tanggal_lahir &&
-    !selectedFields.nisn &&
-    !selectedFields.nis &&
-    !selectedFields.nik &&
-    !selectedFields.nama &&
-    !selectedFields.jenis_kelamin &&
-    !selectedFields.kelas_id;
-
-  const isBiodataExcludeClass =
-    !selectedFields.kelas_id &&
-    selectedFields.tempat_lahir &&
-    selectedFields.tanggal_lahir &&
-    selectedFields.nisn &&
-    selectedFields.nis &&
-    selectedFields.nik &&
-    selectedFields.nama &&
-    selectedFields.jenis_kelamin;
-
-  const isAllIncluded =
-    selectedFields.kelas_id &&
-    selectedFields.tempat_lahir &&
-    selectedFields.tanggal_lahir &&
-    selectedFields.nisn &&
-    selectedFields.nis &&
-    selectedFields.nik &&
-    selectedFields.nama &&
-    selectedFields.jenis_kelamin;
-
-  const isCustomMode = !isBirthOnly && !isBiodataExcludeClass && !isAllIncluded;
+  const isSsot10 = isExactSelection(selectedFields, SSOT_10_KEYS);
+  const isBiodataLengkap = isExactSelection(selectedFields, ALL_NON_ROMBEL_KEYS);
+  const isAllIncluded = isExactSelection(selectedFields, ALL_KEYS);
+  const isBirthOnly = isExactSelection(selectedFields, BIRTH_ONLY_KEYS);
+  const isCustomMode = !isSsot10 && !isBiodataLengkap && !isAllIncluded && !isBirthOnly;
 
   const handleSubmit = (e?: React.MouseEvent | React.FormEvent) => {
     if (e && typeof e.preventDefault === 'function') {
@@ -390,24 +548,14 @@ export const DapodikFieldSyncModal: React.FC<DapodikFieldSyncModalProps> = ({
     onConfirm(activeFieldKeys);
   };
 
-  // Group fields by category
-  const categories = [
-    { id: 'identitas', title: 'Nomor Induk & Identitas Resmi', icon: Hash },
-    { id: 'kelahiran', title: 'Data Kelahiran', icon: Calendar },
-    { id: 'profil', title: 'Profil Personal Siswa', icon: User },
-    { id: 'biodata', title: 'Biodata Lanjutan (Opsional)', icon: MapPin },
-    { id: 'ortu', title: 'Data Orang Tua & Wali (Opsional)', icon: Users },
-    { id: 'rombel', title: 'Rombongan Belajar & Kelas', icon: AlertTriangle },
-  ];
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
       <div
-        className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden flex flex-col max-h-[90vh]"
+        className="w-full max-w-3xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Modal */}
-        <div className="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-800/40">
+        <div className="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-800/40 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-800/60">
               <RefreshCw className="w-5 h-5" />
@@ -417,8 +565,9 @@ export const DapodikFieldSyncModal: React.FC<DapodikFieldSyncModalProps> = ({
                 Pilih Kolom Data yang Ingin Diperbarui
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Pilih kolom data spesifik yang akan ditarik dari Dapodik untuk{' '}
+                Tarik data terkelompok dari Dapodik ke Absenta untuk{' '}
                 <strong className="text-indigo-600 dark:text-indigo-400">{targetStudents.length} siswa</strong>.
+                <span className="hidden sm:inline"> Kolom kosong di Dapodik tidak akan menimpa data Absenta.</span>
               </p>
             </div>
           </div>
@@ -434,18 +583,46 @@ export const DapodikFieldSyncModal: React.FC<DapodikFieldSyncModalProps> = ({
 
         {/* Modal Body */}
         <div className="p-5 overflow-y-auto space-y-4">
-          {/* Quick Preset Buttons (Termasuk Mode Kustom) */}
-          <div className="space-y-1.5">
+          {/* Quick Preset Buttons */}
+          <div className="space-y-2 p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800">
             <div className="flex items-center justify-between">
-              <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                 Pilihan Cepat (Preset):
-              </label>
-              <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold">
+              </span>
+              <span className="text-xs text-indigo-600 dark:text-indigo-400 font-bold">
                 {activeFieldKeys.length} dari {AVAILABLE_FIELDS.length} kolom aktif
               </span>
             </div>
 
             <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={applyPresetSsot10}
+                className={cn(
+                  'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all border flex items-center gap-1.5 cursor-pointer',
+                  isSsot10
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs ring-2 ring-emerald-600/20'
+                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50'
+                )}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>10 Butir Wajib SSOT (Rapor &amp; Walas)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={applyPresetBiodataLengkap}
+                className={cn(
+                  'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all border flex items-center gap-1.5 cursor-pointer',
+                  isBiodataLengkap
+                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs ring-2 ring-indigo-600/20'
+                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50'
+                )}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Semua Biodata ({ALL_NON_ROMBEL_KEYS.length} Kolom, Tanpa Kelas)</span>
+              </button>
+
               <button
                 type="button"
                 onClick={applyPresetHanyaLahir}
@@ -462,20 +639,6 @@ export const DapodikFieldSyncModal: React.FC<DapodikFieldSyncModalProps> = ({
 
               <button
                 type="button"
-                onClick={applyPresetBiodataTanpaKelas}
-                className={cn(
-                  'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all border flex items-center gap-1.5 cursor-pointer',
-                  isBiodataExcludeClass
-                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs ring-2 ring-indigo-600/20'
-                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50'
-                )}
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Biodata Lengkap (Kecualikan Kelas)</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={applyPresetSemuaTermasukKelas}
                 className={cn(
                   'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all border flex items-center gap-1.5 cursor-pointer',
@@ -485,106 +648,179 @@ export const DapodikFieldSyncModal: React.FC<DapodikFieldSyncModalProps> = ({
                 )}
               >
                 <AlertTriangle className="w-3.5 h-3.5" />
-                <span>Semua Data (Termasuk Rombel)</span>
+                <span>Semua + Rombel ({ALL_KEYS.length})</span>
               </button>
 
-              {/* Varian Custom / Kosongkan untuk Pilih Bebas */}
               <button
                 type="button"
-                onClick={applyPresetKustomReset}
+                onClick={applyPresetKosongkan}
                 className={cn(
                   'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all border flex items-center gap-1.5 cursor-pointer',
                   isCustomMode
                     ? 'bg-amber-600 text-white border-amber-600 shadow-2xs ring-2 ring-amber-600/20'
                     : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50'
                 )}
-                title="Pilih sendiri hanya kolom data yang Anda butuhkan"
+                title="Kosongkan pilihan lalu centang bebas kolom yang Anda butuhkan"
               >
                 <Sliders className="w-3.5 h-3.5" />
-                <span>Kustom (Pilih Bebas)</span>
+                <span>Kosongkan / Kustom</span>
               </button>
             </div>
           </div>
 
-          {/* Granular Field List (Bisa Dicentang Bebas Satu per Satu) */}
-          <div className="space-y-3 pt-1">
-            {categories.map((cat) => {
-              const fields = AVAILABLE_FIELDS.filter((f) => f.category === cat.id);
+          {/* Grouped Collapsible Checkbox Sections */}
+          <div className="space-y-2.5">
+            {CATEGORY_GROUPS.map((group) => {
+              const fields = AVAILABLE_FIELDS.filter((f) => f.category === group.id);
               if (fields.length === 0) return null;
 
+              const checkedCount = fields.filter((f) => Boolean(selectedFields[f.key])).length;
+              const allChecked = checkedCount === fields.length;
+              const someChecked = checkedCount > 0 && !allChecked;
+              const isExpanded = expandedGroups[group.id];
+              const GroupIcon = group.icon;
+
               return (
-                <div key={cat.id} className="space-y-1.5">
-                  <div className="flex items-center justify-between px-1">
-                    <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider flex items-center gap-1">
-                      <cat.icon className="w-3 h-3 text-slate-400" />
-                      {cat.title}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-1.5">
-                    {fields.map((field) => {
-                      const isChecked = Boolean(selectedFields[field.key]);
-                      const isDanger = field.key === 'kelas_id';
-
-                      return (
-                        <div
-                          key={field.key}
-                          onClick={() => toggleField(field.key)}
-                          className={cn(
-                            'p-2.5 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 select-none',
-                            isChecked
-                              ? isDanger
-                                ? 'border-rose-300 dark:border-rose-800/80 bg-rose-50/50 dark:bg-rose-950/25 ring-1 ring-rose-500/20'
-                                : 'border-indigo-300 dark:border-indigo-800/80 bg-indigo-50/40 dark:bg-indigo-950/20 ring-1 ring-indigo-500/20'
-                              : 'border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900/60 hover:bg-slate-50/80 dark:hover:bg-slate-800/50'
-                          )}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => {}}
+                <div
+                  key={group.id}
+                  className={cn(
+                    'rounded-xl border overflow-hidden transition-colors',
+                    group.danger
+                      ? 'border-rose-200/80 dark:border-rose-900/60 bg-rose-50/20 dark:bg-rose-950/10'
+                      : checkedCount > 0
+                        ? 'border-indigo-200/80 dark:border-indigo-900/60 bg-white dark:bg-slate-900'
+                        : 'border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900'
+                  )}
+                >
+                  {/* Group Header with Master Checkbox & Expand Toggle */}
+                  <div
+                    onClick={() => toggleGroupExpand(group.id)}
+                    className={cn(
+                      'px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer select-none transition-colors',
+                      group.danger
+                        ? 'bg-rose-50/60 dark:bg-rose-950/30 hover:bg-rose-50 dark:hover:bg-rose-950/40'
+                        : 'bg-slate-50/80 dark:bg-slate-800/50 hover:bg-slate-100/80 dark:hover:bg-slate-800'
+                    )}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="text-slate-400">
+                        {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                      </span>
+                      <div
+                        className={cn(
+                          'p-1.5 rounded-lg shrink-0',
+                          group.danger
+                            ? 'bg-rose-100 dark:bg-rose-900/50 text-rose-600 dark:text-rose-400'
+                            : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'
+                        )}
+                      >
+                        <GroupIcon className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span
                             className={cn(
-                              'mt-0.5 rounded w-4 h-4 cursor-pointer',
-                              isDanger
-                                ? 'text-rose-600 focus:ring-rose-500'
-                                : 'text-indigo-600 focus:ring-indigo-500'
+                              'font-bold text-xs truncate',
+                              group.danger ? 'text-rose-800 dark:text-rose-300' : 'text-slate-800 dark:text-slate-100'
                             )}
-                          />
-
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5 font-bold text-xs text-slate-900 dark:text-slate-100">
-                              <field.icon
-                                className={cn(
-                                  'w-3.5 h-3.5',
-                                  isChecked
-                                    ? isDanger
-                                      ? 'text-rose-600'
-                                      : 'text-indigo-600'
-                                    : 'text-slate-400'
-                                )}
-                              />
-                              <span>{field.label}</span>
-                              {field.badge && (
-                                <span
-                                  className={cn(
-                                    'text-[9px] font-bold px-1.5 py-0.2 rounded border',
-                                    field.badgeVariant === 'danger'
-                                      ? 'text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 border-rose-200/60'
-                                      : 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200/60'
-                                  )}
-                                >
-                                  {field.badge}
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-                              {field.description}
-                            </p>
-                          </div>
+                          >
+                            {group.title}
+                          </span>
+                          <span
+                            className={cn(
+                              'text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0',
+                              checkedCount === 0
+                                ? 'bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                                : group.danger
+                                  ? 'bg-rose-100 dark:bg-rose-900/70 text-rose-700 dark:text-rose-300'
+                                  : 'bg-indigo-100 dark:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300'
+                            )}
+                          >
+                            {checkedCount}/{fields.length}
+                          </span>
                         </div>
-                      );
-                    })}
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          {group.subtitle}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Master Group Select-All Button */}
+                    <button
+                      type="button"
+                      onClick={(e) => toggleGroupAll(group.id, e)}
+                      className={cn(
+                        'px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors shrink-0 cursor-pointer',
+                        allChecked
+                          ? group.danger
+                            ? 'bg-rose-600 text-white border-rose-600'
+                            : 'bg-indigo-600 text-white border-indigo-600'
+                          : someChecked
+                            ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-300 dark:border-indigo-700'
+                            : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50'
+                      )}
+                    >
+                      {allChecked ? 'Batal Semua' : 'Pilih Semua'}
+                    </button>
                   </div>
+
+                  {/* Group Fields Grid */}
+                  {isExpanded && (
+                    <div className="p-3 grid grid-cols-1 sm:grid-cols-2 gap-2 border-t border-slate-100 dark:border-slate-800/80">
+                      {fields.map((field) => {
+                        const isChecked = Boolean(selectedFields[field.key]);
+                        const isDanger = field.key === 'kelas_id';
+
+                        return (
+                          <div
+                            key={field.key}
+                            onClick={() => toggleField(field.key)}
+                            className={cn(
+                              'p-2.5 rounded-lg border transition-all cursor-pointer flex items-start gap-2.5 select-none',
+                              isDanger && 'sm:col-span-2',
+                              isChecked
+                                ? isDanger
+                                  ? 'border-rose-300 dark:border-rose-800/80 bg-rose-50/50 dark:bg-rose-950/25 ring-1 ring-rose-500/20'
+                                  : 'border-indigo-300 dark:border-indigo-800/80 bg-indigo-50/40 dark:bg-indigo-950/20 ring-1 ring-indigo-500/20'
+                                : 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/60 hover:bg-slate-50/80 dark:hover:bg-slate-800/50'
+                            )}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => {}}
+                              className={cn(
+                                'mt-0.5 rounded w-4 h-4 cursor-pointer shrink-0',
+                                isDanger
+                                  ? 'text-rose-600 focus:ring-rose-500'
+                                  : 'text-indigo-600 focus:ring-indigo-500'
+                              )}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 flex-wrap font-bold text-xs text-slate-900 dark:text-slate-100">
+                                <span>{field.label}</span>
+                                {field.badge && (
+                                  <span
+                                    className={cn(
+                                      'text-[9px] font-bold px-1.5 py-0.2 rounded border',
+                                      field.badgeVariant === 'danger'
+                                        ? 'text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 border-rose-200/60'
+                                        : 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200/60'
+                                    )}
+                                  >
+                                    {field.badge}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                                {field.description}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -599,7 +835,7 @@ export const DapodikFieldSyncModal: React.FC<DapodikFieldSyncModalProps> = ({
               </span>
             </div>
             <div className="flex flex-wrap gap-1 text-[11px] text-slate-500">
-              {targetStudents.slice(0, 3).map((s) => (
+              {targetStudents.slice(0, 4).map((s) => (
                 <span
                   key={s.id}
                   className="bg-white dark:bg-slate-700 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-600"
@@ -607,9 +843,9 @@ export const DapodikFieldSyncModal: React.FC<DapodikFieldSyncModalProps> = ({
                   {s.nama}
                 </span>
               ))}
-              {targetStudents.length > 3 && (
+              {targetStudents.length > 4 && (
                 <span className="text-slate-400 self-center">
-                  +{targetStudents.length - 3} siswa lainnya
+                  +{targetStudents.length - 4} siswa lainnya
                 </span>
               )}
             </div>
@@ -617,21 +853,23 @@ export const DapodikFieldSyncModal: React.FC<DapodikFieldSyncModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="px-5 py-3.5 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-800/40">
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+        <div className="px-5 py-3.5 border-t border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-slate-50/70 dark:bg-slate-800/40 shrink-0">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 min-w-0">
             <Info className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-            <span>
+            <span className="truncate">
               {activeFieldKeys.length === 0 ? (
                 <span className="text-rose-500 font-bold">Pilih minimal 1 kolom data</span>
               ) : (
                 <span>
-                  <strong>{activeFieldKeys.length} kolom</strong> terpilih ({activeFieldKeys.join(', ')})
+                  <strong>{activeFieldKeys.length} kolom</strong> terpilih:{' '}
+                  {activeFieldLabels.slice(0, 3).join(', ')}
+                  {activeFieldLabels.length > 3 ? ` +${activeFieldLabels.length - 3} lainnya` : ''}
                 </span>
               )}
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-end gap-2 shrink-0">
             <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={isLoading}>
               Batal
             </Button>

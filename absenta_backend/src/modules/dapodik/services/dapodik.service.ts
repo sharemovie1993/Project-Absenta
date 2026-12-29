@@ -1307,23 +1307,44 @@ export class DapodikService {
         jurusan_id?: string;
         tahun_pelajaran_id?: string;
         semester_id?: string;
-        // Opsional: Biodata Lanjutan
+        // Opsional: Biodata Lanjutan & Kependudukan
+        no_kk?: string;
         agama?: string;
         alamat?: string;
+        dusun?: string;
+        kelurahan?: string;
+        kecamatan?: string;
+        rt?: string;
+        rw?: string;
+        kode_pos?: string;
+        lintang?: string;
+        bujur?: string;
+        transportasi?: string;
         no_hp?: string;
         email?: string;
         tinggi_badan?: number | string;
         berat_badan?: number | string;
         anak_ke?: number | string;
         sekolah_asal?: string;
+        tanggal_masuk?: string;
+        jenis_pendaftaran?: string;
+        kebutuhan_khusus?: string;
+        penerima_kps?: boolean | string | number;
+        penerima_kip?: boolean | string | number;
+        no_kip?: string;
         // Opsional: Orang Tua / Wali
         nama_ayah?: string;
         nama_ibu?: string;
         pekerjaan_ayah?: string;
+        pendidikan_ayah?: string;
+        penghasilan_ayah?: string;
         pekerjaan_ibu?: string;
+        pendidikan_ibu?: string;
+        penghasilan_ibu?: string;
         no_hp_ortu?: string;
         nama_wali?: string;
         pekerjaan_wali?: string;
+        penghasilan_wali?: string;
       }[];
     },
     userContext?: { userId?: string; org?: any }
@@ -1386,7 +1407,7 @@ export class DapodikService {
           }
         }
 
-        // Biodata Lanjutan & Orang Tua (opsional, hanya diperbarui jika dipilih DAN nilai Dapodik tidak kosong)
+        // Biodata Lanjutan, Alamat, Bantuan, Registrasi & Orang Tua (opsional, hanya diperbarui jika dipilih DAN nilai Dapodik tidak kosong)
         const nonEmptyStr = (val?: unknown): string | null => {
           if (val === undefined || val === null) return null;
           const s = String(val).trim();
@@ -1397,7 +1418,19 @@ export class DapodikService {
           const n = Math.round(Number(val));
           return Number.isFinite(n) && n > 0 ? n : null;
         };
+        const toBoolFlag = (val?: unknown): boolean | null => {
+          if (val === undefined || val === null || val === '') return null;
+          if (typeof val === 'boolean') return val;
+          const s = String(val).trim().toLowerCase();
+          if (['1', 'true', 'ya', 'yes'].includes(s)) return true;
+          if (['0', 'false', 'tidak', 'no'].includes(s)) return false;
+          return null;
+        };
 
+        if (allowedFields.includes('no_kk')) {
+          const v = nonEmptyStr(item.no_kk);
+          if (v) updateData.no_kk = v;
+        }
         if (allowedFields.includes('agama')) {
           const v = nonEmptyStr(item.agama);
           if (v) updateData.agama = v;
@@ -1406,13 +1439,45 @@ export class DapodikService {
           const v = nonEmptyStr(item.alamat);
           if (v) updateData.alamat = v;
         }
+        if (allowedFields.includes('dusun')) {
+          const v = nonEmptyStr(item.dusun);
+          if (v) updateData.dusun = v;
+        }
+        if (allowedFields.includes('kelurahan')) {
+          const v = nonEmptyStr(item.kelurahan);
+          if (v) updateData.kelurahan = v;
+        }
+        if (allowedFields.includes('kecamatan')) {
+          const v = nonEmptyStr(item.kecamatan);
+          if (v) updateData.kecamatan = v;
+        }
+        if (allowedFields.includes('rt')) {
+          const v = nonEmptyStr(item.rt);
+          if (v) updateData.rt = v;
+        }
+        if (allowedFields.includes('rw')) {
+          const v = nonEmptyStr(item.rw);
+          if (v) updateData.rw = v;
+        }
+        if (allowedFields.includes('kode_pos')) {
+          const v = nonEmptyStr(item.kode_pos);
+          if (v) updateData.kode_pos = v;
+        }
+        if (allowedFields.includes('lintang')) {
+          const v = nonEmptyStr(item.lintang);
+          if (v) updateData.lintang = v;
+        }
+        if (allowedFields.includes('bujur')) {
+          const v = nonEmptyStr(item.bujur);
+          if (v) updateData.bujur = v;
+        }
+        if (allowedFields.includes('transportasi')) {
+          const v = nonEmptyStr(item.transportasi);
+          if (v) updateData.transportasi = v;
+        }
         if (allowedFields.includes('no_hp')) {
           const v = nonEmptyStr(item.no_hp);
           if (v) updateData.no_hp = v;
-        }
-        if (allowedFields.includes('email')) {
-          const v = nonEmptyStr(item.email);
-          if (v) updateData.email = v;
         }
         if (allowedFields.includes('tinggi_badan')) {
           const v = toPositiveInt(item.tinggi_badan);
@@ -1430,6 +1495,37 @@ export class DapodikService {
           const v = nonEmptyStr(item.sekolah_asal);
           if (v) updateData.sekolah_asal = v;
         }
+        if (allowedFields.includes('tanggal_masuk')) {
+          const v = nonEmptyStr(item.tanggal_masuk);
+          if (v) {
+            const parsedDate = new Date(v);
+            if (!isNaN(parsedDate.getTime())) {
+              updateData.tanggal_masuk = parsedDate;
+            }
+          }
+        }
+        if (allowedFields.includes('jenis_pendaftaran')) {
+          const v = nonEmptyStr(item.jenis_pendaftaran);
+          if (v) {
+            updateData.jenis_pendaftaran = v.toLowerCase().includes('pindah') ? 'PINDAHAN' : 'BARU';
+          }
+        }
+        if (allowedFields.includes('kebutuhan_khusus')) {
+          const v = nonEmptyStr(item.kebutuhan_khusus);
+          if (v) updateData.kebutuhan_khusus = v;
+        }
+        if (allowedFields.includes('penerima_kps')) {
+          const v = toBoolFlag(item.penerima_kps);
+          if (v !== null) updateData.penerima_kps = v;
+        }
+        if (allowedFields.includes('penerima_kip')) {
+          const v = toBoolFlag(item.penerima_kip);
+          if (v !== null) updateData.penerima_kip = v;
+        }
+        if (allowedFields.includes('no_kip')) {
+          const v = nonEmptyStr(item.no_kip);
+          if (v) updateData.no_kip = v;
+        }
 
         if (allowedFields.includes('nama_ayah')) {
           const v = nonEmptyStr(item.nama_ayah);
@@ -1443,9 +1539,25 @@ export class DapodikService {
           const v = nonEmptyStr(item.pekerjaan_ayah);
           if (v) updateData.pekerjaan_ayah = v;
         }
+        if (allowedFields.includes('pendidikan_ayah')) {
+          const v = nonEmptyStr(item.pendidikan_ayah);
+          if (v) updateData.pendidikan_ayah = v;
+        }
+        if (allowedFields.includes('penghasilan_ayah')) {
+          const v = nonEmptyStr(item.penghasilan_ayah);
+          if (v) updateData.penghasilan_ayah = v;
+        }
         if (allowedFields.includes('pekerjaan_ibu')) {
           const v = nonEmptyStr(item.pekerjaan_ibu);
           if (v) updateData.pekerjaan_ibu = v;
+        }
+        if (allowedFields.includes('pendidikan_ibu')) {
+          const v = nonEmptyStr(item.pendidikan_ibu);
+          if (v) updateData.pendidikan_ibu = v;
+        }
+        if (allowedFields.includes('penghasilan_ibu')) {
+          const v = nonEmptyStr(item.penghasilan_ibu);
+          if (v) updateData.penghasilan_ibu = v;
         }
         if (allowedFields.includes('no_hp_ortu')) {
           const v = nonEmptyStr(item.no_hp_ortu);
@@ -1459,6 +1571,13 @@ export class DapodikService {
           const v = nonEmptyStr(item.pekerjaan_wali);
           if (v) updateData.pekerjaan_wali = v;
         }
+        if (allowedFields.includes('penghasilan_wali')) {
+          const v = nonEmptyStr(item.penghasilan_wali);
+          if (v) updateData.penghasilan_wali = v;
+        }
+
+        // Email berada di tabel User (bukan Siswa); sinkronkan secara aman ke User.email jika siswa memiliki akun
+        const emailToSync = allowedFields.includes('email') ? nonEmptyStr(item.email) : null;
 
         // Pengecekan Eksplisit Kelas: Hanya diperbarui jika kelas_id eksplisit disertakan dalam allowedFields
         let targetKelasId = item.kelas_id;
@@ -1507,6 +1626,30 @@ export class DapodikService {
             },
             data: updateData,
           });
+        }
+
+        // Sinkronisasi aman User.email jika diminta (menghindari error unique constraint atau unknown field di Siswa)
+        if (emailToSync) {
+          try {
+            const siswaRecord = await prisma.siswa.findFirst({
+              where: { id: item.absentaId, tenant_id: tenantId },
+              select: { user_id: true },
+            });
+            if (siswaRecord?.user_id) {
+              const existingEmailUser = await prisma.user.findFirst({
+                where: { email: emailToSync, NOT: { id: siswaRecord.user_id } },
+                select: { id: true },
+              });
+              if (!existingEmailUser) {
+                await prisma.user.update({
+                  where: { id: siswaRecord.user_id },
+                  data: { email: emailToSync },
+                });
+              }
+            }
+          } catch (emailErr: any) {
+            console.warn('[DapodikSync] Gagal menyinkronkan email akun siswa:', emailErr?.message || emailErr);
+          }
         }
 
         // Jika kelas_id disertakan, sinkronkan juga rekam akademik aktif
