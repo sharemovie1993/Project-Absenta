@@ -48,6 +48,28 @@ const rasterizeLogoToPngBase64 = (src: string | null | undefined): Promise<strin
     img.src = src;
   });
 
+const parseKopHeaderLine = (raw: any): { text: string; fontSize?: number; bold?: boolean; italic?: boolean; underline?: boolean } | null => {
+  if (!raw) return null;
+  if (typeof raw === 'object') {
+    const t = String(raw.text || '').trim();
+    return t ? { text: t, fontSize: raw.fontSize, bold: raw.bold, italic: raw.italic, underline: raw.underline } : null;
+  }
+  const str = String(raw).trim();
+  if (!str) return null;
+  if (str.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(str);
+      if (parsed && typeof parsed === 'object') {
+        const t = String(parsed.text || '').trim();
+        return t ? { text: t, fontSize: parsed.fontSize, bold: parsed.bold, italic: parsed.italic, underline: parsed.underline } : null;
+      }
+    } catch {
+      // fallback plain string
+    }
+  }
+  return { text: str };
+};
+
 const toRoman = (num: number): string => {
   const map: Record<number, string> = { 10: 'X', 11: 'XI', 12: 'XII', 13: 'XIII', 7: 'VII', 8: 'VIII', 9: 'IX' };
   return map[num] || String(num);
@@ -220,25 +242,38 @@ export const KelasRekapPrintModal: React.FC<KelasRekapPrintModalProps> = ({
       };
 
       const info = headerData.tenantInfo || {};
-      const rawHeaderLines = Array.isArray(info.print_header_lines) && info.print_header_lines.length > 0
-        ? info.print_header_lines.map((l: any) => (typeof l === 'string' ? l : l?.text || '')).filter(Boolean)
+      const parsedHeaderLines = Array.isArray(info.print_header_lines) && info.print_header_lines.length > 0
+        ? info.print_header_lines.map(parseKopHeaderLine).filter((x): x is NonNullable<typeof x> => Boolean(x))
         : [
             info.nama_dinas_atas || 'PEMERINTAH DAERAH PROVINSI JAWA BARAT',
             info.nama_dinas_bawah || 'DINAS PENDIDIKAN',
             info.nama_cabang_dinas || '',
             info.name || 'SEKOLAH',
-          ].filter(Boolean);
+          ]
+            .filter(Boolean)
+            .map((t) => ({ text: t }));
 
       const renderKop = (ws: any, totalCols: number) => {
         let curRow = 1;
-        rawHeaderLines.forEach((line: string, idx: number) => {
-          const isSchoolName = idx === rawHeaderLines.length - 1;
+        parsedHeaderLines.forEach((line, idx) => {
+          const isSchoolName = idx === parsedHeaderLines.length - 1;
+          const excelSize = line.fontSize
+            ? Math.max(9.5, Math.min(14, Math.round(line.fontSize * 0.78)))
+            : isSchoolName
+              ? 13
+              : 10;
           ws.mergeCells(curRow, 2, curRow, totalCols - 1);
           const cell = ws.getCell(curRow, 2);
-          cell.value = line.toUpperCase();
-          cell.font = { name: 'Arial', size: isSchoolName ? 13 : 10, bold: true };
+          cell.value = line.text.toUpperCase();
+          cell.font = {
+            name: 'Arial',
+            size: excelSize,
+            bold: line.bold !== undefined ? Boolean(line.bold) : true,
+            italic: Boolean(line.italic),
+            underline: Boolean(line.underline),
+          };
           cell.alignment = { horizontal: 'center', vertical: 'middle' };
-          ws.getRow(curRow).height = isSchoolName ? 18 : 14;
+          ws.getRow(curRow).height = isSchoolName ? 19 : 14.5;
           curRow++;
         });
 

@@ -54,6 +54,7 @@ export interface KelasResponse {
     Guru: {
       id: string;
       nama_guru: string;
+      nip?: string | null;
     };
   }[];
   _count?: {
@@ -146,12 +147,12 @@ export class KelasService {
     kelas: any,
     genderCounts?: { laki_laki: number; perempuan: number; lainnya: number; total: number }
   ): KelasResponse {
-    const assignments: Array<{ id: string; Guru: { id: string; nama_guru: string } }> = [];
+    const assignments: Array<{ id: string; Guru: { id: string; nama_guru: string; nip?: string | null } }> = [];
     const orgAssigns: any[] = Array.isArray(kelas?.OrganizationalAssignments) ? kelas.OrganizationalAssignments : [];
     for (const a of orgAssigns) {
       const g = a?.User?.Guru;
       if (a?.id && g?.id && g?.nama_guru) {
-        assignments.push({ id: a.id, Guru: { id: g.id, nama_guru: g.nama_guru } });
+        assignments.push({ id: a.id, Guru: { id: g.id, nama_guru: g.nama_guru, nip: g.nip ?? null } });
       }
     }
 
@@ -311,7 +312,7 @@ export class KelasService {
             Position: { code: 'WALIKELAS' },
           },
           include: {
-            User: { select: { Guru: { select: { id: true, nama_guru: true } } } },
+            User: { select: { Guru: { select: { id: true, nama_guru: true, nip: true } } } },
           },
         },
         _count: {
@@ -367,7 +368,7 @@ export class KelasService {
             Position: { code: 'WALIKELAS' },
           },
           include: {
-            User: { select: { Guru: { select: { id: true, nama_guru: true } } } },
+            User: { select: { Guru: { select: { id: true, nama_guru: true, nip: true } } } },
           },
         },
         _count: {

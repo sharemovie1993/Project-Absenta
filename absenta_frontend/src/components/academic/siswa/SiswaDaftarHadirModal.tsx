@@ -66,6 +66,39 @@ const resolveKelasJurusan = (k: Kelas | null | undefined): string =>
   (k as any)?.ProgramKeahlian?.nama ||
   '-';
 
+const parseKopHeaderLine = (raw: any): { text: string; fontSize?: number; bold?: boolean; italic?: boolean; underline?: boolean } | null => {
+  if (!raw) return null;
+  if (typeof raw === 'object') {
+    const t = String(raw.text || '').trim();
+    return t ? { text: t, fontSize: raw.fontSize, bold: raw.bold, italic: raw.italic, underline: raw.underline } : null;
+  }
+  const str = String(raw).trim();
+  if (!str) return null;
+  if (str.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(str);
+      if (parsed && typeof parsed === 'object') {
+        const t = String(parsed.text || '').trim();
+        return t ? { text: t, fontSize: parsed.fontSize, bold: parsed.bold, italic: parsed.italic, underline: parsed.underline } : null;
+      }
+    } catch {
+      // fallback plain string
+    }
+  }
+  return { text: str };
+};
+
+const resolveWaliKelasInfo = (kelasObj: Kelas | null): { nama: string; nip: string } => {
+  const wk = (kelasObj as any)?.WaliKelas;
+  const guru = Array.isArray(wk)
+    ? wk[0]?.Guru || wk[0]
+    : wk?.Guru || wk || (kelasObj as any)?.wali_kelas?.Guru || (kelasObj as any)?.wali_kelas;
+  return {
+    nama: guru?.nama_guru ? String(guru.nama_guru).trim() : '',
+    nip: guru?.nip ? String(guru.nip).trim() : '',
+  };
+};
+
 const makeUniqueExcelSheetName = (rawName: string, usedNames: Set<string>): string => {
   const cleaned = (rawName || 'Sheet')
     .replace(/[\\/*?:[\]]/g, ' ')
@@ -317,27 +350,40 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
     // KOP SURAT RESMI + LOGO KIRI (PEMDA) & LOGO KANAN (SEKOLAH)
     // =========================================================================
     const info = headerData.tenantInfo || {};
-    const rawHeaderLines = Array.isArray(info.print_header_lines) && info.print_header_lines.length > 0
-      ? info.print_header_lines.map((l: any) => (typeof l === 'string' ? l : l?.text || '')).filter(Boolean)
+    const parsedHeaderLines = Array.isArray(info.print_header_lines) && info.print_header_lines.length > 0
+      ? info.print_header_lines.map(parseKopHeaderLine).filter((x): x is NonNullable<typeof x> => Boolean(x))
       : [
           info.nama_dinas_atas || 'PEMERINTAH DAERAH PROVINSI JAWA BARAT',
           info.nama_dinas_bawah || 'DINAS PENDIDIKAN',
           info.nama_cabang_dinas || '',
           info.name || 'SEKOLAH',
-        ].filter(Boolean);
+        ]
+          .filter(Boolean)
+          .map((t) => ({ text: t }));
 
     const kopStartCol = 3; // Sisakan ruang kiri untuk logo Pemda
     const kopEndCol = isHarian ? totalCols - 4 : totalCols - 5; // Sisakan ruang kanan untuk logo Sekolah
 
     let curRow = 1;
-    rawHeaderLines.forEach((line: string, idx: number) => {
-      const isSchoolName = idx === rawHeaderLines.length - 1;
+    parsedHeaderLines.forEach((line, idx) => {
+      const isSchoolName = idx === parsedHeaderLines.length - 1;
+      const excelSize = line.fontSize
+        ? Math.max(9.5, Math.min(14, Math.round(line.fontSize * 0.78)))
+        : isSchoolName
+          ? 13
+          : 10;
       ws.mergeCells(curRow, kopStartCol, curRow, kopEndCol);
       const cell = ws.getCell(curRow, kopStartCol);
-      cell.value = line.toUpperCase();
-      cell.font = { name: 'Arial', size: isSchoolName ? 13 : 10, bold: true };
+      cell.value = line.text.toUpperCase();
+      cell.font = {
+        name: 'Arial',
+        size: excelSize,
+        bold: line.bold !== undefined ? Boolean(line.bold) : true,
+        italic: Boolean(line.italic),
+        underline: Boolean(line.underline),
+      };
       cell.alignment = { horizontal: 'center', vertical: 'middle' };
-      ws.getRow(curRow).height = isSchoolName ? 18 : 14;
+      ws.getRow(curRow).height = isSchoolName ? 19 : 14.5;
       curRow++;
     });
 
@@ -574,21 +620,22 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
     // Blok Tanda Tangan (Kepala Sekolah & Wali Kelas)
     const kepsekNama = (headerData.rawSekolah as any)?.kepala_sekolah || '........................................';
     const kepsekNip = (headerData.rawSekolah as any)?.nip_kepala_sekolah || '';
-    const walasNama =
-      (kelasObj as any)?.WaliKelas?.nama_guru ||
-      (kelasObj as any)?.wali_kelas?.nama_guru ||
-      '........................................';
-    const walasNip =
-      (kelasObj as any)?.WaliKelas?.nip ||
-      (kelasObj as any)?.wali_kelas?.nip ||
-      '';
+    const walasInfo = resolveWaliKelasInfo(kelasObj);
+    const walasNama = walasInfo.nama || '........................................';
+    const walasNip = walasInfo.nip;
 
-    const rightStart = isHarian ? 18 : 27;
-    ws.mergeCells(curRow, 2, curRow, 6);
+    const rightStart = isHarian ? 17 : 27;
+    const kota = (headerData.rawSekolah as any)?.kabupaten_kota || (headerData.rawSekolah as any)?.kota || 'Purwakarta';
+
+    ws.mergeCells(curRow, 2, curRow, 4);
     ws.getCell(curRow, 2).value = 'Mengetahui,';
     ws.getCell(curRow, 2).font = { name: 'Arial', size: 8.5 };
 
-    ws.mergeCells(curRow + 1, 2, curRow + 1, 6);
+    ws.mergeCells(curRow, rightStart, curRow, totalCols);
+    ws.getCell(curRow, rightStart).value = `${kota}, .............................. ${selectedYear}`;
+    ws.getCell(curRow, rightStart).font = { name: 'Arial', size: 8.5 };
+
+    ws.mergeCells(curRow + 1, 2, curRow + 1, 4);
     ws.getCell(curRow + 1, 2).value = 'Kepala Sekolah';
     ws.getCell(curRow + 1, 2).font = { name: 'Arial', size: 8.5 };
 
@@ -596,7 +643,7 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
     ws.getCell(curRow + 1, rightStart).value = `Wali Kelas ${kLabel}`;
     ws.getCell(curRow + 1, rightStart).font = { name: 'Arial', size: 8.5 };
 
-    ws.mergeCells(curRow + 5, 2, curRow + 5, 6);
+    ws.mergeCells(curRow + 5, 2, curRow + 5, 4);
     ws.getCell(curRow + 5, 2).value = kepsekNama;
     ws.getCell(curRow + 5, 2).font = { name: 'Arial', size: 8.5, bold: true, underline: true };
 
@@ -605,7 +652,7 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
     ws.getCell(curRow + 5, rightStart).font = { name: 'Arial', size: 8.5, bold: true, underline: true };
 
     if (kepsekNip) {
-      ws.mergeCells(curRow + 6, 2, curRow + 6, 6);
+      ws.mergeCells(curRow + 6, 2, curRow + 6, 4);
       ws.getCell(curRow + 6, 2).value = `NIP. ${kepsekNip}`;
       ws.getCell(curRow + 6, 2).font = { name: 'Arial', size: 8 };
     }
