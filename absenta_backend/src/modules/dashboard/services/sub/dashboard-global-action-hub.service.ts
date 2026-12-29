@@ -182,7 +182,7 @@ export class DashboardGlobalActionHubService {
     const staffUsers = await prisma.user.findMany({
       where: {
         tenant_id: tenantId,
-        is_active: true,
+        status: 'ACTIVE',
         Role: {
           name: { notIn: ['SISWA', 'ORTU', 'ORANG_TUA', 'PARENT', 'SUPERADMIN'] },
         },
@@ -190,7 +190,8 @@ export class DashboardGlobalActionHubService {
       select: {
         id: true,
         full_name: true,
-        guru_profile: {
+        no_hp: true,
+        Guru: {
           select: {
             id: true,
             nama_guru: true,
@@ -286,7 +287,7 @@ export class DashboardGlobalActionHubService {
    */
   private async scanAllUsersViaSsotActionHub(
     tenantId: string,
-    users: Array<{ id: string; full_name: string; guru_profile: { id: string; nama_guru: string; no_hp: string | null } | null }>
+    users: Array<{ id: string; full_name: string; no_hp: string | null; Guru: { id: string; nama_guru: string; no_hp: string | null } | null }>
   ): Promise<GlobalActionTaskItem[]> {
     const dedupMap = new Map<
       string,
@@ -310,8 +311,8 @@ export class DashboardGlobalActionHubService {
       for (const r of batchResults) {
         if (r.status !== 'fulfilled') continue;
         const { user, actions } = r.value;
-        const picName = user.guru_profile?.nama_guru || user.full_name || 'PTK';
-        const picPhone = sanitizePhoneForWa(user.guru_profile?.no_hp);
+        const picName = user.Guru?.nama_guru || user.full_name || 'PTK';
+        const picPhone = sanitizePhoneForWa(user.Guru?.no_hp || user.no_hp);
 
         for (const action of actions) {
           const roleKey = String(action.roleGroup?.key || action.division || 'LAINNYA').toUpperCase();
