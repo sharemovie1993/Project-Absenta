@@ -4,6 +4,7 @@ import { DashboardExecutiveService } from './sub/dashboard-executive.service';
 import { DashboardAttendanceStatsService } from './sub/dashboard-attendance-stats.service';
 import { DashboardRoleStatsService } from './sub/dashboard-role-stats.service';
 import { dashboardActionHubService } from './sub/dashboard-action-hub.service';
+import { dashboardGlobalActionHubService } from './sub/dashboard-global-action-hub.service';
 
 export class DashboardService {
   private helper = new DashboardCommonHelper();
@@ -44,5 +45,9 @@ export class DashboardService {
 
   async getMyActionHub(tenantId: string, userId: string) {
     return dashboardActionHubService.getMyActionHub(tenantId, userId);
+  }
+
+  async getGlobalActionHub(tenantId: string, forceRefresh = false) {
+    return dashboardGlobalActionHubService.getGlobalActionHub(tenantId, forceRefresh);
   }
 }

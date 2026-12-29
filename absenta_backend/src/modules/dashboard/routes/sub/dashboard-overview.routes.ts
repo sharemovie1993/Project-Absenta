@@ -223,6 +223,17 @@ export async function dashboardOverviewRoutes(fastify: any) {
   }, dashboardController.getMyActionHub.bind(dashboardController));
 
   /**
+   * 🗼 Control Tower: Global Action Hub Lintas Divisi (Admin & Kepala Sekolah)
+   * GET /dashboard/global-action-hub
+   */
+  fastify.get('/global-action-hub', {
+    schema: {
+      description: 'Get school-wide pending tasks grouped by division/position for Admin & Executive Control Tower',
+      tags: ['Dashboard'],
+    }
+  }, dashboardController.getGlobalActionHub.bind(dashboardController));
+
+  /**
    * 2️⃣ Statistik Harian per Kelas
    * GET /dashboard/statistik/kelas/:tanggal
    */

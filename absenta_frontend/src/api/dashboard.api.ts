@@ -255,3 +255,71 @@ export async function getMyActionHub(): Promise<ActionHubResponse> {
   });
 }
 
+export type GlobalActionRoleKey =
+  | 'KAPROG'
+  | 'WALIKELAS'
+  | 'GURU'
+  | 'KURIKULUM'
+  | 'HUBIN'
+  | 'TU'
+  | 'SARPRAS'
+  | 'KESISWAAN';
+
+export type GlobalActionUrgency = 'CRITICAL' | 'WARNING' | 'INFO';
+
+export interface GlobalActionPic {
+  name: string;
+  unit?: string | null;
+  phone?: string | null;
+  userId?: string | null;
+}
+
+export interface GlobalActionTaskItem {
+  id: string;
+  roleKey: GlobalActionRoleKey;
+  roleLabel: string;
+  urgency: GlobalActionUrgency;
+  title: string;
+  subtitle: string;
+  count: number;
+  countLabel: string;
+  pic?: GlobalActionPic | null;
+  targetPath: string;
+  actionLabel: string;
+  waMessage?: string;
+}
+
+export interface GlobalActionDivisionSummary {
+  roleKey: GlobalActionRoleKey;
+  roleLabel: string;
+  totalTasks: number;
+  totalPendingCount: number;
+  criticalCount: number;
+  warningCount: number;
+}
+
+export interface GlobalActionHubResponse {
+  success: boolean;
+  data: {
+    summary: {
+      totalTasks: number;
+      totalPendingItems: number;
+      criticalCount: number;
+      warningCount: number;
+      infoCount: number;
+      divisionsAffected: number;
+      generatedAt: string;
+    };
+    divisions: GlobalActionDivisionSummary[];
+    tasks: GlobalActionTaskItem[];
+  };
+}
+
+export async function getGlobalActionHub(forceRefresh = false): Promise<GlobalActionHubResponse> {
+  const qs = forceRefresh ? '?refresh=1' : '';
+  return requestWithFallback<GlobalActionHubResponse>('get', `/dashboard/global-action-hub${qs}`, {
+    headers: { 'X-Skip-403-Redirect': 'true' }
+  });
+}
+
+

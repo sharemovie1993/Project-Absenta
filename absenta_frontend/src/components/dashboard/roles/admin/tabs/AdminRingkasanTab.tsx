@@ -57,6 +57,11 @@ const SchoolAttendanceAnalytics = lazy(() =>
     default: m.SchoolAttendanceAnalytics,
   }))
 );
+const GlobalActionHubControlTower = lazy(() =>
+  import('@/components/dashboard/shared/GlobalActionHubControlTower').then((m) => ({
+    default: m.GlobalActionHubControlTower,
+  }))
+);
 
 export interface AdminRingkasanTabProps {
   user?: any;
@@ -610,6 +615,15 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
           />
         </div>
       </HubCard>
+
+      {/* ── 3B. CONTROL TOWER: Radar Tugas Lintas Jabatan / Divisi (Global Action Hub) ── */}
+      <Suspense
+        fallback={
+          <div className="h-44 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 animate-pulse" />
+        }
+      >
+        <GlobalActionHubControlTower mode="admin" />
+      </Suspense>
 
       {/* ── 4. BLOK 4: Pintasan Operasional Slider 1-Baris Headerless (Khusus Mobile/Tablet) ── */}
       <HubCard className="lg:hidden" bodyClassName="py-2.5 px-2">

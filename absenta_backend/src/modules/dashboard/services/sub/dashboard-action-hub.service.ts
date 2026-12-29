@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { prisma } from '@/utils/prisma';
 import { DashboardCommonHelper } from './dashboard-common.helper';
+import { clearGlobalActionHubCache } from './dashboard-global-action-hub.service';
 import { Hari } from '@prisma/client';
 import { NilaiService } from '@/modules/rapor/services/nilai.service';
 import { CbtSettingsService } from '@/modules/cbt/services/cbt-settings.service';
@@ -101,6 +102,7 @@ const actionHubCache = new Map<string, CacheEntry>();
 const CACHE_TTL_MS = 10 * 1000; // 10 detik in-memory TTL
 
 export function clearDashboardActionHubCache(tenantId?: string): void {
+  clearGlobalActionHubCache(tenantId);
   if (!tenantId) {
     actionHubCache.clear();
     return;
