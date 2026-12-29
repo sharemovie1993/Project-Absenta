@@ -1,24 +1,26 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useRef, useEffect, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
   Radar,
   RefreshCw,
-  AlertTriangle,
-  AlertCircle,
   CheckCircle2,
-  Info,
   ArrowRight,
   MessageCircle,
   UserCheck,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   Search,
   X,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import {
   getGlobalActionHub,
   type GlobalActionRoleKey,
+  type GlobalActionTaskItem,
   type GlobalActionUrgency,
 } from '@/api/dashboard.api';
 import { HubCard } from '@/components/ui/hub';
@@ -30,37 +32,37 @@ interface GlobalActionHubControlTowerProps {
   className?: string;
 }
 
-const URGENCY_STYLES: Record<
-  GlobalActionUrgency,
-  {
-    badge: string;
-    dot: string;
-    border: string;
-    label: string;
-    Icon: React.ComponentType<any>;
+function isTaskCompleted(task: GlobalActionTaskItem): boolean {
+  if (task.progress && task.progress.total > 0 && task.progress.percent >= 100) {
+    return true;
   }
-> = {
-  CRITICAL: {
-    badge: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/70',
-    dot: 'bg-rose-500',
-    border: 'border-l-rose-500',
-    label: 'Kritis',
-    Icon: AlertCircle,
-  },
-  WARNING: {
-    badge: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/70',
-    dot: 'bg-amber-500',
-    border: 'border-l-amber-500',
-    label: 'Perlu Tindak Lanjut',
-    Icon: AlertTriangle,
-  },
-  INFO: {
-    badge: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800/70',
-    dot: 'bg-sky-500',
-    border: 'border-l-sky-500',
-    label: 'Pantauan',
-    Icon: Info,
-  },
+  const lbl = String(task.countLabel || '').trim().toLowerCase();
+  if (lbl === 'lengkap' || lbl === 'selesai' || lbl === 'tuntas' || lbl === '100%') {
+    return true;
+  }
+  return false;
+}
+
+function cleanActionLabel(raw: string): string {
+  return String(raw || 'Buka').replace(/\s*[➔→]+\s*$/g, '').trim() || 'Buka';
+}
+
+function cleanSubtitle(raw: string): string {
+  return String(raw || '')
+    .replace(/^Anda seorang [^.]+\.\s*/i, '')
+    .trim();
+}
+
+const URGENCY_DOT: Record<GlobalActionUrgency, string> = {
+  CRITICAL: 'bg-rose-500',
+  WARNING: 'bg-amber-500',
+  INFO: 'bg-sky-500',
+};
+
+const URGENCY_BADGE: Record<GlobalActionUrgency, string> = {
+  CRITICAL: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/70',
+  WARNING: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/70',
+  INFO: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800/70',
 };
 
 export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerProps> = React.memo(
@@ -69,7 +71,26 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
     const [selectedRole, setSelectedRole] = useState<'ALL' | GlobalActionRoleKey>('ALL');
     const [selectedUrgency, setSelectedUrgency] = useState<'ALL' | GlobalActionUrgency>('ALL');
     const [searchQuery, setSearchQuery] = useState('');
+    const [showCompleted, setShowCompleted] = useState(false);
     const [showAll, setShowAll] = useState(false);
+
+    // Scroll controls untuk bar filter posisi (identik dengan navigasi tab Hero Dashboard)
+    const pillScrollRef = useRef<HTMLDivElement | null>(null);
+    const [canScrollLeft, setCanScrollLeft] = useState(false);
+    const [canScrollRight, setCanScrollRight] = useState(false);
+
+    const updateScrollButtons = useCallback(() => {
+      const el = pillScrollRef.current;
+      if (!el) return;
+      setCanScrollLeft(el.scrollLeft > 4);
+      setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+    }, []);
+
+    const scrollPills = (dir: 'left' | 'right') => {
+      const el = pillScrollRef.current;
+      if (!el) return;
+      el.scrollBy({ left: dir === 'left' ? -260 : 260, behavior: 'smooth' });
+    };
 
     const { data: res, isLoading, isFetching, refetch } = useQuery({
       queryKey: ['dashboard-global-action-hub'],
@@ -81,12 +102,67 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
     const payload = res?.data;
     const summary = payload?.summary;
     const isScanning = Boolean(summary?.isScanning);
-    const divisions = payload?.divisions || [];
-    const tasks = payload?.tasks || [];
+    const rawDivisions = payload?.divisions || [];
+    const rawTasks = payload?.tasks || [];
+
+    // Pisahkan tugas belum tuntas vs sudah 100% tuntas (anti-noise)
+    const { pendingTasks, completedCount } = useMemo(() => {
+      let done = 0;
+      const pending: GlobalActionTaskItem[] = [];
+      for (const t of rawTasks) {
+        if (isTaskCompleted(t)) {
+          done += 1;
+        } else {
+          pending.push(t);
+        }
+      }
+      return { pendingTasks: pending, completedCount: done };
+    }, [rawTasks]);
+
+    const activePool = showCompleted ? rawTasks : pendingTasks;
+
+    // Hitung ulang KPI & badge divisi sesuai mode (hanya belum tuntas vs termasuk tuntas)
+    const computedSummary = useMemo(() => {
+      const criticalCount = activePool.filter((t) => t.urgency === 'CRITICAL').length;
+      const warningCount = activePool.filter((t) => t.urgency === 'WARNING').length;
+      const infoCount = activePool.filter((t) => t.urgency === 'INFO').length;
+      const activeRoleSet = new Set(activePool.map((t) => t.roleKey));
+      return {
+        totalTasks: activePool.length,
+        criticalCount,
+        warningCount,
+        infoCount,
+        divisionsAffected: activeRoleSet.size,
+      };
+    }, [activePool]);
+
+    const computedDivisions = useMemo(() => {
+      return rawDivisions.map((div) => {
+        const items = activePool.filter((t) => t.roleKey === div.roleKey);
+        return {
+          ...div,
+          totalTasks: items.length,
+          criticalCount: items.filter((i) => i.urgency === 'CRITICAL').length,
+          warningCount: items.filter((i) => i.urgency === 'WARNING').length,
+        };
+      });
+    }, [rawDivisions, activePool]);
+
+    useEffect(() => {
+      updateScrollButtons();
+      const el = pillScrollRef.current;
+      if (!el) return;
+      el.addEventListener('scroll', updateScrollButtons, { passive: true });
+      window.addEventListener('resize', updateScrollButtons);
+      return () => {
+        el.removeEventListener('scroll', updateScrollButtons);
+        window.removeEventListener('resize', updateScrollButtons);
+      };
+    }, [computedDivisions.length, updateScrollButtons]);
 
     const filteredTasks = useMemo(() => {
       const q = searchQuery.trim().toLowerCase();
-      return tasks.filter((t) => {
+      return activePool.filter((t) => {
         if (selectedRole !== 'ALL' && t.roleKey !== selectedRole) return false;
         if (selectedUrgency !== 'ALL' && t.urgency !== selectedUrgency) return false;
         if (q) {
@@ -95,9 +171,9 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
         }
         return true;
       });
-    }, [tasks, selectedRole, selectedUrgency, searchQuery]);
+    }, [activePool, selectedRole, selectedUrgency, searchQuery]);
 
-    const visibleTasks = showAll ? filteredTasks : filteredTasks.slice(0, 8);
+    const visibleTasks = showAll ? filteredTasks : filteredTasks.slice(0, 10);
 
     const handleForceRefresh = async () => {
       await getGlobalActionHub(true).catch(() => null);
@@ -116,71 +192,62 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
         className={className}
         title={
           <span className="flex items-center gap-2 flex-wrap">
-            <Radar size={16} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <Radar size={15} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
             <span>
               {mode === 'executive'
                 ? 'Radar Kepatuhan Tugas Lintas Divisi'
                 : 'Control Tower • Radar Tugas Lintas Jabatan'}
             </span>
             {isScanning ? (
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/70">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/70">
                 <RefreshCw size={10} className="animate-spin" />
-                <span>Memindai seluruh PTK (SSOT)...</span>
+                <span>Memindai PTK...</span>
               </span>
             ) : summary?.scannedUsersCount ? (
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/70">
-                SSOT • {summary.scannedUsersCount} PTK Dipindai
+                SSOT • {summary.scannedUsersCount} PTK
               </span>
             ) : null}
           </span>
         }
         rightAction={
-          <div className="flex items-center gap-2">
-            {summary && summary.criticalCount > 0 && (
-              <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
-                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
-                {summary.criticalCount} Kritis
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={handleForceRefresh}
-              disabled={isFetching}
-              title="Pindai ulang seluruh PTK & divisi (SSOT Action Hub)"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw size={12} className={cn(isFetching && 'animate-spin')} />
-              <span>Segarkan</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleForceRefresh}
+            disabled={isFetching}
+            title="Pindai ulang seluruh PTK & divisi (SSOT Action Hub)"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw size={11} className={cn(isFetching && 'animate-spin')} />
+            <span>Segarkan</span>
+          </button>
         }
-        bodyClassName="p-3 sm:p-4 space-y-3.5"
+        bodyClassName="p-3 sm:p-4 space-y-3"
       >
-        {/* 1. Ringkasan Cepat 4 Pilar */}
+        {/* 1. Ringkasan Cepat 4 Pilar (Ramping) */}
         {isLoading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-14 rounded-xl bg-slate-100 dark:bg-slate-800/60 animate-pulse" />
+              <div key={i} className="h-12 rounded-xl bg-slate-100 dark:bg-slate-800/60 animate-pulse" />
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <button
               type="button"
               onClick={() => setSelectedUrgency('ALL')}
               className={cn(
-                'px-3 py-2 rounded-xl border text-left transition-all cursor-pointer',
+                'px-3 py-2 rounded-xl border text-left transition-all cursor-pointer flex items-baseline justify-between gap-2',
                 selectedUrgency === 'ALL'
                   ? 'bg-slate-900 text-white border-slate-900 dark:bg-slate-100 dark:text-slate-900 dark:border-slate-100'
                   : 'bg-slate-50/80 dark:bg-slate-800/40 border-slate-200/70 dark:border-slate-800 hover:border-slate-300'
               )}
             >
-              <span className="text-[10.5px] font-semibold opacity-75 block">Total Antrean Tugas</span>
-              <span className="text-base font-black tabular-nums">
-                {summary?.totalTasks ?? 0}
-                <span className="text-[11px] font-semibold ml-1 opacity-70">
-                  ({summary?.divisionsAffected ?? 0} posisi)
-                </span>
+              <span className="text-[11px] font-semibold opacity-80 truncate">
+                {showCompleted ? 'Semua Tugas' : 'Belum Tuntas'}
+              </span>
+              <span className="text-sm font-black tabular-nums shrink-0">
+                {computedSummary.totalTasks}
               </span>
             </button>
 
@@ -188,281 +255,349 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
               type="button"
               onClick={() => setSelectedUrgency(selectedUrgency === 'CRITICAL' ? 'ALL' : 'CRITICAL')}
               className={cn(
-                'px-3 py-2 rounded-xl border text-left transition-all cursor-pointer',
+                'px-3 py-2 rounded-xl border text-left transition-all cursor-pointer flex items-baseline justify-between gap-2',
                 selectedUrgency === 'CRITICAL'
                   ? 'bg-rose-600 text-white border-rose-600'
                   : 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200/70 dark:border-rose-800/50 text-rose-800 dark:text-rose-200 hover:border-rose-300'
               )}
             >
-              <span className="text-[10.5px] font-semibold opacity-80 block">Kritis / Mendesak</span>
-              <span className="text-base font-black tabular-nums">{summary?.criticalCount ?? 0}</span>
+              <span className="text-[11px] font-semibold opacity-85 truncate">Kritis</span>
+              <span className="text-sm font-black tabular-nums shrink-0">{computedSummary.criticalCount}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setSelectedUrgency(selectedUrgency === 'WARNING' ? 'ALL' : 'WARNING')}
               className={cn(
-                'px-3 py-2 rounded-xl border text-left transition-all cursor-pointer',
+                'px-3 py-2 rounded-xl border text-left transition-all cursor-pointer flex items-baseline justify-between gap-2',
                 selectedUrgency === 'WARNING'
                   ? 'bg-amber-500 text-white border-amber-500'
                   : 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200/70 dark:border-amber-800/50 text-amber-800 dark:text-amber-200 hover:border-amber-300'
               )}
             >
-              <span className="text-[10.5px] font-semibold opacity-80 block">Perlu Tindak Lanjut</span>
-              <span className="text-base font-black tabular-nums">{summary?.warningCount ?? 0}</span>
+              <span className="text-[11px] font-semibold opacity-85 truncate">Tindak Lanjut</span>
+              <span className="text-sm font-black tabular-nums shrink-0">{computedSummary.warningCount}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setSelectedUrgency(selectedUrgency === 'INFO' ? 'ALL' : 'INFO')}
               className={cn(
-                'px-3 py-2 rounded-xl border text-left transition-all cursor-pointer',
+                'px-3 py-2 rounded-xl border text-left transition-all cursor-pointer flex items-baseline justify-between gap-2',
                 selectedUrgency === 'INFO'
                   ? 'bg-sky-600 text-white border-sky-600'
                   : 'bg-sky-50/70 dark:bg-sky-950/30 border-sky-200/70 dark:border-sky-800/50 text-sky-800 dark:text-sky-200 hover:border-sky-300'
               )}
             >
-              <span className="text-[10.5px] font-semibold opacity-80 block">Pantauan Umum</span>
-              <span className="text-base font-black tabular-nums">{summary?.infoCount ?? 0}</span>
+              <span className="text-[11px] font-semibold opacity-85 truncate">Pantauan</span>
+              <span className="text-sm font-black tabular-nums shrink-0">{computedSummary.infoCount}</span>
             </button>
           </div>
         )}
 
-        {/* 2. Pencarian Cepat PIC / Tugas + Filter Pill per Jabatan / Divisi */}
-        {!isLoading && divisions.length > 0 && (
+        {/* 2. Bar Pencarian + Toggle Tugas Tuntas + Navigasi Pill Posisi dengan Panah Kiri/Kanan */}
+        {!isLoading && computedDivisions.length > 0 && (
           <div className="space-y-2">
-            <div className="relative">
-              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setShowAll(false);
-                }}
-                placeholder="Cari nama PIC / guru / jurusan / jenis tugas..."
-                className="w-full pl-8 pr-8 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400"
-              />
-              {searchQuery && (
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <div className="relative flex-1 min-w-0">
+                <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setShowAll(false);
+                  }}
+                  placeholder="Cari PIC, guru, jurusan, atau jenis tugas..."
+                  className="w-full pl-8 pr-8 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    aria-label="Hapus pencarian"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+
+              {completedCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                  aria-label="Hapus pencarian"
+                  onClick={() => {
+                    setShowCompleted((prev) => !prev);
+                    setShowAll(false);
+                  }}
+                  className={cn(
+                    'shrink-0 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition-colors cursor-pointer',
+                    showCompleted
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
+                      : 'bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  )}
                 >
-                  <X size={13} />
+                  {showCompleted ? <EyeOff size={12} /> : <Eye size={12} />}
+                  <span>
+                    {showCompleted ? 'Sembunyikan Tuntas' : `Tampilkan Tuntas (${completedCount})`}
+                  </span>
                 </button>
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+            {/* Filter Pill Posisi dengan Tombol Geser Kiri / Kanan */}
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedRole('ALL');
-                  setShowAll(false);
-                }}
+                onClick={() => scrollPills('left')}
+                disabled={!canScrollLeft}
+                aria-label="Geser posisi ke kiri"
                 className={cn(
-                  'shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer flex items-center gap-1.5',
-                  selectedRole === 'ALL'
-                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
-                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  'w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border transition-all select-none',
+                  canScrollLeft
+                    ? 'bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 cursor-pointer active:scale-95 shadow-2xs'
+                    : 'bg-slate-50 dark:bg-slate-900/50 text-slate-300 dark:text-slate-700 border-slate-200/50 dark:border-slate-800 cursor-default'
                 )}
               >
-                <span>Semua Posisi</span>
-                <span
-                  className={cn(
-                    'px-1.5 py-0.2 rounded-md text-[10px] font-black',
-                    selectedRole === 'ALL'
-                      ? 'bg-white/20 text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                  )}
-                >
-                  {summary?.totalTasks ?? 0}
-                </span>
+                <ChevronLeft size={14} />
               </button>
 
-              {divisions.map((div) => {
-                const active = selectedRole === div.roleKey;
-                const hasIssues = div.totalTasks > 0;
-                return (
-                  <button
-                    key={div.roleKey}
-                    type="button"
-                    onClick={() => {
-                      setSelectedRole(div.roleKey);
-                      setShowAll(false);
-                    }}
+              <div
+                ref={pillScrollRef}
+                className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth py-0.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedRole('ALL');
+                    setShowAll(false);
+                  }}
+                  className={cn(
+                    'shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer flex items-center gap-1.5',
+                    selectedRole === 'ALL'
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  )}
+                >
+                  <span>Semua Posisi</span>
+                  <span
                     className={cn(
-                      'shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer flex items-center gap-1.5',
-                      active
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
-                        : hasIssues
-                        ? 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
-                        : 'bg-slate-50/70 dark:bg-slate-900/40 text-slate-400 dark:text-slate-500 border-slate-200/60 dark:border-slate-800'
+                      'px-1.5 rounded text-[10px] font-black tabular-nums',
+                      selectedRole === 'ALL'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
                     )}
                   >
-                    <span>{div.roleLabel}</span>
-                    <span
+                    {computedSummary.totalTasks}
+                  </span>
+                </button>
+
+                {computedDivisions.map((div) => {
+                  const active = selectedRole === div.roleKey;
+                  const hasIssues = div.totalTasks > 0;
+                  return (
+                    <button
+                      key={div.roleKey}
+                      type="button"
+                      onClick={() => {
+                        setSelectedRole(div.roleKey);
+                        setShowAll(false);
+                      }}
                       className={cn(
-                        'px-1.5 py-0.2 rounded-md text-[10px] font-black tabular-nums',
+                        'shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer flex items-center gap-1.5',
                         active
-                          ? 'bg-white/20 text-white'
-                          : div.criticalCount > 0
-                          ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300'
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
                           : hasIssues
-                          ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300'
-                          : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400'
+                          ? 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                          : 'bg-slate-50/70 dark:bg-slate-900/40 text-slate-400 dark:text-slate-500 border-slate-200/60 dark:border-slate-800'
                       )}
                     >
-                      {hasIssues ? div.totalTasks : '✓'}
-                    </span>
-                  </button>
-                );
-              })}
+                      <span>{div.roleLabel}</span>
+                      <span
+                        className={cn(
+                          'px-1.5 rounded text-[10px] font-black tabular-nums',
+                          active
+                            ? 'bg-white/20 text-white'
+                            : div.criticalCount > 0
+                            ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300'
+                            : hasIssues
+                            ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300'
+                            : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400'
+                        )}
+                      >
+                        {hasIssues ? div.totalTasks : '✓'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => scrollPills('right')}
+                disabled={!canScrollRight}
+                aria-label="Geser posisi ke kanan"
+                className={cn(
+                  'w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border transition-all select-none',
+                  canScrollRight
+                    ? 'bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 cursor-pointer active:scale-95 shadow-2xs'
+                    : 'bg-slate-50 dark:bg-slate-900/50 text-slate-300 dark:text-slate-700 border-slate-200/50 dark:border-slate-800 cursor-default'
+                )}
+              >
+                <ChevronRight size={14} />
+              </button>
             </div>
           </div>
         )}
 
-        {/* 3. Daftar Antrean Tugas Lintas Posisi */}
+        {/* 3. Daftar Antrean Tugas (Compact High-Density List — Zero Noise) */}
         {isLoading ? (
-          <div className="space-y-2">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="h-16 rounded-xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />
+          <div className="space-y-1.5">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="h-12 rounded-xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />
             ))}
           </div>
         ) : visibleTasks.length === 0 ? (
-          <div className="py-8 px-4 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-800/50 flex flex-col items-center justify-center text-center gap-1.5">
-            <CheckCircle2 size={24} className="text-emerald-600 dark:text-emerald-400" />
+          <div className="py-6 px-4 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-800/50 flex flex-col items-center justify-center text-center gap-1">
+            <CheckCircle2 size={20} className="text-emerald-600 dark:text-emerald-400" />
             <p className="text-xs font-extrabold text-emerald-800 dark:text-emerald-200">
               Semua Tugas Terkendali
             </p>
             <p className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80">
-              Tidak ada antrean pekerjaan yang tertunda pada filter posisi ini.
+              Tidak ada antrean pekerjaan tertunda pada filter ini.
             </p>
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden bg-white dark:bg-slate-900/60">
             {visibleTasks.map((task) => {
-              const style = URGENCY_STYLES[task.urgency];
-              const UrgencyIcon = style.Icon;
+              const completed = isTaskCompleted(task);
+              const subtitleClean = cleanSubtitle(task.subtitle);
+              const btnLabel = cleanActionLabel(task.actionLabel);
+
               return (
                 <div
                   key={task.id}
                   className={cn(
-                    'p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 border-l-4 bg-white dark:bg-slate-900/70 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3',
-                    style.border
+                    'px-3 py-2.5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2.5',
+                    completed && 'opacity-70'
                   )}
                 >
-                  <div className="min-w-0 flex-1 space-y-1">
+                  {/* Kolom Kiri: Indikator + Judul + PIC + 1-baris deskripsi */}
+                  <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span
                         className={cn(
-                          'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border',
-                          style.badge
+                          'w-2 h-2 rounded-full shrink-0',
+                          completed ? 'bg-emerald-500' : URGENCY_DOT[task.urgency]
+                        )}
+                      />
+                      <h4 className="text-xs font-extrabold text-slate-900 dark:text-white leading-snug truncate max-w-full sm:max-w-[360px]">
+                        {task.title}
+                      </h4>
+                      {selectedRole === 'ALL' && (
+                        <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+                          {task.roleLabel}
+                        </span>
+                      )}
+                      <span
+                        className={cn(
+                          'px-1.5 py-0.2 rounded text-[10px] font-bold border shrink-0 tabular-nums',
+                          completed
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
+                            : URGENCY_BADGE[task.urgency]
                         )}
                       >
-                        <UrgencyIcon size={10} />
-                        <span>{style.label}</span>
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                        {task.roleLabel}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 tabular-nums">
                         {task.countLabel}
                       </span>
+                      {task.pic && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 truncate">
+                          <UserCheck size={11} className="text-indigo-500 shrink-0" />
+                          <span className="truncate">
+                            {task.pic.name}
+                            {task.pic.extraCount ? ` (+${task.pic.extraCount})` : ''}
+                          </span>
+                        </span>
+                      )}
                     </div>
 
-                    <h4 className="text-xs sm:text-[13px] font-extrabold text-slate-900 dark:text-white leading-snug">
-                      {task.title}
-                    </h4>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                      {task.subtitle}
+                    <p
+                      className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 pl-3.5"
+                      title={subtitleClean}
+                    >
+                      {subtitleClean}
                     </p>
+                  </div>
 
+                  {/* Kolom Kanan: Progress Mini Inline + Tombol Aksi */}
+                  <div className="flex items-center gap-2 shrink-0 self-end sm:self-center pl-3.5 sm:pl-0">
                     {task.progress && (
-                      <div className="pt-1 max-w-md space-y-1">
-                        <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                          <span>{task.progress.label}</span>
-                          <span className="font-mono font-bold">{task.progress.percent}%</span>
-                        </div>
-                        <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                      <div className="hidden md:flex items-center gap-1.5 w-28" title={task.progress.label}>
+                        <div className="flex-1 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                           <div
                             className={cn(
-                              'h-full rounded-full transition-all',
-                              task.progress.variant === 'rose'
+                              'h-full rounded-full',
+                              completed
+                                ? 'bg-emerald-500'
+                                : task.progress.variant === 'rose'
                                 ? 'bg-rose-500'
                                 : task.progress.variant === 'amber'
                                 ? 'bg-amber-500'
-                                : task.progress.variant === 'emerald'
-                                ? 'bg-emerald-500'
                                 : 'bg-indigo-500'
                             )}
                             style={{ width: `${Math.min(100, Math.max(0, task.progress.percent))}%` }}
                           />
                         </div>
-                      </div>
-                    )}
-
-                    {task.pic && (
-                      <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 pt-0.5">
-                        <UserCheck size={12} className="text-indigo-500 shrink-0" />
-                        <span>
-                          PIC: {task.pic.name}
-                          {task.pic.extraCount ? ` (+${task.pic.extraCount} lainnya)` : ''}
+                        <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 w-8 text-right tabular-nums">
+                          {task.progress.percent}%
                         </span>
-                        {task.pic.unit && (
-                          <span className="text-slate-400 dark:text-slate-500">• {task.pic.unit}</span>
-                        )}
                       </div>
                     )}
-                  </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
-                    {task.pic?.phone && (
+                    {!completed && task.pic?.phone && (
                       <button
                         type="button"
                         onClick={() => handleRemindWa(task.pic!.phone!, task.waMessage)}
                         title={`Ingatkan ${task.pic.name} via WhatsApp`}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 transition-colors cursor-pointer"
                       >
-                        <MessageCircle size={12} />
-                        <span>Colek WA</span>
+                        <MessageCircle size={11} />
+                        <span>WA</span>
                       </button>
                     )}
+
                     <button
                       type="button"
                       onClick={() => navigate(task.targetPath)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 transition-colors cursor-pointer"
                     >
-                      <span>{task.actionLabel}</span>
-                      <ArrowRight size={12} />
+                      <span>{btnLabel}</span>
+                      <ArrowRight size={11} />
                     </button>
                   </div>
                 </div>
               );
             })}
-
-            {filteredTasks.length > 8 && (
-              <button
-                type="button"
-                onClick={() => setShowAll((prev) => !prev)}
-                className="w-full py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                {showAll ? (
-                  <>
-                    <ChevronUp size={14} />
-                    <span>Ringkas Daftar</span>
-                  </>
-                ) : (
-                  <>
-                    <ChevronDown size={14} />
-                    <span>Tampilkan Semua ({filteredTasks.length} Tugas)</span>
-                  </>
-                )}
-              </button>
-            )}
           </div>
+        )}
+
+        {filteredTasks.length > 10 && (
+          <button
+            type="button"
+            onClick={() => setShowAll((prev) => !prev)}
+            className="w-full py-1.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors flex items-center justify-center gap-1 cursor-pointer"
+          >
+            {showAll ? (
+              <>
+                <ChevronUp size={13} />
+                <span>Ringkas Daftar</span>
+              </>
+            ) : (
+              <>
+                <ChevronDown size={13} />
+                <span>Tampilkan Semua ({filteredTasks.length} Tugas)</span>
+              </>
+            )}
+          </button>
         )}
       </HubCard>
     );
