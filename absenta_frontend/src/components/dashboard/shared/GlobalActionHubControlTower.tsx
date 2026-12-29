@@ -74,11 +74,13 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
     const { data: res, isLoading, isFetching, refetch } = useQuery({
       queryKey: ['dashboard-global-action-hub'],
       queryFn: () => getGlobalActionHub(false),
-      staleTime: 60 * 1000,
+      staleTime: 30 * 1000,
+      refetchInterval: (query) => (query.state.data?.data?.summary?.isScanning ? 5000 : false),
     });
 
     const payload = res?.data;
     const summary = payload?.summary;
+    const isScanning = Boolean(summary?.isScanning);
     const divisions = payload?.divisions || [];
     const tasks = payload?.tasks || [];
 
@@ -120,7 +122,12 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
                 ? 'Radar Kepatuhan Tugas Lintas Divisi'
                 : 'Control Tower • Radar Tugas Lintas Jabatan'}
             </span>
-            {summary?.scannedUsersCount ? (
+            {isScanning ? (
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/70">
+                <RefreshCw size={10} className="animate-spin" />
+                <span>Memindai seluruh PTK (SSOT)...</span>
+              </span>
+            ) : summary?.scannedUsersCount ? (
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/70">
                 SSOT • {summary.scannedUsersCount} PTK Dipindai
               </span>

@@ -311,6 +311,7 @@ export interface GlobalActionHubResponse {
       infoCount: number;
       divisionsAffected: number;
       scannedUsersCount?: number;
+      isScanning?: boolean;
       generatedAt: string;
     };
     divisions: GlobalActionDivisionSummary[];

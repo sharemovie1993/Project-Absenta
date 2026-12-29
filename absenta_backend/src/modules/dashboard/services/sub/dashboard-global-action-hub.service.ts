@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { prisma } from '@/utils/prisma';
+import { getRedisConnection } from '@/infra/redis/redisClient';
 import {
   dashboardActionHubService,
   type UnifiedActionItem,
@@ -58,6 +59,7 @@ export interface GlobalActionHubResult {
     infoCount: number;
     divisionsAffected: number;
     scannedUsersCount: number;
+    isScanning?: boolean;
     generatedAt: string;
   };
   divisions: GlobalActionDivisionSummary[];
@@ -67,19 +69,29 @@ export interface GlobalActionHubResult {
 interface GlobalCacheEntry {
   data: GlobalActionHubResult;
   expiresAt: number;
+  staleAt: number;
 }
 
 const globalActionHubCache = new Map<string, GlobalCacheEntry>();
 const inFlightScans = new Map<string, Promise<GlobalActionHubResult>>();
-const GLOBAL_CACHE_TTL_MS = 2 * 60 * 1000; // 2 menit in-memory TTL
-const SCAN_CONCURRENCY = 10;
+const GLOBAL_SOFT_TTL_MS = 5 * 60 * 1000; // 5 menit (setelah ini revalidate di background)
+const GLOBAL_HARD_TTL_SEC = 15 * 60; // 15 menit snapshot Redis lintas worker PM2
+const SCAN_LOCK_TTL_SEC = 180;
+const SCAN_CONCURRENCY = 12;
+
+const getRedisCacheKey = (tenantId: string) => `global_action_hub:v1:${tenantId}`;
+const getRedisLockKey = (tenantId: string) => `global_action_hub:lock:${tenantId}`;
 
 export function clearGlobalActionHubCache(tenantId?: string): void {
   if (!tenantId) {
     globalActionHubCache.clear();
     return;
   }
-  globalActionHubCache.delete(tenantId);
+  const entry = globalActionHubCache.get(tenantId);
+  if (entry) {
+    // Tandai stale agar permintaan berikutnya langsung mengembalikan snapshot lama sambil revalidate di background
+    entry.staleAt = 0;
+  }
 }
 
 const ROLE_LABEL_MAP: Record<string, { label: string; order: number }> = {
@@ -149,32 +161,141 @@ function resolveTargetPath(item: UnifiedActionItem): string {
 }
 
 export class DashboardGlobalActionHubService {
-  async getGlobalActionHub(tenantId: string, forceRefresh = false): Promise<GlobalActionHubResult> {
+  async getGlobalActionHub(
+    tenantId: string,
+    forceRefresh = false,
+    waitForScan = false
+  ): Promise<GlobalActionHubResult> {
     const now = Date.now();
-    const cached = globalActionHubCache.get(tenantId);
-    if (!forceRefresh && cached && cached.expiresAt > now) {
-      return cached.data;
+    const redis = getRedisConnection();
+
+    // 1. Cek in-memory cache atau Redis snapshot lintas worker PM2
+    let snapshot: GlobalActionHubResult | null = null;
+    let isStale = false;
+
+    const memEntry = globalActionHubCache.get(tenantId);
+    if (memEntry && memEntry.expiresAt > now) {
+      snapshot = memEntry.data;
+      isStale = memEntry.staleAt <= now;
+    } else if (redis) {
+      try {
+        const raw = await redis.get(getRedisCacheKey(tenantId));
+        if (raw) {
+          const parsed = JSON.parse(raw) as GlobalActionHubResult;
+          const ageMs = now - new Date(parsed.summary?.generatedAt || 0).getTime();
+          snapshot = parsed;
+          isStale = ageMs > GLOBAL_SOFT_TTL_MS;
+          globalActionHubCache.set(tenantId, {
+            data: parsed,
+            staleAt: now + Math.max(0, GLOBAL_SOFT_TTL_MS - ageMs),
+            expiresAt: now + GLOBAL_HARD_TTL_SEC * 1000,
+          });
+        }
+      } catch {}
     }
 
-    const existingPromise = inFlightScans.get(tenantId);
-    if (existingPromise) {
-      return existingPromise;
+    // 2. Cek apakah worker ini atau worker lain sedang memindai
+    let isCurrentlyScanning = inFlightScans.has(tenantId);
+    if (!isCurrentlyScanning && redis) {
+      try {
+        isCurrentlyScanning = Boolean(await redis.get(getRedisLockKey(tenantId)));
+      } catch {}
     }
 
-    const scanPromise = this.executeFullSsotScan(tenantId)
-      .then((data) => {
-        globalActionHubCache.set(tenantId, {
-          data,
-          expiresAt: Date.now() + GLOBAL_CACHE_TTL_MS,
-        });
-        return data;
-      })
-      .finally(() => {
-        inFlightScans.delete(tenantId);
-      });
+    // Helper untuk memicu pemindaian SSOT penuh (background atau await jika waitForScan)
+    const triggerBackgroundScan = (): Promise<GlobalActionHubResult> => {
+      const existing = inFlightScans.get(tenantId);
+      if (existing) return existing;
 
-    inFlightScans.set(tenantId, scanPromise);
-    return scanPromise;
+      const p = (async () => {
+        if (redis) {
+          try {
+            await redis.set(getRedisLockKey(tenantId), '1', 'EX', SCAN_LOCK_TTL_SEC);
+          } catch {}
+        }
+        try {
+          const fresh = await this.executeFullSsotScan(tenantId);
+          const freshNow = Date.now();
+          globalActionHubCache.set(tenantId, {
+            data: fresh,
+            staleAt: freshNow + GLOBAL_SOFT_TTL_MS,
+            expiresAt: freshNow + GLOBAL_HARD_TTL_SEC * 1000,
+          });
+          if (redis) {
+            try {
+              await redis.set(getRedisCacheKey(tenantId), JSON.stringify(fresh), 'EX', GLOBAL_HARD_TTL_SEC);
+            } catch {}
+          }
+          return fresh;
+        } finally {
+          inFlightScans.delete(tenantId);
+          if (redis) {
+            try {
+              await redis.del(getRedisLockKey(tenantId));
+            } catch {}
+          }
+        }
+      })();
+
+      inFlightScans.set(tenantId, p);
+      return p;
+    };
+
+    // Mode sinkron penuh (khusus script warmup / CLI)
+    if (waitForScan) {
+      return triggerBackgroundScan();
+    }
+
+    // 3. Jika snapshot sudah ada: kembalikan INSTAN (<5ms), lalu revalidate di background jika stale/forceRefresh
+    if (snapshot) {
+      if ((forceRefresh || isStale) && !isCurrentlyScanning) {
+        triggerBackgroundScan().catch(() => null);
+        isCurrentlyScanning = true;
+      }
+      return {
+        ...snapshot,
+        summary: {
+          ...snapshot.summary,
+          isScanning: isCurrentlyScanning,
+        },
+      };
+    }
+
+    // 4. Cold start (belum pernah ada snapshot): picu scan penuh di background, kembalikan antrean global cepat (<100ms) + isScanning=true
+    if (!isCurrentlyScanning) {
+      triggerBackgroundScan().catch(() => null);
+    }
+    const quickTasks = await this.detectGlobalNonPersonalQueues(tenantId);
+    const coreRoleKeys = ['KAPROG', 'WALIKELAS', 'GURU', 'KURIKULUM', 'HUBIN', 'TU', 'SARPRAS', 'KESISWAAN'];
+    const divisions: GlobalActionDivisionSummary[] = coreRoleKeys.map((rk) => {
+      const meta = resolveRoleMeta(rk);
+      const items = quickTasks.filter((t) => t.roleKey === rk);
+      return {
+        roleKey: rk,
+        roleLabel: meta.label,
+        order: meta.order,
+        totalTasks: items.length,
+        totalPendingCount: items.reduce((a, b) => a + b.count, 0),
+        criticalCount: items.filter((i) => i.urgency === 'CRITICAL').length,
+        warningCount: items.filter((i) => i.urgency === 'WARNING').length,
+      };
+    });
+
+    return {
+      summary: {
+        totalTasks: quickTasks.length,
+        totalPendingItems: quickTasks.reduce((a, b) => a + b.count, 0),
+        criticalCount: quickTasks.filter((t) => t.urgency === 'CRITICAL').length,
+        warningCount: quickTasks.filter((t) => t.urgency === 'WARNING').length,
+        infoCount: quickTasks.filter((t) => t.urgency === 'INFO').length,
+        divisionsAffected: divisions.filter((d) => d.totalTasks > 0).length,
+        scannedUsersCount: 0,
+        isScanning: true,
+        generatedAt: new Date().toISOString(),
+      },
+      divisions,
+      tasks: quickTasks,
+    };
   }
 
   private async executeFullSsotScan(tenantId: string): Promise<GlobalActionHubResult> {
