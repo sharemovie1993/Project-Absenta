@@ -320,8 +320,8 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
         orientation,
         fitToPage: true,
         fitToWidth: 1,
-        fitToHeight: students.length <= 42 ? 1 : 0,
-        margins: { left: 0.3, right: 0.3, top: 0.35, bottom: 0.35, header: 0.15, footer: 0.15 },
+        fitToHeight: 1, // Wajib muat 1 lembar A4 (hingga 46+ siswa)
+        margins: { left: 0.28, right: 0.28, top: 0.25, bottom: 0.25, header: 0.1, footer: 0.1 },
       },
       views: [{ showGridLines: true }],
     });
@@ -564,15 +564,18 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
     }
 
     // =========================================================================
-    // BARIS DATA SISWA (FIXED ROW HEIGHT)
+    // BARIS DATA SISWA (FIXED ROW HEIGHT — AUTO-FIT 1 LEMBAR A4 HINGGA 46+ SISWA)
     // =========================================================================
+    const excelRowHeight =
+      students.length > 48 ? 11.5 : students.length > 42 ? 13 : students.length > 36 ? 14.5 : 16;
+    const excelFontSize = students.length > 42 ? 7.5 : 8;
     let countL = 0;
     let countP = 0;
     students.forEach((s, idx) => {
       if (s.jk === 'L') countL++;
       else if (s.jk === 'P') countP++;
 
-      ws.getRow(curRow).height = 16;
+      ws.getRow(curRow).height = excelRowHeight;
       ws.getCell(curRow, 1).value = idx + 1;
       ws.getCell(curRow, 2).value = s.nis;
       ws.getCell(curRow, 3).value = s.nisn;
@@ -583,7 +586,7 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
 
       for (let c = 1; c <= totalCols; c++) {
         const cell = ws.getCell(curRow, c);
-        cell.font = { name: 'Arial', size: 8 };
+        cell.font = { name: 'Arial', size: excelFontSize };
         cell.alignment = {
           horizontal: c === 4 ? 'left' : 'center',
           vertical: 'middle',
@@ -597,11 +600,11 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
 
     // Baris penutup +++ (1:1 Cetak Berkas Akademik)
     if (isHarian) {
-      ws.getRow(curRow).height = 16;
+      ws.getRow(curRow).height = excelRowHeight;
       ws.getCell(curRow, 4).value = '+++';
       for (let c = 1; c <= totalCols; c++) {
         const cell = ws.getCell(curRow, c);
-        cell.font = { name: 'Arial', size: 8, bold: true };
+        cell.font = { name: 'Arial', size: excelFontSize, bold: true };
         cell.alignment = { horizontal: 'center', vertical: 'middle' };
         cell.border = thinBorder;
       }
@@ -920,224 +923,283 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
           <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
           <span>Memuat daftar siswa kelas {kelasLabel}...</span>
         </div>
-      ) : (
-        <PrintDocumentSheet
-          orientation={orientation}
-          pageNumber={1}
-          totalPages={1}
-          footerText={`Daftar Hadir ${kelasLabel} — ${schoolNameDisplay}`}
-          style={{ letterSpacing: 'normal' }}
-        >
-          <PrintHeader
-            showLogoDaerah={showLogoDaerah}
-            showLogoSekolah={showLogoSekolah}
-          />
+      ) : (() => {
+        // Kalkulasi kepadatan presisi agar PASTI MUAT 1 LEMBAR A4 (hingga 46+ siswa)
+        // A4 Portrait = 1123px (297mm), A4 Landscape = 794px (210mm) at 96 DPI
+        const studentCount = normalizedStudents.length;
+        const isDense = studentCount > 36;
+        const isUltraDense = studentCount > 41;
 
-          {/* Document Title */}
-          <div className="text-center mt-2 mb-3" style={{ letterSpacing: 'normal' }}>
-            <h2 className="text-[13px] font-bold text-black uppercase leading-snug">
-              {template === 'harian_12jam'
-                ? 'DAFTAR HADIR HARIAN SISWA'
-                : `DAFTAR HADIR BULANAN SISWA — ${bulanNama.toUpperCase()} ${selectedYear}`}
-            </h2>
-            <p className="text-[11px] font-bold text-black uppercase">
-              TAHUN PELAJARAN {tahunAjaranText}
-            </p>
-          </div>
+        const rowHeightPx =
+          template === 'harian_12jam'
+            ? studentCount <= 36
+              ? 17
+              : studentCount <= 42
+                ? 15
+                : studentCount <= 48
+                  ? 13.5
+                  : Math.max(10.5, Math.floor(660 / Math.max(1, studentCount + 1)))
+            : studentCount <= 28
+              ? 16
+              : studentCount <= 36
+                ? 13.5
+                : studentCount <= 46
+                  ? Math.max(9.8, Math.floor((455 / Math.max(1, studentCount)) * 10) / 10)
+                  : Math.max(8.5, Math.floor((450 / Math.max(1, studentCount)) * 10) / 10);
 
-          {/* Class Info Metadata (1:1 Cetak Berkas Akademik) */}
-          <div className="flex items-start justify-between text-[10px] text-black font-bold mb-2">
-            <table className="border-collapse">
-              <tbody>
-                <tr>
-                  <td className="pr-3 py-0.5">Program Keahlian</td>
-                  <td className="px-1">:</td>
-                  <td>{jurusanLabel}</td>
-                </tr>
-                <tr>
-                  <td className="pr-3 py-0.5">Tingkat/Konsentrasi Keahlian</td>
-                  <td className="px-1">:</td>
-                  <td>{kelasLabel}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+        const tableFontSize =
+          template === 'harian_12jam'
+            ? studentCount > 46
+              ? '6.5px'
+              : studentCount > 41
+                ? '7px'
+                : studentCount > 36
+                  ? '7.5px'
+                  : '8px'
+            : studentCount > 40
+              ? '6.5px'
+              : studentCount > 32
+                ? '7px'
+                : '8px';
 
-          {/* Main Attendance Table */}
-          {template === 'harian_12jam' ? (
-            <table
-              className="w-full border-collapse text-black"
-              style={{ fontSize: '8px', tableLayout: 'fixed', lineHeight: 1.1 }}
+        const headerCellHeight = isUltraDense ? '12px' : '14px';
+        const rowStyle: React.CSSProperties = {
+          height: `${rowHeightPx}px`,
+          maxHeight: `${rowHeightPx}px`,
+          lineHeight: 1,
+        };
+
+        return (
+          <PrintDocumentSheet
+            orientation={orientation}
+            pageNumber={1}
+            totalPages={1}
+            compactFooter={true}
+            footerText={`Daftar Hadir ${kelasLabel} — ${schoolNameDisplay}`}
+            className={orientation === 'portrait' ? '!px-7 !py-5' : '!px-7 !py-4'}
+            style={{
+              letterSpacing: 'normal',
+              height: orientation === 'portrait' ? '1123px' : '794px',
+              maxHeight: orientation === 'portrait' ? '1123px' : '794px',
+              overflow: 'hidden',
+            }}
+          >
+            <div className={isUltraDense ? '[&_.print-header]:!mb-1 [&_.print-header]:!pb-1' : ''}>
+              <PrintHeader
+                showLogoDaerah={showLogoDaerah}
+                showLogoSekolah={showLogoSekolah}
+              />
+            </div>
+
+            {/* Document Title */}
+            <div
+              className={`text-center ${isUltraDense ? 'mt-1 mb-1' : isDense ? 'mt-1.5 mb-1.5' : 'mt-2 mb-2.5'}`}
+              style={{ letterSpacing: 'normal' }}
             >
-              <colgroup>
-                <col style={{ width: '3.5%' }} />
-                <col style={{ width: '9.5%' }} />
-                <col style={{ width: '10.5%' }} />
-                <col style={{ width: '26.5%' }} />
-                {Array.from({ length: 24 }).map((_, i) => (
-                  <col key={`col-j-${i}`} style={{ width: '2.0833%' }} />
-                ))}
-              </colgroup>
-              <thead>
-                <tr className="bg-white">
-                  <th rowSpan={3} className="border border-black text-center font-bold p-0.5 align-middle">NO</th>
-                  <th rowSpan={3} className="border border-black text-center font-bold p-0.5 align-middle">NIS</th>
-                  <th rowSpan={3} className="border border-black text-center font-bold p-0.5 align-middle">NISN</th>
-                  <th rowSpan={3} className="border border-black text-left font-bold px-1.5 py-0.5 align-middle">NAMA SISWA</th>
-                  <th colSpan={12} className="border border-black text-center font-bold py-0.5 px-1 leading-tight">
-                    <div>Hari / Tanggal :</div>
-                    <div className="mx-auto mt-1 mb-0.5 w-4/5 border-b border-dotted border-black" />
-                  </th>
-                  <th colSpan={12} className="border border-black text-center font-bold py-0.5 px-1 leading-tight">
-                    <div>Hari / Tanggal :</div>
-                    <div className="mx-auto mt-1 mb-0.5 w-4/5 border-b border-dotted border-black" />
-                  </th>
-                </tr>
-                <tr className="bg-white">
-                  <th colSpan={12} className="border border-black text-center font-bold py-0.5">JAM KE-</th>
-                  <th colSpan={12} className="border border-black text-center font-bold py-0.5">JAM KE-</th>
-                </tr>
-                <tr className="bg-white">
-                  {Array.from({ length: 12 }).map((_, i) => (
-                    <th key={`d1-${i}`} className="border border-black text-center font-bold p-0" style={{ height: '14px' }}>
-                      {i + 1}
-                    </th>
-                  ))}
-                  {Array.from({ length: 12 }).map((_, i) => (
-                    <th key={`d2-${i}`} className="border border-black text-center font-bold p-0" style={{ height: '14px' }}>
-                      {i + 1}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {normalizedStudents.length === 0 ? (
+              <h2 className={`${isUltraDense ? 'text-[11.5px]' : 'text-[13px]'} font-bold text-black uppercase leading-tight`}>
+                {template === 'harian_12jam'
+                  ? 'DAFTAR HADIR HARIAN SISWA'
+                  : `DAFTAR HADIR BULANAN SISWA — ${bulanNama.toUpperCase()} ${selectedYear}`}
+              </h2>
+              <p className={`${isUltraDense ? 'text-[10px]' : 'text-[11px]'} font-bold text-black uppercase leading-tight`}>
+                TAHUN PELAJARAN {tahunAjaranText}
+              </p>
+            </div>
+
+            {/* Class Info Metadata (1:1 Cetak Berkas Akademik) */}
+            <div className={`flex items-start justify-between ${isUltraDense ? 'text-[9px] mb-1' : 'text-[10px] mb-1.5'} text-black font-bold`}>
+              <table className="border-collapse">
+                <tbody>
                   <tr>
-                    <td colSpan={28} className="border border-black text-center py-4 text-slate-500">
-                      Belum ada siswa terdaftar di kelas ini.
-                    </td>
+                    <td className="pr-3 py-0">Program Keahlian</td>
+                    <td className="px-1">:</td>
+                    <td>{jurusanLabel}</td>
                   </tr>
-                ) : (
-                  <>
-                    {normalizedStudents.map((s, idx) => (
-                      <tr key={s.id} style={{ height: '17px' }}>
-                        <td className="border border-black text-center p-0 align-middle whitespace-nowrap" style={{ height: '17px' }}>
-                          {idx + 1}
-                        </td>
-                        <td className="border border-black text-center px-0.5 py-0 align-middle whitespace-nowrap overflow-hidden" style={{ height: '17px' }}>
-                          <div className="truncate leading-none">{s.nis}</div>
-                        </td>
-                        <td className="border border-black text-center px-0.5 py-0 align-middle whitespace-nowrap overflow-hidden" style={{ height: '17px' }}>
-                          <div className="truncate leading-none">{s.nisn}</div>
-                        </td>
-                        <td className="border border-black text-left px-1.5 py-0 align-middle whitespace-nowrap overflow-hidden" style={{ height: '17px' }}>
-                          <div className="truncate leading-none">{s.nama}</div>
-                        </td>
+                  <tr>
+                    <td className="pr-3 py-0">Tingkat/Konsentrasi Keahlian</td>
+                    <td className="px-1">:</td>
+                    <td>{kelasLabel}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            {/* Main Attendance Table */}
+            {template === 'harian_12jam' ? (
+              <table
+                className="w-full border-collapse text-black"
+                style={{ fontSize: tableFontSize, tableLayout: 'fixed', lineHeight: 1 }}
+              >
+                <colgroup>
+                  <col style={{ width: '3.5%' }} />
+                  <col style={{ width: '9.5%' }} />
+                  <col style={{ width: '10.5%' }} />
+                  <col style={{ width: '26.5%' }} />
+                  {Array.from({ length: 24 }).map((_, i) => (
+                    <col key={`col-j-${i}`} style={{ width: '2.0833%' }} />
+                  ))}
+                </colgroup>
+                <thead>
+                  <tr className="bg-white">
+                    <th rowSpan={3} className="border border-black text-center font-bold p-0.5 align-middle">NO</th>
+                    <th rowSpan={3} className="border border-black text-center font-bold p-0.5 align-middle">NIS</th>
+                    <th rowSpan={3} className="border border-black text-center font-bold p-0.5 align-middle">NISN</th>
+                    <th rowSpan={3} className="border border-black text-left font-bold px-1.5 py-0.5 align-middle">NAMA SISWA</th>
+                    <th colSpan={12} className="border border-black text-center font-bold py-0.5 px-1 leading-tight">
+                      <div>Hari / Tanggal :</div>
+                      <div className="mx-auto mt-0.5 mb-0.5 w-4/5 border-b border-dotted border-black" />
+                    </th>
+                    <th colSpan={12} className="border border-black text-center font-bold py-0.5 px-1 leading-tight">
+                      <div>Hari / Tanggal :</div>
+                      <div className="mx-auto mt-0.5 mb-0.5 w-4/5 border-b border-dotted border-black" />
+                    </th>
+                  </tr>
+                  <tr className="bg-white">
+                    <th colSpan={12} className="border border-black text-center font-bold py-0.5">JAM KE-</th>
+                    <th colSpan={12} className="border border-black text-center font-bold py-0.5">JAM KE-</th>
+                  </tr>
+                  <tr className="bg-white">
+                    {Array.from({ length: 12 }).map((_, i) => (
+                      <th key={`d1-${i}`} className="border border-black text-center font-bold p-0" style={{ height: headerCellHeight }}>
+                        {i + 1}
+                      </th>
+                    ))}
+                    {Array.from({ length: 12 }).map((_, i) => (
+                      <th key={`d2-${i}`} className="border border-black text-center font-bold p-0" style={{ height: headerCellHeight }}>
+                        {i + 1}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {normalizedStudents.length === 0 ? (
+                    <tr>
+                      <td colSpan={28} className="border border-black text-center py-4 text-slate-500">
+                        Belum ada siswa terdaftar di kelas ini.
+                      </td>
+                    </tr>
+                  ) : (
+                    <>
+                      {normalizedStudents.map((s, idx) => (
+                        <tr key={s.id} style={rowStyle}>
+                          <td className="border border-black text-center p-0 align-middle whitespace-nowrap" style={rowStyle}>
+                            {idx + 1}
+                          </td>
+                          <td className="border border-black text-center px-0.5 py-0 align-middle whitespace-nowrap overflow-hidden" style={rowStyle}>
+                            <div className="truncate leading-none">{s.nis}</div>
+                          </td>
+                          <td className="border border-black text-center px-0.5 py-0 align-middle whitespace-nowrap overflow-hidden" style={rowStyle}>
+                            <div className="truncate leading-none">{s.nisn}</div>
+                          </td>
+                          <td className="border border-black text-left px-1.5 py-0 align-middle whitespace-nowrap overflow-hidden" style={rowStyle}>
+                            <div className="truncate leading-none">{s.nama}</div>
+                          </td>
+                          {Array.from({ length: 24 }).map((_, i) => (
+                            <td key={i} className="border border-black p-0" style={rowStyle} />
+                          ))}
+                        </tr>
+                      ))}
+                      <tr style={rowStyle}>
+                        <td className="border border-black text-center p-0" style={rowStyle} />
+                        <td className="border border-black text-center p-0" style={rowStyle} />
+                        <td className="border border-black text-center p-0" style={rowStyle} />
+                        <td className="border border-black text-center p-0 align-middle font-bold leading-none" style={rowStyle}>+++</td>
                         {Array.from({ length: 24 }).map((_, i) => (
-                          <td key={i} className="border border-black p-0" style={{ height: '17px' }} />
+                          <td key={`end-${i}`} className="border border-black p-0" style={rowStyle} />
                         ))}
                       </tr>
-                    ))}
-                    <tr style={{ height: '17px' }}>
-                      <td className="border border-black text-center p-0" style={{ height: '17px' }} />
-                      <td className="border border-black text-center p-0" style={{ height: '17px' }} />
-                      <td className="border border-black text-center p-0" style={{ height: '17px' }} />
-                      <td className="border border-black text-center p-0 align-middle font-bold leading-none" style={{ height: '17px' }}>+++</td>
-                      {Array.from({ length: 24 }).map((_, i) => (
-                        <td key={`end-${i}`} className="border border-black p-0" style={{ height: '17px' }} />
-                      ))}
-                    </tr>
-                  </>
-                )}
-              </tbody>
-            </table>
-          ) : (
-            <table
-              className="w-full border-collapse text-black"
-              style={{ fontSize: '8px', tableLayout: 'fixed', lineHeight: 1.1 }}
-            >
-              <colgroup>
-                <col style={{ width: '2.5%' }} />
-                <col style={{ width: '7.5%' }} />
-                <col style={{ width: '21.5%' }} />
-                <col style={{ width: '2.5%' }} />
-                {Array.from({ length: 31 }).map((_, i) => (
-                  <col key={`col-t-${i}`} style={{ width: '1.9%' }} />
-                ))}
-                <col style={{ width: '2.36%' }} />
-                <col style={{ width: '2.37%' }} />
-                <col style={{ width: '2.37%' }} />
-              </colgroup>
-              <thead>
-                <tr className="bg-white">
-                  <th rowSpan={2} className="border border-black text-center font-bold p-0.5 align-middle">NO</th>
-                  <th rowSpan={2} className="border border-black text-center font-bold p-0.5 align-middle">NIS</th>
-                  <th rowSpan={2} className="border border-black text-left font-bold px-1.5 py-0.5 align-middle">NAMA SISWA</th>
-                  <th rowSpan={2} className="border border-black text-center font-bold p-0.5 align-middle">L/P</th>
-                  <th colSpan={31} className="border border-black text-center font-bold py-0.5">
-                    TANGGAL ({bulanNama.toUpperCase()} {selectedYear})
-                  </th>
-                  <th colSpan={3} className="border border-black text-center font-bold py-0.5">REKAP</th>
-                </tr>
-                <tr className="bg-white">
+                    </>
+                  )}
+                </tbody>
+              </table>
+            ) : (
+              <table
+                className="w-full border-collapse text-black"
+                style={{ fontSize: tableFontSize, tableLayout: 'fixed', lineHeight: 1 }}
+              >
+                <colgroup>
+                  <col style={{ width: '2.5%' }} />
+                  <col style={{ width: '7.5%' }} />
+                  <col style={{ width: '21.5%' }} />
+                  <col style={{ width: '2.5%' }} />
                   {Array.from({ length: 31 }).map((_, i) => (
-                    <th key={`t-${i}`} className="border border-black text-center font-bold p-0" style={{ height: '14px' }}>
-                      {i + 1}
-                    </th>
+                    <col key={`col-t-${i}`} style={{ width: '1.9%' }} />
                   ))}
-                  <th className="border border-black text-center font-bold p-0" style={{ height: '14px' }}>S</th>
-                  <th className="border border-black text-center font-bold p-0" style={{ height: '14px' }}>I</th>
-                  <th className="border border-black text-center font-bold p-0" style={{ height: '14px' }}>A</th>
-                </tr>
-              </thead>
-              <tbody>
-                {normalizedStudents.length === 0 ? (
-                  <tr>
-                    <td colSpan={38} className="border border-black text-center py-4 text-slate-500">
-                      Belum ada siswa terdaftar di kelas ini.
-                    </td>
+                  <col style={{ width: '2.36%' }} />
+                  <col style={{ width: '2.37%' }} />
+                  <col style={{ width: '2.37%' }} />
+                </colgroup>
+                <thead>
+                  <tr className="bg-white">
+                    <th rowSpan={2} className="border border-black text-center font-bold p-0.5 align-middle">NO</th>
+                    <th rowSpan={2} className="border border-black text-center font-bold p-0.5 align-middle">NIS</th>
+                    <th rowSpan={2} className="border border-black text-left font-bold px-1.5 py-0.5 align-middle">NAMA SISWA</th>
+                    <th rowSpan={2} className="border border-black text-center font-bold p-0.5 align-middle">L/P</th>
+                    <th colSpan={31} className="border border-black text-center font-bold py-0.5">
+                      TANGGAL ({bulanNama.toUpperCase()} {selectedYear})
+                    </th>
+                    <th colSpan={3} className="border border-black text-center font-bold py-0.5">REKAP</th>
                   </tr>
-                ) : (
-                  normalizedStudents.map((s, idx) => (
-                    <tr key={s.id} style={{ height: '17px' }}>
-                      <td className="border border-black text-center p-0 align-middle whitespace-nowrap" style={{ height: '17px' }}>
-                        {idx + 1}
+                  <tr className="bg-white">
+                    {Array.from({ length: 31 }).map((_, i) => (
+                      <th key={`t-${i}`} className="border border-black text-center font-bold p-0" style={{ height: headerCellHeight }}>
+                        {i + 1}
+                      </th>
+                    ))}
+                    <th className="border border-black text-center font-bold p-0" style={{ height: headerCellHeight }}>S</th>
+                    <th className="border border-black text-center font-bold p-0" style={{ height: headerCellHeight }}>I</th>
+                    <th className="border border-black text-center font-bold p-0" style={{ height: headerCellHeight }}>A</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {normalizedStudents.length === 0 ? (
+                    <tr>
+                      <td colSpan={38} className="border border-black text-center py-4 text-slate-500">
+                        Belum ada siswa terdaftar di kelas ini.
                       </td>
-                      <td className="border border-black text-center px-0.5 py-0 align-middle whitespace-nowrap overflow-hidden" style={{ height: '17px' }}>
-                        <div className="truncate leading-none">{s.nis}</div>
-                      </td>
-                      <td className="border border-black text-left px-1.5 py-0 align-middle whitespace-nowrap overflow-hidden" style={{ height: '17px' }}>
-                        <div className="truncate leading-none">{s.nama}</div>
-                      </td>
-                      <td className="border border-black text-center p-0 align-middle font-semibold whitespace-nowrap" style={{ height: '17px' }}>
-                        {s.jk}
-                      </td>
-                      {Array.from({ length: 34 }).map((_, i) => (
-                        <td key={i} className="border border-black p-0" style={{ height: '17px' }} />
-                      ))}
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          )}
+                  ) : (
+                    normalizedStudents.map((s, idx) => (
+                      <tr key={s.id} style={rowStyle}>
+                        <td className="border border-black text-center p-0 align-middle whitespace-nowrap" style={rowStyle}>
+                          {idx + 1}
+                        </td>
+                        <td className="border border-black text-center px-0.5 py-0 align-middle whitespace-nowrap overflow-hidden" style={rowStyle}>
+                          <div className="truncate leading-none">{s.nis}</div>
+                        </td>
+                        <td className="border border-black text-left px-1.5 py-0 align-middle whitespace-nowrap overflow-hidden" style={rowStyle}>
+                          <div className="truncate leading-none">{s.nama}</div>
+                        </td>
+                        <td className="border border-black text-center p-0 align-middle font-semibold whitespace-nowrap" style={rowStyle}>
+                          {s.jk}
+                        </td>
+                        {Array.from({ length: 34 }).map((_, i) => (
+                          <td key={i} className="border border-black p-0" style={rowStyle} />
+                        ))}
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            )}
 
-          {/* Legend & Signatures (SSOT UniversalDocumentSignatures) */}
-          <div className="mt-2 text-[8.5px] text-slate-700 flex items-center justify-between">
-            <span>Keterangan: <strong>H</strong> = Hadir &nbsp;|&nbsp; <strong>S</strong> = Sakit &nbsp;|&nbsp; <strong>I</strong> = Izin &nbsp;|&nbsp; <strong>A</strong> = Alpha</span>
-            <span>Laki-laki: <strong>{genderStats.lakiLaki}</strong> • Perempuan: <strong>{genderStats.perempuan}</strong> • Total: <strong>{genderStats.total}</strong></span>
-          </div>
+            {/* Legend & Signatures (SSOT UniversalDocumentSignatures) */}
+            <div className={`${isUltraDense ? 'mt-1 text-[7.5px]' : 'mt-1.5 text-[8.5px]'} text-slate-700 flex items-center justify-between leading-tight`}>
+              <span>Keterangan: <strong>H</strong> = Hadir &nbsp;|&nbsp; <strong>S</strong> = Sakit &nbsp;|&nbsp; <strong>I</strong> = Izin &nbsp;|&nbsp; <strong>A</strong> = Alpha</span>
+              <span>Laki-laki: <strong>{genderStats.lakiLaki}</strong> • Perempuan: <strong>{genderStats.perempuan}</strong> • Total: <strong>{genderStats.total}</strong></span>
+            </div>
 
-          <div className="mt-3">
-            <UniversalDocumentSignatures
-              layout="dual_walas_kepsek"
-              kelasId={selectedKelasId}
-              tahunPelajaranId={tahunPelajaranId || undefined}
-              semesterId={semesterId || undefined}
-            />
-          </div>
-        </PrintDocumentSheet>
-      )}
+            <div className={isUltraDense ? 'mt-1.5 text-[9px] [&_div.h-16]:!h-9 [&_div.h-20]:!h-10 [&_div.mt-8]:!mt-2 [&_div.mt-6]:!mt-1.5' : 'mt-2'}>
+              <UniversalDocumentSignatures
+                layout="dual_walas_kepsek"
+                kelasId={selectedKelasId}
+                tahunPelajaranId={tahunPelajaranId || undefined}
+                semesterId={semesterId || undefined}
+              />
+            </div>
+          </PrintDocumentSheet>
+        );
+      })()}
     </UniversalDocumentModal>
   );
 };
