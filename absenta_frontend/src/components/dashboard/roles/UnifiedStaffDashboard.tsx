@@ -1765,7 +1765,38 @@ export const UnifiedStaffDashboard: React.FC = () => {
       {/* ────────────────────────────────────────────────────────────────────────── */}
       {/* TOP INTEGRATED HERO BANNER CARD & TAB NAV (Desktop: Always | Mobile: Hidden to conserve vertical space) */}
       {/* ────────────────────────────────────────────────────────────────────────── */}
-      <div className="hidden md:block p-4 sm:p-6 rounded-3xl bg-gradient-to-r from-indigo-600 via-purple-600 to-blue-700 text-white shadow-lg space-y-4 relative overflow-hidden">
+      <div className="hidden md:block p-4 sm:p-6 rounded-3xl bg-gradient-to-br from-slate-900 via-[#131d33] to-slate-800 border border-slate-700/60 text-white shadow-xl shadow-slate-900/15 space-y-4 relative overflow-hidden">
+        {/* Subtle Executive Ambient Glow (Adaptive per Active Division — Zero Neon AI Purple) */}
+        <div
+          className="pointer-events-none absolute inset-0 transition-all duration-500"
+          style={{
+            background: (() => {
+              switch (activeTab) {
+                case 'hubin':
+                case 'kaprog':
+                case 'toolman':
+                  return 'radial-gradient(620px circle at 92% 18%, rgba(217, 119, 6, 0.22), transparent 65%), radial-gradient(420px circle at 8% 0%, rgba(148, 163, 184, 0.08), transparent 60%)';
+                case 'kurikulum':
+                case 'koperasi':
+                case 'bendahara':
+                case 'dhuha':
+                case 'ekologi':
+                  return 'radial-gradient(620px circle at 92% 18%, rgba(16, 185, 129, 0.20), transparent 65%), radial-gradient(420px circle at 8% 0%, rgba(148, 163, 184, 0.08), transparent 60%)';
+                case 'kesiswaan':
+                case 'ketarunaan':
+                case 'satpam':
+                  return 'radial-gradient(620px circle at 92% 18%, rgba(225, 29, 72, 0.20), transparent 65%), radial-gradient(420px circle at 8% 0%, rgba(148, 163, 184, 0.08), transparent 60%)';
+                case 'sarpras':
+                case 'pembimbing_pkl':
+                case 'bkk':
+                  return 'radial-gradient(620px circle at 92% 18%, rgba(13, 148, 136, 0.22), transparent 65%), radial-gradient(420px circle at 8% 0%, rgba(148, 163, 184, 0.08), transparent 60%)';
+                default:
+                  return 'radial-gradient(620px circle at 92% 18%, rgba(37, 99, 235, 0.22), transparent 65%), radial-gradient(420px circle at 8% 0%, rgba(148, 163, 184, 0.08), transparent 60%)';
+              }
+            })(),
+          }}
+          aria-hidden="true"
+        />
         {/* Header Row: Foto Guru, Title, Jabatan, NIP & Presensi Kegiatan Action */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative z-10">
           <div className="flex items-center gap-4 min-w-0">
@@ -1781,7 +1812,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
               }
               variant="portrait"
               size="sm"
-              className="border-white/30 shadow-md"
+              className="border-white/25 shadow-md"
             />
             <div className="space-y-1 min-w-0">
             {/* 1. NAMA */}
@@ -1792,7 +1823,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
             {/* 2. NIP */}
             {nipText && nipText !== '-' && (
               <div className="pt-0.5">
-                <span className="inline-block text-[11px] sm:text-xs font-mono font-bold text-indigo-100 bg-white/15 backdrop-blur-md px-2.5 py-0.5 rounded-lg border border-white/20">
+                <span className="inline-block text-[11px] sm:text-xs font-mono font-bold text-slate-200 bg-white/10 backdrop-blur-md px-2.5 py-0.5 rounded-lg border border-white/15">
                   NIP: {nipText}
                 </span>
               </div>
