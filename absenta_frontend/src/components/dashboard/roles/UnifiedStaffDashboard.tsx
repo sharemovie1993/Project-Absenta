@@ -1099,265 +1099,322 @@ export const UnifiedStaffDashboard: React.FC = () => {
 
   // Navigation Tabs Definition STRICTLY based on SK/Position Codes (Jabatan Nyata)
   const tabs = useMemo(() => {
-    const list: Array<{ id: string; label: string; icon: any }> = [];
+    const generalTabs: Array<{ id: string; label: string; fullLabel?: string; group: 'general' | 'role'; icon: any }> = [];
+    const roleTabs: Array<{ id: string; label: string; fullLabel?: string; group: 'general' | 'role'; icon: any }> = [];
 
     // 0. Tab khusus Admin
     if (isAdminRole && !isKepsek) {
-      list.push({ id: 'admin', label: 'Dashboard Admin', icon: ShieldCheck });
-      list.push({ id: 'kepsek', label: 'Dashboard Kepala Sekolah', icon: Award });
+      roleTabs.push({ id: 'admin', label: 'Admin', fullLabel: 'Ruang Kerja Admin', group: 'role', icon: ShieldCheck });
+      roleTabs.push({ id: 'kepsek', label: 'Kepsek', fullLabel: 'Ruang Kerja Kepala Sekolah', group: 'role', icon: Award });
     }
 
     // 0.1 Tab Rapat Sekolah (Admin & Kurikulum ketika ada rapat aktif baik RapatMaster maupun Sosialisasi)
     if ((isGlobalRapatActive || isSosialisasiActive) && (isAdminRole || isKurikulum)) {
-      list.push({
+      generalTabs.push({
         id: 'sosialisasi_view',
-        label: 'Rapat Sekolah',
+        label: 'Rapat',
+        fullLabel: 'Rapat Sekolah',
+        group: 'general',
         icon: QrCode,
       });
     }
 
     // 1. Beranda Guru / Scan Gerbang / Overview Eksekutif Kepsek
     if (isKepsek) {
-      list.push({ 
-        id: 'ringkasan', 
-        label: 'Overview Eksekutif', 
+      generalTabs.push({
+        id: 'ringkasan',
+        label: 'Eksekutif',
+        fullLabel: 'Overview Eksekutif Kepala Sekolah',
+        group: 'general',
         icon: Award,
       });
     } else if (!isAdminRole) {
-      list.push({ 
-        id: 'ringkasan', 
-        label: isPureGerbangStaff ? 'Scan Gerbang' : (isPendidik || isEffectivePendidik) ? 'Beranda Guru' : 'Beranda Staf', 
-        icon: isPureGerbangStaff ? ShieldCheck : UserCheck 
+      generalTabs.push({
+        id: 'ringkasan',
+        label: isPureGerbangStaff ? 'Gerbang' : 'Beranda',
+        fullLabel: isPureGerbangStaff ? 'Scan Gerbang' : (isPendidik || isEffectivePendidik) ? 'Beranda Guru' : 'Beranda Staf',
+        group: 'general',
+        icon: isPureGerbangStaff ? ShieldCheck : UserCheck,
       });
     }
 
     // 1.1 Input Manual (Khusus Petugas Gerbang / Piket)
     if ((hasGerbangDuty || isGerbang || isPureGerbangStaff) && (!isAdminRole || isEffectivePendidik) && !isKepsek) {
-      list.push({
+      generalTabs.push({
         id: 'manual_presensi',
         label: 'Input Manual',
+        fullLabel: 'Input Presensi Manual',
+        group: 'general',
         icon: ClipboardCheck,
       });
     }
 
     // 1.2 Informasi Umum (Public-to-Staff untuk SEMUA role: Guru, Staf TU, & Manajemen tanpa filter)
-    list.push({
+    generalTabs.push({
       id: 'informasi_umum',
-      label: 'Informasi Umum',
+      label: 'Informasi',
+      fullLabel: 'Informasi Umum Sekolah',
+      group: 'general',
       icon: Globe,
     });
 
     // 1.3 Kotak Saran Digital PKKS (terbuka untuk seluruh staf & pengelola)
-    list.push({
+    generalTabs.push({
       id: 'kotak_saran',
-      label: 'Kotak Saran',
+      label: 'Saran',
+      fullLabel: 'Kotak Saran & Aspirasi',
+      group: 'general',
       icon: MessageCircle,
     });
 
     // 3. Wali Kelas (Khusus Guru Wali Kelas Rombel Binaan)
     if ((isWaliKelas || Boolean(waliKelasId)) && !isKepsek) {
-      list.push({ 
-        id: 'binaan', 
-        label: 'Dashboard Walas', 
-        icon: GraduationCap 
+      roleTabs.push({
+        id: 'binaan',
+        label: 'Walas',
+        fullLabel: waliKelasNama ? `Ruang Kerja Wali Kelas ${waliKelasNama}` : 'Ruang Kerja Wali Kelas',
+        group: 'role',
+        icon: GraduationCap,
       });
     }
 
     // 4.1 Kaprog (Ketua Program Keahlian / Jurusan & Admin)
     if ((isKaprog || isAdminRole) && !isKepsek) {
-      list.push({ 
-        id: 'kaprog', 
-        label: isAdminRole && !isKaprog ? 'Dashboard Kaprog' : 'Dashboard Jurusan', 
-        icon: Award, 
+      roleTabs.push({
+        id: 'kaprog',
+        label: isAdminRole && !isKaprog ? 'Kaprog' : 'Jurusan',
+        fullLabel: 'Ruang Kerja Ketua Program Keahlian',
+        group: 'role',
+        icon: Award,
       });
     }
 
     // 4.2 Kurikulum (Khusus Waka / Staf Kurikulum / Admin - Bukan Kaprog)
     if ((isKurikulum || (isAdminRole && !isKepsek) || can('dashboard.view.kurikulum') || can('curriculum.manage')) && !isKepsek && !isKaprog) {
-      list.push({ 
-        id: 'kurikulum', 
-        label: 'Dashboard Kurikulum', 
-        icon: BookOpen, 
+      roleTabs.push({
+        id: 'kurikulum',
+        label: 'Kurikulum',
+        fullLabel: 'Ruang Kerja Kurikulum',
+        group: 'role',
+        icon: BookOpen,
       });
     }
 
     // 4.3 Kesiswaan (Khusus Waka / Staf Kesiswaan / Admin)
     if ((isKesiswaan || (isAdminRole && !isKepsek) || can('kesiswaan.view') || can('kesiswaan.manage')) && !isKepsek) {
-      list.push({ 
-        id: 'kesiswaan', 
-        label: 'Dashboard Kesiswaan', 
-        icon: ShieldAlert, 
+      roleTabs.push({
+        id: 'kesiswaan',
+        label: 'Kesiswaan',
+        fullLabel: 'Ruang Kerja Kesiswaan',
+        group: 'role',
+        icon: ShieldAlert,
       });
     }
 
     // 4.4 Sarpras (Khusus Pengelola Sarpras / Toolman / Admin)
     if ((isSarpras || (isAdminRole && !isKepsek) || can('sarpras.view') || can('sarpras.manage')) && !isKepsek) {
-      list.push({ 
-        id: 'sarpras', 
-        label: 'Dashboard Sarpras', 
-        icon: Package, 
+      roleTabs.push({
+        id: 'sarpras',
+        label: 'Sarpras',
+        fullLabel: 'Ruang Kerja Sarana & Prasarana',
+        group: 'role',
+        icon: Package,
       });
     }
 
     // 4.5 Hubin (Khusus Pengelola Hubin / PKL / Admin)
     if ((isHubin || (isAdminRole && !isKepsek) || can('hubin.view') || can('hubin.manage')) && !isKepsek) {
-      list.push({ 
-        id: 'hubin', 
-        label: 'Dashboard Hubin', 
-        icon: Briefcase, 
+      roleTabs.push({
+        id: 'hubin',
+        label: 'Hubin',
+        fullLabel: 'Ruang Kerja Hubin & Kemitraan',
+        group: 'role',
+        icon: Briefcase,
       });
     }
 
-    // 4.6 Koperasi (Pengurus / Penerima Delegasi Ketua: Dashboard Koperasi, Non-Pengurus: Koperasi Saya)
+    // 4.6 Koperasi (Pengurus / Penerima Delegasi Ketua: Ruang Kerja Koperasi, Non-Pengurus: Koperasi Anggota)
     const isPengurusKoperasi = Boolean(
       isDelegatedChairman ||
       ((isKoperasi || isKoperasiHead || isKoperasiFinance || isKoperasiSecretary || isKoperasiAuditor || isKoperasiStore || (isAdminRole && !isKepsek) || can('coop.pos.access') || can('coop.manage')) && !isKepsek)
     );
     if (isPengurusKoperasi) {
-      list.push({ 
-        id: 'koperasi', 
-        label: isDelegatedChairman && !isKoperasiHead ? 'Koperasi (Delegasi)' : 'Dashboard Koperasi', 
-        icon: ShoppingCart, 
+      roleTabs.push({
+        id: 'koperasi',
+        label: isDelegatedChairman && !isKoperasiHead ? 'Koperasi (Plt)' : 'Koperasi',
+        fullLabel: 'Ruang Kerja Pengurus Koperasi',
+        group: 'role',
+        icon: ShoppingCart,
       });
     } else if (!isKepsek) {
-      list.push({
+      generalTabs.push({
         id: 'koperasi-saya',
-        label: 'Koperasi Saya',
+        label: 'Koperasi',
+        fullLabel: 'Koperasi Saya (Anggota)',
+        group: 'general',
         icon: ShoppingBag,
       });
     }
 
     // 4.6b Bendahara BOS / BOPD (Langsung di bawah Kepala Sekolah)
     if (isBendahara || isBendaharaBos || isBendaharaBopd || (isAdminRole && !isKepsek) || can('dashboard.view.bendahara')) {
-      const bendaharaTabLabel =
-        isBendaharaBos && !isBendaharaBopd && !isAdminRole
-          ? 'Bendahara BOS'
-          : isBendaharaBopd && !isBendaharaBos && !isAdminRole
-            ? 'Bendahara BOPD'
-            : 'Bendahara BOS/BOPD';
-      list.push({
+      const isBosOnly = isBendaharaBos && !isBendaharaBopd && !isAdminRole;
+      const isBopdOnly = isBendaharaBopd && !isBendaharaBos && !isAdminRole;
+      roleTabs.push({
         id: 'bendahara',
-        label: bendaharaTabLabel,
+        label: isBosOnly ? 'BOS' : isBopdOnly ? 'BOPD' : 'BOS/BOPD',
+        fullLabel: isBosOnly ? 'Ruang Kerja Bendahara BOS' : isBopdOnly ? 'Ruang Kerja Bendahara BOPD' : 'Ruang Kerja Bendahara BOS/BOPD',
+        group: 'role',
         icon: Wallet,
       });
     }
 
     // 4.7 Konseling / BPBK (Khusus Guru BK / Konselor / Admin)
     if ((isBpbk || (isAdminRole && !isKepsek) || can('bpbk.view') || can('bpbk.manage')) && !isKepsek) {
-      list.push({ 
-        id: 'bpbk', 
-        label: 'Dashboard Konseling', 
-        icon: HeartHandshake, 
+      roleTabs.push({
+        id: 'bpbk',
+        label: 'BP/BK',
+        fullLabel: 'Ruang Kerja Bimbingan Konseling',
+        group: 'role',
+        icon: HeartHandshake,
       });
     }
 
     // 4.8 BKK (Bursa Kerja Khusus & Penyaluran Alumni)
     if ((isBkk || (isAdminRole && !isKepsek) || can('dashboard.view.bkk') || can('bkk.view') || can('hubin.view') || can('hubin.manage')) && !isKepsek) {
-      list.push({ 
-        id: 'bkk', 
-        label: 'Dashboard BKK', 
-        icon: Award, 
+      roleTabs.push({
+        id: 'bkk',
+        label: 'BKK',
+        fullLabel: 'Ruang Kerja Bursa Kerja Khusus',
+        group: 'role',
+        icon: Award,
       });
     }
 
     // 4.9 Toolman (Teknisi Peralatan & Laboratorium / Bengkel)
     if ((isToolman || isKabeng || (isAdminRole && !isKepsek) || can('sarpras.view') || can('sarpras.manage')) && !isKepsek) {
-      list.push({ 
-        id: 'toolman', 
-        label: 'Dashboard Toolman', 
-        icon: Wrench, 
+      roleTabs.push({
+        id: 'toolman',
+        label: 'Toolman',
+        fullLabel: 'Ruang Kerja Toolman / Bengkel',
+        group: 'role',
+        icon: Wrench,
       });
     }
 
     // 4.10 Ekstrakurikuler (Pembina Ekskul, Pelatih Guru Internal & Kesiswaan)
     if ((isPembinaEskul || isPelatihEskul || isKesiswaan || (isAdminRole && !isKepsek) || can('kesiswaan.view') || can('kesiswaan.manage')) && !isKepsek) {
-      list.push({ 
-        id: 'ekskul', 
-        label: 'Dashboard Ekstrakurikuler', 
-        icon: Compass, 
+      roleTabs.push({
+        id: 'ekskul',
+        label: 'Ekskul',
+        fullLabel: 'Ruang Kerja Ekstrakurikuler',
+        group: 'role',
+        icon: Compass,
       });
     }
 
     // 4.10b Tim Ketarunaan (Pembina Taruna, Kesiswaan & Admin — Piket tidak memiliki akses)
     if ((isKetarunaan || isKesiswaan || (isAdminRole && !isKepsek) || can('dashboard.view.kesiswaan')) && !isKepsek) {
-      list.push({
+      roleTabs.push({
         id: 'ketarunaan',
-        label: 'Dashboard Ketarunaan',
+        label: 'Ketarunaan',
+        fullLabel: 'Ruang Kerja Tim Ketarunaan',
+        group: 'role',
         icon: Medal,
       });
     }
 
     // 4.10c Pembiasaan Dhuha (Pembina Rohis, Kesiswaan & Admin)
     if ((isPembinaDhuha || isKesiswaan || (isAdminRole && !isKepsek) || can('dashboard.view.kesiswaan')) && !isKepsek) {
-      list.push({
+      roleTabs.push({
         id: 'dhuha',
-        label: 'Dashboard Dhuha',
+        label: 'Dhuha',
+        fullLabel: 'Ruang Kerja Pembiasaan Dhuha',
+        group: 'role',
         icon: Moon,
       });
     }
 
     // 4.10d Ekologi & Adiwiyata (Hanya Koordinator/Pembina Ekologi terdaftar, Kesiswaan & Admin)
     if ((isEkologi || isKesiswaan || (isAdminRole && !isKepsek) || can('dashboard.view.ekologi')) && !isKepsek) {
-      list.push({
+      roleTabs.push({
         id: 'ekologi',
-        label: 'Dashboard Ekologi',
+        label: 'Ekologi',
+        fullLabel: 'Ruang Kerja Ekologi & Adiwiyata',
+        group: 'role',
         icon: Leaf,
       });
     }
 
     // 4.11 Pembimbing PKL: Murni hanya untuk guru yang terdaftar di plotting PKL
     if (isPembimbingPkl && !isKepsek) {
-      list.push({ 
-        id: 'pembimbing_pkl', 
-        label: 'Dashboard Pembimbing PKL', 
-        icon: Briefcase, 
+      roleTabs.push({
+        id: 'pembimbing_pkl',
+        label: 'Bimbing PKL',
+        fullLabel: 'Ruang Kerja Pembimbing PKL',
+        group: 'role',
+        icon: Briefcase,
       });
     }
 
     // 4.12 Pos Satpam & Gerbang Keamanan
     if ((isGerbang || isPureGerbangStaff || hasGerbangDuty || (isAdminRole && !isKepsek) || can('attendance.gate.scan')) && !isKepsek && !isPureGerbangStaff) {
-      list.push({ 
-        id: 'satpam', 
-        label: 'Pos Satpam & Gerbang', 
-        icon: ShieldCheck, 
+      roleTabs.push({
+        id: 'satpam',
+        label: 'Gerbang',
+        fullLabel: 'Pos Satpam & Gerbang',
+        group: 'role',
+        icon: ShieldCheck,
       });
     }
 
     // 5. Fasilitator P5 (Khusus Guru Fasilitator Projek P5)
     if (isFasilitatorP5Actual && !isKepsek) {
-      list.push({ id: 'p5_projek', label: 'Dashboard P5', icon: Sparkles });
+      roleTabs.push({ id: 'p5_projek', label: 'P5', fullLabel: 'Ruang Kerja Fasilitator P5', group: 'role', icon: Sparkles });
     }
 
     // 10. Tab Tata Usaha Terpadu (1 Shell Capability-Driven untuk seluruh jabatan TU termasuk Staf TU dasar)
     if ((isTuStaff || isTU || isTUKepala || isTUPersuratan || isTUKepegawaian || isTUKeuangan || isTUSarpras || isTUKesiswaan || isTUPerpustakaan || isTUKurikulum || isTUHumas || isTUIt || isTULayananKhusus || (isAdminRole && !isKepsek)) && !isKepsek) {
-      list.push({ id: 'kepegawaian', label: tuTabMeta.label || 'Dashboard TU', icon: Building });
+      roleTabs.push({
+        id: 'kepegawaian',
+        label: tuTabMeta.badge === 'TU' ? 'Tata Usaha' : (tuTabMeta.label || 'Tata Usaha').replace(/^TU\s+/i, ''),
+        fullLabel: `Ruang Kerja ${tuTabMeta.label || 'Tata Usaha'}`,
+        group: 'role',
+        icon: Building,
+      });
     }
 
     // 11. Piket & Gerbang: Murni hanya untuk guru yang terdaftar dalam jadwal piket atau petugas keamanan gerbang (bukan Kaprog/Kepsek)
     const canAccessPiket = isPureGerbangStaff || (isPiketGuruActual && !isKepsek && !isKaprog);
     if (canAccessPiket) {
-      list.push({ 
-        id: 'kelola', 
-        label: isPureGerbangStaff ? 'Pos Keamanan' : 'Dashboard Piket', 
+      roleTabs.push({
+        id: 'kelola',
+        label: isPureGerbangStaff ? 'Keamanan' : 'Piket',
+        fullLabel: isPureGerbangStaff ? 'Pos Keamanan' : 'Ruang Kerja Piket Guru',
+        group: 'role',
         icon: isPureGerbangStaff ? ShieldCheck : ClipboardList,
       });
     }
 
     // 11b. Denah Sekolah & Pembagian Rapor (Universal untuk seluruh Guru & Staf)
-    list.push({
+    generalTabs.push({
       id: 'denah',
-      label: 'Denah Sekolah',
+      label: 'Denah',
+      fullLabel: 'Denah Sekolah & Pembagian Rapor',
+      group: 'general',
       icon: MapPin,
     });
 
     // 12. Profil Pengguna / Guru / Staf
-    list.push({ 
-      id: 'profil', 
-      label: isKepsek ? 'Profil Kepala Sekolah' : (isAdminRole && !isPendidik ? 'Profil Akun' : isPureGerbangStaff ? 'Profil' : 'Profil Guru'), 
-      icon: User 
+    generalTabs.push({
+      id: 'profil',
+      label: 'Profil',
+      fullLabel: isKepsek ? 'Profil Kepala Sekolah' : (isAdminRole && !isPendidik ? 'Profil Akun' : 'Profil Guru'),
+      group: 'general',
+      icon: User,
     });
 
-    return list;
+    return [...generalTabs, ...roleTabs];
   }, [
     isAdminRole,
     isPureGerbangStaff,
@@ -1857,22 +1914,33 @@ export const UnifiedStaffDashboard: React.FC = () => {
 
               const activeStyle = getTabActiveStyle(tab.id);
 
+              const isFirstRoleTab = tab.group === 'role' && idx > 0 && tabs[idx - 1]?.group === 'general';
+
               return (
-                <button
-                  key={tab.id || `tab-idx-${idx}`}
-                  type="button"
-                  data-nav-tab-active={isTabActive ? 'true' : undefined}
-                  onClick={() => handleTabChange(tab.id)}
-                  className={cn(
-                    "px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap shrink-0 select-none",
-                    isTabActive
-                      ? activeStyle.button
-                      : "text-slate-300 hover:text-white hover:bg-white/10"
+                <React.Fragment key={tab.id || `tab-idx-${idx}`}>
+                  {isFirstRoleTab && (
+                    <div
+                      className="h-5 w-px bg-white/20 mx-1 shrink-0"
+                      aria-hidden="true"
+                      title="Ruang Kerja Jabatan"
+                    />
                   )}
-                >
-                  <TabIcon size={15} className={isTabActive ? activeStyle.icon : "text-slate-400"} />
-                  <span>{tab.label}</span>
-                </button>
+                  <button
+                    type="button"
+                    data-nav-tab-active={isTabActive ? 'true' : undefined}
+                    onClick={() => handleTabChange(tab.id)}
+                    title={tab.fullLabel || tab.label}
+                    className={cn(
+                      "px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 select-none",
+                      isTabActive
+                        ? activeStyle.button
+                        : "text-slate-300 hover:text-white hover:bg-white/10"
+                    )}
+                  >
+                    <TabIcon size={15} className={isTabActive ? activeStyle.icon : "text-slate-400"} />
+                    <span>{tab.label}</span>
+                  </button>
+                </React.Fragment>
               );
             })}
           </div>
