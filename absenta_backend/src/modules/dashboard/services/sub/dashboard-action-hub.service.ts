@@ -478,7 +478,7 @@ export class DashboardActionHubService {
         }),
         guruId
           ? prisma.jadwalPiketGuru.findFirst({
-              where: { tenant_id: tenantId, guru_id: guruId, is_active: true },
+              where: { tenant_id: tenantId, guru_id: guruId },
               select: { id: true },
             })
           : Promise.resolve(null),

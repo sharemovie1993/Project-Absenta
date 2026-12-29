@@ -37,13 +37,8 @@ import {
 } from 'lucide-react';
 import { 
   HubCard, 
-  HubBentoGrid, 
   HubActionGrid, 
-  HubListRow, 
-  HubStatusStrip,
-  type HubBentoCell, 
   type HubActionItem,
-  type HubStatusItem 
 } from '@/components/ui/hub';
 import { Loader } from '@/components/ui/Loader';
 import type { AdminTabId } from '../types';
@@ -240,98 +235,6 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
 
   const totalSiswa = stats?.total_siswa ?? academicStats?.total_siswa ?? 0;
   const totalGuru = stats?.total_guru ?? academicStats?.total_guru ?? 0;
-  const persentaseSiswa = stats?.persentase_siswa ?? 0;
-  const persentaseGuru = stats?.persentase_guru ?? 0;
-  const siswaHadir = stats?.siswa_hadir ?? 0;
-  const guruHadir = stats?.guru_hadir ?? 0;
-
-  // ── BLOK 1: Strip Status Sistem & Jadwal Aktif (Shopee Balance Strip) ──
-  const statusStripItems: HubStatusItem[] = useMemo(
-    () => [
-      {
-        id: 'tp',
-        icon: <Calendar size={15} className="text-indigo-600 dark:text-indigo-400 shrink-0" />,
-        title: tpTahun ? `TP ${tpTahun}` : 'Tahun Ajaran',
-        subtitle: semNama ? `Semester ${semNama}` : 'Belum Ditentukan',
-        badge: (
-          <span className="hidden sm:inline-flex px-1.5 py-0.2 rounded-full text-[8.5px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/50">
-            Aktif
-          </span>
-        ),
-        onClick: () => onNavigateSubtab?.('tahun_pelajaran'),
-      },
-      {
-        id: 'sesi',
-        icon: (
-          <span className="relative flex h-2 w-2 mr-1">
-            <span className="animate-ping transform-gpu will-change-transform absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-          </span>
-        ),
-        title: `${stats?.total_sesi_aktif ?? 0} Sesi KBM`,
-        subtitle: 'Presensi Real-time',
-        onClick: () => onNavigateSubtab?.('aturan_absensi'),
-      },
-      {
-        id: 'rombel',
-        icon: <Layers size={15} className="text-blue-600 dark:text-blue-400 shrink-0" />,
-        title: `${academicStats?.total_kelas ?? 0} Rombel`,
-        subtitle: `${academicStats?.total_jurusan ?? 0} Jurusan`,
-        onClick: () => onNavigateSubtab?.('kelas'),
-      },
-      {
-        id: 'audit',
-        icon: <ShieldCheck size={15} className="text-emerald-600 dark:text-emerald-400 shrink-0" />,
-        title: 'Integritas Sistem',
-        subtitle: 'Audit & Proteksi',
-        onClick: () => onNavigateSubtab?.('audit'),
-      },
-    ],
-    [tpTahun, semNama, stats?.total_sesi_aktif, academicStats?.total_kelas, academicStats?.total_jurusan, onNavigateSubtab]
-  );
-
-  // ── BLOK 2: Bento Grid 4 Sel Garis Rambut (Standar Shopee UI) ──
-  const bentoCells: HubBentoCell[] = useMemo(
-    () => [
-      {
-        id: 'siswa',
-        title: 'Total Siswa Aktif',
-        value: totalSiswa > 0 ? `${totalSiswa.toLocaleString('id-ID')} Siswa` : (loading ? 'Memuat...' : '0 Siswa'),
-        subtext: `${academicStats?.total_kelas || 0} Rombel • ${academicStats?.total_jurusan || 0} Keahlian`,
-        icon: Users,
-        iconColorClass: 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60',
-        onClick: () => onNavigateSubtab?.('siswa'),
-      },
-      {
-        id: 'guru',
-        title: 'Guru & Tenaga Kependidikan',
-        value: totalGuru > 0 ? `${totalGuru.toLocaleString('id-ID')} PTK` : (loading ? 'Memuat...' : '0 PTK'),
-        subtext: 'Pendidik & Staf Tata Usaha',
-        icon: GraduationCap,
-        iconColorClass: 'text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60',
-        onClick: () => onNavigateSubtab?.('guru'),
-      },
-      {
-        id: 'kehadiran_siswa',
-        title: 'Kehadiran Siswa Hari Ini',
-        value: `${persentaseSiswa.toFixed(1)}%`,
-        subtext: `${siswaHadir} Hadir${stats?.siswa_sakit ? ` • ${stats.siswa_sakit} S` : ''}${stats?.siswa_izin ? ` • ${stats.siswa_izin} I` : ''}${stats?.siswa_alpa ? ` • ${stats.siswa_alpa} A` : ''}`,
-        icon: CalendarCheck,
-        iconColorClass: 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60',
-        onClick: () => onNavigateSubtab?.('kelas'),
-      },
-      {
-        id: 'kehadiran_guru',
-        title: 'Kehadiran Guru Mengajar',
-        value: `${persentaseGuru.toFixed(1)}%`,
-        subtext: `${guruHadir} Hadir${stats?.guru_tidak_hadir ? ` • ${stats.guru_tidak_hadir} Absen/Inval` : ' Mengajar'}`,
-        icon: CheckCircle2,
-        iconColorClass: 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60',
-        onClick: () => onNavigateSubtab?.('guru'),
-      },
-    ],
-    [totalSiswa, totalGuru, persentaseSiswa, persentaseGuru, siswaHadir, guruHadir, stats?.siswa_sakit, stats?.siswa_izin, stats?.siswa_alpa, stats?.guru_tidak_hadir, academicStats?.total_kelas, academicStats?.total_jurusan, loading, onNavigateSubtab]
-  );
 
   // ── BLOK 4: Pintasan Operasional Admin Berstandar Shopee-Grade Headerless Slider ──
   const actionItems: HubActionItem[] = useMemo(

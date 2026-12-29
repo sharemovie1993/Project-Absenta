@@ -732,15 +732,46 @@ export class DashboardController {
   }
 
   /**
-   * 🗼 Control Tower: Global Action Hub Lintas Divisi (Admin & Kepala Sekolah)
+   * 🗼 Control Tower: Global Action Hub Lintas Divisi (Admin, Kepala Sekolah & Pimpinan Manajemen)
    * GET /dashboard/global-action-hub
    */
   async getGlobalActionHub(request: AuthenticatedRequest, reply: any) {
     try {
       const tenantId = request.tenantId;
-      if (!tenantId) {
+      const reqUser = request.user as any;
+      const userId = reqUser?.id || reqUser?.userId;
+      if (!tenantId || !userId) {
         return reply.status(401).send({ success: false, message: 'Authentication required' });
       }
+
+      // Guard RBAC ketat: hanya ADMIN, SUPERADMIN, KEPALA_SEKOLAH, atau pejabat struktural manajemen
+      const roleName = String(reqUser?.roleName || reqUser?.role || '').toUpperCase();
+      const allowedBaseRoles = new Set(['ADMIN', 'SUPERADMIN', 'KEPALA_SEKOLAH', 'KEPSEK', 'OPERATOR']);
+      let isAuthorized = allowedBaseRoles.has(roleName) || isSystemSuperAdmin(roleName, reqUser?.tenant_id);
+
+      if (!isAuthorized) {
+        const { prisma } = await import('@/utils/prisma');
+        const execAssign = await prisma.organizationalAssignment.findFirst({
+          where: {
+            tenant_id: tenantId,
+            user_id: userId,
+            is_active: true,
+            Position: {
+              code: { in: ['KEPALA_SEKOLAH', 'KEPSEK', 'WAKASEK', 'KURIKULUM', 'ADMIN', 'OPERATOR'] },
+            },
+          },
+          select: { id: true },
+        });
+        isAuthorized = Boolean(execAssign);
+      }
+
+      if (!isAuthorized) {
+        return reply.status(403).send({
+          success: false,
+          message: 'Akses ditolak. Control Tower hanya dapat diakses oleh Admin atau Pimpinan Sekolah.',
+        });
+      }
+
       const forceRefresh = String((request.query as any)?.refresh || '') === '1';
       const data = await this.dashboardService.getGlobalActionHub(tenantId, forceRefresh);
       return reply.status(200).send({ success: true, data });

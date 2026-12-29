@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useRef, useEffect, useCallback } from 'react';
+import React, { useMemo, useState, useRef, useEffect, useCallback, useDeferredValue } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -72,6 +72,7 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
     const [selectedRole, setSelectedRole] = useState<'ALL' | GlobalActionRoleKey>('ALL');
     const [selectedUrgency, setSelectedUrgency] = useState<'ALL' | GlobalActionUrgency>('ALL');
     const [searchQuery, setSearchQuery] = useState('');
+    const deferredSearchQuery = useDeferredValue(searchQuery);
     const [showCompleted, setShowCompleted] = useState(false);
     const [showAll, setShowAll] = useState(false);
 
@@ -162,7 +163,7 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
     }, [computedDivisions.length, updateScrollButtons]);
 
     const filteredTasks = useMemo(() => {
-      const q = searchQuery.trim().toLowerCase();
+      const q = deferredSearchQuery.trim().toLowerCase();
       return activePool.filter((t) => {
         if (selectedRole !== 'ALL' && t.roleKey !== selectedRole) return false;
         if (selectedUrgency !== 'ALL' && t.urgency !== selectedUrgency) return false;
@@ -172,7 +173,7 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
         }
         return true;
       });
-    }, [activePool, selectedRole, selectedUrgency, searchQuery]);
+    }, [activePool, selectedRole, selectedUrgency, deferredSearchQuery]);
 
     const visibleTasks = showAll ? filteredTasks : filteredTasks.slice(0, 10);
 
@@ -358,7 +359,7 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
                 disabled={!canScrollLeft}
                 aria-label="Geser posisi ke kiri"
                 className={cn(
-                  'w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border transition-all select-none',
+                  'w-9 h-9 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center shrink-0 border transition-all select-none',
                   canScrollLeft
                     ? 'bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 cursor-pointer active:scale-95 shadow-2xs'
                     : 'bg-slate-50 dark:bg-slate-900/50 text-slate-300 dark:text-slate-700 border-slate-200/50 dark:border-slate-800 cursor-default'
@@ -443,7 +444,7 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
                 disabled={!canScrollRight}
                 aria-label="Geser posisi ke kanan"
                 className={cn(
-                  'w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border transition-all select-none',
+                  'w-9 h-9 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center shrink-0 border transition-all select-none',
                   canScrollRight
                     ? 'bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 cursor-pointer active:scale-95 shadow-2xs'
                     : 'bg-slate-50 dark:bg-slate-900/50 text-slate-300 dark:text-slate-700 border-slate-200/50 dark:border-slate-800 cursor-default'
@@ -577,7 +578,7 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
                           type="button"
                           onClick={() => handleRemindWa(task.pic!.phone!, task.waMessage)}
                           title={`Ingatkan ${picName} via WhatsApp`}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 sm:px-2 sm:py-1 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 transition-colors cursor-pointer"
                         >
                           <MessageCircle size={11} />
                           <span>WA</span>
@@ -587,7 +588,7 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
                       <button
                         type="button"
                         onClick={() => navigate(task.targetPath)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-lg text-[11px] font-bold bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 transition-colors cursor-pointer"
                       >
                         <span>{btnLabel}</span>
                         <ArrowRight size={11} />

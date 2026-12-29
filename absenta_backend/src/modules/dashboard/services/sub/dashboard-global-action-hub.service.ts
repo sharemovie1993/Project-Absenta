@@ -1,6 +1,6 @@
-// @ts-nocheck
 import { prisma } from '@/utils/prisma';
 import { getRedisConnection } from '@/infra/redis/redisClient';
+import { appLogger } from '@/utils/app-logger';
 import {
   dashboardActionHubService,
   type UnifiedActionItem,
@@ -192,7 +192,9 @@ export class DashboardGlobalActionHubService {
             expiresAt: now + GLOBAL_HARD_TTL_SEC * 1000,
           });
         }
-      } catch {}
+      } catch (err: any) {
+        appLogger.warn({ tenantId, err: err?.message }, '[GlobalActionHub] Redis snapshot read failed');
+      }
     }
 
     // 2. Cek apakah worker ini atau worker lain sedang memindai
@@ -200,7 +202,9 @@ export class DashboardGlobalActionHubService {
     if (!isCurrentlyScanning && redis) {
       try {
         isCurrentlyScanning = Boolean(await redis.get(getRedisLockKey(tenantId)));
-      } catch {}
+      } catch (err: any) {
+        appLogger.warn({ tenantId, err: err?.message }, '[GlobalActionHub] Redis lock check failed');
+      }
     }
 
     // Helper untuk memicu pemindaian SSOT penuh (background atau await jika waitForScan)
@@ -212,7 +216,9 @@ export class DashboardGlobalActionHubService {
         if (redis) {
           try {
             await redis.set(getRedisLockKey(tenantId), '1', 'EX', SCAN_LOCK_TTL_SEC);
-          } catch {}
+          } catch (err: any) {
+            appLogger.warn({ tenantId, err: err?.message }, '[GlobalActionHub] Redis lock set failed');
+          }
         }
         try {
           const fresh = await this.executeFullSsotScan(tenantId);
@@ -225,7 +231,9 @@ export class DashboardGlobalActionHubService {
           if (redis) {
             try {
               await redis.set(getRedisCacheKey(tenantId), JSON.stringify(fresh), 'EX', GLOBAL_HARD_TTL_SEC);
-            } catch {}
+            } catch (err: any) {
+              appLogger.warn({ tenantId, err: err?.message }, '[GlobalActionHub] Redis snapshot write failed');
+            }
           }
           return fresh;
         } finally {
@@ -233,7 +241,9 @@ export class DashboardGlobalActionHubService {
           if (redis) {
             try {
               await redis.del(getRedisLockKey(tenantId));
-            } catch {}
+            } catch (err: any) {
+              appLogger.warn({ tenantId, err: err?.message }, '[GlobalActionHub] Redis lock release failed');
+            }
           }
         }
       })();
