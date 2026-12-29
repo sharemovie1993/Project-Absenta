@@ -77,9 +77,9 @@ interface GlobalCacheEntry {
 const globalActionHubCache = new Map<string, GlobalCacheEntry>();
 const inFlightScans = new Map<string, Promise<GlobalActionHubResult>>();
 const GLOBAL_SOFT_TTL_MS = 10 * 60 * 1000; // 10 menit (setelah ini revalidate di background)
-const GLOBAL_HARD_TTL_SEC = 30 * 60; // 30 menit snapshot Redis lintas worker PM2
-const SCAN_LOCK_TTL_SEC = 180;
-const SCAN_CONCURRENCY = 12;
+const GLOBAL_HARD_TTL_SEC = 24 * 60 * 60; // 24 jam snapshot Redis lintas worker PM2 (zero cold-start setiap pagi!)
+const SCAN_LOCK_TTL_SEC = 120;
+const SCAN_CONCURRENCY = 15;
 
 const getRedisCacheKey = (tenantId: string) => `global_action_hub:v3:${tenantId}`;
 const getRedisLockKey = (tenantId: string) => `global_action_hub:lock:v3:${tenantId}`;
@@ -273,7 +273,12 @@ export class DashboardGlobalActionHubService {
       const p = (async () => {
         if (redis) {
           try {
-            await redis.set(getRedisLockKey(tenantId), '1', 'EX', SCAN_LOCK_TTL_SEC);
+            // Atomic lock NX agar tidak ada 2 worker PM2 memindai bersamaan
+            const acquired = await redis.set(getRedisLockKey(tenantId), String(process.pid), 'EX', SCAN_LOCK_TTL_SEC, 'NX');
+            if (!acquired && !waitForScan) {
+              inFlightScans.delete(tenantId);
+              return snapshot as GlobalActionHubResult;
+            }
           } catch (err: any) {
             appLogger.warn({ tenantId, err: err?.message }, '[GlobalActionHub] Redis lock set failed');
           }
