@@ -1098,9 +1098,12 @@ export const UnifiedStaffDashboard: React.FC = () => {
   }, [isTUKepala, isTUKepegawaian, isTUPersuratan, isTUKeuangan, isTUSarpras, isTUKesiswaan, isTUPerpustakaan, isTUKurikulum, isTUHumas, isTUIt, isTULayananKhusus]);
 
   // Navigation Tabs Definition STRICTLY based on SK/Position Codes (Jabatan Nyata)
+  // Urutan: 1. Beranda/Dashboard Utama > 2. Menu Jabatan > 3. Menu Umum
   const tabs = useMemo(() => {
-    const generalTabs: Array<{ id: string; label: string; fullLabel?: string; group: 'general' | 'role'; icon: any }> = [];
-    const roleTabs: Array<{ id: string; label: string; fullLabel?: string; group: 'general' | 'role'; icon: any }> = [];
+    type NavTabDef = { id: string; label: string; fullLabel?: string; group: 'home' | 'role' | 'general'; icon: any };
+    const homeTabs: NavTabDef[] = [];
+    const roleTabs: NavTabDef[] = [];
+    const generalTabs: NavTabDef[] = [];
 
     // 0. Tab khusus Admin
     if (isAdminRole && !isKepsek) {
@@ -1110,41 +1113,41 @@ export const UnifiedStaffDashboard: React.FC = () => {
 
     // 0.1 Tab Rapat Sekolah (Admin & Kurikulum ketika ada rapat aktif baik RapatMaster maupun Sosialisasi)
     if ((isGlobalRapatActive || isSosialisasiActive) && (isAdminRole || isKurikulum)) {
-      generalTabs.push({
+      homeTabs.push({
         id: 'sosialisasi_view',
         label: 'Rapat',
         fullLabel: 'Rapat Sekolah',
-        group: 'general',
+        group: 'home',
         icon: QrCode,
       });
     }
 
     // 1. Beranda Guru / Scan Gerbang / Overview Eksekutif Kepsek
     if (isKepsek) {
-      generalTabs.push({
+      homeTabs.push({
         id: 'ringkasan',
         label: 'Eksekutif',
         fullLabel: 'Overview Eksekutif Kepala Sekolah',
-        group: 'general',
+        group: 'home',
         icon: Award,
       });
     } else if (!isAdminRole) {
-      generalTabs.push({
+      homeTabs.push({
         id: 'ringkasan',
         label: isPureGerbangStaff ? 'Gerbang' : 'Beranda',
         fullLabel: isPureGerbangStaff ? 'Scan Gerbang' : (isPendidik || isEffectivePendidik) ? 'Beranda Guru' : 'Beranda Staf',
-        group: 'general',
+        group: 'home',
         icon: isPureGerbangStaff ? ShieldCheck : UserCheck,
       });
     }
 
     // 1.1 Input Manual (Khusus Petugas Gerbang / Piket)
     if ((hasGerbangDuty || isGerbang || isPureGerbangStaff) && (!isAdminRole || isEffectivePendidik) && !isKepsek) {
-      generalTabs.push({
+      homeTabs.push({
         id: 'manual_presensi',
         label: 'Input Manual',
         fullLabel: 'Input Presensi Manual',
-        group: 'general',
+        group: 'home',
         icon: ClipboardCheck,
       });
     }
@@ -1414,7 +1417,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
       icon: User,
     });
 
-    return [...generalTabs, ...roleTabs];
+    return [...homeTabs, ...roleTabs, ...generalTabs];
   }, [
     isAdminRole,
     isPureGerbangStaff,
@@ -1945,15 +1948,15 @@ export const UnifiedStaffDashboard: React.FC = () => {
 
               const activeStyle = getTabActiveStyle(tab.id);
 
-              const isFirstRoleTab = tab.group === 'role' && idx > 0 && tabs[idx - 1]?.group === 'general';
+              const showGroupDivider = idx > 0 && tabs[idx - 1]?.group !== tab.group;
 
               return (
                 <React.Fragment key={tab.id || `tab-idx-${idx}`}>
-                  {isFirstRoleTab && (
+                  {showGroupDivider && (
                     <div
                       className="h-5 w-px bg-white/20 mx-1 shrink-0"
                       aria-hidden="true"
-                      title="Ruang Kerja Jabatan"
+                      title={tab.group === 'role' ? 'Menu Jabatan' : 'Menu Umum'}
                     />
                   )}
                   <button
