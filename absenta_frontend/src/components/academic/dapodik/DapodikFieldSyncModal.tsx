@@ -585,10 +585,27 @@ export const DapodikFieldSyncModal: React.FC<DapodikFieldSyncModalProps> = ({
         <div className="p-5 overflow-y-auto space-y-4">
           {/* Quick Preset Buttons */}
           <div className="space-y-2 p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                Pilihan Cepat (Preset):
-              </span>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={isAllIncluded}
+                  ref={(el) => {
+                    if (el) el.indeterminate = activeFieldKeys.length > 0 && !isAllIncluded;
+                  }}
+                  onChange={() => {
+                    if (isAllIncluded) {
+                      applyPresetKosongkan();
+                    } else {
+                      applyPresetSemuaTermasukKelas();
+                    }
+                  }}
+                  className="rounded w-4 h-4 text-indigo-600 focus:ring-indigo-500 border-slate-300 cursor-pointer"
+                />
+                <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                  Centang Semua Kolom ({AVAILABLE_FIELDS.length})
+                </span>
+              </label>
               <span className="text-xs text-indigo-600 dark:text-indigo-400 font-bold">
                 {activeFieldKeys.length} dari {AVAILABLE_FIELDS.length} kolom aktif
               </span>
