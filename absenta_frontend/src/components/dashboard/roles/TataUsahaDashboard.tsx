@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Loader, Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import { getEcosystemTokens } from '@/config/bottomNavEcosystems.config';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
 import { useAuthStore } from '@/store/authStore';
 import { useCapabilities } from '@/hooks/useCapabilities';
@@ -491,25 +492,31 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
       <div className="grid grid-cols-1 lg:grid-cols-[230px_minmax(0,1fr)] gap-6 items-start">
         {/* LEFT COLUMN: SIDEBAR CONTROLS (Desktop sticky & independent scroll with elegant sleek scrollbar) */}
         <aside className="hidden lg:block self-start space-y-3 pb-12">
-          {/* Identitas TU (Ecosystem Banner Accent) */}
-          <div className="p-3.5 rounded-2xl bg-gradient-to-r from-indigo-700 via-indigo-700 to-slate-800 text-white shadow-xs space-y-2.5 border border-indigo-500/40 relative overflow-hidden">
+          {/* Identitas TU (SSOT Ecosystem Hero Palette) */}
+          <div
+            className={cn(
+              "p-3.5 rounded-2xl text-white shadow-xs space-y-2.5 border relative overflow-hidden",
+              getEcosystemTokens('tu').heroBorder
+            )}
+            style={{ background: getEcosystemTokens('tu').heroBg }}
+          >
             <div className="absolute -top-6 -right-6 w-20 h-20 bg-white/10 rounded-full blur-xl pointer-events-none" aria-hidden="true" />
-            <div className="flex items-center gap-3 relative z-10">
-              <div className="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-xs border border-white/30 text-white flex items-center justify-center font-black text-xs tracking-wider shrink-0 overflow-hidden shadow-xs">
+            <div className="flex items-center gap-2.5 relative z-10">
+              <div className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-xs border border-white/30 text-white flex items-center justify-center font-black text-xs tracking-wider shrink-0 overflow-hidden shadow-xs">
                 TU
               </div>
               <div className="min-w-0 flex-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-100/90 block leading-tight drop-shadow-2xs">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-blue-100/90 block leading-tight drop-shadow-2xs">
                   Unit Kerja
                 </span>
-                <h2 className="text-sm font-black text-white tracking-wider truncate uppercase drop-shadow-2xs">
+                <h2 className="text-[13px] font-black text-white tracking-wide leading-tight uppercase drop-shadow-2xs">
                   TATA USAHA
                 </h2>
               </div>
             </div>
 
             <div className="pt-2 border-t border-white/20 flex items-center justify-between text-[11px] text-white/90 relative z-10">
-              <span className="font-medium text-indigo-100/80">Kode Layanan</span>
+              <span className="font-medium text-blue-100/80">Kode Layanan</span>
               <span className="font-bold text-white font-mono text-[10px] bg-white/20 backdrop-blur-xs border border-white/25 px-2 py-0.5 rounded-md">
                 {tuIdentity.sidebarCode}
               </span>

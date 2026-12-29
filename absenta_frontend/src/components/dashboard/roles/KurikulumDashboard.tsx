@@ -625,7 +625,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
                 <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-100/90 block leading-tight drop-shadow-2xs">
                   Bidang Akademik
                 </span>
-                <h2 className="text-sm font-black text-white tracking-wider truncate uppercase drop-shadow-2xs">
+                <h2 className="text-[13px] font-black text-white tracking-wide leading-tight uppercase drop-shadow-2xs">
                   Kurikulum
                 </h2>
               </div>

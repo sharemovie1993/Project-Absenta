@@ -527,7 +527,7 @@ export const KoperasiDashboard: React.FC<KoperasiDashboardProps> = () => {
                   <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-200 block leading-tight">
                     Ekonomi Sekolah
                   </span>
-                  <h2 className="text-sm font-black text-white tracking-wider truncate uppercase">
+                  <h2 className="text-[13px] font-black text-white tracking-wide leading-tight uppercase">
                     {koperasiIdentity.sidebarTitle}
                   </h2>
                 </div>

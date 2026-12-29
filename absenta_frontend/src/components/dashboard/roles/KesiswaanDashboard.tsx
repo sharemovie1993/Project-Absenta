@@ -334,7 +334,7 @@ export const KesiswaanDashboard: React.FC<KesiswaanDashboardProps> = ({ user }) 
                 <span className="text-[10px] font-bold uppercase tracking-wider text-rose-100/90 block leading-tight drop-shadow-2xs">
                   Bidang Kesiswaan
                 </span>
-                <h2 className="text-sm font-black text-white tracking-wider truncate uppercase drop-shadow-2xs">
+                <h2 className="text-[13px] font-black text-white tracking-wide leading-tight uppercase drop-shadow-2xs">
                   Kedisiplinan
                 </h2>
               </div>

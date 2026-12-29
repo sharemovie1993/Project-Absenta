@@ -52,6 +52,7 @@ import { Loader } from '@/components/ui/Loader';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { useAuthStore } from '@/store/authStore';
 import { useRoleDashboardSwitcherStore } from '@/store/roleDashboardSwitcherStore';
+import { getEcosystemTokens } from '@/config/bottomNavEcosystems.config';
 import { getDashboardOverview } from '@/api/dashboard.api';
 import { getAcademicStats } from '@/api/academic-stats.api';
 import toast from 'react-hot-toast';
@@ -632,7 +633,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
   return (
     <div className="space-y-4 w-full max-w-full min-w-0">
       {/* ── 1. Header Toolbar Mobile & Desktop (Konsep Standar Kurikulum & Kaprog) ── */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs">
+      <div className="lg:hidden bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
@@ -779,18 +780,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
       <div className="grid grid-cols-1 lg:grid-cols-[230px_minmax(0,1fr)] gap-6 items-start">
         {/* Left Column: Sidebar Controls (Desktop sticky & independent scroll with elegant sleek scrollbar) */}
         <aside className="hidden lg:block self-start space-y-3 pb-12">
-          {/* Identitas Admin Ringkas & Minimalis (Ecosystem Banner Accent) */}
-          <div className="p-3.5 rounded-2xl bg-gradient-to-r from-slate-800 via-slate-800 to-slate-950 text-white shadow-xs space-y-2.5 border border-slate-700/50 relative overflow-hidden">
+          {/* Identitas Admin Ringkas & Minimalis (SSOT Ecosystem Hero Palette) */}
+          <div
+            className={cn(
+              "p-3.5 rounded-2xl text-white shadow-xs space-y-2.5 border relative overflow-hidden",
+              getEcosystemTokens('admin').heroBorder
+            )}
+            style={{ background: getEcosystemTokens('admin').heroBg }}
+          >
             <div className="absolute -top-6 -right-6 w-20 h-20 bg-white/10 rounded-full blur-xl pointer-events-none" aria-hidden="true" />
-            <div className="flex items-center gap-3 relative z-10">
-              <div className="w-10 h-10 rounded-xl bg-white/95 border border-white/40 text-slate-800 flex items-center justify-center font-black text-xs tracking-wider shrink-0 overflow-hidden shadow-xs">
+            <div className="flex items-center gap-2.5 relative z-10">
+              <div className="w-9 h-9 rounded-xl bg-white/95 border border-white/40 text-slate-800 flex items-center justify-center font-black text-xs tracking-wider shrink-0 overflow-hidden shadow-xs">
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div className="min-w-0 flex-1">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300 block leading-tight">
                   Pusat Kendali
                 </span>
-                <h2 className="text-sm font-black text-white tracking-wider truncate uppercase">
+                <h2 className="text-[13px] font-black text-white tracking-wide leading-tight uppercase">
                   Administrator
                 </h2>
               </div>

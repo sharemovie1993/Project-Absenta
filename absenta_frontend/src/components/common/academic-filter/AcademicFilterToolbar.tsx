@@ -476,12 +476,25 @@ export const AcademicFilterToolbar = React.memo(function AcademicFilterToolbar(r
           {/* 1 & 2. Periode Akademik (1 Chip Dropdown SSOT jika TP & Semester aktif bersamaan) */}
           {enableTp && enableSemester ? (
             <div className={cn('space-y-1.5', effectiveVariant === 'sidebar' ? 'w-full min-w-0' : 'flex-1 min-w-[200px] max-w-full sm:max-w-[280px]')}>
-              <label
-                htmlFor="filter-periode-select"
-                className="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1 block"
-              >
-                Periode Akademik
-              </label>
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <label
+                  htmlFor="filter-periode-select"
+                  className="text-[10px] font-black uppercase tracking-widest text-slate-400 block"
+                >
+                  Periode Akademik
+                </label>
+                {effectiveVariant === 'sidebar' && onReset && (
+                  <button
+                    type="button"
+                    onClick={onReset}
+                    className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-500 hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-300 transition-colors cursor-pointer"
+                    title="Reset semua filter ke default"
+                  >
+                    <RotateCcw size={11} />
+                    <span>Reset</span>
+                  </button>
+                )}
+              </div>
               <Suspense fallback={<SuspenseFallback />}>
                 <SearchableSelect
                   id="filter-periode-select"
@@ -498,7 +511,11 @@ export const AcademicFilterToolbar = React.memo(function AcademicFilterToolbar(r
                   options={unifiedSelectOptions}
                   isLoading={isLoadingTp || isLoadingSem}
                   placeholder="Pilih Periode..."
-                  triggerClassName="h-10 rounded-xl bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-xs font-bold"
+                  hideSearchIcon={effectiveVariant === 'sidebar'}
+                  triggerClassName={cn(
+                    "rounded-xl bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-xs font-bold",
+                    effectiveVariant === 'sidebar' ? "h-9" : "h-10"
+                  )}
                 />
               </Suspense>
             </div>
@@ -871,8 +888,8 @@ export const AcademicFilterToolbar = React.memo(function AcademicFilterToolbar(r
             </div>
           )}
 
-          {/* Reset Action Button */}
-          {onReset && (
+          {/* Reset Action Button (di sidebar + periode aktif, Reset sudah dipindah inline ke label Periode Akademik agar hemat ruang) */}
+          {onReset && !(effectiveVariant === 'sidebar' && enableTp && enableSemester) && (
             <div className={cn(effectiveVariant === 'sidebar' ? 'pt-1 w-full' : 'pt-2 sm:pt-6')}>
               <Button
                 type="button"

@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useTvStore } from '@/store/tvStore';
 import { Loader } from '@/components/ui';
+import { getEcosystemTokens } from '@/config/bottomNavEcosystems.config';
 import { cn } from '@/lib/utils';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
 import { useExecutivePillarStore, type ExecutivePillar } from '@/store/executivePillarStore';
@@ -605,18 +606,24 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
       <div className="grid grid-cols-1 lg:grid-cols-[230px_minmax(0,1fr)] gap-6 items-start">
         {/* Left Column: Sidebar Controls (Desktop sticky & independent scroll with elegant sleek scrollbar) */}
         <aside className="hidden lg:block self-start space-y-3 pb-12">
-          {/* Identity Mini Card (Ecosystem Banner Accent) */}
-          <div className="p-3.5 rounded-2xl bg-gradient-to-r from-indigo-800 via-indigo-900 to-slate-900 text-white shadow-xs space-y-2.5 border border-indigo-500/40 relative overflow-hidden">
+          {/* Identity Mini Card (SSOT Ecosystem Hero Palette) */}
+          <div
+            className={cn(
+              "p-3.5 rounded-2xl text-white shadow-xs space-y-2.5 border relative overflow-hidden",
+              getEcosystemTokens('kepsek').heroBorder
+            )}
+            style={{ background: getEcosystemTokens('kepsek').heroBg }}
+          >
             <div className="absolute -top-6 -right-6 w-20 h-20 bg-white/10 rounded-full blur-xl pointer-events-none" aria-hidden="true" />
-            <div className="flex items-center gap-3 relative z-10">
-              <div className="w-10 h-10 rounded-xl bg-white/95 border border-white/40 text-indigo-900 flex items-center justify-center font-black text-xs tracking-wider shrink-0 overflow-hidden shadow-xs">
+            <div className="flex items-center gap-2.5 relative z-10">
+              <div className="w-9 h-9 rounded-xl bg-white/95 border border-white/40 text-slate-900 flex items-center justify-center font-black text-xs tracking-wider shrink-0 overflow-hidden shadow-xs">
                 <Award className="w-5 h-5" />
               </div>
               <div className="min-w-0 flex-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-200 block leading-tight">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-sky-200 block leading-tight">
                   Pimpinan Sekolah
                 </span>
-                <h2 className="text-sm font-black text-white tracking-wider truncate uppercase">
+                <h2 className="text-[13px] font-black text-white tracking-wide leading-tight uppercase">
                   Kepala Sekolah
                 </h2>
               </div>
@@ -624,7 +631,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
 
             {/* Badge Info Periode */}
             <div className="pt-2 border-t border-white/20 flex items-center justify-between text-[11px] text-white/80 relative z-10">
-              <span className="font-medium text-indigo-200">Periode Aktif</span>
+              <span className="font-medium text-sky-200">Periode Aktif</span>
               <span className="font-bold text-white font-mono text-[10px] bg-white/20 backdrop-blur-xs px-2 py-0.5 rounded-md truncate max-w-[120px]">
                 {tpTahun ? `TP ${tpTahun}` : 'Aktif'}
               </span>

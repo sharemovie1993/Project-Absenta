@@ -314,7 +314,7 @@ export const HubinDashboard: React.FC<HubinDashboardProps> = () => {
                   <span className="text-[10px] font-bold uppercase tracking-wider text-orange-100/90 block leading-tight drop-shadow-2xs">
                     Hubungan Industri
                   </span>
-                  <h2 className="text-sm font-black text-white tracking-wider truncate uppercase drop-shadow-2xs">
+                  <h2 className="text-[13px] font-black text-white tracking-wide leading-tight uppercase drop-shadow-2xs">
                     Hubin & PKL
                   </h2>
                 </div>

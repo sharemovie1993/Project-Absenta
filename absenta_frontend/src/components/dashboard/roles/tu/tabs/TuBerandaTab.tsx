@@ -80,7 +80,7 @@ export const TuBerandaTab: React.FC<TuBerandaTabProps> = React.memo(({
         value: stats?.bukuInduk?.totalSiswaAktif || 0,
         icon: <Users className="w-5 h-5 text-blue-500" />,
         description: 'Peserta didik aktif terdaftar',
-        gradient: 'from-blue-600 to-indigo-700',
+        gradient: 'from-blue-700 to-blue-900',
       });
     }
 

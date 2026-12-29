@@ -421,7 +421,7 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
               <GraduationCap className="w-5 h-5" />
             </div>
             <div className="min-w-0 flex-1 relative z-10">
-              <h2 className="text-sm font-black text-white tracking-wider truncate uppercase drop-shadow-2xs">
+              <h2 className="text-[13px] font-black text-white tracking-wide leading-tight uppercase drop-shadow-2xs">
                 {activeKelasNama}
               </h2>
               {kelasList.length > 1 ? (

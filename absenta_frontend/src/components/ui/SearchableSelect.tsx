@@ -31,6 +31,7 @@ interface SearchableSelectProps {
   onSearch?: (query: string) => void;
   onSearchChange?: (query: string) => void;
   searchDelay?: number;
+  hideSearchIcon?: boolean;
 }
 
 export function SearchableSelect({
@@ -50,6 +51,7 @@ export function SearchableSelect({
   onSearch,
   onSearchChange,
   searchDelay = 300,
+  hideSearchIcon = false,
 }: SearchableSelectProps & { triggerClassName?: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -280,9 +282,11 @@ export function SearchableSelect({
           }
         }}
       >
-        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-          <Search className="h-4 w-4 text-slate-400 dark:text-slate-500" />
-        </div>
+        {!hideSearchIcon && (
+          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+            <Search className="h-4 w-4 text-slate-400 dark:text-slate-500" />
+          </div>
+        )}
         <input
           id={id}
           ref={inputRef}
@@ -302,7 +306,10 @@ export function SearchableSelect({
           title={searchQuery || placeholder}
           aria-label={placeholder || searchPlaceholder || "Pilih opsi"}
           disabled={disabled}
-          className="flex-1 h-full bg-transparent outline-none placeholder:text-slate-400 dark:placeholder:text-slate-500 text-slate-800 dark:text-slate-100 min-w-0 text-xs sm:text-[13px] font-semibold pl-10 pr-10 truncate"
+          className={cn(
+            "flex-1 h-full bg-transparent outline-none placeholder:text-slate-400 dark:placeholder:text-slate-500 text-slate-800 dark:text-slate-100 min-w-0 font-semibold truncate",
+            hideSearchIcon ? "text-xs pl-3 pr-7" : "text-xs sm:text-[13px] pl-10 pr-10"
+          )}
           style={{ color: (selectedOption as any)?.warna || undefined, fontWeight: (selectedOption as any)?.warna ? 'bold' : 'normal' }}
           autoComplete="off"
         />

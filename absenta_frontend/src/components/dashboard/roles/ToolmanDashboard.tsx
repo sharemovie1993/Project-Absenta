@@ -332,7 +332,7 @@ export const ToolmanDashboard: React.FC<ToolmanDashboardProps> = () => {
                   <span className="text-[10px] font-bold uppercase tracking-wider text-teal-100/90 block leading-tight drop-shadow-2xs">
                     Teknisi Lab
                   </span>
-                  <h2 className="text-sm font-black text-white tracking-wider truncate uppercase drop-shadow-2xs">
+                  <h2 className="text-[13px] font-black text-white tracking-wide leading-tight uppercase drop-shadow-2xs">
                     Toolman
                   </h2>
                 </div>

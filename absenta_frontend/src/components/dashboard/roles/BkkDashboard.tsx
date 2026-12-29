@@ -307,7 +307,7 @@ export const BkkDashboard: React.FC<BkkDashboardProps> = () => {
                   <span className="text-[10px] font-bold uppercase tracking-wider text-orange-100/90 block leading-tight drop-shadow-2xs">
                     Penyaluran Alumni
                   </span>
-                  <h2 className="text-sm font-black text-white tracking-wider truncate uppercase drop-shadow-2xs">
+                  <h2 className="text-[13px] font-black text-white tracking-wide leading-tight uppercase drop-shadow-2xs">
                     BKK
                   </h2>
                 </div>
