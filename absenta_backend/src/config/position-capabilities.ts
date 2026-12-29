@@ -219,6 +219,7 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'core.sekolah.view.profile',
     'core.sekolah.update.profile',
     'academic.structures.view.list',
+    'academic.structures.view.detail',
     'academic.structure.manage',
     'academic.structures.create',
     'academic.structures.update',

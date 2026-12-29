@@ -216,6 +216,19 @@ export const TuBerandaTab: React.FC<TuBerandaTabProps> = React.memo(({
         color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400',
         onClick: () => onSelectTab?.('data-siswa'),
       });
+    }
+
+    if (canAccess('academic.structures.view.list') || canAccess('academic.dapodik.view') || canAccess('academic.dapodik.manage')) {
+      items.push({
+        id: 'data-kelas',
+        title: 'Data Kelas',
+        icon: School,
+        color: 'bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400',
+        onClick: () => onSelectTab?.('data-kelas'),
+      });
+    }
+
+    if (canAccess('academic.students.manage') || canAccess('academic.dapodik.view')) {
       items.push({
         id: 'buku-induk',
         title: 'Buku Induk',

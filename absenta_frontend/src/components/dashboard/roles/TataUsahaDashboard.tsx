@@ -60,6 +60,9 @@ const PerencanaanSekolahView = lazy(() =>
 const SiswaView = lazy(() =>
   import('@/components/academic/siswa/SiswaView').then((m) => ({ default: m.SiswaView }))
 );
+const KelasView = lazy(() =>
+  import('@/components/academic/kelas/KelasView').then((m) => ({ default: m.KelasView }))
+);
 const BukuIndukView = lazy(() =>
   import('@/components/academic/buku-induk/BukuIndukView').then((m) => ({ default: m.BukuIndukView }))
 );
@@ -623,6 +626,17 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
                 <SiswaView
                   hideLayout={true}
                   roleScope="global"
+                  tahunPelajaranId={activeTpId}
+                  semesterId={activeSemesterId}
+                />
+              </Suspense>
+            </div>
+          )}
+
+          {allowedTabIds.has('data-kelas') && visitedTabs.has('data-kelas') && (
+            <div className={activeTab === 'data-kelas' ? 'block animate-in fade-in duration-100' : 'hidden'}>
+              <Suspense fallback={<div className="py-20 flex justify-center"><Loader /></div>}>
+                <KelasView
                   tahunPelajaranId={activeTpId}
                   semesterId={activeSemesterId}
                 />

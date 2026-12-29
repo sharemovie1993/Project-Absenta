@@ -21,6 +21,7 @@ import {
   ClipboardCheck,
   Newspaper,
   ClipboardList,
+  School,
   type LucideIcon,
 } from 'lucide-react';
 import type { TuTabId, TuNavTabItem } from './types';
@@ -214,6 +215,16 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     targetPath: '/dashboard?tab=kepegawaian&subtab=data-siswa',
     color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400',
     anyOfCapabilities: ['academic.students.manage', 'academic.dapodik.view'],
+  },
+  {
+    id: 'data-kelas',
+    label: 'Data Kelas',
+    shortLabel: 'Kelas',
+    category: 'administrasi',
+    icon: School,
+    targetPath: '/dashboard?tab=kepegawaian&subtab=data-kelas',
+    color: 'bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400',
+    anyOfCapabilities: ['academic.structures.view.list', 'academic.dapodik.view', 'academic.dapodik.manage'],
   },
   {
     id: 'buku-induk',

@@ -10,6 +10,7 @@ export type TuTabId =
   | 'bast-ijazah'
   | 'dkn'
   | 'data-siswa'
+  | 'data-kelas'
   | 'kepegawaian'
   | 'dapodik'
   | 'rapat'
