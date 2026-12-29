@@ -6,6 +6,10 @@ import { prisma } from '@/utils/prisma';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { storageService } from '@/infra/storage/storage.service';
 import { createSiswaCommand } from '@/modules/academic/siswa/services/commands/create-siswa.command';
+import {
+  evaluateSiswaBiodataCompleteness,
+  type BiodataCompletenessResult,
+} from '@/modules/academic/siswa/services/siswa-biodata-completeness.helper';
 
 export interface ServerNetworkInfo {
   primaryIp: string;
@@ -36,6 +40,13 @@ export interface CompareOptions {
   checkJenisKelamin?: boolean;
   checkTanggalLahir?: boolean;
   checkTempatLahir?: boolean;
+  // 6 Butir Biodata Wajib Tambahan (SSOT Sampul Rapor & Buku Induk / Analitik Wali Kelas)
+  checkNoHp?: boolean;
+  checkAlamat?: boolean;
+  checkTinggiBadan?: boolean;
+  checkBeratBadan?: boolean;
+  checkNamaAyah?: boolean;
+  checkNamaIbu?: boolean;
   ignoreClassWhitespace?: boolean;
   onlyActiveStudents?: boolean;
 }
@@ -54,6 +65,8 @@ export interface ReconciledStudent {
   rombel?: string | null;
   status: StudentReconciliationStatus;
   diffs: StudentDiffItem[];
+  /** Hasil evaluasi SSOT 10 butir wajib Sampul Rapor & Buku Induk pada record siswa Absenta */
+  biodataCompleteness?: BiodataCompletenessResult;
   dapodikRaw?: any;
   absentaRaw?: any;
 }
@@ -751,7 +764,13 @@ export class DapodikService {
       checkKelas: options?.checkKelas ?? true,
       checkJenisKelamin: options?.checkJenisKelamin ?? true,
       checkTanggalLahir: options?.checkTanggalLahir ?? true,
-      checkTempatLahir: options?.checkTempatLahir ?? false,
+      checkTempatLahir: options?.checkTempatLahir ?? true,
+      checkNoHp: options?.checkNoHp ?? true,
+      checkAlamat: options?.checkAlamat ?? true,
+      checkTinggiBadan: options?.checkTinggiBadan ?? true,
+      checkBeratBadan: options?.checkBeratBadan ?? true,
+      checkNamaAyah: options?.checkNamaAyah ?? true,
+      checkNamaIbu: options?.checkNamaIbu ?? true,
       ignoreClassWhitespace: options?.ignoreClassWhitespace ?? true,
       onlyActiveStudents: options?.onlyActiveStudents ?? true,
     };
@@ -942,8 +961,32 @@ export class DapodikService {
 
     const resultList: ReconciledStudent[] = [];
 
-    // Helper normalisasi nama (hilangkan spasi ganda, trim, uppercase)
-    const norm = (str?: string | null) => (str || '').replace(/\s+/g, ' ').trim().toUpperCase();
+    // Helper normalisasi nilai teks, nomor HP, dan angka positif (SSOT komparasi anti-blind-spot)
+    const norm = (str?: unknown) => {
+      if (str === null || str === undefined) return '';
+      const cleaned = String(str).replace(/\s+/g, ' ').trim();
+      if (!cleaned || cleaned === '-') return '';
+      return cleaned.toUpperCase();
+    };
+    const cleanRawStr = (str?: unknown): string | null => {
+      if (str === null || str === undefined) return null;
+      const cleaned = String(str).trim();
+      return cleaned && cleaned !== '-' ? cleaned : null;
+    };
+    const normPhone = (str?: unknown): string => {
+      const raw = cleanRawStr(str);
+      if (!raw) return '';
+      let digits = raw.replace(/\D/g, '');
+      if (digits.startsWith('62')) {
+        digits = '0' + digits.slice(2);
+      }
+      return digits;
+    };
+    const toPositiveInt = (val?: unknown): number | null => {
+      if (val === null || val === undefined || val === '') return null;
+      const n = Math.round(Number(val));
+      return Number.isFinite(n) && n > 0 ? n : null;
+    };
 
     // 4. Iterasi Data Dapodik -> Bandingkan dengan Absenta
     for (const dRow of dapodikRows) {
@@ -951,10 +994,21 @@ export class DapodikService {
       const dNik = (dRow.nik || '').trim().toLowerCase();
       const dNama = norm(dRow.nama || dRow.nama_siswa);
       const dNipd = (dRow.registrasi_peserta_didik?.nipd || dRow.nipd || '').trim();
-      const dJk = norm(dRow.jenis_kelamin).charAt(0) || 'L';
+      const dJk = norm(dRow.jenis_kelamin).charAt(0) || '';
       const dTglLahir = dRow.tanggal_lahir ? String(dRow.tanggal_lahir).split('T')[0] : null;
       const dTempatLahir = norm(dRow.tempat_lahir);
       const dRombel = norm(dRow.nama_rombel || dRow.rombongan_belajar?.nama || dRow.rombel);
+      // 6 Butir Biodata Wajib Tambahan (SSOT Sampul Rapor & Buku Induk)
+      const dNoHpRaw = cleanRawStr(dRow.nomor_telepon_seluler || dRow.no_hp);
+      const dNoHp = normPhone(dNoHpRaw);
+      const dAlamatRaw = cleanRawStr(dRow.alamat_jalan || dRow.alamat);
+      const dAlamat = norm(dAlamatRaw);
+      const dTinggi = toPositiveInt(dRow.tinggi_badan);
+      const dBerat = toPositiveInt(dRow.berat_badan);
+      const dNamaAyahRaw = cleanRawStr(dRow.nama_ayah);
+      const dNamaAyah = norm(dNamaAyahRaw);
+      const dNamaIbuRaw = cleanRawStr(dRow.nama_ibu_kandung || dRow.nama_ibu);
+      const dNamaIbu = norm(dNamaIbuRaw);
 
       // Cari pasangan di Absenta (Primary: NISN, Secondary: NIK)
       // ZERO-FALLBACK: NISN hanya dicocokkan dengan NISN, NIK hanya dengan NIK (tidak boleh fallback ke NIS).
@@ -978,7 +1032,7 @@ export class DapodikService {
           nik: dRow.nik || null,
           nis: dNipd || null,
           nama: dRow.nama || dRow.nama_siswa || '',
-          jenis_kelamin: dJk,
+          jenis_kelamin: dJk || 'L',
           tempat_lahir: dRow.tempat_lahir || null,
           tanggal_lahir: dTglLahir,
           rombel: dRombel || null,
@@ -995,78 +1049,87 @@ export class DapodikService {
         const aNis = (match.nis || '').trim();
         const aNisn = (match.nisn || '').trim();
         const aNik = (match.nik || '').trim();
-        const aJk = norm(match.jenis_kelamin).charAt(0) || 'L';
+        const aJk = norm(match.jenis_kelamin).charAt(0) || '';
         const aTglLahir = match.tanggal_lahir ? new Date(match.tanggal_lahir).toISOString().split('T')[0] : null;
         const aTempatLahir = norm(match.tempat_lahir);
         const aKelas = norm(resolvedKelas?.nama_kelas);
+        // 6 Butir Biodata Wajib Tambahan (Absenta)
+        const aNoHp = normPhone(match.no_hp);
+        const aAlamat = norm(match.alamat);
+        const aTinggi = toPositiveInt(match.tinggi_badan);
+        const aBerat = toPositiveInt(match.berat_badan);
+        const aNamaAyah = norm(match.nama_ayah);
+        const aNamaIbu = norm(match.nama_ibu);
 
-        // Bandingkan atribut sesuai opsi yang dipilih operator
-        if (opt.checkNama && dNama !== aNama) {
+        // Bandingkan atribut sesuai opsi yang dipilih operator.
+        // ANTI-BLIND-SPOT: Jika data TERISI di Dapodik namun KOSONG di Absenta, tetap dicatat sebagai MISMATCH
+        // agar operator dapat langsung menyinkronkan data dari Dapodik ke Absenta.
+        if (opt.checkNama && dNama && (!aNama || dNama !== aNama)) {
           diffs.push({
             field: 'nama_siswa',
             label: 'Nama Siswa',
-            dapodikValue: dRow.nama,
-            absentaValue: match.nama_siswa,
+            dapodikValue: dRow.nama || dRow.nama_siswa,
+            absentaValue: match.nama_siswa || null,
           });
         }
 
-        if (opt.checkNis && dNipd && aNis && dNipd !== aNis) {
+        if (opt.checkNis && dNipd && (!aNis || dNipd !== aNis)) {
           diffs.push({
             field: 'nis',
             label: 'Nomor Induk Siswa (NIS)',
             dapodikValue: dNipd,
-            absentaValue: match.nis,
+            absentaValue: match.nis || null,
           });
         }
 
-        if (opt.checkNisn && dNisn && aNisn && dNisn !== aNisn.toLowerCase()) {
+        if (opt.checkNisn && dNisn && (!aNisn || dNisn !== aNisn.toLowerCase())) {
           diffs.push({
             field: 'nisn',
             label: 'NISN',
             dapodikValue: dRow.nisn,
-            absentaValue: match.nisn,
+            absentaValue: match.nisn || null,
           });
         }
 
-        if (opt.checkNik && dNik && aNik && dNik !== aNik.toLowerCase()) {
+        if (opt.checkNik && dNik && (!aNik || dNik !== aNik.toLowerCase())) {
           diffs.push({
             field: 'nik',
             label: 'NIK',
             dapodikValue: dRow.nik,
-            absentaValue: match.nik,
+            absentaValue: match.nik || null,
           });
         }
 
-        if (opt.checkJenisKelamin && dJk && aJk && dJk !== aJk) {
+        if (opt.checkJenisKelamin && dJk && (!aJk || dJk !== aJk)) {
           diffs.push({
             field: 'jenis_kelamin',
             label: 'Jenis Kelamin',
             dapodikValue: dJk,
-            absentaValue: aJk,
+            absentaValue: aJk || null,
           });
         }
 
-        if (opt.checkTempatLahir && dTempatLahir && aTempatLahir && dTempatLahir !== aTempatLahir) {
+        if (opt.checkTempatLahir && dTempatLahir && (!aTempatLahir || dTempatLahir !== aTempatLahir)) {
           diffs.push({
             field: 'tempat_lahir',
             label: 'Tempat Lahir',
             dapodikValue: dRow.tempat_lahir,
-            absentaValue: match.tempat_lahir,
+            absentaValue: match.tempat_lahir || null,
           });
         }
 
-        if (opt.checkTanggalLahir && dTglLahir && aTglLahir && dTglLahir !== aTglLahir) {
+        if (opt.checkTanggalLahir && dTglLahir && (!aTglLahir || dTglLahir !== aTglLahir)) {
           diffs.push({
             field: 'tanggal_lahir',
             label: 'Tanggal Lahir',
             dapodikValue: dTglLahir,
-            absentaValue: aTglLahir,
+            absentaValue: aTglLahir || null,
           });
         }
 
-        if (opt.checkKelas && dRombel && aKelas) {
+        if (opt.checkKelas && dRombel) {
           // Kesetaraan Rombel Halal (KULINER=KUL, TP=TM, TKJ=TJKT)
-          const isEquivalent = DapodikService.isClassEquivalent(dRombel, aKelas);
+          const isEquivalent = aKelas ? DapodikService.isClassEquivalent(dRombel, aKelas) : false;
           if (!isEquivalent) {
             diffs.push({
               field: 'kelas',
@@ -1077,7 +1140,63 @@ export class DapodikService {
           }
         }
 
+        // --- 6 Butir Biodata Wajib Tambahan (SSOT Sampul Rapor & Buku Induk) ---
+        if (opt.checkNoHp && dNoHp && (!aNoHp || dNoHp !== aNoHp)) {
+          diffs.push({
+            field: 'no_hp',
+            label: 'No. HP / WhatsApp',
+            dapodikValue: dNoHpRaw,
+            absentaValue: cleanRawStr(match.no_hp),
+          });
+        }
+
+        if (opt.checkAlamat && dAlamat && (!aAlamat || dAlamat !== aAlamat)) {
+          diffs.push({
+            field: 'alamat',
+            label: 'Alamat Tempat Tinggal',
+            dapodikValue: dAlamatRaw,
+            absentaValue: cleanRawStr(match.alamat),
+          });
+        }
+
+        if (opt.checkTinggiBadan && dTinggi && (!aTinggi || dTinggi !== aTinggi)) {
+          diffs.push({
+            field: 'tinggi_badan',
+            label: 'Tinggi Badan',
+            dapodikValue: `${dTinggi} cm`,
+            absentaValue: aTinggi ? `${aTinggi} cm` : null,
+          });
+        }
+
+        if (opt.checkBeratBadan && dBerat && (!aBerat || dBerat !== aBerat)) {
+          diffs.push({
+            field: 'berat_badan',
+            label: 'Berat Badan',
+            dapodikValue: `${dBerat} kg`,
+            absentaValue: aBerat ? `${aBerat} kg` : null,
+          });
+        }
+
+        if (opt.checkNamaAyah && dNamaAyah && (!aNamaAyah || dNamaAyah !== aNamaAyah)) {
+          diffs.push({
+            field: 'nama_ayah',
+            label: 'Nama Ayah Kandung',
+            dapodikValue: dNamaAyahRaw,
+            absentaValue: cleanRawStr(match.nama_ayah),
+          });
+        }
+
+        if (opt.checkNamaIbu && dNamaIbu && (!aNamaIbu || dNamaIbu !== aNamaIbu)) {
+          diffs.push({
+            field: 'nama_ibu',
+            label: 'Nama Ibu Kandung',
+            dapodikValue: dNamaIbuRaw,
+            absentaValue: cleanRawStr(match.nama_ibu),
+          });
+        }
+
         const isMatch = diffs.length === 0;
+        const biodataCompleteness = evaluateSiswaBiodataCompleteness(match);
 
         resultList.push({
           id: match.id,
@@ -1091,6 +1210,7 @@ export class DapodikService {
           rombel: resolvedKelas?.nama_kelas || aKelas || dRombel || null,
           status: isMatch ? 'MATCH' : 'MISMATCH',
           diffs,
+          biodataCompleteness,
           dapodikRaw: dRow,
           absentaRaw: {
             ...match,
@@ -1119,6 +1239,7 @@ export class DapodikService {
           rombel: resolvedKelas?.nama_kelas || null,
           status: 'ABSENTA_ONLY',
           diffs: [],
+          biodataCompleteness: evaluateSiswaBiodataCompleteness(aStudent),
           absentaRaw: {
             ...aStudent,
             SiswaAkademik: resolvedKelas
