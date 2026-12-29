@@ -23,6 +23,10 @@ import {
   type ReconciledGtk,
   type StudentReconciliationStatus,
 } from '@/api/dapodik.api';
+import {
+  DapodikGtkFieldSyncModal,
+  type DapodikGtkSyncProgress,
+} from './DapodikGtkFieldSyncModal';
 
 interface DapodikGtkSyncPanelProps {
   sourceMode: 'LIVE' | 'STAGING';
@@ -82,6 +86,9 @@ export const DapodikGtkSyncPanel: React.FC<DapodikGtkSyncPanelProps> = ({
     GTK_UPDATE_FIELDS.filter((f) => f.defaultChecked).map((f) => f.key)
   );
   const [isFetchingFresh, setIsFetchingFresh] = useState(false);
+  const [isGtkFieldSyncModalOpen, setIsGtkFieldSyncModalOpen] = useState(false);
+  const [gtkFieldSyncTargets, setGtkFieldSyncTargets] = useState<ReconciledGtk[]>([]);
+  const [gtkFieldSyncProgress, setGtkFieldSyncProgress] = useState<DapodikGtkSyncProgress | null>(null);
 
   const { data: res, isLoading, isError, error } = useQuery({
     queryKey: ['dapodik-gtk-comparison', sourceMode],
@@ -177,6 +184,105 @@ export const DapodikGtkSyncPanel: React.FC<DapodikGtkSyncPanelProps> = ({
     () => selectedItems.filter((g) => g.status === 'DAPODIK_ONLY'),
     [selectedItems]
   );
+
+  const handleOpenGtkFieldSync = (targets: ReconciledGtk[]) => {
+    if (!targets || targets.length === 0) {
+      toast.warning('Pilih setidaknya 1 GTK / Guru untuk diperbarui.');
+      return;
+    }
+    setGtkFieldSyncTargets(targets);
+    setGtkFieldSyncProgress(null);
+    setIsGtkFieldSyncModalOpen(true);
+  };
+
+  const handleExecuteGtkFieldSync = async (fieldsToUpdate: string[]) => {
+    if (!gtkFieldSyncTargets || gtkFieldSyncTargets.length === 0) return;
+
+    const BATCH_SIZE = 25;
+    const totalBatches = Math.ceil(gtkFieldSyncTargets.length / BATCH_SIZE);
+    let processed = 0;
+    let successCount = 0;
+    let failedCount = 0;
+    let lastError = '';
+
+    setGtkFieldSyncProgress({
+      processed: 0,
+      total: gtkFieldSyncTargets.length,
+      successCount: 0,
+      failedCount: 0,
+      currentBatch: 1,
+      totalBatches,
+      status: 'RUNNING',
+    });
+
+    for (let i = 0; i < totalBatches; i++) {
+      const batch = gtkFieldSyncTargets.slice(i * BATCH_SIZE, (i + 1) * BATCH_SIZE);
+      setGtkFieldSyncProgress((prev) => (prev ? { ...prev, currentBatch: i + 1 } : prev));
+      try {
+        const res = await syncDapodikGtk({
+          action: 'UPDATE_SELECTED',
+          fields_to_update: fieldsToUpdate,
+          gtkList: batch.map((item) => ({
+            absentaId: item.absentaId,
+            dapodikId: item.dapodikId,
+            nama: item.nama,
+            nip: item.nip,
+            nuptk: item.nuptk,
+            nik: item.nik,
+            jenis_kelamin: item.jenis_kelamin,
+            tempat_lahir: item.tempat_lahir,
+            tanggal_lahir: item.tanggal_lahir,
+            status_kepegawaian: item.status_kepegawaian,
+            jenis_ptk: item.jenis_ptk_dapodik || item.jenis_ptk,
+            jabatan: item.jenis_ptk_dapodik,
+            agama: item.agama,
+            no_hp: item.no_hp,
+            email: item.email,
+            alamat: item.alamat,
+            pendidikan_terakhir: item.pendidikan_terakhir,
+            pangkat_golongan: item.pangkat_golongan,
+            nama_ibu_kandung: item.nama_ibu_kandung,
+          })),
+        });
+        const errLen = Array.isArray(res?.errors) ? res.errors.length : 0;
+        const okInBatch = Math.max(0, batch.length - errLen);
+        successCount += okInBatch;
+        failedCount += errLen;
+        if (errLen > 0) lastError = res.errors[0];
+      } catch (err: any) {
+        failedCount += batch.length;
+        lastError = err?.response?.data?.message || err?.message || 'Gagal menyinkronkan batch GTK';
+      }
+      processed += batch.length;
+      setGtkFieldSyncProgress({
+        processed,
+        total: gtkFieldSyncTargets.length,
+        successCount,
+        failedCount,
+        currentBatch: i + 1,
+        totalBatches,
+        status:
+          processed >= gtkFieldSyncTargets.length
+            ? failedCount > 0 && successCount === 0
+              ? 'ERROR'
+              : 'DONE'
+            : 'RUNNING',
+        errorMessage: lastError || undefined,
+      });
+    }
+
+    setSelectedIds([]);
+    queryClient.invalidateQueries({ queryKey: ['dapodik-gtk-comparison'] });
+    queryClient.invalidateQueries({ queryKey: ['guru'] });
+    queryClient.invalidateQueries({ queryKey: ['dashboard-global-action-hub'] });
+    queryClient.invalidateQueries({ queryKey: ['my-action-hub'] });
+
+    if (successCount > 0) {
+      toast.success(`Berhasil memperbarui ${successCount} dari ${gtkFieldSyncTargets.length} GTK dari Dapodik.`);
+    } else if (lastError) {
+      toast.error(lastError);
+    }
+  };
 
   const toggleSelectAll = () => {
     const actionableIds = filteredList
@@ -406,12 +512,12 @@ export const DapodikGtkSyncPanel: React.FC<DapodikGtkSyncPanelProps> = ({
             <Button
               size="sm"
               variant="primary"
-              disabled={syncMutation.isPending}
-              onClick={() => syncMutation.mutate({ action: 'UPDATE_SELECTED', items: selectedUpdatable })}
+              disabled={syncMutation.isPending || gtkFieldSyncProgress?.status === 'RUNNING'}
+              onClick={() => handleOpenGtkFieldSync(selectedUpdatable)}
               className="h-8 px-3 text-[11px] font-bold gap-1.5"
             >
               <CheckSquare className="w-3.5 h-3.5" />
-              Mutakhirkan ({selectedUpdatable.length})
+              Perbarui Biodata GTK ({selectedUpdatable.length})
             </Button>
           )}
           {selectedImportable.length > 0 && (
@@ -554,8 +660,8 @@ export const DapodikGtkSyncPanel: React.FC<DapodikGtkSyncPanelProps> = ({
                           <Button
                             size="sm"
                             variant="outline"
-                            disabled={syncMutation.isPending}
-                            onClick={() => syncMutation.mutate({ action: 'UPDATE_SELECTED', items: [item] })}
+                            disabled={syncMutation.isPending || gtkFieldSyncProgress?.status === 'RUNNING'}
+                            onClick={() => handleOpenGtkFieldSync([item])}
                             className="h-7 px-2.5 text-[11px] font-bold gap-1 text-blue-700 border-blue-200 hover:bg-blue-50"
                           >
                             <RefreshCw className="w-3 h-3" />
@@ -571,6 +677,20 @@ export const DapodikGtkSyncPanel: React.FC<DapodikGtkSyncPanelProps> = ({
           </div>
         )}
       </div>
+
+      {/* Modal Granular Kolom & Progress Real-Time GTK Dapodik */}
+      <DapodikGtkFieldSyncModal
+        isOpen={isGtkFieldSyncModalOpen}
+        onClose={() => {
+          if (gtkFieldSyncProgress?.status === 'RUNNING') return;
+          setIsGtkFieldSyncModalOpen(false);
+          setGtkFieldSyncProgress(null);
+        }}
+        targetGtks={gtkFieldSyncTargets}
+        onConfirm={handleExecuteGtkFieldSync}
+        isLoading={syncMutation.isPending || gtkFieldSyncProgress?.status === 'RUNNING'}
+        progress={gtkFieldSyncProgress}
+      />
     </div>
   );
 };
