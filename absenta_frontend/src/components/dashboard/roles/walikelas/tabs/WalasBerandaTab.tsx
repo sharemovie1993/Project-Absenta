@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getMyActionHub, type UnifiedActionItem } from '@/api/dashboard.api';
+import { dashboardHolisticApi } from '@/api/dashboard-holistic.api';
 import {
   Users,
   UserCheck,
@@ -118,6 +119,18 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
   const { activeEvent, eventName } = useCbtOperationMode();
 
   const activeKelasId = data?.kelasInfo?.id;
+  const { data: holisticRes } = useQuery({
+    queryKey: ['holistic-student-analytics', '1M', '', activeKelasId || '', 'scoped'],
+    queryFn: () =>
+      dashboardHolisticApi.getStudentHolistic({
+        scope: '1M',
+        kelas_id: activeKelasId,
+      }),
+    enabled: Boolean(activeKelasId),
+    staleTime: 5 * 60 * 1000,
+  });
+  const holisticEws = useMemo(() => holisticRes?.data?.ews || [], [holisticRes?.data?.ews]);
+
   const { data: actionHubRes } = useQuery({
     queryKey: ['my-action-hub-dashboard'],
     queryFn: () =>
@@ -790,17 +803,65 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
       });
     }
 
-    ewsAlerts.slice(0, 4).forEach((alert, idx) => {
+    if (holisticEws.length > 0) {
+      const highRiskEws = holisticEws.filter((s) => s.risk_level === 'HIGH' || (s.risk_score ?? 0) >= 50);
+      const belumBkCount = highRiskEws.filter(
+        (s) => (s.bk_active_count || 0) === 0 && (s.bk_referral_pending_count || 0) === 0
+      ).length;
+      const streakCount = holisticEws.filter((s) => s.alpa_streak >= 2).length;
+
       rows.push({
-        id: `ews-${alert.siswaId || idx}`,
-        title: `${alert.nama} (${alert.kategoriRisk || `${alert.alfaCount}x Alfa`})`,
-        desc: `Rekomendasi: ${alert.rekomendasi || 'Koordinasi BK / Orang Tua'}`,
-        badge: 'At-Risk',
+        id: 'holistic-ews-summary',
+        title:
+          highRiskEws.length > 0
+            ? `${highRiskEws.length} Siswa Prioritas EWS Kritis (dari ${holisticEws.length} pantauan)`
+            : `${holisticEws.length} Siswa Masuk Pantauan EWS Kelas`,
+        desc: `${belumBkCount > 0 ? `${belumBkCount} belum ditangani BK • ` : ''}${streakCount > 0 ? `${streakCount} streak alpa ≥ 2 hr • ` : ''}Klik untuk WA Ortu, Pembinaan Walas, atau Rujuk BK.`,
+        badge: highRiskEws.length > 0 ? 'Kritis' : 'Pantau EWS',
         isWarning: true,
-        tone: 'rose',
-        onClick: () => onSelectTab('deteksi'),
+        tone: highRiskEws.length > 0 ? 'rose' : 'amber',
+        onClick: () => onSelectTab('analitik'),
       });
-    });
+
+      holisticEws.slice(0, 3).forEach((s) => {
+        const signals: string[] = [];
+        if (s.total_alpa > 0) signals.push(`${s.total_alpa} hr alpa`);
+        if (s.alpa_streak >= 2) signals.push(`streak ${s.alpa_streak} hr`);
+        if ((s.mapel_merah_count || 0) > 0) signals.push(`${s.mapel_merah_count} merah`);
+        if ((s.pelanggaran_poin || 0) > 0) signals.push(`${s.pelanggaran_poin} pt`);
+
+        const statusBadge =
+          (s.bk_active_count || 0) > 0
+            ? 'BK Aktif'
+            : (s.bk_referral_pending_count || 0) > 0
+            ? 'Dirujuk BK'
+            : (s.walas_pembinaan_count || 0) > 0
+            ? 'Dibina Walas'
+            : 'Belum BK';
+
+        rows.push({
+          id: `holistic-ews-${s.siswa_id}`,
+          title: `${s.nama_siswa}${typeof s.risk_score === 'number' ? ` • Skor ${s.risk_score}/100` : ''}`,
+          desc: `${signals.length > 0 ? `${signals.join(' • ')} — ` : ''}${s.recommended_action}`,
+          badge: statusBadge,
+          isWarning: true,
+          tone: statusBadge === 'BK Aktif' || statusBadge === 'Dirujuk BK' ? 'emerald' : s.risk_level === 'HIGH' ? 'rose' : 'amber',
+          onClick: () => onSelectTab('analitik'),
+        });
+      });
+    } else {
+      ewsAlerts.slice(0, 4).forEach((alert, idx) => {
+        rows.push({
+          id: `ews-${alert.siswaId || idx}`,
+          title: `${alert.nama} (${alert.kategoriRisk || `${alert.alfaCount}x Alfa`})`,
+          desc: `Rekomendasi: ${alert.rekomendasi || 'Koordinasi BK / Orang Tua'}`,
+          badge: 'At-Risk',
+          isWarning: true,
+          tone: 'rose',
+          onClick: () => onSelectTab('deteksi'),
+        });
+      });
+    }
 
     if (rows.length === 0) {
       rows.push({
@@ -810,7 +871,7 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
         badge: 'Aman',
         isWarning: false,
         tone: 'emerald',
-        onClick: () => onSelectTab('deteksi'),
+        onClick: () => onSelectTab('analitik'),
       });
     }
 
@@ -818,6 +879,7 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
   }, [
     izinPending,
     remedialCount,
+    holisticEws,
     unassessedCount,
     totalMapel,
     mapelEmpty,
@@ -1346,8 +1408,8 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
         {/* Kolom 1: Prioritas Pembinaan & EWS */}
         <HubCard
           title="Prioritas Pembinaan & EWS"
-          actionLabel="Deteksi Dini >"
-          onAction={() => onSelectTab('deteksi')}
+          actionLabel="Analitik EWS >"
+          onAction={() => onSelectTab('analitik')}
           noPadding
         >
           <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
