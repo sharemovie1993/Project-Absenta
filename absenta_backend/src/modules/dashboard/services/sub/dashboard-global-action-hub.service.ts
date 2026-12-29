@@ -60,6 +60,7 @@ export interface GlobalActionHubResult {
     infoCount: number;
     divisionsAffected: number;
     scannedUsersCount: number;
+    completedCount?: number;
     isScanning?: boolean;
     generatedAt: string;
   };
@@ -75,13 +76,55 @@ interface GlobalCacheEntry {
 
 const globalActionHubCache = new Map<string, GlobalCacheEntry>();
 const inFlightScans = new Map<string, Promise<GlobalActionHubResult>>();
-const GLOBAL_SOFT_TTL_MS = 5 * 60 * 1000; // 5 menit (setelah ini revalidate di background)
-const GLOBAL_HARD_TTL_SEC = 15 * 60; // 15 menit snapshot Redis lintas worker PM2
+const GLOBAL_SOFT_TTL_MS = 10 * 60 * 1000; // 10 menit (setelah ini revalidate di background)
+const GLOBAL_HARD_TTL_SEC = 30 * 60; // 30 menit snapshot Redis lintas worker PM2
 const SCAN_LOCK_TTL_SEC = 180;
 const SCAN_CONCURRENCY = 12;
 
-const getRedisCacheKey = (tenantId: string) => `global_action_hub:v2:${tenantId}`;
-const getRedisLockKey = (tenantId: string) => `global_action_hub:lock:v2:${tenantId}`;
+const getRedisCacheKey = (tenantId: string) => `global_action_hub:v3:${tenantId}`;
+const getRedisLockKey = (tenantId: string) => `global_action_hub:lock:v3:${tenantId}`;
+
+function isTaskCompletedItem(task: GlobalActionTaskItem): boolean {
+  if (task.progress && task.progress.total > 0 && task.progress.percent >= 100) {
+    return true;
+  }
+  const lbl = String(task.countLabel || '').trim().toLowerCase();
+  return lbl === 'lengkap' || lbl === 'selesai' || lbl === 'tuntas' || lbl === '100%';
+}
+
+function projectByCompletion(data: GlobalActionHubResult, includeCompleted: boolean): GlobalActionHubResult {
+  let completedCount = 0;
+  const pendingTasks: GlobalActionTaskItem[] = [];
+  for (const t of data.tasks) {
+    if (isTaskCompletedItem(t)) completedCount += 1;
+    else pendingTasks.push(t);
+  }
+  const selectedTasks = includeCompleted ? data.tasks : pendingTasks;
+  const divisions = data.divisions.map((div) => {
+    const items = selectedTasks.filter((t) => t.roleKey === div.roleKey);
+    return {
+      ...div,
+      totalTasks: items.length,
+      totalPendingCount: items.reduce((a, b) => a + b.count, 0),
+      criticalCount: items.filter((i) => i.urgency === 'CRITICAL').length,
+      warningCount: items.filter((i) => i.urgency === 'WARNING').length,
+    };
+  });
+  return {
+    summary: {
+      ...data.summary,
+      totalTasks: selectedTasks.length,
+      totalPendingItems: selectedTasks.reduce((a, b) => a + b.count, 0),
+      criticalCount: selectedTasks.filter((t) => t.urgency === 'CRITICAL').length,
+      warningCount: selectedTasks.filter((t) => t.urgency === 'WARNING').length,
+      infoCount: selectedTasks.filter((t) => t.urgency === 'INFO').length,
+      divisionsAffected: divisions.filter((d) => d.totalTasks > 0).length,
+      completedCount,
+    },
+    divisions,
+    tasks: selectedTasks,
+  };
+}
 
 export function clearGlobalActionHubCache(tenantId?: string): void {
   if (!tenantId) {
@@ -165,7 +208,8 @@ export class DashboardGlobalActionHubService {
   async getGlobalActionHub(
     tenantId: string,
     forceRefresh = false,
-    waitForScan = false
+    waitForScan = false,
+    includeCompleted = false
   ): Promise<GlobalActionHubResult> {
     const now = Date.now();
     const redis = getRedisConnection();
@@ -254,7 +298,8 @@ export class DashboardGlobalActionHubService {
 
     // Mode sinkron penuh (khusus script warmup / CLI)
     if (waitForScan) {
-      return triggerBackgroundScan();
+      const full = await triggerBackgroundScan();
+      return projectByCompletion(full, includeCompleted);
     }
 
     // 3. Jika snapshot sudah ada: kembalikan INSTAN (<5ms), lalu revalidate di background jika stale/forceRefresh
@@ -263,10 +308,11 @@ export class DashboardGlobalActionHubService {
         triggerBackgroundScan().catch(() => null);
         isCurrentlyScanning = true;
       }
+      const projected = projectByCompletion(snapshot, includeCompleted);
       return {
-        ...snapshot,
+        ...projected,
         summary: {
-          ...snapshot.summary,
+          ...projected.summary,
           isScanning: isCurrentlyScanning,
         },
       };
@@ -502,9 +548,6 @@ export class DashboardGlobalActionHubService {
         progress: item.progress,
         targetPath: resolveTargetPath(item),
         actionLabel: item.action?.label || 'Buka Modul',
-        waMessage: primaryPic
-          ? `Assalamu'alaikum ${primaryPic.name}, pengingat ramah dari Admin Sekolah terkait tugas di Absenta (${roleLabel}): "${item.title}" — ${item.subtitle}. Mohon tindak lanjutnya ya. Terima kasih.`
-          : undefined,
         source: 'SSOT_ACTION_HUB',
       });
     }

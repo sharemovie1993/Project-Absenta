@@ -95,9 +95,10 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
     };
 
     const { data: res, isLoading, isFetching, refetch } = useQuery({
-      queryKey: ['dashboard-global-action-hub'],
-      queryFn: () => getGlobalActionHub(false),
-      staleTime: 30 * 1000,
+      queryKey: ['dashboard-global-action-hub', showCompleted],
+      queryFn: () => getGlobalActionHub(false, showCompleted),
+      staleTime: 60 * 1000,
+      refetchOnWindowFocus: false,
       refetchInterval: (query) => (query.state.data?.data?.summary?.isScanning ? 5000 : false),
     });
 
@@ -107,19 +108,22 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
     const rawDivisions = payload?.divisions || [];
     const rawTasks = payload?.tasks || [];
 
-    // Pisahkan tugas belum tuntas vs sudah 100% tuntas (anti-noise)
+    // Backend sudah memfilter includeCompleted=0 secara default (hemat payload JSON ~40%)
     const { pendingTasks, completedCount } = useMemo(() => {
-      let done = 0;
+      let localDone = 0;
       const pending: GlobalActionTaskItem[] = [];
       for (const t of rawTasks) {
         if (isTaskCompleted(t)) {
-          done += 1;
+          localDone += 1;
         } else {
           pending.push(t);
         }
       }
-      return { pendingTasks: pending, completedCount: done };
-    }, [rawTasks]);
+      return {
+        pendingTasks: pending,
+        completedCount: summary?.completedCount ?? localDone,
+      };
+    }, [rawTasks, summary?.completedCount]);
 
     const activePool = showCompleted ? rawTasks : pendingTasks;
 
@@ -178,17 +182,20 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
     const visibleTasks = showAll ? filteredTasks : filteredTasks.slice(0, 10);
 
     const handleForceRefresh = async () => {
-      await getGlobalActionHub(true).catch(() => null);
+      await getGlobalActionHub(true, showCompleted).catch(() => null);
       refetch();
     };
 
-    const handleRemindWa = (phone: string, message?: string) => {
-      const baseMsg =
-        message || "Assalamu'alaikum, mohon tindak lanjut tugas yang masih menunggu di Absenta. Terima kasih.";
+    const handleRemindWa = (task: GlobalActionTaskItem) => {
+      const phone = task.pic?.phone;
+      if (!phone) return;
+      const senderLabel =
+        mode === 'executive' ? 'arahan & pengingat dari Kepala Sekolah' : 'pengingat ramah dari Admin Sekolah';
+      const picName = task.pic?.name || 'Bapak/Ibu';
+      const cleanSub = cleanSubtitle(task.subtitle);
       const finalMsg =
-        mode === 'executive'
-          ? baseMsg.replace(/pengingat ramah dari Admin Sekolah/i, 'arahan & pengingat dari Kepala Sekolah')
-          : baseMsg;
+        task.waMessage ||
+        `Assalamu'alaikum ${picName}, ${senderLabel} terkait tugas di Absenta (${task.roleLabel}): "${task.title}"${cleanSub ? ` — ${cleanSub}` : ''}. Mohon tindak lanjutnya ya. Terima kasih.`;
       const encoded = encodeURIComponent(finalMsg);
       window.open(`https://wa.me/${phone}?text=${encoded}`, '_blank', 'noopener,noreferrer');
     };
@@ -576,7 +583,7 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
                       {!completed && task.pic?.phone && (
                         <button
                           type="button"
-                          onClick={() => handleRemindWa(task.pic!.phone!, task.waMessage)}
+                          onClick={() => handleRemindWa(task)}
                           title={`Ingatkan ${picName} via WhatsApp`}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 sm:px-2 sm:py-1 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 transition-colors cursor-pointer"
                         >

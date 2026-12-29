@@ -47,7 +47,7 @@ export class DashboardService {
     return dashboardActionHubService.getMyActionHub(tenantId, userId);
   }
 
-  async getGlobalActionHub(tenantId: string, forceRefresh = false) {
-    return dashboardGlobalActionHubService.getGlobalActionHub(tenantId, forceRefresh);
+  async getGlobalActionHub(tenantId: string, forceRefresh = false, includeCompleted = false) {
+    return dashboardGlobalActionHubService.getGlobalActionHub(tenantId, forceRefresh, false, includeCompleted);
   }
 }

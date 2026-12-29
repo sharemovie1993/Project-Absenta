@@ -312,6 +312,7 @@ export interface GlobalActionHubResponse {
       infoCount: number;
       divisionsAffected: number;
       scannedUsersCount?: number;
+      completedCount?: number;
       isScanning?: boolean;
       generatedAt: string;
     };
@@ -320,8 +321,14 @@ export interface GlobalActionHubResponse {
   };
 }
 
-export async function getGlobalActionHub(forceRefresh = false): Promise<GlobalActionHubResponse> {
-  const qs = forceRefresh ? '?refresh=1' : '';
+export async function getGlobalActionHub(
+  forceRefresh = false,
+  includeCompleted = false
+): Promise<GlobalActionHubResponse> {
+  const params = new URLSearchParams();
+  if (forceRefresh) params.set('refresh', '1');
+  if (includeCompleted) params.set('includeCompleted', '1');
+  const qs = params.toString() ? `?${params.toString()}` : '';
   return requestWithFallback<GlobalActionHubResponse>('get', `/dashboard/global-action-hub${qs}`, {
     headers: { 'X-Skip-403-Redirect': 'true' }
   });

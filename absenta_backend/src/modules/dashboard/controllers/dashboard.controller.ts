@@ -773,7 +773,8 @@ export class DashboardController {
       }
 
       const forceRefresh = String((request.query as any)?.refresh || '') === '1';
-      const data = await this.dashboardService.getGlobalActionHub(tenantId, forceRefresh);
+      const includeCompleted = String((request.query as any)?.includeCompleted || '') === '1';
+      const data = await this.dashboardService.getGlobalActionHub(tenantId, forceRefresh, includeCompleted);
       return reply.status(200).send({ success: true, data });
     } catch (error: any) {
       return reply.status(500).send({ success: false, message: error.message });
