@@ -38,6 +38,7 @@ import {
 import { 
   HubCard, 
   HubActionGrid, 
+  HubListRow,
   type HubActionItem,
 } from '@/components/ui/hub';
 import { Loader } from '@/components/ui/Loader';
