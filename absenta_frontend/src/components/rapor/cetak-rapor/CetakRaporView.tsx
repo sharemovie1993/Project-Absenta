@@ -268,23 +268,6 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
   const [sertifikatSettings, setSertifikatSettings] = useState<SertifikatPklPrintSettings>(() =>
     getStoredSertifikatSettings()
   );
-
-  // SSOT DB-First per Tahun Pelajaran: Sinkronkan pengaturan template sertifikat dari DB sesuai TP terpilih
-  const { data: globalHubinSettings } = useQuery({
-    queryKey: ['hubin-settings-global', selectedTahunPelajaran || 'active'],
-    queryFn: () =>
-      hubinApi.getSettings(selectedTahunPelajaran ? { tahun_pelajaran_id: selectedTahunPelajaran } : {}),
-    enabled: Boolean(sertifikatPklOnly || isCertSettingsOpen || selectedSertifikatPklStudent),
-    staleTime: 60 * 1000,
-  });
-
-  useEffect(() => {
-    if (globalHubinSettings?.sertifikatTemplateConfig && typeof globalHubinSettings.sertifikatTemplateConfig === 'object') {
-      const merged = mergeSertifikatSettings(globalHubinSettings.sertifikatTemplateConfig);
-      setSertifikatSettings(merged);
-      saveStoredSertifikatSettings(merged);
-    }
-  }, [globalHubinSettings?.sertifikatTemplateConfig]);
   const [selectedTranskripStudent, setSelectedTranskripStudent] = useState<LegerStudent | null>(null);
   const [selectedBiodataStudent, setSelectedBiodataStudent] = useState<LegerStudent | null>(null);
   const [selectedP5Student, setSelectedP5Student] = useState<LegerStudent | null>(null);
@@ -552,6 +535,23 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
   // Query Settings Rapor (untuk saklar kokurikuler, arsip sumatif, dll)
   const effectiveTpId = selectedTahunPelajaran || academicActiveYear?.id;
   const effectiveSemId = selectedSemester || academicActiveSemester?.id;
+
+  // SSOT DB-First per Tahun Pelajaran: Sinkronkan pengaturan template sertifikat dari DB sesuai TP terpilih
+  const { data: globalHubinSettings } = useQuery({
+    queryKey: ['hubin-settings-global', effectiveTpId || 'active'],
+    queryFn: () =>
+      hubinApi.getSettings(effectiveTpId ? { tahun_pelajaran_id: effectiveTpId } : {}),
+    enabled: Boolean(sertifikatPklOnly || isCertSettingsOpen || selectedSertifikatPklStudent),
+    staleTime: 60 * 1000,
+  });
+
+  useEffect(() => {
+    if (globalHubinSettings?.sertifikatTemplateConfig && typeof globalHubinSettings.sertifikatTemplateConfig === 'object') {
+      const merged = mergeSertifikatSettings(globalHubinSettings.sertifikatTemplateConfig);
+      setSertifikatSettings(merged);
+      saveStoredSertifikatSettings(merged);
+    }
+  }, [globalHubinSettings?.sertifikatTemplateConfig]);
 
   const { data: settingsRes } = useQuery({
     queryKey: ['rapor-settings', effectiveTpId, effectiveSemId],
@@ -1751,7 +1751,7 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
           <PengaturanCetakSertifikatModal
             isOpen={isCertSettingsOpen}
             onClose={() => setIsCertSettingsOpen(false)}
-            tahunPelajaranId={selectedTahunPelajaran || undefined}
+            tahunPelajaranId={effectiveTpId || undefined}
             currentSettings={sertifikatSettings}
             onSave={(newSettings) => {
               setSertifikatSettings(newSettings);
