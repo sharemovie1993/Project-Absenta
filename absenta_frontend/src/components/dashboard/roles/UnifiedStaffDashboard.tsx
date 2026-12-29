@@ -1768,36 +1768,84 @@ export const UnifiedStaffDashboard: React.FC = () => {
       {/* ────────────────────────────────────────────────────────────────────────── */}
       {/* TOP INTEGRATED HERO BANNER CARD & TAB NAV (Desktop: Always | Mobile: Hidden to conserve vertical space) */}
       {/* ────────────────────────────────────────────────────────────────────────── */}
-      <div className="hidden md:block p-4 sm:p-6 rounded-3xl bg-gradient-to-br from-slate-900 via-[#131d33] to-slate-800 border border-slate-700/60 text-white shadow-xl shadow-slate-900/15 space-y-4 relative overflow-hidden">
-        {/* Subtle Executive Ambient Glow (Adaptive per Active Division — Zero Neon AI Purple) */}
+      {(() => {
+        const heroPalette = (() => {
+          switch (activeTab) {
+            case 'hubin':
+            case 'kaprog':
+            case 'toolman':
+              return {
+                bg: 'linear-gradient(135deg, #431407 0%, #9a3412 52%, #7c2d12 100%)',
+                border: 'border-amber-500/30',
+                glow: 'radial-gradient(560px circle at 92% 14%, rgba(251, 191, 36, 0.22), transparent 62%)',
+              };
+            case 'kurikulum':
+            case 'koperasi':
+            case 'bendahara':
+            case 'dhuha':
+            case 'ekologi':
+              return {
+                bg: 'linear-gradient(135deg, #022c22 0%, #065f46 52%, #064e3b 100%)',
+                border: 'border-emerald-500/30',
+                glow: 'radial-gradient(560px circle at 92% 14%, rgba(52, 211, 153, 0.20), transparent 62%)',
+              };
+            case 'kesiswaan':
+            case 'ketarunaan':
+            case 'satpam':
+              return {
+                bg: 'linear-gradient(135deg, #4c0519 0%, #9f1239 52%, #881337 100%)',
+                border: 'border-rose-500/30',
+                glow: 'radial-gradient(560px circle at 92% 14%, rgba(251, 113, 133, 0.20), transparent 62%)',
+              };
+            case 'sarpras':
+            case 'pembimbing_pkl':
+            case 'bkk':
+              return {
+                bg: 'linear-gradient(135deg, #042f2e 0%, #0f766e 52%, #115e59 100%)',
+                border: 'border-teal-400/30',
+                glow: 'radial-gradient(560px circle at 92% 14%, rgba(45, 212, 191, 0.20), transparent 62%)',
+              };
+            case 'binaan':
+            case 'kepegawaian':
+            case 'kelola':
+              return {
+                bg: 'linear-gradient(135deg, #172554 0%, #1d4ed8 55%, #1e3a8a 100%)',
+                border: 'border-blue-400/30',
+                glow: 'radial-gradient(560px circle at 92% 14%, rgba(96, 165, 250, 0.22), transparent 62%)',
+              };
+            case 'bpbk':
+              return {
+                bg: 'linear-gradient(135deg, #1e1b4b 0%, #4c1d95 55%, #3b0764 100%)',
+                border: 'border-purple-400/30',
+                glow: 'radial-gradient(560px circle at 92% 14%, rgba(192, 132, 252, 0.18), transparent 62%)',
+              };
+            case 'kepsek':
+              return {
+                bg: 'linear-gradient(135deg, #0b1120 0%, #1e3a5f 55%, #0f172a 100%)',
+                border: 'border-sky-400/25',
+                glow: 'radial-gradient(560px circle at 92% 14%, rgba(56, 189, 248, 0.20), transparent 62%)',
+              };
+            default:
+              return {
+                bg: 'linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #0f172a 100%)',
+                border: 'border-slate-700/60',
+                glow: 'radial-gradient(560px circle at 92% 14%, rgba(59, 130, 246, 0.18), transparent 62%)',
+              };
+          }
+        })();
+
+        return (
+      <div
+        className={cn(
+          "hidden md:block p-4 sm:p-6 rounded-3xl border text-white shadow-xl shadow-slate-900/15 space-y-4 relative overflow-hidden transition-all duration-500",
+          heroPalette.border
+        )}
+        style={{ background: heroPalette.bg }}
+      >
+        {/* Subtle Executive Highlight */}
         <div
           className="pointer-events-none absolute inset-0 transition-all duration-500"
-          style={{
-            background: (() => {
-              switch (activeTab) {
-                case 'hubin':
-                case 'kaprog':
-                case 'toolman':
-                  return 'radial-gradient(620px circle at 92% 18%, rgba(217, 119, 6, 0.22), transparent 65%), radial-gradient(420px circle at 8% 0%, rgba(148, 163, 184, 0.08), transparent 60%)';
-                case 'kurikulum':
-                case 'koperasi':
-                case 'bendahara':
-                case 'dhuha':
-                case 'ekologi':
-                  return 'radial-gradient(620px circle at 92% 18%, rgba(16, 185, 129, 0.20), transparent 65%), radial-gradient(420px circle at 8% 0%, rgba(148, 163, 184, 0.08), transparent 60%)';
-                case 'kesiswaan':
-                case 'ketarunaan':
-                case 'satpam':
-                  return 'radial-gradient(620px circle at 92% 18%, rgba(225, 29, 72, 0.20), transparent 65%), radial-gradient(420px circle at 8% 0%, rgba(148, 163, 184, 0.08), transparent 60%)';
-                case 'sarpras':
-                case 'pembimbing_pkl':
-                case 'bkk':
-                  return 'radial-gradient(620px circle at 92% 18%, rgba(13, 148, 136, 0.22), transparent 65%), radial-gradient(420px circle at 8% 0%, rgba(148, 163, 184, 0.08), transparent 60%)';
-                default:
-                  return 'radial-gradient(620px circle at 92% 18%, rgba(37, 99, 235, 0.22), transparent 65%), radial-gradient(420px circle at 8% 0%, rgba(148, 163, 184, 0.08), transparent 60%)';
-              }
-            })(),
-          }}
+          style={{ background: heroPalette.glow }}
           aria-hidden="true"
         />
         {/* Header Row: Foto Guru, Title, Jabatan, NIP & Presensi Kegiatan Action */}
@@ -1996,6 +2044,8 @@ export const UnifiedStaffDashboard: React.FC = () => {
           </button>
         </div>
       </div>
+        );
+      })()}
 
       {/* ────────────────────────────────────────────────────────────────── */}
       {/* ── BANNER RAPAT SEKOLAH / SOSIALISASI PLATFORM (MUNCUL SAAT AKTIF & BISA DITUTUP) ── */}
