@@ -2,7 +2,7 @@ import React, { useState, useCallback, useMemo, useRef, Suspense, lazy, useEffec
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import useConfirm from '../../../hooks/useConfirm';
-import { Search, RefreshCw, Plus, Edit, Download, Trash2, Users, Eye, History, FileSpreadsheet, Upload, UserPlus, UserCheck, MoreHorizontal, Key, AlertTriangle, X, KeyRound, LogOut, LogIn, GraduationCap, CheckSquare, CheckCircle2, AlertCircle, Sparkles, Check, Edit2, Zap, Camera, Wrench, Copy, ExternalLink, MessageSquare, SlidersHorizontal, StickyNote, Columns3 } from 'lucide-react';
+import { Search, RefreshCw, Plus, Edit, Download, Trash2, Users, Eye, History, FileSpreadsheet, Upload, UserPlus, UserCheck, MoreHorizontal, Key, AlertTriangle, X, KeyRound, LogOut, LogIn, GraduationCap, CheckSquare, CheckCircle2, AlertCircle, Sparkles, Check, Edit2, Zap, Camera, Wrench, Copy, ExternalLink, MessageSquare, SlidersHorizontal, StickyNote, Columns3, Printer } from 'lucide-react';
 import { 
   Button, 
   Input, 
@@ -63,6 +63,9 @@ import { ParentAccessModal, ParentAccessData } from './ParentAccessModal';
 
 // Lazy load Table to improve mobile performance (TBT)
 const Table = lazy(() => import('../../ui/Table').then(module => ({ default: module.Table })));
+const SiswaDaftarHadirModal = lazy(() =>
+  import('./SiswaDaftarHadirModal').then((module) => ({ default: module.SiswaDaftarHadirModal }))
+);
 
 interface SiswaListProps {
   onEdit?: (siswa: Siswa) => void;
@@ -381,6 +384,7 @@ const SiswaList: React.FC<SiswaListProps> = React.memo(({
   const [filterGender, setFilterGender] = useState('');
   const [filterTahunPelajaran, setFilterTahunPelajaran] = useState(tahunPelajaranId || '');
   const [filterAppInstalled, setFilterAppInstalled] = useState<string>('ALL'); // 'ALL' | 'INSTALLED' | 'NOT_INSTALLED'
+  const [isDaftarHadirOpen, setIsDaftarHadirOpen] = useState(false);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [kelasList, setKelasList] = useState<Kelas[]>([]);
 
@@ -1933,6 +1937,15 @@ Terima kasih.
                     <Button
                       variant="toolbarOutline"
                       size="toolbar"
+                      onClick={() => setIsDaftarHadirOpen(true)}
+                      className="rounded-xl flex-1 h-8 text-xs border-sky-200 text-sky-700 dark:text-sky-400"
+                    >
+                      <Printer className="w-3.5 h-3.5 mr-1 text-sky-600" />
+                      Daftar Hadir
+                    </Button>
+                    <Button
+                      variant="toolbarOutline"
+                      size="toolbar"
                       onClick={() => navigate('/academic/registrasi-siswa')}
                       className="rounded-xl flex-1 h-8 text-xs border-emerald-200 text-emerald-700 dark:text-emerald-400"
                     >
@@ -2243,6 +2256,17 @@ Terima kasih.
                         )}
                       </Button>
                     )}
+
+                    <Button
+                      variant="toolbarOutline"
+                      size="toolbar"
+                      onClick={() => setIsDaftarHadirOpen(true)}
+                      className="rounded-xl border-sky-200 hover:bg-sky-50 dark:border-sky-900/40 dark:hover:bg-sky-950/20 text-sky-700 dark:text-sky-400 font-bold"
+                      title="Cetak & Export Excel Daftar Hadir Siswa per Kelas"
+                    >
+                      <Printer className="w-3.5 h-3.5 mr-1.5 text-sky-600" />
+                      Daftar Hadir
+                    </Button>
 
                     <Button
                       variant="toolbarOutline"
@@ -3383,6 +3407,25 @@ Terima kasih.
         data={parentAccessModalData}
         onClose={() => setParentAccessModalData(null)}
       />
+
+      {/* ── Modal Cetak & Export Excel Daftar Hadir Siswa (Universal Document Printing) ── */}
+      {isDaftarHadirOpen && (
+        <Suspense fallback={null}>
+          <SiswaDaftarHadirModal
+            isOpen={isDaftarHadirOpen}
+            onClose={() => setIsDaftarHadirOpen(false)}
+            kelasList={kelasList}
+            initialKelasId={filterKelas}
+            tahunPelajaranId={filterTahunPelajaran || tahunPelajaranId || ''}
+            tahunPelajaranLabel={
+              tahunPelajaranList.find((tp: any) => tp.id === (filterTahunPelajaran || tahunPelajaranId))?.tahun || ''
+            }
+            semesterId={semesterId || ''}
+            jurusanId={jurusanId || ''}
+            statusFilter={filterStatus || 'AKTIF'}
+          />
+        </Suspense>
+      )}
 
       {/* ── Modal Colek WhatsApp Unduh APK ── */}
       {waModalConfig.isOpen && (
