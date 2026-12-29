@@ -23,6 +23,7 @@ import { useDocumentSigners } from '@/hooks/useDocumentSigners';
 import type { ReconciledStudent } from '@/api/dapodik.api';
 import { generatePdfDapodikWaliKelas } from '@/utils/print/modules/pdfDapodikWaliKelas';
 import type { DapodikEditableSignerState } from './DapodikBeritaAcaraSignersDrawer';
+import { resolveAbsentaStudentStatus } from './dapodikStatusHelper';
 
 export interface DapodikWaliKelasChecklistPrintModalProps {
   isOpen: boolean;
@@ -1023,7 +1024,16 @@ export const DapodikWaliKelasChecklistPrintModal: React.FC<
                                   {s.dapodikRaw?.nama || s.nama}
                                 </td>
                                 <td className="border border-black p-1.5 text-left text-slate-900 text-[9.5px]">
-                                  {s.absentaRaw?.nama_siswa || '-'}
+                                  <div>{s.absentaRaw?.nama_siswa || '-'}</div>
+                                  {(() => {
+                                    const absStatus = resolveAbsentaStudentStatus(s.absentaRaw, currentRombel !== '-' ? currentRombel : null);
+                                    if (!absStatus) return null;
+                                    return (
+                                      <div className="text-[7.5px] text-slate-600 leading-tight mt-0.5">
+                                        Status: <strong>{absStatus.printSummary}</strong>
+                                      </div>
+                                    );
+                                  })()}
                                 </td>
                                 <td className="border border-black p-1 font-mono text-[8.5px]">
                                   {currentRombel}

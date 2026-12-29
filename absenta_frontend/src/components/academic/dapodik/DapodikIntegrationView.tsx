@@ -41,6 +41,7 @@ import {
 import { DAPODIK_AUDIT_TEMPLATES, type DapodikAuditTemplate } from './dapodikAuditTemplates';
 import { DapodikBeritaAcaraPrintModal, type DapodikPrintTemplateId } from './DapodikBeritaAcaraPrintModal';
 import { DapodikWaliKelasChecklistPrintModal } from './DapodikWaliKelasChecklistPrintModal';
+import { resolveAbsentaStudentStatus } from './dapodikStatusHelper';
 import { DapodikConnectionModal } from './DapodikConnectionModal';
 import { DapodikCriteriaModal } from './DapodikCriteriaModal';
 import { DapodikRombelMappingModal } from './DapodikRombelMappingModal';
@@ -1838,24 +1839,51 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
 
                               {/* 3. Nama Siswa */}
                               <td className="p-2.5">
-                                {s.diffs?.some((d) => d.field === 'nama_siswa') ? (
-                                  <div className="space-y-1">
-                                    <div className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5 flex-wrap">
-                                      <span>{s.dapodikRaw?.nama || s.dapodikRaw?.nama_siswa || s.nama}</span>
-                                      <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300">Dapodik</span>
+                                {(() => {
+                                  const absStatus = resolveAbsentaStudentStatus(s.absentaRaw, s.rombel);
+                                  return (
+                                    <div className="space-y-1">
+                                      {s.diffs?.some((d) => d.field === 'nama_siswa') ? (
+                                        <div className="space-y-1">
+                                          <div className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5 flex-wrap">
+                                            <span>{s.dapodikRaw?.nama || s.dapodikRaw?.nama_siswa || s.nama}</span>
+                                            <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300">Dapodik</span>
+                                          </div>
+                                          <div className="text-xs font-bold text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5 flex-wrap">
+                                            <span>{s.absentaRaw?.nama_siswa || s.absentaRaw?.nama || s.nama}</span>
+                                            <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300">Absenta</span>
+                                          </div>
+                                        </div>
+                                      ) : (
+                                        <div>
+                                          <span className="font-bold text-slate-800 dark:text-slate-200 text-xs">
+                                            {s.absentaRaw?.nama_siswa || s.absentaRaw?.nama || s.dapodikRaw?.nama || s.nama}
+                                          </span>
+                                        </div>
+                                      )}
+                                      {absStatus && (
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                          <span
+                                            className={cn(
+                                              'inline-flex items-center px-1.5 py-0.2 rounded text-[9.5px] font-bold border',
+                                              absStatus.badgeClass
+                                            )}
+                                          >
+                                            {absStatus.label}
+                                          </span>
+                                          {absStatus.detailText && (
+                                            <span
+                                              className="text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-[220px]"
+                                              title={absStatus.detailText}
+                                            >
+                                              {absStatus.detailText}
+                                            </span>
+                                          )}
+                                        </div>
+                                      )}
                                     </div>
-                                    <div className="text-xs font-bold text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5 flex-wrap">
-                                      <span>{s.absentaRaw?.nama_siswa || s.absentaRaw?.nama || s.nama}</span>
-                                      <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300">Absenta</span>
-                                    </div>
-                                  </div>
-                                ) : (
-                                  <div>
-                                    <span className="font-bold text-slate-800 dark:text-slate-200 text-xs">
-                                      {s.absentaRaw?.nama_siswa || s.absentaRaw?.nama || s.dapodikRaw?.nama || s.nama}
-                                    </span>
-                                  </div>
-                                )}
+                                  );
+                                })()}
                               </td>
 
                               {/* 4. Keterangan Selisih Data */}
@@ -1994,19 +2022,49 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                                 )}
                               </td>
                               <td className="p-2.5 font-medium text-slate-800 dark:text-slate-200">
-                                {s.absentaRaw ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => setSelectedSiswaDetailId(s.absentaRaw.id || s.id)}
-                                    className="text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 font-bold inline-flex items-center gap-1.5 cursor-pointer text-left group transition-colors"
-                                    title="Buka Profil Lengkap & Rekam Jejak Siswa (Mutasi, Berkas, Biodata)"
-                                  >
-                                    <span className="group-hover:underline">
-                                      {s.absentaRaw.nama_siswa || s.absentaRaw.nama || s.nama}
-                                    </span>
-                                    <ExternalLink size={12} className="opacity-0 group-hover:opacity-100 transition-opacity shrink-0 text-indigo-500" />
-                                  </button>
-                                ) : (
+                                {s.absentaRaw ? (() => {
+                                  const resolvedAbsRombel =
+                                    s.absentaRaw?.SiswaAkademik?.[0]?.kelas?.nama_kelas ||
+                                    (s.absentaRaw as any)?.Kelas?.nama_kelas ||
+                                    s.rombel ||
+                                    null;
+                                  const absStatus = resolveAbsentaStudentStatus(s.absentaRaw, resolvedAbsRombel);
+                                  return (
+                                    <div className="space-y-0.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => setSelectedSiswaDetailId(s.absentaRaw.id || s.id)}
+                                        className="text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 font-bold inline-flex items-center gap-1.5 cursor-pointer text-left group transition-colors"
+                                        title="Buka Profil Lengkap & Rekam Jejak Siswa (Mutasi, Berkas, Biodata)"
+                                      >
+                                        <span className="group-hover:underline">
+                                          {s.absentaRaw.nama_siswa || s.absentaRaw.nama || s.nama}
+                                        </span>
+                                        <ExternalLink size={12} className="opacity-0 group-hover:opacity-100 transition-opacity shrink-0 text-indigo-500" />
+                                      </button>
+                                      {absStatus && (
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                          <span
+                                            className={cn(
+                                              'inline-flex items-center px-1.5 py-0.2 rounded text-[9.5px] font-bold border',
+                                              absStatus.badgeClass
+                                            )}
+                                          >
+                                            {absStatus.label}
+                                          </span>
+                                          {absStatus.detailText && (
+                                            <span
+                                              className="text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-[210px]"
+                                              title={absStatus.detailText}
+                                            >
+                                              {absStatus.detailText}
+                                            </span>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })() : (
                                   <span className="text-slate-400 italic">Belum Ada di Absenta</span>
                                 )}
                               </td>
