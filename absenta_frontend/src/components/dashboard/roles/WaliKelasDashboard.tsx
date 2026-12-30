@@ -510,6 +510,7 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
                     subjectProgress={walasSubjectProgress}
                     isSubjectProgressLoading={isSubjectProgressLoading}
                     dapodikMismatchCount={walasDapodikMismatchCount}
+                    kelasId={activeKelasId}
                     kelasNama={activeKelasNama}
                     onSelectTab={handleTabSelect}
                     onOpenJurnalModal={() => handleTabSelect('jurnal')}

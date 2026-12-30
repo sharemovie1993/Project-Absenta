@@ -53,6 +53,7 @@ export interface WalasBerandaTabProps {
   subjectProgress?: WalasSubjectProgressSummary | null;
   isSubjectProgressLoading?: boolean;
   dapodikMismatchCount?: number;
+  kelasId?: string;
   kelasNama?: string;
   onSelectTab: (tabId: WaliKelasTabId) => void;
   onOpenJurnalModal?: () => void;
@@ -110,6 +111,7 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
   subjectProgress = null,
   isSubjectProgressLoading = false,
   dapodikMismatchCount = 0,
+  kelasId,
   kelasNama,
   onSelectTab,
   onOpenJurnalModal,
@@ -118,7 +120,7 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
   const { phase } = useSchoolPhase();
   const { activeEvent, eventName } = useCbtOperationMode();
 
-  const activeKelasId = data?.kelasInfo?.id;
+  const activeKelasId = kelasId || data?.kelasInfo?.id;
   const { data: holisticRes } = useQuery({
     queryKey: ['holistic-student-analytics', '1M', '', activeKelasId || '', 'scoped'],
     queryFn: () =>
@@ -353,18 +355,29 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
       onClick: () => onSelectTab('izin'),
     };
 
+    const holisticHighCount = holisticEws.filter(
+      (s) => s.risk_level === 'HIGH' || (s.risk_score ?? 0) >= 50
+    ).length;
+    const effectiveEwsCount = holisticEws.length > 0 ? holisticEws.length : ewsAlerts.length;
+    const topEwsStudentName = holisticEws[0]?.nama_siswa || ewsAlerts[0]?.nama || 'Siswa';
+
     const ewsCard: PriorityCardItem = {
       id: 'ews',
       title: 'Siswa At-Risk (EWS)',
-      value: ewsAlerts.length > 0 ? `${ewsAlerts.length} Kasus` : 'Aman (0)',
+      value:
+        holisticHighCount > 0
+          ? `${holisticHighCount} Kritis`
+          : effectiveEwsCount > 0
+          ? `${effectiveEwsCount} Kasus`
+          : 'Aman (0)',
       subtitle:
-        ewsAlerts.length > 0
-          ? `${ewsAlerts[0]?.nama || 'Siswa'} membutuhkan tindak lanjut pembinaan.`
+        effectiveEwsCount > 0
+          ? `${topEwsStudentName}${effectiveEwsCount > 1 ? ` & ${effectiveEwsCount - 1} lainnya` : ''} membutuhkan tindak lanjut pembinaan.`
           : 'Tidak ada peringatan alfa beruntun atau kerawanan kedisiplinan.',
       icon: ShieldAlert,
-      tone: ewsAlerts.length > 0 ? 'rose' : 'emerald',
-      ctaLabel: ewsAlerts.length > 0 ? 'Deteksi Dini' : 'Lihat EWS',
-      onClick: () => onSelectTab('deteksi'),
+      tone: holisticHighCount > 0 || effectiveEwsCount > 0 ? 'rose' : 'emerald',
+      ctaLabel: effectiveEwsCount > 0 ? 'Buka Analitik EWS' : 'Lihat EWS',
+      onClick: () => onSelectTab('analitik'),
     };
 
     if (phaseCode === 'PASCA_ASAS' || phaseCode === 'CLASSMEETING') {
@@ -634,6 +647,7 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
     confirmedAbsent.length,
     izinPending,
     ewsAlerts,
+    holisticEws,
     totalJurnal,
     remedialCount,
     unassessedCount,
