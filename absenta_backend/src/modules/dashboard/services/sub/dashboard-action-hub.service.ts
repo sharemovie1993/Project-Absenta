@@ -180,6 +180,7 @@ export class DashboardActionHubService {
       this.detectRapatNotulenAndCloseTasks(tenantId, userId, guruId, timeZone),
       this.detectWalasEwsTasks(tenantId, userId),
       this.detectWalasDapodikMismatchTasks(tenantId, userId),
+      this.detectWalasJurnalTasks(tenantId, userId, timeZone),
       this.detectEskulJadwalAndPrestasiTasks(tenantId, userId),
       this.detectDivisionWebNewsTasks(tenantId, userId),
     ]);
@@ -3953,6 +3954,147 @@ export class DashboardActionHubService {
       return actions;
     } catch (err) {
       console.error('[ActionHub] Error detectWalasDapodikMismatchTasks:', err);
+      return [];
+    }
+  }
+
+  // --- DETECTOR WALAS: Pengisian Buku Jurnal Wali Kelas ---
+  private async detectWalasJurnalTasks(
+    tenantId: string,
+    userId: string,
+    timeZone: string = 'Asia/Jakarta'
+  ): Promise<UnifiedActionItem[]> {
+    try {
+      const now = new Date();
+      const activeTp = await prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true, tahun: true },
+      });
+
+      const walasAssignments = await prisma.organizationalAssignment.findMany({
+        where: {
+          tenant_id: tenantId,
+          user_id: userId,
+          is_active: true,
+          kelas_id: { not: null },
+          Position: {
+            OR: [
+              { code: STRUKTUR_CODES.WALIKELAS },
+              { code: 'WALIKELAS' },
+              { code: 'WALI_KELAS' },
+              { code: 'WALAS' },
+              { name: { contains: 'Wali Kelas', mode: 'insensitive' } },
+            ],
+          },
+          Kelas: { is_active: true },
+          ...(activeTp?.id ? { OR: [{ tahun_pelajaran_id: activeTp.id }, { tahun_pelajaran_id: null }] } : {}),
+        },
+        select: {
+          Kelas: { select: { id: true, nama_kelas: true } },
+        },
+      });
+
+      const kelasMap = new Map<string, { id: string; nama_kelas: string }>();
+      for (const a of walasAssignments) {
+        if (a.Kelas?.id && !kelasMap.has(a.Kelas.id)) {
+          kelasMap.set(a.Kelas.id, a.Kelas);
+        }
+      }
+      if (kelasMap.size === 0) return [];
+
+      let tpStart = new Date(Date.UTC(now.getUTCFullYear(), 6, 1, 0, 0, 0));
+      let tpEnd = new Date(Date.UTC(now.getUTCFullYear() + 1, 5, 30, 23, 59, 59));
+      if (activeTp?.tahun) {
+        const parts = String(activeTp.tahun).split(/[\/\-]/);
+        const y1 = parseInt(parts[0], 10);
+        const y2 = parts[1] ? parseInt(parts[1], 10) : y1 + 1;
+        if (!Number.isNaN(y1) && !Number.isNaN(y2)) {
+          tpStart = new Date(Date.UTC(y1, 6, 1, 0, 0, 0));
+          tpEnd = new Date(Date.UTC(y2, 5, 30, 23, 59, 59));
+        }
+      }
+
+      const kelasIds = Array.from(kelasMap.keys());
+      const jurnalRows = await prisma.jurnalWaliKelas.findMany({
+        where: {
+          tenant_id: tenantId,
+          kelas_id: { in: kelasIds },
+          tanggal: { gte: tpStart, lte: tpEnd },
+        },
+        select: { kelas_id: true, tanggal: true },
+        orderBy: { tanggal: 'desc' },
+      });
+
+      const countByKelas = new Map<string, number>();
+      const latestDateByKelas = new Map<string, Date>();
+      for (const row of jurnalRows) {
+        countByKelas.set(row.kelas_id, (countByKelas.get(row.kelas_id) || 0) + 1);
+        if (!latestDateByKelas.has(row.kelas_id)) {
+          latestDateByKelas.set(row.kelas_id, new Date(row.tanggal));
+        }
+      }
+
+      const fmtDate = (d: Date) =>
+        new Intl.DateTimeFormat('id-ID', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          timeZone,
+        }).format(d);
+
+      const tpLabel = activeTp?.tahun ? `TP ${activeTp.tahun}` : 'tahun pelajaran aktif';
+      const actions: UnifiedActionItem[] = [];
+
+      for (const kelas of kelasMap.values()) {
+        const total = countByKelas.get(kelas.id) || 0;
+        const latest = latestDateByKelas.get(kelas.id) || null;
+        const daysSinceLast = latest
+          ? Math.floor((now.getTime() - latest.getTime()) / (1000 * 60 * 60 * 24))
+          : null;
+
+        if (total === 0) {
+          actions.push({
+            id: `walas_jurnal_${kelas.id}`,
+            division: 'KESISWAAN',
+            urgency: 'TODAY',
+            title: `Isi Buku Jurnal Wali Kelas (${kelas.nama_kelas})`,
+            subtitle: `Belum ada catatan pada Buku Jurnal Wali Kelas ${kelas.nama_kelas} di ${tpLabel}. Catat pembinaan kelas, koordinasi BK, rapat orang tua, atau penanganan siswa.`,
+            badgeText: 'Belum Diisi',
+            action: {
+              label: 'Buka Buku Jurnal ➔',
+              type: 'NAVIGATE',
+              target: '/dashboard?tab=binaan&subtab=jurnal',
+            },
+            sourceModule: {
+              table: 'JurnalWaliKelas',
+              entityId: kelas.id,
+            },
+          });
+        } else {
+          const isStale = daysSinceLast !== null && daysSinceLast >= 14;
+          actions.push({
+            id: `walas_jurnal_${kelas.id}`,
+            division: 'KESISWAAN',
+            urgency: isStale ? 'UPCOMING' : 'INFO',
+            title: `Buku Jurnal Wali Kelas (${kelas.nama_kelas})`,
+            subtitle: `Tercatat ${total} jurnal pada ${tpLabel} (terakhir ${latest ? fmtDate(latest) : '-'}).${isStale ? ` Sudah ${daysSinceLast} hari sejak catatan terakhir — tambahkan catatan pembinaan atau perkembangan kelas terbaru.` : ' Tambahkan catatan pembinaan, koordinasi BK, atau agenda kelas kapan saja.'}`,
+            badgeText: `${total} Catatan`,
+            action: {
+              label: 'Buka Buku Jurnal ➔',
+              type: 'NAVIGATE',
+              target: '/dashboard?tab=binaan&subtab=jurnal',
+            },
+            sourceModule: {
+              table: 'JurnalWaliKelas',
+              entityId: kelas.id,
+            },
+          });
+        }
+      }
+
+      return actions;
+    } catch (err) {
+      console.error('[ActionHub] Error detectWalasJurnalTasks:', err);
       return [];
     }
   }

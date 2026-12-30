@@ -4,6 +4,7 @@ import { organizationalContextCache } from '@/modules/auth/services/organization
 import { CacheService } from '@/utils/cache.service';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { CACHE_KEYS } from '@/constants/cache-keys';
+import { clearDashboardActionHubCache } from '@/modules/dashboard/services/sub/dashboard-action-hub.service';
 
 
 
@@ -820,7 +821,7 @@ export class WaliKelasService {
       throw new Error('Kelas ID wajib diisi atau user tidak bertugas sebagai Wali Kelas');
     }
 
-    return await prisma.jurnalWaliKelas.create({
+    const created = await prisma.jurnalWaliKelas.create({
       data: {
         tenant_id: tenantId,
         guru_id: guru.id,
@@ -838,12 +839,16 @@ export class WaliKelasService {
         Kelas: { select: { id: true, nama_kelas: true } },
       },
     });
+    clearDashboardActionHubCache(tenantId);
+    return created;
   }
 
   async deleteJurnal(tenantId: string, id: string) {
-    return await prisma.jurnalWaliKelas.deleteMany({
+    const deleted = await prisma.jurnalWaliKelas.deleteMany({
       where: { id, tenant_id: tenantId },
     });
+    clearDashboardActionHubCache(tenantId);
+    return deleted;
   }
 
   // ── Permohonan Izin Siswa ──
