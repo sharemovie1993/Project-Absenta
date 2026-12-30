@@ -481,13 +481,16 @@ export function useAcademicFilter(options: UseAcademicFilterOptions = {}): UseAc
   );
 
   const isInitialMount = useRef(true);
+  const onFilterChangeRef = useRef(onFilterChange);
+  onFilterChangeRef.current = onFilterChange;
+
   useEffect(() => {
     if (isInitialMount.current) {
       isInitialMount.current = false;
       return;
     }
-    onFilterChange?.(values);
-  }, [values, onFilterChange]);
+    onFilterChangeRef.current?.(values);
+  }, [values]);
 
   const selectedKelasLabel = useMemo(() => {
     return kelasOptions.find((k) => k.value === kelasId)?.label || '';

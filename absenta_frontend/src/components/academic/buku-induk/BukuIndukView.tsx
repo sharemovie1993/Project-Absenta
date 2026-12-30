@@ -59,56 +59,89 @@ interface PaginationProps {
   totalPages: number;
   total: number;
   limit: number;
+  limitOptions?: number[];
   onPageChange: (p: number) => void;
+  onLimitChange?: (l: number) => void;
 }
 
-function Pagination({ page, totalPages, total, limit, onPageChange }: PaginationProps) {
-  if (totalPages <= 1) return null;
+function Pagination({
+  page,
+  totalPages,
+  total,
+  limit,
+  limitOptions = [15, 25, 50, 100],
+  onPageChange,
+  onLimitChange,
+}: PaginationProps) {
+  if (total <= 0) return null;
   const start = (page - 1) * limit + 1;
   const end = Math.min(page * limit, total);
   return (
-    <div className="flex items-center justify-between px-4 py-3 border-t border-slate-100 dark:border-slate-800">
-      <p className="text-xs text-slate-500 dark:text-slate-400">
-        Menampilkan <span className="font-bold text-slate-700 dark:text-slate-300">{start}–{end}</span> dari{' '}
-        <span className="font-bold text-slate-700 dark:text-slate-300">{total}</span> data
-      </p>
-      <div className="flex items-center gap-1">
-        <button
-          onClick={() => onPageChange(page - 1)}
-          disabled={page <= 1}
-          className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-        >
-          <ChevronLeft size={16} />
-        </button>
-        {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
-          let p = i + 1;
-          if (totalPages > 5) {
-            if (page <= 3) p = i + 1;
-            else if (page >= totalPages - 2) p = totalPages - 4 + i;
-            else p = page - 2 + i;
-          }
-          return (
-            <button
-              key={p}
-              onClick={() => onPageChange(p)}
-              className={`min-w-[32px] h-8 px-2 rounded-lg text-xs font-bold transition-colors ${
-                p === page
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
+    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 dark:border-slate-800">
+      <div className="flex items-center gap-3 flex-wrap">
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Menampilkan <span className="font-bold text-slate-700 dark:text-slate-300">{start}–{end}</span> dari{' '}
+          <span className="font-bold text-slate-700 dark:text-slate-300">{total}</span> data
+        </p>
+        {onLimitChange && (
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs text-slate-500 dark:text-slate-400">Baris:</span>
+            <select
+              value={limit}
+              onChange={(e) => onLimitChange(Number(e.target.value))}
+              className="text-xs font-bold px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
             >
-              {p}
-            </button>
-          );
-        })}
-        <button
-          onClick={() => onPageChange(page + 1)}
-          disabled={page >= totalPages}
-          className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-        >
-          <ChevronRight size={16} />
-        </button>
+              {limitOptions.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt} / hal
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
+      {totalPages > 1 && (
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onPageChange(page - 1)}
+            disabled={page <= 1}
+            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          >
+            <ChevronLeft size={16} />
+          </button>
+          {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
+            let p = i + 1;
+            if (totalPages > 5) {
+              if (page <= 3) p = i + 1;
+              else if (page >= totalPages - 2) p = totalPages - 4 + i;
+              else p = page - 2 + i;
+            }
+            return (
+              <button
+                type="button"
+                key={p}
+                onClick={() => onPageChange(p)}
+                className={`min-w-[32px] h-8 px-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  p === page
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {p}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => onPageChange(page + 1)}
+            disabled={page >= totalPages}
+            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          >
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -695,7 +728,9 @@ export const BukuIndukView: React.FC<UniversalBukuIndukViewProps> = React.memo((
   const [suratSiswaId, setSuratSiswaId] = useState<string | null>(null);
   const [showKlapperPrint, setShowKlapperPrint] = useState(false);
   const [page, setPage] = useState(1);
+  const [indukLimit, setIndukLimit] = useState(15);
   const [klapperPage, setKlapperPage] = useState(1);
+  const [klapperLimit, setKlapperLimit] = useState(20);
   const [selectedHuruf, setSelectedHuruf] = useState('');
   const [selectedAngkatan, setSelectedAngkatan] = useState('');
 
@@ -757,6 +792,7 @@ export const BukuIndukView: React.FC<UniversalBukuIndukViewProps> = React.memo((
       angkatan: selectedAngkatan,
       jurusanId,
       page,
+      limit: indukLimit,
     }),
     queryFn: () =>
       bukuIndukApi.getList({
@@ -769,7 +805,7 @@ export const BukuIndukView: React.FC<UniversalBukuIndukViewProps> = React.memo((
         search: effectiveSearch || undefined,
         status: effectiveStatus || undefined,
         page,
-        limit: 15,
+        limit: indukLimit,
       }),
     enabled: activeTab === 'induk',
     staleTime: 3 * 60 * 1000,
@@ -788,6 +824,7 @@ export const BukuIndukView: React.FC<UniversalBukuIndukViewProps> = React.memo((
       angkatan: selectedAngkatan,
       jurusanId,
       page: klapperPage,
+      limit: klapperLimit,
     }),
     queryFn: () =>
       bukuIndukApi.getKlapper({
@@ -801,7 +838,7 @@ export const BukuIndukView: React.FC<UniversalBukuIndukViewProps> = React.memo((
         status: effectiveStatus || undefined,
         angkatan: selectedAngkatan || undefined,
         page: klapperPage,
-        limit: 20,
+        limit: klapperLimit,
       }),
     enabled: activeTab === 'klapper',
     staleTime: 3 * 60 * 1000,
@@ -974,13 +1011,18 @@ export const BukuIndukView: React.FC<UniversalBukuIndukViewProps> = React.memo((
               onDetail={handleDetail}
               onPrint={handlePrint}
             />
-            {indukPagination && indukPagination.totalPages > 1 && (
+            {indukPagination && indukPagination.total > 0 && (
               <Pagination
                 page={page}
                 totalPages={indukPagination.totalPages}
                 total={indukPagination.total}
-                limit={indukPagination.limit}
+                limit={indukLimit}
+                limitOptions={[15, 25, 50, 100]}
                 onPageChange={setPage}
+                onLimitChange={(newLimit) => {
+                  setIndukLimit(newLimit);
+                  setPage(1);
+                }}
               />
             )}
           </>
@@ -993,13 +1035,18 @@ export const BukuIndukView: React.FC<UniversalBukuIndukViewProps> = React.memo((
               onDetail={handleDetail}
               onPrint={handlePrint}
             />
-            {klapperPagination && klapperPagination.totalPages > 1 && (
+            {klapperPagination && klapperPagination.total > 0 && (
               <Pagination
                 page={klapperPage}
                 totalPages={klapperPagination.totalPages}
                 total={klapperPagination.total}
-                limit={klapperPagination.limit}
+                limit={klapperLimit}
+                limitOptions={[20, 50, 100]}
                 onPageChange={setKlapperPage}
+                onLimitChange={(newLimit) => {
+                  setKlapperLimit(newLimit);
+                  setKlapperPage(1);
+                }}
               />
             )}
           </>
