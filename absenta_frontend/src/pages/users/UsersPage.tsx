@@ -89,17 +89,6 @@ const UserPage: React.FC = () => {
     enabled: !isSuperAdmin && !!tenantId,
   });
 
-  const { data: reconciliationPreview } = useQuery({
-    queryKey: ['user-reconciliation-preview', statsTenantId, refreshTrigger],
-    queryFn: getUserReconciliationAudit,
-    enabled: !!user && !isSuperAdmin,
-    staleTime: 60_000,
-    refetchOnWindowFocus: false,
-  });
-
-  const missingAktifSiswaCount = reconciliationPreview?.data?.summary?.siswa_aktif_tanpa_user_count ?? 0;
-  const totalMasterSiswaCount = reconciliationPreview?.data?.summary?.total_siswa_master ?? 0;
-
   useEffect(() => {
     if (isSuperAdmin) {
       setTenantLabel('Semua Tenant');
@@ -143,17 +132,6 @@ const UserPage: React.FC = () => {
     queryKey: ['user-roles'],
     queryFn: () => axiosInstance.get('/users/roles'),
   });
-
-  const { data: reconciliationPreview } = useQuery({
-    queryKey: ['user-reconciliation-preview', statsTenantId, refreshTrigger],
-    queryFn: getUserReconciliationAudit,
-    enabled: !!user && !isSuperAdmin,
-    staleTime: 60_000,
-    refetchOnWindowFocus: false,
-  });
-
-  const missingAktifSiswaCount = reconciliationPreview?.data?.summary?.siswa_aktif_tanpa_user_count ?? 0;
-  const totalMasterSiswaCount = reconciliationPreview?.data?.summary?.total_siswa_master ?? 0;
 
   useEffect(() => {
     if (rolesResponse?.data) {
