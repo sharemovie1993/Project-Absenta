@@ -9,7 +9,8 @@ import {
   CalendarCheck, 
   Users, 
   Wrench, 
-  CheckCircle2, 
+  CheckCircle2,
+  ChevronLeft,
   ChevronRight,
   ClipboardList,
   Layers,
@@ -27,6 +28,7 @@ import { Modal } from '@/components/ui/Modal';
 import { cn } from '@/lib/utils';
 import { hubinApi } from '@/api/hubin.api';
 import { getKaprogStats } from '@/api/dashboard.api';
+import { getJurusanList } from '@/api/academic/jurusan.api';
 import { useAuthStore } from '@/store/authStore';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import type { EditingMitraSlot } from '@/components/hubin/nilai-pkl/PklDeskripsiTpModal';
@@ -124,10 +126,12 @@ export const KaprogDashboard: React.FC<KaprogDashboardProps> = ({
   const { user: authUser } = useAuthStore();
 
   const currentUser = propUser || authUser;
-  const { isPembimbingPkl } = useCapabilities();
+  const { isPembimbingPkl, isAdmin } = useCapabilities();
+  const canSwitchJurusan = Boolean(isAdmin);
 
   const [searchParams, setSearchParams] = useSearchParams();
   const subtabParam = searchParams.get('subtab') as KaprogTabId | null;
+  const jurusanIdParam = searchParams.get('jurusanId') || '';
 
   // Active Tab State (beranda | siswa | pkl | ploting_pkl | presensi_pkl | nilai_pkl | ploting_penguji | sidang_pkl | kehadiran | pelanggaran | prestasi | guru | sarana | ukk | rapor)
   const [activeTab, setActiveTab] = useState<KaprogTabId>(() => {
@@ -236,12 +240,74 @@ export const KaprogDashboard: React.FC<KaprogDashboardProps> = ({
 
   // --------------------------------------------------------------------------
   // Identitas Jurusan Kaprog Terkunci (RBAC & SK Assignment - Zero Cross-Jurusan)
+  // Khusus Admin: tersedia selektor seluruh jurusan + navigasi maju-mundur
   // --------------------------------------------------------------------------
   const assignedJurusan = useMemo(() => {
     return propJurusan || (currentUser as { kaprog_jurusan?: { id?: string; nama?: string; singkatan?: string; kode?: string; logo_url?: string | null } })?.kaprog_jurusan || null;
   }, [propJurusan, currentUser]);
 
-  const jurusanId = assignedJurusan?.id;
+  const { data: adminJurusanListRes } = useQuery({
+    queryKey: ['kaprog-admin-jurusan-list'],
+    queryFn: () => getJurusanList(1, 100),
+    enabled: canSwitchJurusan,
+    staleTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const adminJurusanList = useMemo(() => {
+    if (!canSwitchJurusan) return [];
+    const list = adminJurusanListRes?.data || [];
+    return [...list].sort((a, b) => (a.nama || '').localeCompare(b.nama || '', 'id'));
+  }, [canSwitchJurusan, adminJurusanListRes]);
+
+  const [selectedAdminJurusanId, setSelectedAdminJurusanId] = useState<string>(jurusanIdParam);
+
+  useEffect(() => {
+    if (!canSwitchJurusan) return;
+    if (jurusanIdParam && jurusanIdParam !== selectedAdminJurusanId) {
+      setSelectedAdminJurusanId(jurusanIdParam);
+    }
+  }, [canSwitchJurusan, jurusanIdParam, selectedAdminJurusanId]);
+
+  const handleSelectAdminJurusan = useCallback((nextId: string) => {
+    if (!canSwitchJurusan || !nextId) return;
+    setSelectedAdminJurusanId(nextId);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('jurusanId', nextId);
+      return next;
+    }, { replace: true });
+  }, [canSwitchJurusan, setSearchParams]);
+
+  const jurusanId = useMemo(() => {
+    if (canSwitchJurusan) {
+      if (selectedAdminJurusanId && adminJurusanList.some((j) => j.id === selectedAdminJurusanId)) {
+        return selectedAdminJurusanId;
+      }
+      if (adminJurusanList.length > 0) {
+        return adminJurusanList[0].id;
+      }
+    }
+    return assignedJurusan?.id;
+  }, [canSwitchJurusan, selectedAdminJurusanId, adminJurusanList, assignedJurusan?.id]);
+
+  const activeAdminJurusanIndex = useMemo(() => {
+    if (!canSwitchJurusan || adminJurusanList.length === 0) return -1;
+    const idx = adminJurusanList.findIndex((j) => j.id === jurusanId);
+    return idx >= 0 ? idx : 0;
+  }, [canSwitchJurusan, adminJurusanList, jurusanId]);
+
+  const handlePrevJurusan = useCallback(() => {
+    if (!canSwitchJurusan || adminJurusanList.length <= 1) return;
+    const prevIdx = (activeAdminJurusanIndex - 1 + adminJurusanList.length) % adminJurusanList.length;
+    handleSelectAdminJurusan(adminJurusanList[prevIdx].id);
+  }, [canSwitchJurusan, adminJurusanList, activeAdminJurusanIndex, handleSelectAdminJurusan]);
+
+  const handleNextJurusan = useCallback(() => {
+    if (!canSwitchJurusan || adminJurusanList.length <= 1) return;
+    const nextIdx = (activeAdminJurusanIndex + 1) % adminJurusanList.length;
+    handleSelectAdminJurusan(adminJurusanList[nextIdx].id);
+  }, [canSwitchJurusan, adminJurusanList, activeAdminJurusanIndex, handleSelectAdminJurusan]);
 
   // --------------------------------------------------------------------------
   // Data Fetching: 1. PKL Summary (Dual-Layer Cache)
@@ -290,18 +356,21 @@ export const KaprogDashboard: React.FC<KaprogDashboardProps> = ({
     return kaprogStatsData?.konteksAkademik || null;
   }, [kaprogStatsData]);
 
-  // Resolved Jurusan Info (Terkunci Sesuai SK Kaprog dengan Auto Merger Logo & Kode)
+  // Resolved Jurusan Info (Terkunci Sesuai SK Kaprog, atau Jurusan Terpilih khusus Admin)
   const resolvedJurusan: ResolvedJurusan = useMemo(() => {
     const base = kaprogStatsData?.jurusan || pklSummaryData?.jurusan || {};
-    const assign = assignedJurusan || {};
+    const adminPicked = canSwitchJurusan && activeAdminJurusanIndex >= 0
+      ? adminJurusanList[activeAdminJurusanIndex]
+      : null;
+    const assign = adminPicked || assignedJurusan || {};
     return {
       id: assign.id || base.id || 'jurusan-default',
       nama: assign.nama || base.nama || 'Program Keahlian',
       singkatan: assign.singkatan || base.singkatan || 'KAPROG',
       kode: assign.kode || base.kode || assign.singkatan || base.singkatan || 'KPR',
-      logo_url: assign.logo_url || base.logo_url || (assign as any)?.logoUrl || (base as any)?.logoUrl || null,
+      logo_url: (assign as any)?.logo_url || base.logo_url || (assign as any)?.logoUrl || (base as any)?.logoUrl || null,
     };
-  }, [assignedJurusan, kaprogStatsData, pklSummaryData]);
+  }, [canSwitchJurusan, activeAdminJurusanIndex, adminJurusanList, assignedJurusan, kaprogStatsData, pklSummaryData]);
 
   // Status Perumusan TP Mitra (Dari API Riil Hubin)
   const tpStatus = useMemo(() => {
@@ -597,12 +666,53 @@ export const KaprogDashboard: React.FC<KaprogDashboardProps> = ({
       />
 
       {/* Standalone Compact Filter Toolbar Mobile (Terpisah) */}
-      <div className="lg:hidden p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
-        <AcademicFilterToolbar
-          {...academicFilter.toolbarProps}
-          variant="compact"
-          className="w-full"
-        />
+      <div className="lg:hidden space-y-2">
+        {canSwitchJurusan && adminJurusanList.length > 0 && (
+          <div className="p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-amber-200/80 dark:border-amber-900/50 shadow-xs flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handlePrevJurusan}
+              disabled={adminJurusanList.length <= 1}
+              aria-label="Jurusan sebelumnya"
+              title="Jurusan Sebelumnya"
+              className="w-8 h-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-amber-950/50 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 disabled:opacity-40 cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <select
+              value={jurusanId || ''}
+              onChange={(e) => handleSelectAdminJurusan(e.target.value)}
+              aria-label="Pilih Program Keahlian / Jurusan"
+              className="flex-1 min-w-0 h-8 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+            >
+              {adminJurusanList.map((j) => (
+                <option key={j.id} value={j.id}>
+                  {j.nama}{j.singkatan || j.kode ? ` (${j.singkatan || j.kode})` : ''}
+                </option>
+              ))}
+            </select>
+            <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 px-1 shrink-0">
+              {activeAdminJurusanIndex + 1}/{adminJurusanList.length}
+            </span>
+            <button
+              type="button"
+              onClick={handleNextJurusan}
+              disabled={adminJurusanList.length <= 1}
+              aria-label="Jurusan berikutnya"
+              title="Jurusan Berikutnya"
+              className="w-8 h-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-amber-950/50 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 disabled:opacity-40 cursor-pointer"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+        <div className="p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+          <AcademicFilterToolbar
+            {...academicFilter.toolbarProps}
+            variant="compact"
+            className="w-full"
+          />
+        </div>
       </div>
 
       {/* Dedicated Universal Mobile Subtab Sidebar Drawer */}
@@ -657,6 +767,54 @@ export const KaprogDashboard: React.FC<KaprogDashboardProps> = ({
                 {resolvedJurusan?.kode || resolvedJurusan?.singkatan || 'KPR'}
               </span>
             </div>
+
+            {/* Selektor Jurusan & Navigasi Maju-Mundur (Khusus Admin — Tidak Tampil untuk Kaprog) */}
+            {canSwitchJurusan && adminJurusanList.length > 0 && (
+              <div className="pt-2.5 border-t border-white/20 space-y-2 relative z-10">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-100/90">
+                    Pilih Jurusan (Admin)
+                  </span>
+                  <span className="text-[10px] font-mono font-bold text-white/90 bg-black/20 px-1.5 py-0.5 rounded">
+                    {activeAdminJurusanIndex + 1} / {adminJurusanList.length}
+                  </span>
+                </div>
+                <select
+                  value={jurusanId || ''}
+                  onChange={(e) => handleSelectAdminJurusan(e.target.value)}
+                  aria-label="Pilih Program Keahlian / Jurusan"
+                  className="w-full h-8 px-2 rounded-lg bg-white/95 text-slate-900 text-[11px] font-bold border border-white/40 focus:outline-none focus:ring-2 focus:ring-amber-300/60 cursor-pointer"
+                >
+                  {adminJurusanList.map((j) => (
+                    <option key={j.id} value={j.id} className="text-slate-900 bg-white">
+                      {j.nama}{j.singkatan || j.kode ? ` (${j.singkatan || j.kode})` : ''}
+                    </option>
+                  ))}
+                </select>
+                {adminJurusanList.length > 1 && (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handlePrevJurusan}
+                      aria-label="Jurusan sebelumnya"
+                      className="h-7 px-2 rounded-lg bg-white/15 hover:bg-white/25 active:bg-white/30 border border-white/20 text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      <span>Sebelumnya</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleNextJurusan}
+                      aria-label="Jurusan berikutnya"
+                      className="h-7 px-2 rounded-lg bg-white/15 hover:bg-white/25 active:bg-white/30 border border-white/20 text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                    >
+                      <span>Berikutnya</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Academic Filter Toolbar (Sidebar Variant SSOT) */}
