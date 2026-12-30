@@ -1,11 +1,14 @@
 import { requestWithFallback } from './apiUtils';
 
+export type ActivityLogCategory = 'ALL' | 'WRITE' | 'AUTH' | 'VIEW';
+
 export interface ActivityLogItem {
   id: string;
   action: string;
   entity: string;
   entity_id: string | null;
   description: string;
+  metadata?: Record<string, any> | null;
   created_at: string;
   user: {
     id: string;
@@ -14,11 +17,19 @@ export interface ActivityLogItem {
   } | null;
 }
 
+export interface ActivityLogSummary {
+  today_count: number;
+  write_today_count: number;
+  auth_today_count: number;
+  view_today_count: number;
+}
+
 export interface ActivityLogResponse {
   success: boolean;
   message: string;
   data: {
     logs: ActivityLogItem[];
+    summary?: ActivityLogSummary;
     pagination: {
       total: number;
       page: number;
@@ -33,6 +44,7 @@ export const getTenantActivityLogs = async (params: {
   limit?: number;
   user_id?: string;
   action?: string;
+  category?: ActivityLogCategory;
   date_from?: string;
   date_to?: string;
   search?: string;

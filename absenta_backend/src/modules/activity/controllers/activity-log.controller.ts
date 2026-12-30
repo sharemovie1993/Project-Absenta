@@ -13,54 +13,86 @@ export class ActivityLogController {
 
       const query = request.query || {};
       const page = Math.max(1, parseInt(query.page || '1', 10));
-      const limit = Math.max(1, Math.min(100, parseInt(query.limit || '15', 10)));
+      const limit = Math.max(1, Math.min(100, parseInt(query.limit || '25', 10)));
       const user_id = query.user_id ? String(query.user_id) : undefined;
       const action = query.action ? String(query.action) : undefined;
+      const category = query.category ? String(query.category).toUpperCase() : 'ALL';
       const date_from = query.date_from ? String(query.date_from) : undefined;
       const date_to = query.date_to ? String(query.date_to) : undefined;
       const search = query.search ? String(query.search) : undefined;
 
-      const whereClause: any = {
-        tenant_id: tenantId,
-      };
+      const andConditions: any[] = [{ tenant_id: tenantId }];
 
       if (user_id) {
-        whereClause.user_id = user_id;
+        andConditions.push({ user_id });
       }
 
       if (action) {
-        whereClause.action = action;
+        andConditions.push({ action });
+      }
+
+      if (category === 'VIEW') {
+        andConditions.push({ action: { startsWith: 'VIEW_' } });
+      } else if (category === 'AUTH') {
+        andConditions.push({
+          OR: [
+            { action: { in: ['USER_LOGIN', 'USER_LOGOUT'] } },
+            { action: { startsWith: 'AUTH_' } },
+            { action: { contains: 'PASSWORD' } },
+          ],
+        });
+      } else if (category === 'WRITE') {
+        andConditions.push({
+          NOT: {
+            OR: [
+              { action: { startsWith: 'VIEW_' } },
+              { action: { in: ['USER_LOGIN', 'USER_LOGOUT'] } },
+              { action: { startsWith: 'AUTH_' } },
+              { action: { contains: 'PASSWORD' } },
+            ],
+          },
+        });
       }
 
       if (date_from || date_to) {
-        whereClause.created_at = {};
+        const createdAtFilter: any = {};
         if (date_from) {
-          whereClause.created_at.gte = new Date(date_from);
+          createdAtFilter.gte = new Date(date_from);
         }
         if (date_to) {
           const endDate = new Date(date_to);
           endDate.setHours(23, 59, 59, 999);
-          whereClause.created_at.lte = endDate;
+          createdAtFilter.lte = endDate;
         }
+        andConditions.push({ created_at: createdAtFilter });
       }
 
       if (search) {
         const q = search;
-        const orConditions = [
-          { action: { contains: q, mode: 'insensitive' } },
-          { entity: { contains: q, mode: 'insensitive' } },
-          { metadata: { contains: q, mode: 'insensitive' } },
-          { User: { is: { full_name: { contains: q, mode: 'insensitive' } } } },
-          { User: { is: { email: { contains: q, mode: 'insensitive' } } } },
-        ];
-        whereClause.OR = Array.isArray(whereClause.OR)
-          ? [...whereClause.OR, ...orConditions]
-          : orConditions;
+        andConditions.push({
+          OR: [
+            { action: { contains: q, mode: 'insensitive' } },
+            { entity: { contains: q, mode: 'insensitive' } },
+            { metadata: { contains: q, mode: 'insensitive' } },
+            { User: { is: { full_name: { contains: q, mode: 'insensitive' } } } },
+            { User: { is: { email: { contains: q, mode: 'insensitive' } } } },
+          ],
+        });
       }
+
+      const whereClause: any = andConditions.length === 1 ? andConditions[0] : { AND: andConditions };
+
+      // Awal hari WIB (UTC+7) untuk ringkasan metrik hari ini yang cepat (menggunakan index tenant_id + created_at)
+      const now = new Date();
+      const wibOffsetMs = 7 * 60 * 60 * 1000;
+      const wibNow = new Date(now.getTime() + wibOffsetMs);
+      const startOfTodayWib = new Date(
+        Date.UTC(wibNow.getUTCFullYear(), wibNow.getUTCMonth(), wibNow.getUTCDate()) - wibOffsetMs
+      );
 
       const offset = (page - 1) * limit;
 
-      const [total, rawLogs] = await Promise.all([
+      const [total, rawLogs, todayActions] = await Promise.all([
         prisma.activityLog.count({ where: whereClause }),
         prisma.activityLog.findMany({
           where: whereClause,
@@ -77,7 +109,33 @@ export class ActivityLogController {
             },
           },
         }),
+        prisma.activityLog.findMany({
+          where: {
+            tenant_id: tenantId,
+            created_at: { gte: startOfTodayWib },
+          },
+          select: { action: true },
+        }),
       ]);
+
+      let writeTodayCount = 0;
+      let authTodayCount = 0;
+      let viewTodayCount = 0;
+      for (const row of todayActions) {
+        const act = row.action || '';
+        if (act.startsWith('VIEW_')) {
+          viewTodayCount++;
+        } else if (
+          act === 'USER_LOGIN' ||
+          act === 'USER_LOGOUT' ||
+          act.startsWith('AUTH_') ||
+          act.includes('PASSWORD')
+        ) {
+          authTodayCount++;
+        } else {
+          writeTodayCount++;
+        }
+      }
 
       // Map raw activity logs to a premium Indonesian representation
       const logs = rawLogs.map((log: any) => {
@@ -280,6 +338,7 @@ export class ActivityLogController {
           entity: log.entity,
           entity_id: log.entity_id,
           description,
+          metadata: Object.keys(meta).length > 0 ? meta : null,
           created_at: log.created_at,
           user: log.User
             ? {
@@ -296,6 +355,12 @@ export class ActivityLogController {
         message: 'Logs fetched successfully',
         data: {
           logs,
+          summary: {
+            today_count: todayActions.length,
+            write_today_count: writeTodayCount,
+            auth_today_count: authTodayCount,
+            view_today_count: viewTodayCount,
+          },
           pagination: {
             total,
             page,
