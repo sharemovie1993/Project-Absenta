@@ -1398,7 +1398,7 @@ export class DapodikService {
           tenant_id: tenantId,
           is_active: true,
           kelas_id: { not: null },
-          Position: { code: 'WALI_KELAS' },
+          Position: { code: { in: ['WALIKELAS', 'WALI_KELAS', 'WALAS'] } },
           ...(activeTp
             ? {
                 OR: [
@@ -1469,12 +1469,14 @@ export class DapodikService {
         let resolvedWalas = absKelasId ? walasByKelasId.get(absKelasId) || null : null;
         if (!resolvedWalas) {
           const candidateRombel =
-            row.absentaRaw?.SiswaAkademik?.[0]?.kelas?.nama_kelas ||
-            row.absentaRaw?.Kelas?.nama_kelas ||
-            row.absentaArchiveMatch?.last_kelas ||
-            row.rombel ||
-            row.dapodikRaw?.nama_rombel ||
-            '';
+            row.status === 'DAPODIK_ONLY'
+              ? row.dapodikRaw?.nama_rombel || row.rombel || row.absentaArchiveMatch?.last_kelas || ''
+              : row.absentaRaw?.SiswaAkademik?.[0]?.kelas?.nama_kelas ||
+                row.absentaRaw?.Kelas?.nama_kelas ||
+                row.absentaArchiveMatch?.last_kelas ||
+                row.rombel ||
+                row.dapodikRaw?.nama_rombel ||
+                '';
           if (candidateRombel) {
             const normKey = DapodikService.normalizeClassEquivalent(candidateRombel).replace(/\s+/g, '');
             resolvedWalas = walasByNormKelas.get(normKey) || null;
