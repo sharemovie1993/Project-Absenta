@@ -13,7 +13,7 @@ import {
   SlidersHorizontal, Settings2,
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Clock, Sparkles,
   Printer, Bookmark, User, ExternalLink, X, ShieldCheck, Wrench,
-  UserPlus, Edit3, LogOut, Trash2, GitCompare, FileCheck
+  UserPlus, Edit3, LogOut, Trash2, GitCompare, FileCheck, GitMerge
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -50,6 +50,7 @@ import {
 } from './DapodikRombelMappingModal';
 import { DapodikToolsModal, type DapodikToolKey } from './DapodikToolsModal';
 import { DapodikLppdUsiaModal } from './DapodikLppdUsiaModal';
+import { DapodikStudentMergeModal } from './DapodikStudentMergeModal';
 import { DapodikFieldSyncModal, type DapodikFieldSyncProgress } from './DapodikFieldSyncModal';
 const DapodikGtkSyncPanel = React.lazy(() =>
   import('./DapodikGtkSyncPanel').then((m) => ({ default: m.DapodikGtkSyncPanel }))
@@ -103,6 +104,7 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
   // Single & Bulk Import State
   const [importTargetStudents, setImportTargetStudents] = useState<ReconciledStudent[] | null>(null);
   const [importProgress, setImportProgress] = useState<DapodikImportProgress | null>(null);
+  const [mergeTargetAbsentaStudent, setMergeTargetAbsentaStudent] = useState<ReconciledStudent | null>(null);
 
   // Granular Field Sync State (Pilih Kolom Pembaruan Data dari Dapodik)
   const [isFieldSyncModalOpen, setIsFieldSyncModalOpen] = useState(false);
@@ -465,6 +467,11 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
     if (cleaned === 'TP') return 'TM';
     return cleaned;
   }, []);
+
+  const dapodikOnlyStudents = useMemo(
+    () => students.filter((s) => s.status === 'DAPODIK_ONLY'),
+    [students]
+  );
 
   // Daftar Pilihan Jurusan Unik
   const availableJurusanList = useMemo(() => {
@@ -2283,6 +2290,17 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                                           <RefreshCw className="w-3 h-3 text-indigo-600" /> Perbarui
                                         </Button>
                                       )}
+                                      {s.status === 'ABSENTA_ONLY' && dapodikOnlyStudents.length > 0 && (
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          onClick={() => setMergeTargetAbsentaStudent(s)}
+                                          className="h-6.5 px-2 text-[11px] font-semibold gap-1 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-lg"
+                                          title="Tautkan & gabungkan siswa ini dengan siswa Dapodik Saja (atasi salah ketik NISN/NIK tanpa duplikat)"
+                                        >
+                                          <GitMerge className="w-3 h-3 text-indigo-600" /> Gabung Dapodik
+                                        </Button>
+                                      )}
                                       <Button
                                         size="sm"
                                         variant="outline"
@@ -2694,6 +2712,18 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
         isSubmitting={importProgress?.status === 'RUNNING'}
         importProgress={importProgress}
       />
+      <DapodikStudentMergeModal
+        isOpen={Boolean(mergeTargetAbsentaStudent)}
+        absentaStudent={mergeTargetAbsentaStudent}
+        dapodikOnlyStudents={dapodikOnlyStudents}
+        onClose={() => setMergeTargetAbsentaStudent(null)}
+        onMerged={() => {
+          queryClient.invalidateQueries({ queryKey: ['dapodik-student-comparison'] });
+          queryClient.invalidateQueries({ queryKey: ['siswa'] });
+          refetchComparison();
+        }}
+      />
+
       {/* ─── MODAL 8: PUSAT TOOLS & UTILITAS DAPODIK ─── */}
       <DapodikToolsModal
         isOpen={isToolsModalOpen}
