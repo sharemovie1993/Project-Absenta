@@ -329,72 +329,82 @@ export async function generateSessionsForTenantDirect(
     }
 
     // 4. Cari dan generate sesi dari JadwalKegiatan untuk hari ini
-    const activeKegiatans = await prisma.jadwalKegiatan.findMany({
-      where: {
-        tenant_id: tenantId,
-        tahun_pelajaran_id: activeYear.id,
-        aktif: true,
-        berlaku_mulai: { lte: today },
-        OR: [
-          { berlaku_sampai: null },
-          { berlaku_sampai: { gte: today } }
-        ],
-        hari: { has: hariEnum }
-      }
-    });
-
-    for (const kegiatan of activeKegiatans) {
-      let targetKelasIds: string[] = [];
-      if (kegiatan.target_semua_kelas) {
-        const allKelas = await prisma.kelas.findMany({
-          where: { tenant_id: tenantId, is_active: true },
-          select: { id: true }
-        });
-        targetKelasIds = allKelas.map(k => k.id);
-      } else {
-        targetKelasIds = kegiatan.target_kelas_ids;
-      }
-
-      const startMulai = new Date(new Date(`${dateStr}T${kegiatan.waktu_mulai}:00.000Z`).getTime() - (offset * 60 * 60 * 1000));
-      const startSelesai = kegiatan.waktu_selesai 
-        ? new Date(new Date(`${dateStr}T${kegiatan.waktu_selesai}:00.000Z`).getTime() - (offset * 60 * 60 * 1000))
-        : new Date(startMulai.getTime() + 60 * 60 * 1000);
-
-      const tanggalTgl = new Date(new Date(`${dateStr}T00:00:00.000Z`).getTime() - (offset * 60 * 60 * 1000));
-
-      for (const kelasId of targetKelasIds) {
-        const classEvent = classEventsMap.get(kelasId);
-        if (classEvent && classEvent.mode_kejadian === 'LIBUR') {
-          continue;
-        }
-
-        const existing = await prisma.sesiAbsensi.findFirst({
+    // 🛡️ SSOT: Selaras dengan KBM — hanya berjalan di hari operasional tenant & skip kelas PKL / kelas libur darurat
+    if (tenant.hari_sekolah.includes(hariEnum)) {
+      const { resolveExcludedPklNonKbmKelas } = await import('@/modules/attendance/helpers/kbm-operational-period.helper');
+      const [activeKegiatans, pklExcluded] = await Promise.all([
+        prisma.jadwalKegiatan.findMany({
           where: {
             tenant_id: tenantId,
-            kelas_id: kelasId,
-            waktu_mulai: startMulai,
-            tanggal: tanggalTgl,
-            jadwal_kegiatan_id: kegiatan.id
+            tahun_pelajaran_id: activeYear.id,
+            aktif: true,
+            berlaku_mulai: { lte: today },
+            OR: [
+              { berlaku_sampai: null },
+              { berlaku_sampai: { gte: today } }
+            ],
+            hari: { has: hariEnum }
           }
-        });
+        }),
+        resolveExcludedPklNonKbmKelas(tenantId, dateStr),
+      ]);
 
-        if (!existing) {
-          await prisma.sesiAbsensi.create({
-            data: {
+      for (const kegiatan of activeKegiatans) {
+        let targetKelasIds: string[] = [];
+        if (kegiatan.target_semua_kelas) {
+          const allKelas = await prisma.kelas.findMany({
+            where: { tenant_id: tenantId, is_active: true },
+            select: { id: true }
+          });
+          targetKelasIds = allKelas.map(k => k.id);
+        } else {
+          targetKelasIds = kegiatan.target_kelas_ids;
+        }
+
+        const startMulai = new Date(new Date(`${dateStr}T${kegiatan.waktu_mulai}:00.000Z`).getTime() - (offset * 60 * 60 * 1000));
+        const startSelesai = kegiatan.waktu_selesai 
+          ? new Date(new Date(`${dateStr}T${kegiatan.waktu_selesai}:00.000Z`).getTime() - (offset * 60 * 60 * 1000))
+          : new Date(startMulai.getTime() + 60 * 60 * 1000);
+
+        const tanggalTgl = new Date(new Date(`${dateStr}T00:00:00.000Z`).getTime() - (offset * 60 * 60 * 1000));
+
+        for (const kelasId of targetKelasIds) {
+          const classEvent = classEventsMap.get(kelasId);
+          if (classEvent && classEvent.mode_kejadian === 'LIBUR') {
+            continue;
+          }
+          if (pklExcluded.pklOnlyKelasIds.has(String(kelasId))) {
+            continue;
+          }
+
+          const existing = await prisma.sesiAbsensi.findFirst({
+            where: {
               tenant_id: tenantId,
               kelas_id: kelasId,
-              semester_id: activeSemester.id,
-              tahun_pelajaran_id: activeYear.id,
-              tanggal: tanggalTgl,
               waktu_mulai: startMulai,
-              waktu_selesai: startSelesai,
-              jenis_kegiatan: kegiatan.nama,
-              sumber_sesi: 'TEMPLATE',
-              jadwal_kegiatan_id: kegiatan.id,
-              status: 'MENDATANG'
+              tanggal: tanggalTgl,
+              jadwal_kegiatan_id: kegiatan.id
             }
           });
-          createdCount++;
+
+          if (!existing) {
+            await prisma.sesiAbsensi.create({
+              data: {
+                tenant_id: tenantId,
+                kelas_id: kelasId,
+                semester_id: activeSemester.id,
+                tahun_pelajaran_id: activeYear.id,
+                tanggal: tanggalTgl,
+                waktu_mulai: startMulai,
+                waktu_selesai: startSelesai,
+                jenis_kegiatan: kegiatan.nama,
+                sumber_sesi: 'TEMPLATE',
+                jadwal_kegiatan_id: kegiatan.id,
+                status: 'MENDATANG'
+              }
+            });
+            createdCount++;
+          }
         }
       }
     }

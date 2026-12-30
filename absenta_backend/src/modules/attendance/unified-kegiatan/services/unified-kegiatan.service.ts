@@ -14,6 +14,7 @@ import {
   getEffectivePolicyForJadwalKegiatan,
   formatOrgDutyLabel,
 } from './kegiatan-wajib-config.helper';
+import { evaluateSchoolDayForDateStr } from '@/utils/school-day.utils';
 
 export interface UnifiedTapPayload {
   guru_id: string;
@@ -261,8 +262,13 @@ export class UnifiedKegiatanService {
    * 1. Guard Status: Cek ketersediaan Jadwal Kegiatan aktif sesuai jenisnya (default: KETARUNAAN 5 Siklus)
    */
   async getGuardStatus(tenantId: string, jenisKegiatan: string = 'KETARUNAAN') {
-    const todayHari = this.getHariEnum();
-    const resolved = await this.resolveSiklusJadwal(tenantId, jenisKegiatan, todayHari);
+    const tenantTz = await getTenantTimezone(tenantId);
+    const todayStr = this.getTodayDateStr(tenantTz);
+    const todayHari = this.getHariEnum(todayStr, tenantTz);
+    const [resolved, schoolDayEval] = await Promise.all([
+      this.resolveSiklusJadwal(tenantId, jenisKegiatan, todayHari),
+      evaluateSchoolDayForDateStr(tenantId, todayStr, tenantTz),
+    ]);
     const {
       jadwal,
       allActiveSchedules,
@@ -274,6 +280,9 @@ export class UnifiedKegiatanService {
       siklusPilarLabel,
       currentTimeStr,
     } = resolved;
+
+    const effectiveScheduledToday = schoolDayEval.isWorkingDay && isScheduledOnTargetDay;
+    const effectiveTodaySchedules = schoolDayEval.isWorkingDay ? (todaySchedules || []) : [];
 
     if (!jadwal) {
       return {
@@ -319,7 +328,7 @@ export class UnifiedKegiatanService {
         target_semua_kelas: Boolean(s.target_semua_kelas),
         target_kelas_ids: Array.isArray(s.target_kelas_ids) ? s.target_kelas_ids : [],
       })),
-      today_schedules: (todaySchedules || []).map((s) => ({
+      today_schedules: effectiveTodaySchedules.map((s) => ({
         id: s.id,
         nama: s.nama,
         siklus: this.classifySiklusType(s.nama || s.jenis_kegiatan),
@@ -329,8 +338,10 @@ export class UnifiedKegiatanService {
         target_kelas_ids: Array.isArray(s.target_kelas_ids) ? s.target_kelas_ids : [],
       })),
       today_hari: todayHari,
-      is_today_scheduled_day: isScheduledOnTargetDay,
-      is_within_time_window: isWithinTimeWindow,
+      is_today_scheduled_day: effectiveScheduledToday,
+      is_holiday: !schoolDayEval.isWorkingDay,
+      holiday_reason: schoolDayEval.reason || null,
+      is_within_time_window: schoolDayEval.isWorkingDay && isWithinTimeWindow,
       current_time: currentTimeStr,
     };
   }

@@ -13,6 +13,8 @@ import {
   resolveJadwalKegiatanPolicy,
   formatOrgDutyLabel,
 } from '../../../unified-kegiatan/services/kegiatan-wajib-config.helper';
+import { evaluateSchoolDayForDateStr } from '@/utils/school-day.utils';
+import { resolveExcludedPklNonKbmKelas } from '@/modules/attendance/helpers/kbm-operational-period.helper';
 
 const HARI_BY_WEEKDAY = ['MINGGU', 'SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU'] as const;
 
@@ -264,8 +266,15 @@ export class SesiQueryService {
     const skip = (Number(page) - 1) * take;
 
     // 0. Auto-ensure SesiAbsensi records exist for active JadwalKegiatan on the requested date
+    // 🛡️ SSOT: Selaras dengan KBM — tunduk pada Kalender Akademik (LIBUR*), Kejadian Khusus (LIBUR global/kelas),
+    // Hari Operasional Tenant (hari_sekolah), dan Periode PKL (kelas di industri).
+    const checkDateStr = tanggal || new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
+    const [schoolDayEval, pklExcludedEval] = await Promise.all([
+      evaluateSchoolDayForDateStr(tenantId, checkDateStr, tz),
+      resolveExcludedPklNonKbmKelas(tenantId, checkDateStr),
+    ]);
+
     try {
-      const checkDateStr = tanggal || new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
       const checkDateLocalStart = new Date(`${checkDateStr}T00:00:00.000${tzOffset}`);
       const checkDateLocalEnd = new Date(`${checkDateStr}T23:59:59.999${tzOffset}`);
       const checkDateUtcStart = new Date(`${checkDateStr}T00:00:00.000Z`);
@@ -273,7 +282,7 @@ export class SesiQueryService {
       const checkHariName = resolveHariFromDateStr(checkDateStr);
       const validHariEnums = ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU', 'MINGGU'];
 
-      if (validHariEnums.includes(checkHariName)) {
+      if (schoolDayEval.isWorkingDay && validHariEnums.includes(checkHariName)) {
         const activeKegiatans = await prisma.jadwalKegiatan.findMany({
           where: {
             tenant_id: tenantId,
@@ -366,6 +375,10 @@ export class SesiQueryService {
               const normKegiatan = String(kegiatan.nama || '').trim().toLowerCase();
 
               for (const kId of targetKelasIds) {
+                // Skip kelas yang sedang diliburkan (Kejadian Khusus) atau sedang PKL di industri
+                if (schoolDayEval.classLiburIds.has(String(kId)) || pklExcludedEval.pklOnlyKelasIds.has(String(kId))) {
+                  continue;
+                }
                 const existingMatch =
                   existingMap.get(`${kegiatan.id}_${kId}`) ||
                   (normKegiatan ? existingMap.get(`named_${normKegiatan}_${kId}`) : undefined);
@@ -943,7 +956,8 @@ export class SesiQueryService {
 
     // 🛡️ Push physical activity sessions AND real started/finished sessions that did not match schedule slots.
     // Unmatched out-of-bounds KBM sessions remain blocked when include_scheduled = true only if never started.
-    // Jika kelas/mapel sedang ditangguhkan PKL / KBM Blok, sesi KBM kosong (tanpa kehadiran guru riil) juga dilewati agar tidak memicu ALPA palsu.
+    // Jika hari libur resmi / libur darurat / di luar hari sekolah / kelas sedang PKL, sesi kosong (tanpa kehadiran riil)
+    // baik KBM maupun Kegiatan & Pembiasaan dilewati agar tidak memicu TERLEWAT / GURU ALPA palsu.
     physicalSessions.forEach((ps: any) => {
       if (!matchedPhysicalIds.has(ps.id)) {
         const isActivitySession = !!ps.jadwal_kegiatan_id || (ps.jenis_kegiatan && String(ps.jenis_kegiatan).toUpperCase() !== 'KBM');
@@ -951,9 +965,23 @@ export class SesiQueryService {
           Boolean(ps.foto_kegiatan) ||
           Boolean(ps.waktu_tap) ||
           (Array.isArray(ps.AbsenGuru) && ps.AbsenGuru.some((ag: any) => Boolean(ag.waktu_tap) || String(ag.status || '').toUpperCase() === 'HADIR'));
+        const hasRealStudentEvidence =
+          (ps.summary?.total || 0) > 0 ||
+          (ps._count?.AbsenSiswa || 0) > 0;
+        const hasAnyRealEvidence = hasRealTeacherEvidence || hasRealStudentEvidence;
 
         if (!isActivitySession && !hasRealTeacherEvidence && kbmOpFilter.checkSchedule(ps).suspended) {
           return;
+        }
+
+        // Guard SSOT untuk Sesi Kegiatan & Pembiasaan (selaras dengan KBM)
+        if (isActivitySession && !hasAnyRealEvidence) {
+          if (!schoolDayEval.isWorkingDay) {
+            return;
+          }
+          if (ps.kelas_id && (schoolDayEval.classLiburIds.has(String(ps.kelas_id)) || pklExcludedEval.pklOnlyKelasIds.has(String(ps.kelas_id)))) {
+            return;
+          }
         }
 
         const isStartedOrFinished = ps.status === 'BERLANGSUNG' || ps.status === 'SELESAI' || Boolean(ps.foto_kegiatan);
@@ -976,7 +1004,7 @@ export class SesiQueryService {
       wajibGuruBeririsan: boolean;
     }> = [];
 
-    if (schedTargetGuruId) {
+    if (schedTargetGuruId && schoolDayEval.isWorkingDay) {
       try {
         const toMin = (hhmm?: string | null) => {
           if (!hhmm || !hhmm.includes(':')) return null;

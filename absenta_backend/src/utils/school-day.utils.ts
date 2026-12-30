@@ -95,3 +95,96 @@ export async function isSchoolDay(
 
   return { isWorkingDay: true };
 }
+
+export interface SchoolDayEvaluation {
+  isWorkingDay: boolean;
+  isOperationalDay: boolean;
+  isAcademicHoliday: boolean;
+  isGlobalSpecialHoliday: boolean;
+  hariEnum: Hari;
+  reason?: string;
+  classLiburIds: Set<string>;
+}
+
+/**
+ * SSOT Evaluasi Hari Kerja Sekolah berbasis string tanggal (YYYY-MM-DD).
+ * Dipakai seragam oleh KBM, Sesi Kegiatan & Pembiasaan, Cron Auto-Session, dan Terminal Unified Kegiatan
+ * agar seluruh jenis sesi tunduk pada 1 aturan yang sama:
+ * 1. Hari Operasional Tenant (tenant.hari_sekolah)
+ * 2. Kejadian Khusus LIBUR (Global & Per-Kelas di AbsensiKejadianKhusus)
+ * 3. Kalender Akademik (LIBUR* di KalenderAkademik)
+ */
+export async function evaluateSchoolDayForDateStr(
+  tenantId: string,
+  dateStr: string,
+  timezone: string = 'Asia/Jakarta'
+): Promise<SchoolDayEvaluation> {
+  const cleanDate = String(dateStr || '').slice(0, 10);
+  const [y, m, d] = cleanDate.split('-').map(Number);
+  const safeDate =
+    y && m && d ? new Date(Date.UTC(y, m - 1, d, 12, 0, 0)) : new Date();
+  const hariEnum = getHariEnum(safeDate, timezone);
+
+  const targetDateStart =
+    y && m && d ? new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0)) : new Date(safeDate.setUTCHours(0, 0, 0, 0));
+  const targetDateEnd =
+    y && m && d ? new Date(Date.UTC(y, m - 1, d, 23, 59, 59, 999)) : new Date(safeDate.setUTCHours(23, 59, 59, 999));
+
+  const [tenant, specialLiburEvents, academicHoliday] = await Promise.all([
+    prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { hari_sekolah: true },
+    }),
+    prisma.absensiKejadianKhusus.findMany({
+      where: {
+        tenant_id: tenantId,
+        tanggal: { gte: targetDateStart, lte: targetDateEnd },
+        mode_kejadian: 'LIBUR',
+      },
+      select: { kelas_id: true, keterangan: true },
+    }),
+    prisma.kalenderAkademik.findFirst({
+      where: {
+        tenant_id: tenantId,
+        tanggal_mulai: { lte: targetDateEnd },
+        tanggal_selesai: { gte: targetDateStart },
+        jenis: { startsWith: 'LIBUR' },
+      },
+      select: { judul: true },
+    }),
+  ]);
+
+  const operationalDays =
+    tenant?.hari_sekolah && tenant.hari_sekolah.length > 0
+      ? tenant.hari_sekolah
+      : [Hari.SENIN, Hari.SELASA, Hari.RABU, Hari.KAMIS, Hari.JUMAT];
+
+  const isOperationalDay = operationalDays.includes(hariEnum);
+  const globalSpecial = specialLiburEvents.find((e) => !e.kelas_id);
+  const isGlobalSpecialHoliday = Boolean(globalSpecial);
+  const isAcademicHoliday = Boolean(academicHoliday);
+
+  const classLiburIds = new Set<string>();
+  for (const ev of specialLiburEvents) {
+    if (ev.kelas_id) classLiburIds.add(String(ev.kelas_id));
+  }
+
+  let reason: string | undefined;
+  if (isGlobalSpecialHoliday) {
+    reason = `Sekolah diliburkan secara global (${globalSpecial?.keterangan || 'Libur Darurat'})`;
+  } else if (isAcademicHoliday) {
+    reason = `Hari Libur Akademik Terjadwal (${academicHoliday?.judul || 'Libur'})`;
+  } else if (!isOperationalDay) {
+    reason = `Bukan hari operasional sekolah (${hariEnum})`;
+  }
+
+  return {
+    isWorkingDay: isOperationalDay && !isGlobalSpecialHoliday && !isAcademicHoliday,
+    isOperationalDay,
+    isAcademicHoliday,
+    isGlobalSpecialHoliday,
+    hariEnum,
+    reason,
+    classLiburIds,
+  };
+}
