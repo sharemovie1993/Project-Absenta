@@ -879,31 +879,97 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
     setIsRombelMappingModalOpen(true);
   };
 
-  // Helper 1-Klik Hubungi Wali Kelas via WhatsApp untuk koordinasi data Dapodik
+  // Helper 1-Klik Hubungi Wali Kelas via WhatsApp untuk koordinasi data Dapodik (rincian nilai Dapodik vs Absenta + CTA jelas)
   const handleWhatsAppWaliKelas = useCallback((student: ReconciledStudent) => {
     const walas = student.waliKelas;
     if (!walas) return;
 
-    let issueText = 'Perlu verifikasi keselarasan data Dapodik.';
-    if (student.status === 'DAPODIK_ONLY') {
+    const kelasLabel = walas.kelas_nama || student.rombel || student.dapodikRaw?.nama_rombel || '-';
+    const header =
+      `Assalamu'alaikum Wr. Wb.\n` +
+      `Yth. Bapak/Ibu ${walas.nama} (Wali Kelas ${kelasLabel})\n\n`;
+
+    let body = '';
+
+    if (student.status === 'MISMATCH' && student.diffs?.length > 0) {
+      const diffLines = student.diffs
+        .map((d) => {
+          const dVal =
+            d.dapodikValue !== null && d.dapodikValue !== undefined && String(d.dapodikValue).trim() !== ''
+              ? String(d.dapodikValue).trim()
+              : '(Kosong)';
+          const aVal =
+            d.absentaValue !== null && d.absentaValue !== undefined && String(d.absentaValue).trim() !== ''
+              ? String(d.absentaValue).trim()
+              : '(Kosong)';
+          return `- *${d.label}*\n  Dapodik: ${dVal}\n  Absenta: ${aVal}`;
+        })
+        .join('\n');
+
+      body =
+        `Mohon bantuan verifikasi data Dapodik untuk siswa binaan berikut:\n` +
+        `• Nama: *${student.nama}*\n` +
+        `• NISN: ${student.nisn || '-'}\n` +
+        `• Rombel: ${kelasLabel}\n\n` +
+        `Ditemukan selisih data antara Dapodik dan Absenta:\n${diffLines}\n\n` +
+        `Mohon konfirmasinya, data mana yang sesuai dengan kondisi siswa saat ini (Dapodik atau Absenta) agar segera kami selaraskan.\n` +
+        `Terima kasih atas kerja samanya.`;
+    } else if (student.status === 'DAPODIK_ONLY') {
+      const dapRombel = student.dapodikRaw?.nama_rombel || student.rombel || '-';
       if (student.absentaArchiveMatch?.match_kind === 'MUTASI_NONAKTIF') {
-        issueText = `Di Absenta berstatus ${student.absentaArchiveMatch.status}${student.absentaArchiveMatch.tanggal_keluar ? ` (${student.absentaArchiveMatch.tanggal_keluar})` : ''}, namun di Dapodik masih aktif di rombel ${student.dapodikRaw?.nama_rombel || student.rombel || '-'}. Mohon konfirmasi status siswa tersebut.`;
+        const mutasiDetail = [
+          student.absentaArchiveMatch.tanggal_keluar,
+          student.absentaArchiveMatch.alasan_keluar,
+        ]
+          .filter(Boolean)
+          .join(' • ');
+
+        body =
+          `Mohon konfirmasi status siswa berikut untuk sinkronisasi Dapodik:\n` +
+          `• Nama: *${student.nama}*\n` +
+          `• NISN: ${student.nisn || '-'}\n` +
+          `• Status di Absenta: *Sudah ${student.absentaArchiveMatch.status}*${mutasiDetail ? ` (${mutasiDetail})` : ''}\n` +
+          `• Status di Dapodik: Masih aktif di rombel *${dapRombel}*\n\n` +
+          `Mohon konfirmasi apakah siswa tersebut benar sudah pindah/keluar agar segera kami proses pengeluarannya di aplikasi Dapodik (atau diaktifkan kembali jika masih bersekolah).\n` +
+          `Terima kasih atas kerja samanya.`;
       } else {
-        issueText = `Terdaftar aktif di Dapodik (${student.dapodikRaw?.nama_rombel || student.rombel || '-'}), namun belum aktif di Absenta periode berjalan. Mohon konfirmasi apakah siswa masih aktif di kelas.`;
+        body =
+          `Mohon konfirmasi status siswa berikut untuk sinkronisasi Dapodik:\n` +
+          `• Nama: *${student.nama}*\n` +
+          `• NISN: ${student.nisn || '-'}\n` +
+          `• Status di Dapodik: Aktif di rombel *${dapRombel}*\n` +
+          `• Status di Absenta: ${
+            student.absentaArchiveMatch?.match_kind === 'MASTER_UNREGISTERED'
+              ? 'Ada di master biodata, belum terdaftar di periode aktif'
+              : 'Belum terdaftar di Absenta'
+          }\n\n` +
+          `Mohon konfirmasi apakah siswa tersebut aktif bersekolah di kelas saat ini agar segera kami daftarkan ke Absenta (atau dikeluarkan di Dapodik jika sudah tidak aktif).\n` +
+          `Terima kasih atas kerja samanya.`;
       }
     } else if (student.status === 'ABSENTA_ONLY') {
-      issueText = `Terdaftar aktif di Absenta (${student.rombel || '-'}), namun tidak ditemukan di Dapodik. Mohon konfirmasi status & berkas NISN/NIK siswa.`;
-    } else if (student.status === 'MISMATCH' && student.diffs?.length > 0) {
-      issueText = `Terdapat selisih data Dapodik vs Absenta pada: ${student.diffs.map((d) => d.label).join(', ')}.`;
+      body =
+        `Mohon konfirmasi status siswa berikut untuk sinkronisasi Dapodik:\n` +
+        `• Nama: *${student.nama}*\n` +
+        `• NISN: ${student.nisn || '-'}\n` +
+        `• Rombel di Absenta: ${student.rombel || kelasLabel} (Status: Aktif)\n` +
+        `• Status di Dapodik: Tidak ditemukan / belum terdaftar\n\n` +
+        `Mohon konfirmasi apakah siswa masih aktif bersekolah di kelas (jika masih aktif mohon bantu cek berkas KK/Ijazah & NISN, atau konfirmasi jika sudah pindah/keluar agar kami mutasikan di Absenta).\n` +
+        `Terima kasih atas kerja samanya.`;
+    } else {
+      const missingInfo =
+        student.biodataCompleteness && !student.biodataCompleteness.isComplete
+          ? `\n• Biodata belum lengkap (di Absenta & Dapodik): ${student.biodataCompleteness.missingFields.join(', ')}`
+          : '';
+      body =
+        `Mohon bantuan verifikasi kelengkapan data siswa binaan berikut:\n` +
+        `• Nama: *${student.nama}*\n` +
+        `• NISN: ${student.nisn || '-'}\n` +
+        `• Rombel: ${kelasLabel}${missingInfo}\n\n` +
+        `Mohon bantuannya untuk melengkapi data tersebut bersama siswa/orang tua agar siap untuk Dapodik & Sampul Rapor.\n` +
+        `Terima kasih atas kerja samanya.`;
     }
 
-    const msg =
-      `Assalamu'alaikum Bapak/Ibu ${walas.nama} (Wali Kelas ${walas.kelas_nama || student.rombel || '-'}).\n\n` +
-      `Mohon bantuannya untuk verifikasi data Dapodik siswa berikut:\n` +
-      `• Nama: *${student.nama}*\n` +
-      `• NISN: ${student.nisn || '-'}\n` +
-      `• Keterangan: ${issueText}\n\n` +
-      `Terima kasih atas kerja samanya.`;
+    const msg = `${header}${body}`;
 
     const rawPhone = (walas.no_hp || '').replace(/\D/g, '');
     if (!rawPhone) {
