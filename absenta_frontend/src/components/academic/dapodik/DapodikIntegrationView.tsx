@@ -13,7 +13,7 @@ import {
   SlidersHorizontal, Settings2,
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Clock, Sparkles,
   Printer, Bookmark, User, ExternalLink, X, ShieldCheck, Wrench,
-  UserPlus, Edit3, LogOut, Trash2, GitCompare, FileCheck, GitMerge, MessageCircle
+  UserPlus, Edit3, LogOut, Trash2, GitCompare, FileCheck, GitMerge, MessageCircle, StickyNote
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils';
 import { Button, Input, Badge, Loader, Modal, ModalFooter, Label, Textarea, DebouncedSearchInput } from '@/components/ui';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { SiswaDetailModal } from '@/components/academic/siswa/SiswaDetailModal';
-import { bulkUpdateStatus } from '@/api/academic/siswa.api';
+import { bulkUpdateStatus, updateSiswa } from '@/api/academic/siswa.api';
 import { FieldDocumentTrigger } from '@/components/documents/FieldDocumentTrigger';
 import {
   getDapodikServerInfo,
@@ -105,6 +105,11 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
   const [importTargetStudents, setImportTargetStudents] = useState<ReconciledStudent[] | null>(null);
   const [importProgress, setImportProgress] = useState<DapodikImportProgress | null>(null);
   const [mergeTargetAbsentaStudent, setMergeTargetAbsentaStudent] = useState<ReconciledStudent | null>(null);
+
+  // Catatan Revisi Operator Dapodik (tersimpan ke Siswa.catatan)
+  const [opsNoteStudent, setOpsNoteStudent] = useState<ReconciledStudent | null>(null);
+  const [opsNoteText, setOpsNoteText] = useState<string>('');
+  const [isSavingOpsNote, setIsSavingOpsNote] = useState<boolean>(false);
 
   // Granular Field Sync State (Pilih Kolom Pembaruan Data dari Dapodik)
   const [isFieldSyncModalOpen, setIsFieldSyncModalOpen] = useState(false);
@@ -987,6 +992,39 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
       : `62${rawPhone}`;
     window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
   }, []);
+
+  const handleOpenOpsNote = useCallback((student: ReconciledStudent) => {
+    setOpsNoteStudent(student);
+    setOpsNoteText(String(student.absentaRaw?.catatan || '').trim());
+  }, []);
+
+  const handleSaveOpsNote = async (clearNote = false) => {
+    if (!opsNoteStudent) return;
+    const targetId = opsNoteStudent.absentaRaw?.id || opsNoteStudent.absentaArchiveMatch?.id || opsNoteStudent.id;
+    if (!targetId) {
+      toast.error('ID siswa Absenta tidak ditemukan.');
+      return;
+    }
+    const nextCatatan = clearNote ? '' : opsNoteText.trim();
+    try {
+      setIsSavingOpsNote(true);
+      await updateSiswa(targetId, { catatan: nextCatatan } as any);
+      toast.success(
+        clearNote
+          ? `Catatan Operator untuk ${opsNoteStudent.nama} berhasil dihapus.`
+          : `Catatan revisi Operator untuk ${opsNoteStudent.nama} berhasil disimpan.`
+      );
+      setOpsNoteStudent(null);
+      setOpsNoteText('');
+      queryClient.invalidateQueries({ queryKey: ['dapodik-student-comparison'] });
+      queryClient.invalidateQueries({ queryKey: ['siswa'] });
+      refetchComparison();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.message || 'Gagal menyimpan catatan untuk Operator.');
+    } finally {
+      setIsSavingOpsNote(false);
+    }
+  };
 
   // Handlers Mutasi & Keluar Siswa (Tunggal & Massal)
   const handleOpenSingleMutasi = (student: ReconciledStudent) => {
@@ -2268,6 +2306,17 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                                           )}
                                         </div>
                                       )}
+                                      {s.absentaRaw?.catatan && String(s.absentaRaw.catatan).trim() !== '' && (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleOpenOpsNote(s)}
+                                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60 text-[10px] font-semibold max-w-[250px] text-left cursor-pointer"
+                                          title={`Catatan Ops: ${s.absentaRaw.catatan} (klik untuk ubah)`}
+                                        >
+                                          <StickyNote className="w-3 h-3 shrink-0 text-amber-600" />
+                                          <span className="truncate">Catatan Ops: {String(s.absentaRaw.catatan).trim()}</span>
+                                        </button>
+                                      )}
                                     </div>
                                   );
                                 })() : s.absentaArchiveMatch ? (
@@ -2434,6 +2483,22 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                                           title="Tautkan & gabungkan siswa ini dengan siswa Dapodik Saja (atasi salah ketik NISN/NIK tanpa duplikat)"
                                         >
                                           <GitMerge className="w-3 h-3 text-indigo-600" /> Gabung Dapodik
+                                        </Button>
+                                      )}
+                                      {s.status !== 'MATCH' && Boolean(s.absentaRaw) && (
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          onClick={() => handleOpenOpsNote(s)}
+                                          className={cn(
+                                            'h-6.5 px-2 text-[11px] font-semibold gap-1 rounded-lg',
+                                            s.absentaRaw?.catatan
+                                              ? 'border-amber-300 bg-amber-50/80 text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+                                              : 'border-slate-200 text-slate-700 hover:border-amber-300 hover:text-amber-700 dark:border-slate-700 dark:text-slate-300'
+                                          )}
+                                          title="Tulis catatan revisi untuk Operator Dapodik (mis. data Absenta sudah aktual)"
+                                        >
+                                          <StickyNote className="w-3 h-3 text-amber-600" /> Catatan Ops
                                         </Button>
                                       )}
                                       <Button
@@ -2930,6 +2995,110 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
           refetchComparison();
         }}
       />
+
+      {/* ─── MODAL CATATAN REVISI OPERATOR DAPODIK ─── */}
+      {opsNoteStudent && (() => {
+        const absKelas =
+          opsNoteStudent.absentaRaw?.SiswaAkademik?.[0]?.kelas?.nama_kelas ||
+          opsNoteStudent.absentaRaw?.Kelas?.nama_kelas ||
+          opsNoteStudent.rombel ||
+          '-';
+        const dapRombel = opsNoteStudent.dapodikRaw?.nama_rombel || '-';
+        const walasNama = opsNoteStudent.waliKelas?.nama;
+        const presets = [
+          `Aktual di ${absKelas}${walasNama ? ` (konfirmasi Walas ${walasNama})` : ''} — mohon Ops pindahkan di Dapodik dari ${dapRombel} ke ${absKelas}.`,
+          `Data Absenta sudah sesuai berkas resmi (KK/Ijazah) — mohon Operator revisi di aplikasi Dapodik.`,
+          `Sudah dikonfirmasi Wali Kelas, mohon tindak lanjut perbaikan di Dapodik.`,
+        ];
+        return (
+          <Modal
+            isOpen={Boolean(opsNoteStudent)}
+            onClose={() => !isSavingOpsNote && setOpsNoteStudent(null)}
+            size="lg"
+            title={`Catatan Revisi Operator: ${opsNoteStudent.nama}`}
+          >
+            <div className="space-y-3.5 text-xs">
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-bold text-slate-900 dark:text-white">{opsNoteStudent.nama}</div>
+                  <div className="text-[11px] text-slate-500">
+                    Dapodik: <strong>{dapRombel}</strong> • Absenta: <strong>{absKelas}</strong>
+                  </div>
+                </div>
+                {renderStatusBadge(opsNoteStudent.status)}
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+                  Template Cepat:
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {presets.map((tpl) => (
+                    <button
+                      key={tpl}
+                      type="button"
+                      onClick={() => setOpsNoteText(tpl)}
+                      className="text-[11px] px-2.5 py-1 rounded-lg bg-amber-50/70 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 text-amber-900 dark:text-amber-200 border border-amber-200/80 dark:border-amber-800/60 text-left transition-colors cursor-pointer"
+                    >
+                      + {tpl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-xs font-bold">Catatan untuk Operator Dapodik</Label>
+                <Textarea
+                  rows={3}
+                  value={opsNoteText}
+                  onChange={(e) => setOpsNoteText(e.target.value)}
+                  placeholder="Contoh: Aktual di X AKL 1 (konfirmasi Bu Tati) — mohon Ops pindahkan di Dapodik dari X AKL3 ke X AKL1"
+                  className="text-xs"
+                />
+              </div>
+
+              <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
+                <div>
+                  {Boolean(opsNoteStudent.absentaRaw?.catatan) && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isSavingOpsNote}
+                      onClick={() => handleSaveOpsNote(true)}
+                      className="text-rose-600 border-rose-200 hover:bg-rose-50 text-xs"
+                    >
+                      Hapus Catatan
+                    </Button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isSavingOpsNote}
+                    onClick={() => setOpsNoteStudent(null)}
+                  >
+                    Batal
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    disabled={isSavingOpsNote || !opsNoteText.trim()}
+                    onClick={() => handleSaveOpsNote(false)}
+                    className="gap-1.5"
+                  >
+                    <StickyNote className="w-3.5 h-3.5" />
+                    <span>{isSavingOpsNote ? 'Menyimpan...' : 'Simpan Catatan Ops'}</span>
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
 
       {/* ─── MODAL 8: PUSAT TOOLS & UTILITAS DAPODIK ─── */}
       <DapodikToolsModal
