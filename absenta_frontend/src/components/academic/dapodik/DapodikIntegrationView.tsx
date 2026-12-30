@@ -2755,25 +2755,43 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {comparisonRows.map((row) => {
-                      const isDiff = row.fieldKey ? diffFieldSet.has(row.fieldKey) : false;
+                      const dStr = row.dapodik !== null && row.dapodik !== undefined ? String(row.dapodik).trim() : '';
+                      const aStr = row.absenta !== null && row.absenta !== undefined ? String(row.absenta).trim() : '';
+                      const isInfoOnly = row.label === 'Registrasi / Semester Dapodik';
+                      const isDiff =
+                        !isInfoOnly &&
+                        ((row.fieldKey ? diffFieldSet.has(row.fieldKey) : false) ||
+                          (Boolean(dStr) && Boolean(aStr) && !row.fieldKey && dStr.toUpperCase() !== aStr.toUpperCase()));
+                      const isMatched = !isInfoOnly && !isDiff && Boolean(dStr) && Boolean(aStr);
+
+                      const rowBgClass = isDiff
+                        ? 'bg-amber-50/80 dark:bg-amber-950/30 border-l-2 border-l-amber-500'
+                        : isMatched
+                        ? 'bg-emerald-50/45 dark:bg-emerald-950/20 border-l-2 border-l-emerald-500'
+                        : 'border-l-2 border-l-slate-200 dark:border-l-slate-700 hover:bg-slate-50/60 dark:hover:bg-slate-800/30';
+
                       return (
-                        <tr
-                          key={row.label}
-                          className={isDiff ? 'bg-amber-50/70 dark:bg-amber-950/25' : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/30'}
-                        >
-                          <td className="py-2 px-3 font-semibold text-slate-600 dark:text-slate-400">
-                            {row.label}
-                            {isDiff && (
-                              <span className="ml-1.5 text-[9px] font-bold px-1 py-0.2 rounded bg-amber-200/80 text-amber-900">
-                                Beda
-                              </span>
-                            )}
+                        <tr key={row.label} className={rowBgClass}>
+                          <td className="py-2 px-3 font-semibold text-slate-700 dark:text-slate-300">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span>{row.label}</span>
+                              {isDiff && (
+                                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-amber-200/90 dark:bg-amber-900/70 text-amber-900 dark:text-amber-200">
+                                  Beda
+                                </span>
+                              )}
+                              {isMatched && (
+                                <span className="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-100/90 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300">
+                                  <Check className="w-2.5 h-2.5" /> Selaras
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="py-2 px-3 text-slate-800 dark:text-slate-200 break-words">
-                            {row.dapodik ? String(row.dapodik) : <span className="text-slate-400 italic">(Kosong)</span>}
+                            {dStr ? dStr : <span className="text-slate-400 italic">(Kosong)</span>}
                           </td>
                           <td className="py-2 px-3 text-slate-800 dark:text-slate-200 break-words">
-                            {row.absenta ? String(row.absenta) : <span className="text-slate-400 italic">(Kosong)</span>}
+                            {aStr ? aStr : <span className="text-slate-400 italic">(Kosong)</span>}
                           </td>
                         </tr>
                       );
