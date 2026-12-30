@@ -440,6 +440,82 @@ async normalizeWaPhones(request: any, reply: any) {
         orderBy: [{ nama_siswa: 'asc' }],
       });
 
+      const studentIds = students.map((s: any) => s.id);
+      const studentDocs = studentIds.length > 0
+        ? await prisma.siswaDocument.findMany({
+            where: {
+              tenant_id: tenantId,
+              siswa_id: { in: studentIds },
+            },
+            select: {
+              siswa_id: true,
+              kategori: true,
+            },
+          })
+        : [];
+
+      const docsBySiswa = new Map<string, Set<string>>();
+      const totalDocsBySiswa = new Map<string, number>();
+      for (const doc of studentDocs) {
+        const sid = doc.siswa_id;
+        if (!docsBySiswa.has(sid)) docsBySiswa.set(sid, new Set<string>());
+        docsBySiswa.get(sid)!.add(String(doc.kategori || '').toUpperCase().trim());
+        totalDocsBySiswa.set(sid, (totalDocsBySiswa.get(sid) || 0) + 1);
+      }
+
+      const REQUIRED_DOCS: Array<{ code: string; label: string }> = [
+        { code: 'KK', label: 'Kartu Keluarga (KK)' },
+        { code: 'AKTA', label: 'Akta Kelahiran' },
+        { code: 'IJAZAH_SMP', label: 'Ijazah SMP' },
+        { code: 'FOTO', label: 'Foto Formal' },
+      ];
+
+      const docMissingCounter = new Map<string, number>();
+      const evaluatedDocStudents = students.map((s: any) => {
+        const uploadedSet = new Set<string>(docsBySiswa.get(s.id) || []);
+        // Jika foto profil siswa sudah terisi di master Siswa, anggap berkas FOTO terpenuhi
+        if (s.foto && String(s.foto).trim().length > 0) {
+          uploadedSet.add('FOTO');
+        }
+
+        const missingDocs: string[] = [];
+        const uploadedRequiredCodes: string[] = [];
+        for (const reqDoc of REQUIRED_DOCS) {
+          if (uploadedSet.has(reqDoc.code)) {
+            uploadedRequiredCodes.push(reqDoc.code);
+          } else {
+            missingDocs.push(reqDoc.label);
+            docMissingCounter.set(reqDoc.label, (docMissingCounter.get(reqDoc.label) || 0) + 1);
+          }
+        }
+
+        const totalRequiredDocs = REQUIRED_DOCS.length;
+        const uploadedCount = uploadedRequiredCodes.length;
+        const totalDocsAny = totalDocsBySiswa.get(s.id) || 0;
+        const docPercent = Math.round((uploadedCount / totalRequiredDocs) * 100);
+
+        return {
+          id: s.id,
+          nama_siswa: s.nama_siswa,
+          nis: s.nis,
+          nisn: s.nisn || null,
+          foto: s.foto || null,
+          kelas_id: s.kelas_id,
+          kelas_nama: s.Kelas?.nama_kelas || '-',
+          no_hp: s.no_hp || null,
+          parent_phone: s.no_hp_ibu || s.no_hp_ayah || s.no_hp || null,
+          uploadedCount,
+          totalRequiredDocs,
+          totalDocsAny,
+          percent: docPercent,
+          isComplete: missingDocs.length === 0,
+          missingDocs,
+          uploadedDocCodes: Array.from(uploadedSet),
+        };
+      });
+
+      evaluatedDocStudents.sort((a, b) => a.percent - b.percent || a.nama_siswa.localeCompare(b.nama_siswa, 'id'));
+
       const fieldMissingCounter = new Map<string, number>();
       const evaluatedStudents = students.map((s: any) => {
         const res = evaluateSiswaBiodataCompleteness(s);
@@ -496,6 +572,23 @@ async normalizeWaPhones(request: any, reply: any) {
         };
       }).sort((a, b) => b.missingCount - a.missingCount);
 
+      const docCompleteCount = evaluatedDocStudents.filter((s) => s.isComplete).length;
+      const docIncompleteCount = totalSiswa - docCompleteCount;
+      const zeroDocCount = evaluatedDocStudents.filter((s) => s.totalDocsAny === 0 && !s.foto).length;
+      const docOverallPercent = totalSiswa > 0 ? Math.round((docCompleteCount / totalSiswa) * 100) : 100;
+
+      const docBreakdown = REQUIRED_DOCS.map((reqDoc) => {
+        const missingCount = docMissingCounter.get(reqDoc.label) || 0;
+        const uploadedCount = totalSiswa - missingCount;
+        return {
+          code: reqDoc.code,
+          label: reqDoc.label,
+          missingCount,
+          uploadedCount,
+          percent: totalSiswa > 0 ? Math.round((uploadedCount / totalSiswa) * 100) : 100,
+        };
+      }).sort((a, b) => b.missingCount - a.missingCount);
+
       return reply.status(200).send({
         success: true,
         data: {
@@ -507,6 +600,17 @@ async normalizeWaPhones(request: any, reply: any) {
           },
           fieldBreakdown,
           students: evaluatedStudents,
+          documentsAnalytics: {
+            summary: {
+              totalSiswa,
+              completeCount: docCompleteCount,
+              incompleteCount: docIncompleteCount,
+              zeroDocCount,
+              percent: docOverallPercent,
+            },
+            docBreakdown,
+            students: evaluatedDocStudents,
+          },
         },
       });
     } catch (error: any) {

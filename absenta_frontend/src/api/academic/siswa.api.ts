@@ -526,6 +526,25 @@ export interface SiswaBiodataStudentItem {
   missingFields: string[];
 }
 
+export interface SiswaDocumentAnalyticsStudentItem {
+  id: string;
+  nama_siswa: string;
+  nis: string;
+  nisn: string | null;
+  foto: string | null;
+  kelas_id: string | null;
+  kelas_nama: string;
+  no_hp: string | null;
+  parent_phone: string | null;
+  uploadedCount: number;
+  totalRequiredDocs: number;
+  totalDocsAny: number;
+  percent: number;
+  isComplete: boolean;
+  missingDocs: string[];
+  uploadedDocCodes: string[];
+}
+
 export interface SiswaBiodataAnalyticsResponse {
   summary: {
     totalSiswa: number;
@@ -540,6 +559,23 @@ export interface SiswaBiodataAnalyticsResponse {
     percent: number;
   }>;
   students: SiswaBiodataStudentItem[];
+  documentsAnalytics?: {
+    summary: {
+      totalSiswa: number;
+      completeCount: number;
+      incompleteCount: number;
+      zeroDocCount: number;
+      percent: number;
+    };
+    docBreakdown: Array<{
+      code: string;
+      label: string;
+      missingCount: number;
+      uploadedCount: number;
+      percent: number;
+    }>;
+    students: SiswaDocumentAnalyticsStudentItem[];
+  };
 }
 
 export const getSiswaBiodataAnalytics = async (

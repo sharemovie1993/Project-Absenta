@@ -179,6 +179,7 @@ export class DashboardActionHubService {
       this.detectKurikulumJadwalPiketTasks(tenantId, userId),
       this.detectRapatNotulenAndCloseTasks(tenantId, userId, guruId, timeZone),
       this.detectWalasEwsTasks(tenantId, userId),
+      this.detectWalasDapodikMismatchTasks(tenantId, userId),
       this.detectEskulJadwalAndPrestasiTasks(tenantId, userId),
       this.detectDivisionWebNewsTasks(tenantId, userId),
     ]);
@@ -3823,6 +3824,135 @@ export class DashboardActionHubService {
       return actions;
     } catch (err) {
       console.error('[ActionHub] Error detectWalasEwsTasks:', err);
+      return [];
+    }
+  }
+
+  // --- DETECTOR WALAS: Cek Keselarasan Data Siswa dengan Dapodik (dari Staging Snapshot) ---
+  private async detectWalasDapodikMismatchTasks(
+    tenantId: string,
+    userId: string
+  ): Promise<UnifiedActionItem[]> {
+    try {
+      const { DapodikService } = await import('@/modules/dapodik/services/dapodik.service');
+
+      // Hanya jalankan jika tenant sudah memiliki snapshot staging Dapodik (zero live network hit)
+      const stagingMeta = await DapodikService.getStagingMeta(tenantId).catch(() => null);
+      if (!stagingMeta?.exists) return [];
+
+      const activeTp = await prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true },
+      });
+
+      const walasAssignments = await prisma.organizationalAssignment.findMany({
+        where: {
+          tenant_id: tenantId,
+          user_id: userId,
+          is_active: true,
+          kelas_id: { not: null },
+          Position: {
+            OR: [
+              { code: STRUKTUR_CODES.WALIKELAS },
+              { code: 'WALIKELAS' },
+              { code: 'WALI_KELAS' },
+              { code: 'WALAS' },
+              { name: { contains: 'Wali Kelas', mode: 'insensitive' } },
+            ],
+          },
+          Kelas: { is_active: true },
+          ...(activeTp?.id ? { OR: [{ tahun_pelajaran_id: activeTp.id }, { tahun_pelajaran_id: null }] } : {}),
+        },
+        select: {
+          Kelas: { select: { id: true, nama_kelas: true } },
+        },
+      });
+
+      const kelasMap = new Map<string, { id: string; nama_kelas: string }>();
+      for (const a of walasAssignments) {
+        if (a.Kelas?.id && !kelasMap.has(a.Kelas.id)) {
+          kelasMap.set(a.Kelas.id, a.Kelas);
+        }
+      }
+      if (kelasMap.size === 0) return [];
+
+      const dapodikSvc = new DapodikService();
+      const report = await dapodikSvc
+        .compareStudents(tenantId, undefined, false, 'STAGING')
+        .catch(() => null);
+      if (!report || !Array.isArray(report.students) || report.students.length === 0) return [];
+
+      const normClass = (val?: string | null) =>
+        String(val || '').replace(/\s+/g, '').trim().toLowerCase();
+
+      const actions: UnifiedActionItem[] = [];
+      for (const kelas of kelasMap.values()) {
+        const targetClassNorm = normClass(kelas.nama_kelas);
+        const classStudents = report.students.filter((st: any) => {
+          if (st.absentaData?.kelas_id === kelas.id) return true;
+          const absKelasNorm = normClass(st.absentaData?.kelas_nama);
+          const dapKelasNorm = normClass(st.dapodikData?.nama_rombel);
+          return (
+            (targetClassNorm && absKelasNorm === targetClassNorm) ||
+            (targetClassNorm && dapKelasNorm === targetClassNorm)
+          );
+        });
+
+        if (classStudents.length === 0) continue;
+
+        const unsynced = classStudents.filter((st: any) => st.status !== 'MATCH');
+        if (unsynced.length === 0) continue;
+
+        const totalInClass = classStudents.length;
+        const matchedCount = totalInClass - unsynced.length;
+        const pct = Math.round((matchedCount / totalInClass) * 100);
+
+        const mismatchCount = unsynced.filter((s: any) => s.status === 'MISMATCH').length;
+        const dapodikOnlyCount = unsynced.filter((s: any) => s.status === 'DAPODIK_ONLY').length;
+        const absentaOnlyCount = unsynced.filter((s: any) => s.status === 'ABSENTA_ONLY').length;
+
+        const detailParts: string[] = [];
+        if (mismatchCount > 0) detailParts.push(`${mismatchCount} selisih data`);
+        if (dapodikOnlyCount > 0) detailParts.push(`${dapodikOnlyCount} hanya di Dapodik`);
+        if (absentaOnlyCount > 0) detailParts.push(`${absentaOnlyCount} hanya di Absenta`);
+
+        const sampleNames = unsynced
+          .slice(0, 2)
+          .map((s: any) => s.nama || s.absentaData?.nama_siswa || s.dapodikData?.nama || '-')
+          .join(', ');
+        const extraText = unsynced.length > 2 ? ` +${unsynced.length - 2} lainnya` : '';
+
+        const isCritical = dapodikOnlyCount > 0 || absentaOnlyCount > 0 || unsynced.length >= 5;
+
+        actions.push({
+          id: `walas_dapodik_${kelas.id}`,
+          division: 'TU',
+          urgency: isCritical ? 'CRITICAL' : 'TODAY',
+          title: `Periksa ${unsynced.length} Siswa Belum Selaras Dapodik (${kelas.nama_kelas})`,
+          subtitle: `Ditemukan ${detailParts.join(', ')} (${sampleNames}${extraText}). Periksa & mutakhirkan data atau beri catatan untuk Operator Dapodik.`,
+          badgeText: `${unsynced.length} Belum Selaras`,
+          progress: {
+            current: matchedCount,
+            total: totalInClass,
+            percent: pct,
+            label: `${matchedCount}/${totalInClass} siswa selaras (${pct}%)`,
+            variant: isCritical ? 'rose' : 'amber',
+          },
+          action: {
+            label: 'Cek Dapodik ➔',
+            type: 'NAVIGATE',
+            target: '/dashboard?tab=binaan&subtab=cek-dapodik',
+          },
+          sourceModule: {
+            table: 'DapodikConfig',
+            entityId: kelas.id,
+          },
+        });
+      }
+
+      return actions;
+    } catch (err) {
+      console.error('[ActionHub] Error detectWalasDapodikMismatchTasks:', err);
       return [];
     }
   }
