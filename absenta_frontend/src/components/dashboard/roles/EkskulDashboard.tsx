@@ -17,6 +17,8 @@ import {
   BookOpen,
   Trophy,
   Newspaper,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
@@ -71,9 +73,37 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
   const { user } = useAuthStore();
   const [searchParams, setSearchParams] = useSearchParams();
   const subtabParam = searchParams.get('subtab') as EkskulTabId | null;
+  const eskulIdParam = searchParams.get('eskulId') || '';
 
   const validTabs: EkskulTabId[] = ['ringkasan', 'struktur', 'jurnal_proker', 'anggota', 'nilai', 'prestasi', 'jadwal', 'aturan_presensi', 'rekap', 'berita_web'];
   const [selectedPrestasiEskulId, setSelectedPrestasiEskulId] = useState<string | null>(null);
+  const [selectedEskulId, setSelectedEskulId] = useState<string>(eskulIdParam);
+
+  useEffect(() => {
+    if (eskulIdParam !== selectedEskulId) {
+      setSelectedEskulId(eskulIdParam);
+    }
+  }, [eskulIdParam, selectedEskulId]);
+
+  const handleSelectEskul = useCallback(
+    (nextId: string) => {
+      setSelectedEskulId(nextId);
+      setSelectedPrestasiEskulId(nextId || 'ALL');
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (nextId) {
+            next.set('eskulId', nextId);
+          } else {
+            next.delete('eskulId');
+          }
+          return next;
+        },
+        { replace: true }
+      );
+    },
+    [setSearchParams]
+  );
 
   // Mobile Filter Collapsible State
   const [showMobileFilter, setShowMobileFilter] = useState(false);
@@ -238,20 +268,96 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
     }
 
     const shouldScope = !isPrivileged && myEskulIds.size > 0;
-    const rawEskul = shouldScope ? activeEskuls.filter((e: any) => myEskulIds.has(e.id)) : activeEskuls;
+    const baseEskul = (shouldScope ? activeEskuls.filter((e: any) => myEskulIds.has(e.id)) : activeEskuls)
+      .slice()
+      .sort((a: any, b: any) => String(a.nama || '').localeCompare(String(b.nama || ''), 'id'));
+
+    const validSelectedId =
+      selectedEskulId && baseEskul.some((e: any) => e.id === selectedEskulId)
+        ? selectedEskulId
+        : '';
+
+    const rawEskul = validSelectedId
+      ? baseEskul.filter((e: any) => e.id === validSelectedId)
+      : baseEskul;
+
+    const activeEskulIdSet = new Set(rawEskul.map((e: any) => String(e.id)));
     const scopedNames = new Set(rawEskul.map((e: any) => String(e.nama || '').toLowerCase().trim()));
-    const rawAnggota = shouldScope
-      ? allAnggota.filter((a: any) => myEskulIds.has(String(a.jenis_kegiatan_id || a.eskul_id || '')))
+    const shouldFilterBySet = shouldScope || Boolean(validSelectedId);
+
+    const rawAnggota = shouldFilterBySet
+      ? allAnggota.filter((a: any) => activeEskulIdSet.has(String(a.jenis_kegiatan_id || a.eskul_id || '')))
       : allAnggota;
-    const rawPembina = shouldScope
-      ? allPembina.filter((p: any) => myEskulIds.has(String(p.jenis_kegiatan_id || p.eskul_id || '')))
+    const rawPembina = shouldFilterBySet
+      ? allPembina.filter((p: any) => activeEskulIdSet.has(String(p.jenis_kegiatan_id || p.eskul_id || '')))
       : allPembina;
-    const rawJadwal = shouldScope
+    const rawJadwal = shouldFilterBySet
       ? allJadwal.filter((j: any) => scopedNames.has(String(j.nama || '').toLowerCase().trim()))
       : allJadwal;
 
-    return { rawEskul, rawAnggota, rawPembina, rawJadwal };
-  }, [eskulListRes, anggotaRes, pembinaRes, jadwalRes, user]);
+    const activeEskulObj = validSelectedId
+      ? baseEskul.find((e: any) => e.id === validSelectedId) || null
+      : baseEskul.length === 1
+        ? baseEskul[0]
+        : null;
+
+    const activePembinaNames = Array.from(
+      new Set(
+        rawPembina
+          .map((p: any) => p.guru?.nama_guru || p.Guru?.nama_guru || p.nama_guru || p.nama_pembina || '')
+          .filter(Boolean)
+      )
+    ) as string[];
+
+    return {
+      isPrivileged,
+      availableEskulList: baseEskul,
+      validSelectedId,
+      activeEskulObj,
+      activePembinaNames,
+      rawEskul,
+      rawAnggota,
+      rawPembina,
+      rawJadwal,
+    };
+  }, [eskulListRes, anggotaRes, pembinaRes, jadwalRes, user, selectedEskulId]);
+
+  const canShowEskulSelector =
+    (normalizedData.isPrivileged && normalizedData.availableEskulList.length > 0) ||
+    (!normalizedData.isPrivileged && normalizedData.availableEskulList.length > 1);
+
+  const eskulSelectorOptions = useMemo(() => {
+    if (!canShowEskulSelector) return [];
+    const items = normalizedData.availableEskulList.map((e: any) => ({
+      id: String(e.id),
+      label: String(e.nama || 'Ekskul'),
+    }));
+    if (normalizedData.isPrivileged || normalizedData.availableEskulList.length > 1) {
+      return [
+        { id: '', label: `Semua Ekskul (${normalizedData.availableEskulList.length})` },
+        ...items,
+      ];
+    }
+    return items;
+  }, [canShowEskulSelector, normalizedData.isPrivileged, normalizedData.availableEskulList]);
+
+  const activeEskulOptionIndex = useMemo(() => {
+    if (eskulSelectorOptions.length === 0) return 0;
+    const idx = eskulSelectorOptions.findIndex((o) => o.id === normalizedData.validSelectedId);
+    return idx >= 0 ? idx : 0;
+  }, [eskulSelectorOptions, normalizedData.validSelectedId]);
+
+  const handlePrevEskul = useCallback(() => {
+    if (eskulSelectorOptions.length <= 1) return;
+    const prevIdx = (activeEskulOptionIndex - 1 + eskulSelectorOptions.length) % eskulSelectorOptions.length;
+    handleSelectEskul(eskulSelectorOptions[prevIdx].id);
+  }, [eskulSelectorOptions, activeEskulOptionIndex, handleSelectEskul]);
+
+  const handleNextEskul = useCallback(() => {
+    if (eskulSelectorOptions.length <= 1) return;
+    const nextIdx = (activeEskulOptionIndex + 1) % eskulSelectorOptions.length;
+    handleSelectEskul(eskulSelectorOptions[nextIdx].id);
+  }, [eskulSelectorOptions, activeEskulOptionIndex, handleSelectEskul]);
 
   // Compute Stats
   const stats: EkskulStats = useMemo(() => {
@@ -289,7 +395,7 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
       kegiatan_aktif: kegiatanAktif,
       jadwal_mingguan: jadwalMingguan,
     };
-  }, [eskulListRes, anggotaRes, pembinaRes, jadwalRes]);
+  }, [normalizedData]);
 
   // Navigation Items
   const navTabs: EkskulNavTabItem[] = useMemo(
@@ -356,6 +462,43 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
           }
         />
 
+        {/* Selektor Unit Ekskul Mobile (Tampil untuk Admin/Kesiswaan atau Pembina >=2 Ekskul) */}
+        {canShowEskulSelector && eskulSelectorOptions.length > 1 && (
+          <div className="lg:hidden p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-rose-200/80 dark:border-rose-900/50 shadow-xs flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handlePrevEskul}
+              aria-label="Ekskul sebelumnya"
+              className="w-8 h-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <select
+              value={normalizedData.validSelectedId}
+              onChange={(e) => handleSelectEskul(e.target.value)}
+              aria-label="Pilih Unit Ekstrakurikuler"
+              className="flex-1 min-w-0 h-8 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500/30"
+            >
+              {eskulSelectorOptions.map((opt) => (
+                <option key={opt.id || 'all'} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 px-1 shrink-0">
+              {activeEskulOptionIndex + 1}/{eskulSelectorOptions.length}
+            </span>
+            <button
+              type="button"
+              onClick={handleNextEskul}
+              aria-label="Ekskul berikutnya"
+              className="w-8 h-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 cursor-pointer"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {/* Standalone Collapsible Mobile Filter Toolbar (Terpisah secara mandiri) */}
         {showMobileFilter && (
           <div className="lg:hidden p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs animate-in fade-in slide-in-from-top-2 duration-200">
@@ -396,8 +539,8 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
                   <span className="text-[10px] font-bold uppercase tracking-wider text-rose-100/90 block leading-tight drop-shadow-2xs">
                     Minat &amp; Bakat
                   </span>
-                  <h2 className="text-[13px] font-black text-white tracking-wide leading-tight uppercase drop-shadow-2xs">
-                    Ekskul
+                  <h2 className="text-[13px] font-black text-white tracking-wide leading-tight uppercase drop-shadow-2xs truncate" title={normalizedData.activeEskulObj?.nama || 'Ekskul'}>
+                    {normalizedData.activeEskulObj?.nama || 'Ekskul'}
                   </h2>
                 </div>
               </div>
@@ -409,6 +552,66 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
                   {tpTahun ? `TP ${tpTahun}` : 'Aktif'}
                 </span>
               </div>
+
+              {/* Info Pembina saat 1 Ekskul spesifik aktif */}
+              {normalizedData.activeEskulObj && normalizedData.activePembinaNames.length > 0 && (
+                <div className="pt-2 border-t border-white/20 space-y-1 relative z-10">
+                  <span className="text-[9.5px] font-bold uppercase tracking-wider text-rose-100/80 flex items-center gap-1">
+                    <UserCheck className="w-3 h-3" />
+                    Pembina ({normalizedData.activePembinaNames.length})
+                  </span>
+                  <div className="text-[11px] font-semibold text-white/95 leading-snug truncate" title={normalizedData.activePembinaNames.join(', ')}>
+                    {normalizedData.activePembinaNames.slice(0, 2).join(', ')}
+                    {normalizedData.activePembinaNames.length > 2 ? ` +${normalizedData.activePembinaNames.length - 2}` : ''}
+                  </div>
+                </div>
+              )}
+
+              {/* Selektor Unit Ekskul & Navigasi Maju-Mundur (Khusus Admin/Kesiswaan atau Pembina >=2 Ekskul) */}
+              {canShowEskulSelector && eskulSelectorOptions.length > 1 && (
+                <div className="pt-2.5 border-t border-white/20 space-y-2 relative z-10">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-rose-100/90">
+                      Pilih Ekskul
+                    </span>
+                    <span className="text-[10px] font-mono font-bold text-white/90 bg-black/20 px-1.5 py-0.5 rounded">
+                      {activeEskulOptionIndex + 1} / {eskulSelectorOptions.length}
+                    </span>
+                  </div>
+                  <select
+                    value={normalizedData.validSelectedId}
+                    onChange={(e) => handleSelectEskul(e.target.value)}
+                    aria-label="Pilih Unit Ekstrakurikuler"
+                    className="w-full h-8 px-2 rounded-lg bg-white/95 text-slate-900 text-[11px] font-bold border border-white/40 focus:outline-none focus:ring-2 focus:ring-rose-300/60 cursor-pointer"
+                  >
+                    {eskulSelectorOptions.map((opt) => (
+                      <option key={opt.id || 'all'} value={opt.id} className="text-slate-900 bg-white">
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handlePrevEskul}
+                      aria-label="Ekskul sebelumnya"
+                      className="h-7 px-2 rounded-lg bg-white/15 hover:bg-white/25 active:bg-white/30 border border-white/20 text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      <span>Sebelumnya</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleNextEskul}
+                      aria-label="Ekskul berikutnya"
+                      className="h-7 px-2 rounded-lg bg-white/15 hover:bg-white/25 active:bg-white/30 border border-white/20 text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                    >
+                      <span>Berikutnya</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Academic Filter Toolbar (Sidebar Variant SSOT) */}
