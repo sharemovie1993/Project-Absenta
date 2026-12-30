@@ -2153,15 +2153,58 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                                       )}
                                     </div>
                                   );
-                                })() : (
-                                  <span className="text-slate-400 italic">Belum Ada di Absenta</span>
+                                })() : s.absentaArchiveMatch ? (
+                                  <div className="space-y-0.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedSiswaDetailId(s.absentaArchiveMatch!.id)}
+                                      className="font-semibold text-slate-800 dark:text-slate-100 hover:text-indigo-600 dark:hover:text-indigo-400 text-left inline-flex items-center gap-1 group cursor-pointer"
+                                      title="Klik untuk cek riwayat & profil siswa di Absenta"
+                                    >
+                                      <span className="group-hover:underline">{s.absentaArchiveMatch.nama_siswa}</span>
+                                      <ExternalLink size={12} className="opacity-0 group-hover:opacity-100 transition-opacity shrink-0 text-indigo-500" />
+                                    </button>
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span
+                                        className={cn(
+                                          'inline-flex items-center px-1.5 py-0.2 rounded text-[9.5px] font-bold border',
+                                          s.absentaArchiveMatch.match_kind === 'MUTASI_NONAKTIF'
+                                            ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                                            : 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                                        )}
+                                      >
+                                        {s.absentaArchiveMatch.match_kind === 'MUTASI_NONAKTIF'
+                                          ? `Sudah ${s.absentaArchiveMatch.status}`
+                                          : 'Ada di Master (Belum Periode Aktif)'}
+                                      </span>
+                                      {s.absentaArchiveMatch.match_kind === 'MUTASI_NONAKTIF' && (
+                                        <span
+                                          className="text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-[220px]"
+                                          title={s.absentaArchiveMatch.alasan_keluar || 'Keluarkan di aplikasi Dapodik jika mutasi valid'}
+                                        >
+                                          {s.absentaArchiveMatch.tanggal_keluar ? `${s.absentaArchiveMatch.tanggal_keluar} • ` : ''}
+                                          {s.absentaArchiveMatch.alasan_keluar || 'Keluarkan di Dapodik jika valid'}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <span className="text-slate-400 italic">Belum Pernah Terdaftar di Absenta</span>
                                 )}
                               </td>
                               <td className="p-2.5 text-slate-600 dark:text-slate-400">
                                 {s.dapodikRaw?.nama_rombel || '-'}
                               </td>
                               <td className="p-2.5 text-slate-600 dark:text-slate-400">
-                                {s.academicRegistration && !s.academicRegistration.isRegisteredInActivePeriod ? (
+                                {s.status === 'DAPODIK_ONLY' ? (
+                                  s.absentaArchiveMatch?.last_kelas ? (
+                                    <span className="text-[11px] text-slate-400">
+                                      Riwayat: {s.absentaArchiveMatch.last_kelas}
+                                    </span>
+                                  ) : (
+                                    <span className="text-slate-400">-</span>
+                                  )
+                                ) : s.academicRegistration && !s.academicRegistration.isRegisteredInActivePeriod ? (
                                   <div className="space-y-0.5">
                                     <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60">
                                       Belum Terdaftar{s.academicRegistration.activePeriodLabel ? ` (${s.academicRegistration.activePeriodLabel})` : ''}
@@ -2185,15 +2228,48 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                               <td className="p-2.5 text-right whitespace-nowrap">
                                 <div className="flex items-center justify-end gap-1.5">
                                   {s.status === 'DAPODIK_ONLY' ? (
-                                    <Button
-                                      size="sm"
-                                      variant="primary"
-                                      onClick={() => handleSingleImport(s)}
-                                      className="h-6.5 px-2.5 text-[11px] font-bold gap-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-xs"
-                                      title="Tarik & Daftarkan Siswa Dapodik ini ke Absenta"
-                                    >
-                                      <UserPlus className="w-3 h-3" /> Tarik ke Absenta
-                                    </Button>
+                                    s.absentaArchiveMatch?.match_kind === 'MUTASI_NONAKTIF' ? (
+                                      <>
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          onClick={() => setSelectedSiswaDetailId(s.absentaArchiveMatch!.id)}
+                                          className="h-6.5 px-2 text-[11px] font-semibold gap-1 border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 rounded-lg"
+                                          title="Cek riwayat mutasi/keluar siswa di Absenta sebelum memutuskan"
+                                        >
+                                          <Eye className="w-3 h-3" /> Cek Profil
+                                        </Button>
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          onClick={() => handleSingleImport(s)}
+                                          className="h-6.5 px-2 text-[11px] font-semibold gap-1 border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 rounded-lg"
+                                          title="Aktifkan kembali ke periode berjalan (hanya jika siswa batal pindah/keluar)"
+                                        >
+                                          <RefreshCw className="w-3 h-3" /> Aktifkan Lagi
+                                        </Button>
+                                      </>
+                                    ) : s.absentaArchiveMatch?.match_kind === 'MASTER_UNREGISTERED' ? (
+                                      <Button
+                                        size="sm"
+                                        variant="primary"
+                                        onClick={() => handleSingleImport(s)}
+                                        className="h-6.5 px-2.5 text-[11px] font-bold gap-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shadow-xs"
+                                        title="Siswa sudah ada di master Absenta; daftarkan langsung ke SiswaAkademik periode aktif"
+                                      >
+                                        <UserPlus className="w-3 h-3" /> Daftarkan
+                                      </Button>
+                                    ) : (
+                                      <Button
+                                        size="sm"
+                                        variant="primary"
+                                        onClick={() => handleSingleImport(s)}
+                                        className="h-6.5 px-2.5 text-[11px] font-bold gap-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-xs"
+                                        title="Tarik & Daftarkan Siswa Dapodik ini ke Absenta"
+                                      >
+                                        <UserPlus className="w-3 h-3" /> Tarik ke Absenta
+                                      </Button>
+                                    )
                                   ) : (
                                     <>
                                       {Boolean(s.absentaRaw && s.dapodikRaw) && (

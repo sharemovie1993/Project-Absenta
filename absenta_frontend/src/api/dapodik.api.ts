@@ -43,6 +43,18 @@ export interface StudentAcademicRegistrationMeta {
   lastRegisteredPeriod: string | null;
 }
 
+export interface StudentArchiveMatch {
+  id: string;
+  nama_siswa: string;
+  status: string;
+  nis?: string | null;
+  nisn?: string | null;
+  tanggal_keluar?: string | null;
+  alasan_keluar?: string | null;
+  last_kelas?: string | null;
+  match_kind: 'MUTASI_NONAKTIF' | 'MASTER_UNREGISTERED';
+}
+
 export interface ReconciledStudent {
   id: string;
   nisn: string;
@@ -57,6 +69,7 @@ export interface ReconciledStudent {
   diffs: StudentDiffItem[];
   biodataCompleteness?: BiodataCompletenessSummary;
   academicRegistration?: StudentAcademicRegistrationMeta;
+  absentaArchiveMatch?: StudentArchiveMatch | null;
   dapodikRaw?: any;
   absentaRaw?: any;
 }

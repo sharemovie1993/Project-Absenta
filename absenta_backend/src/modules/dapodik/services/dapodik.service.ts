@@ -60,6 +60,18 @@ export interface StudentAcademicRegistrationMeta {
   lastRegisteredPeriod: string | null;
 }
 
+export interface StudentArchiveMatch {
+  id: string;
+  nama_siswa: string;
+  status: string;
+  nis?: string | null;
+  nisn?: string | null;
+  tanggal_keluar?: string | null;
+  alasan_keluar?: string | null;
+  last_kelas?: string | null;
+  match_kind: 'MUTASI_NONAKTIF' | 'MASTER_UNREGISTERED';
+}
+
 export type StudentReconciliationStatus = 'MATCH' | 'MISMATCH' | 'DAPODIK_ONLY' | 'ABSENTA_ONLY';
 
 export interface ReconciledStudent {
@@ -78,6 +90,8 @@ export interface ReconciledStudent {
   biodataCompleteness?: BiodataCompletenessResult;
   /** Status pendaftaran SiswaAkademik pada periode aktif vs riwayat lama (anti salah kamar periode) */
   academicRegistration?: StudentAcademicRegistrationMeta;
+  /** Cross-check arsip Absenta (PINDAH/KELUAR/LULUS/CALON/belum terdaftar periode aktif) khusus baris DAPODIK_ONLY */
+  absentaArchiveMatch?: StudentArchiveMatch | null;
   dapodikRaw?: any;
   absentaRaw?: any;
 }
@@ -1260,6 +1274,83 @@ export class DapodikService {
               : [],
           },
         });
+      }
+    }
+
+    // 4b. Smart Cross-Check Arsip Absenta untuk baris DAPODIK_ONLY
+    // Mendeteksi apakah siswa yang tampak "Dapodik Saja" sebenarnya sudah ada di Absenta dengan status
+    // PINDAH/KELUAR/LULUS/TIDAK_AKTIF (belum dikeluarkan di Dapodik) atau AKTIF/CALON belum masuk periode berjalan.
+    const dapodikOnlyRows = resultList.filter((r) => r.status === 'DAPODIK_ONLY');
+    if (dapodikOnlyRows.length > 0) {
+      const lookupNisns = Array.from(
+        new Set(dapodikOnlyRows.map((r) => (r.nisn || '').trim()).filter(Boolean))
+      );
+      const lookupNiks = Array.from(
+        new Set(dapodikOnlyRows.map((r) => (r.nik || '').trim()).filter(Boolean))
+      );
+
+      const archiveOr: any[] = [];
+      if (lookupNisns.length > 0) archiveOr.push({ nisn: { in: lookupNisns } });
+      if (lookupNiks.length > 0) archiveOr.push({ nik: { in: lookupNiks } });
+
+      if (archiveOr.length > 0) {
+        const archiveStudents = await prisma.siswa.findMany({
+          where: {
+            tenant_id: tenantId,
+            OR: archiveOr,
+          },
+          select: {
+            id: true,
+            nama_siswa: true,
+            status: true,
+            nis: true,
+            nisn: true,
+            nik: true,
+            tanggal_keluar: true,
+            alasan_keluar: true,
+            Kelas: { select: { nama_kelas: true } },
+            SiswaAkademik: {
+              take: 1,
+              orderBy: [
+                { tahunPelajaran: { tahun: 'desc' } },
+                { created_at: 'desc' },
+              ],
+              select: {
+                kelas: { select: { nama_kelas: true } },
+              },
+            },
+          },
+        });
+
+        const archiveByNisn = new Map<string, typeof archiveStudents[0]>();
+        const archiveByNik = new Map<string, typeof archiveStudents[0]>();
+        for (const arch of archiveStudents) {
+          if (arch.nisn && arch.nisn.trim()) archiveByNisn.set(arch.nisn.trim().toLowerCase(), arch);
+          if (arch.nik && arch.nik.trim()) archiveByNik.set(arch.nik.trim().toLowerCase(), arch);
+        }
+
+        for (const row of dapodikOnlyRows) {
+          const kNisn = (row.nisn || '').trim().toLowerCase();
+          const kNik = (row.nik || '').trim().toLowerCase();
+          const found = (kNisn ? archiveByNisn.get(kNisn) : undefined) || (kNik ? archiveByNik.get(kNik) : undefined);
+          if (found) {
+            const stUpper = String(found.status || '').trim().toUpperCase();
+            const isMasterUnregistered = stUpper === 'AKTIF' || stUpper === 'ACTIVE' || stUpper === 'CALON';
+            row.absentaArchiveMatch = {
+              id: found.id,
+              nama_siswa: found.nama_siswa,
+              status: found.status || 'TIDAK_AKTIF',
+              nis: found.nis,
+              nisn: found.nisn,
+              tanggal_keluar: found.tanggal_keluar ? new Date(found.tanggal_keluar).toISOString().split('T')[0] : null,
+              alasan_keluar: found.alasan_keluar || null,
+              last_kelas: found.Kelas?.nama_kelas || found.SiswaAkademik?.[0]?.kelas?.nama_kelas || null,
+              match_kind: isMasterUnregistered ? 'MASTER_UNREGISTERED' : 'MUTASI_NONAKTIF',
+            };
+          } else {
+            row.absentaArchiveMatch = null;
+          }
+        }
       }
     }
 
