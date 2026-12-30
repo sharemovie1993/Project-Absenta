@@ -14,9 +14,14 @@ import {
   Key,
   CheckSquare,
   SlidersHorizontal,
+  GitMerge,
+  ArrowRight,
+  X,
+  Info,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, DebouncedSearchInput } from '@/components/ui';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import {
   getDapodikGtkComparison,
   syncDapodikGtk,
@@ -71,6 +76,37 @@ const STATUS_BADGE: Record<StudentReconciliationStatus, { label: string; cls: st
   },
 };
 
+const normalizeGtkName = (name: string): string =>
+  (name || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** Hitung kemiripan nama (0..100) berbasis bigram Dice agar kandidat merge paling mirip otomatis berada di urutan teratas */
+const computeNameSimilarity = (a: string, b: string): number => {
+  const s1 = normalizeGtkName(a);
+  const s2 = normalizeGtkName(b);
+  if (!s1 || !s2) return 0;
+  if (s1 === s2) return 100;
+  if (s1.length < 2 || s2.length < 2) return 0;
+  const bigrams = new Map<string, number>();
+  for (let i = 0; i < s1.length - 1; i++) {
+    const bg = s1.slice(i, i + 2);
+    bigrams.set(bg, (bigrams.get(bg) || 0) + 1);
+  }
+  let intersection = 0;
+  for (let i = 0; i < s2.length - 1; i++) {
+    const bg = s2.slice(i, i + 2);
+    const count = bigrams.get(bg) || 0;
+    if (count > 0) {
+      bigrams.set(bg, count - 1);
+      intersection++;
+    }
+  }
+  return Math.round((2 * intersection * 100) / (s1.length - 1 + (s2.length - 1)));
+};
+
 export const DapodikGtkSyncPanel: React.FC<DapodikGtkSyncPanelProps> = ({
   sourceMode,
   onSourceModeChange,
@@ -90,6 +126,12 @@ export const DapodikGtkSyncPanel: React.FC<DapodikGtkSyncPanelProps> = ({
   const [gtkFieldSyncTargets, setGtkFieldSyncTargets] = useState<ReconciledGtk[]>([]);
   const [gtkFieldSyncProgress, setGtkFieldSyncProgress] = useState<DapodikGtkSyncProgress | null>(null);
 
+  // State Modal Gabung (Merge) GTK Dapodik <-> GTK Absenta (anti duplikasi saat NUPTK/NIK belum terisi & ejaan nama sedikit beda)
+  const [mergeSourceDapodik, setMergeSourceDapodik] = useState<ReconciledGtk | null>(null);
+  const [mergeTargetAbsentaId, setMergeTargetAbsentaId] = useState<string>('');
+  const [mergeSyncName, setMergeSyncName] = useState<boolean>(false);
+  const [isMerging, setIsMerging] = useState<boolean>(false);
+
   const { data: res, isLoading, isError, error } = useQuery({
     queryKey: ['dapodik-gtk-comparison', sourceMode],
     queryFn: () => getDapodikGtkComparison(false, sourceMode),
@@ -101,6 +143,121 @@ export const DapodikGtkSyncPanel: React.FC<DapodikGtkSyncPanelProps> = ({
   const gtkList = report?.gtkList || [];
   const summary = report?.summary;
   const cacheInfo = report?.cacheInfo;
+
+  const dapodikOnlyGtks = useMemo(
+    () => gtkList.filter((g) => g.status === 'DAPODIK_ONLY'),
+    [gtkList]
+  );
+  const absentaOnlyGtks = useMemo(
+    () => gtkList.filter((g) => g.status === 'ABSENTA_ONLY'),
+    [gtkList]
+  );
+
+  // Urutkan kandidat GTK Absenta berdasarkan kemiripan nama dengan GTK Dapodik yang sedang digabung
+  const mergeAbsentaCandidates = useMemo(() => {
+    if (!mergeSourceDapodik) return [];
+    return absentaOnlyGtks
+      .map((g) => ({
+        gtk: g,
+        similarity: computeNameSimilarity(mergeSourceDapodik.nama, g.nama),
+      }))
+      .sort((a, b) => b.similarity - a.similarity || a.gtk.nama.localeCompare(b.gtk.nama, 'id'));
+  }, [mergeSourceDapodik, absentaOnlyGtks]);
+
+  const selectedMergeTargetAbsenta = useMemo(
+    () => absentaOnlyGtks.find((g) => (g.absentaRaw?.id || g.id) === mergeTargetAbsentaId) || null,
+    [absentaOnlyGtks, mergeTargetAbsentaId]
+  );
+
+  const handleOpenMergeFromDapodik = (dapodikItem: ReconciledGtk) => {
+    setMergeSourceDapodik(dapodikItem);
+    setMergeSyncName(false);
+    // Otomatis pilih kandidat Absenta dengan kemiripan nama tertinggi (>= 55%)
+    const best = absentaOnlyGtks
+      .map((g) => ({ id: g.absentaRaw?.id || g.id, score: computeNameSimilarity(dapodikItem.nama, g.nama) }))
+      .sort((a, b) => b.score - a.score)[0];
+    setMergeTargetAbsentaId(best && best.score >= 55 ? best.id : '');
+  };
+
+  const handleOpenMergeFromAbsenta = (absentaItem: ReconciledGtk) => {
+    setMergeSyncName(false);
+    setMergeTargetAbsentaId(absentaItem.absentaRaw?.id || absentaItem.id);
+    // Cari kandidat Dapodik paling mirip
+    const best = dapodikOnlyGtks
+      .map((g) => ({ item: g, score: computeNameSimilarity(absentaItem.nama, g.nama) }))
+      .sort((a, b) => b.score - a.score)[0];
+    setMergeSourceDapodik(best?.item || dapodikOnlyGtks[0] || null);
+  };
+
+  const handleConfirmMerge = async () => {
+    if (!mergeSourceDapodik || !selectedMergeTargetAbsenta) {
+      toast.warning('Pilih pasangan GTK Dapodik dan GTK Absenta terlebih dahulu.');
+      return;
+    }
+    const targetAbsentaId = selectedMergeTargetAbsenta.absentaRaw?.id || selectedMergeTargetAbsenta.id;
+    const fieldsToMerge = [
+      ...(mergeSyncName ? ['nama'] : []),
+      'nuptk',
+      'nik',
+      'nip',
+      'jenis_kelamin',
+      'tempat_lahir',
+      'tanggal_lahir',
+      'status_kepegawaian',
+      'jenis_ptk',
+      'jabatan',
+      'tmt_guru',
+      'agama',
+      'pendidikan_terakhir',
+      'pangkat_golongan',
+      'nama_ibu_kandung',
+    ];
+
+    try {
+      setIsMerging(true);
+      await syncDapodikGtk({
+        action: 'UPDATE_SELECTED',
+        fields_to_update: fieldsToMerge,
+        gtkList: [
+          {
+            absentaId: targetAbsentaId,
+            nama: mergeSourceDapodik.nama,
+            nip: mergeSourceDapodik.nip,
+            nuptk: mergeSourceDapodik.nuptk,
+            nik: mergeSourceDapodik.nik,
+            jenis_kelamin: mergeSourceDapodik.jenis_kelamin,
+            tempat_lahir: mergeSourceDapodik.tempat_lahir,
+            tanggal_lahir: mergeSourceDapodik.tanggal_lahir,
+            status_kepegawaian: mergeSourceDapodik.status_kepegawaian,
+            jenis_ptk: mergeSourceDapodik.jenis_ptk_dapodik || mergeSourceDapodik.jenis_ptk,
+            jabatan:
+              mergeSourceDapodik.jabatan ||
+              mergeSourceDapodik.dapodikRaw?.jabatan_ptk_id_str ||
+              mergeSourceDapodik.jenis_ptk_dapodik,
+            tmt_guru: mergeSourceDapodik.tmt_guru || mergeSourceDapodik.dapodikRaw?.tanggal_surat_tugas || null,
+            agama: mergeSourceDapodik.agama,
+            no_hp: mergeSourceDapodik.no_hp,
+            email: mergeSourceDapodik.email,
+            alamat: mergeSourceDapodik.alamat,
+            pendidikan_terakhir: mergeSourceDapodik.pendidikan_terakhir,
+            pangkat_golongan: mergeSourceDapodik.pangkat_golongan,
+            nama_ibu_kandung: mergeSourceDapodik.nama_ibu_kandung,
+          },
+        ],
+      });
+      toast.success(
+        `Berhasil menggabungkan & menautkan "${mergeSourceDapodik.nama}" (Dapodik) ke akun "${selectedMergeTargetAbsenta.nama}" (Absenta).`
+      );
+      setMergeSourceDapodik(null);
+      setMergeTargetAbsentaId('');
+      queryClient.invalidateQueries({ queryKey: ['dapodik-gtk-comparison'] });
+      queryClient.invalidateQueries({ queryKey: ['guru'] });
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.message || 'Gagal menggabungkan data GTK.');
+    } finally {
+      setIsMerging(false);
+    }
+  };
 
   const filteredList = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -646,15 +803,43 @@ export const DapodikGtkSyncPanel: React.FC<DapodikGtkSyncPanelProps> = ({
                       </td>
                       <td className="p-3 align-top text-right whitespace-nowrap">
                         {item.status === 'DAPODIK_ONLY' && (
+                          <div className="inline-flex items-center gap-1.5">
+                            {absentaOnlyGtks.length > 0 && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={syncMutation.isPending || isMerging}
+                                onClick={() => handleOpenMergeFromDapodik(item)}
+                                className="h-7 px-2.5 text-[11px] font-bold gap-1 text-indigo-700 dark:text-indigo-300 border-indigo-300 dark:border-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
+                                title="Tautkan & gabungkan ke GTK Absenta yang sudah ada tanpa membuat duplikat"
+                              >
+                                <GitMerge className="w-3 h-3" />
+                                Gabung
+                              </Button>
+                            )}
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={syncMutation.isPending || isMerging}
+                              onClick={() => syncMutation.mutate({ action: 'IMPORT_SELECTED', items: [item] })}
+                              className="h-7 px-2.5 text-[11px] font-bold gap-1 text-emerald-700 border-emerald-300 hover:bg-emerald-50"
+                            >
+                              <Download className="w-3 h-3" />
+                              Impor
+                            </Button>
+                          </div>
+                        )}
+                        {item.status === 'ABSENTA_ONLY' && dapodikOnlyGtks.length > 0 && (
                           <Button
                             size="sm"
                             variant="outline"
-                            disabled={syncMutation.isPending}
-                            onClick={() => syncMutation.mutate({ action: 'IMPORT_SELECTED', items: [item] })}
-                            className="h-7 px-2.5 text-[11px] font-bold gap-1 text-emerald-700 border-emerald-300 hover:bg-emerald-50"
+                            disabled={syncMutation.isPending || isMerging}
+                            onClick={() => handleOpenMergeFromAbsenta(item)}
+                            className="h-7 px-2.5 text-[11px] font-bold gap-1 text-indigo-700 dark:text-indigo-300 border-indigo-300 dark:border-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
+                            title="Tautkan GTK Absenta ini dengan data GTK Dapodik yang belum terdaftar"
                           >
-                            <Download className="w-3 h-3" />
-                            Impor
+                            <GitMerge className="w-3 h-3" />
+                            Gabung Dapodik
                           </Button>
                         )}
                         {(item.status === 'MISMATCH' || item.status === 'MATCH') && (
@@ -692,6 +877,180 @@ export const DapodikGtkSyncPanel: React.FC<DapodikGtkSyncPanelProps> = ({
         isLoading={syncMutation.isPending || gtkFieldSyncProgress?.status === 'RUNNING'}
         progress={gtkFieldSyncProgress}
       />
+
+      {/* Modal Gabung / Tautkan GTK Dapodik <-> GTK Absenta (Anti Duplikasi) */}
+      {mergeSourceDapodik && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          onClick={() => !isMerging && setMergeSourceDapodik(null)}
+        >
+          <div
+            className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-indigo-50/70 dark:bg-indigo-950/30">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300">
+                  <GitMerge className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-slate-900 dark:text-white">
+                    Gabung &amp; Tautkan GTK Dapodik ke Absenta
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Menyuntikkan NUPTK, NIK &amp; biodata Dapodik ke akun GTK Absenta eksisting tanpa membuat duplikat.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isMerging}
+                onClick={() => setMergeSourceDapodik(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-xs">
+              {/* Pilih Sumber Dapodik (bisa diganti jika ada >1) */}
+              {dapodikOnlyGtks.length > 1 && (
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                    Sumber Data Dapodik (Belum di Absenta)
+                  </label>
+                  <SearchableSelect
+                    value={mergeSourceDapodik.id}
+                    onValueChange={(id) => {
+                      const found = dapodikOnlyGtks.find((g) => g.id === id);
+                      if (found) handleOpenMergeFromDapodik(found);
+                    }}
+                    options={dapodikOnlyGtks.map((g) => ({
+                      value: g.id,
+                      label: `${g.nama}${g.nuptk ? ` • NUPTK ${g.nuptk}` : ''}`,
+                    }))}
+                    placeholder="Pilih GTK Dapodik..."
+                  />
+                </div>
+              )}
+
+              {/* Pilih Target GTK Absenta */}
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  Target Akun GTK di Absenta (Hanya di Absenta)
+                </label>
+                <SearchableSelect
+                  value={mergeTargetAbsentaId}
+                  onValueChange={setMergeTargetAbsentaId}
+                  options={mergeAbsentaCandidates.map(({ gtk, similarity }) => ({
+                    value: gtk.absentaRaw?.id || gtk.id,
+                    label: `${gtk.nama}${gtk.nip ? ` (NIP: ${gtk.nip})` : ''}${similarity >= 50 ? ` — Mirip ${similarity}%` : ''}`,
+                  }))}
+                  placeholder="Pilih GTK Absenta yang sama..."
+                  searchPlaceholder="Cari nama atau NIP GTK Absenta..."
+                />
+              </div>
+
+              {/* Pratinjau Side-by-Side */}
+              <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700">
+                <div className="space-y-1 min-w-0">
+                  <span className="text-[10px] font-bold uppercase text-blue-600 dark:text-blue-400">
+                    Dari Dapodik
+                  </span>
+                  <div className="font-bold text-slate-900 dark:text-white truncate">
+                    {mergeSourceDapodik.nama}
+                  </div>
+                  <div className="text-[11px] text-slate-500 font-mono space-y-0.5">
+                    <div>NUPTK: {mergeSourceDapodik.nuptk || '-'}</div>
+                    <div>NIK: {mergeSourceDapodik.nik || '-'}</div>
+                    <div>NIP: {mergeSourceDapodik.nip || '-'}</div>
+                  </div>
+                  <div className="text-[10px] text-slate-500">
+                    {mergeSourceDapodik.status_kepegawaian || '-'}
+                  </div>
+                </div>
+
+                <div className="flex justify-center text-indigo-500">
+                  <ArrowRight className="w-5 h-5 rotate-90 sm:rotate-0" />
+                </div>
+
+                <div className="space-y-1 min-w-0">
+                  <span className="text-[10px] font-bold uppercase text-indigo-600 dark:text-indigo-400">
+                    Ke Akun Absenta
+                  </span>
+                  {selectedMergeTargetAbsenta ? (
+                    <>
+                      <div className="font-bold text-slate-900 dark:text-white truncate">
+                        {selectedMergeTargetAbsenta.nama}
+                      </div>
+                      <div className="text-[11px] text-slate-500 font-mono space-y-0.5">
+                        <div>NUPTK: {selectedMergeTargetAbsenta.nuptk || '(kosong)'}</div>
+                        <div>NIK: {selectedMergeTargetAbsenta.nik || '(kosong)'}</div>
+                        <div>NIP: {selectedMergeTargetAbsenta.nip || '(kosong)'}</div>
+                      </div>
+                      <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                        Akun login, jadwal &amp; riwayat tetap utuh
+                      </div>
+                    </>
+                  ) : (
+                    <div className="text-[11px] text-slate-400 italic">
+                      Pilih target GTK Absenta di atas
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Opsi Ejaan Nama */}
+              <label className="flex items-start gap-2 cursor-pointer select-none p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                <input
+                  type="checkbox"
+                  checked={mergeSyncName}
+                  onChange={(e) => setMergeSyncName(e.target.checked)}
+                  className="mt-0.5 rounded text-indigo-600 focus:ring-indigo-500"
+                />
+                <div>
+                  <span className="font-bold text-slate-800 dark:text-slate-100 block">
+                    Ikut ubah nama di Absenta mengikuti ejaan Dapodik ({mergeSourceDapodik.nama})
+                  </span>
+                  <span className="text-[11px] text-slate-500">
+                    Biarkan tidak dicentang jika nama/gelar di Absenta sudah lebih lengkap.
+                  </span>
+                </div>
+              </label>
+
+              <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                <Info className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                <span>
+                  Setelah digabung, keduanya otomatis tertaut lewat NUPTK/NIK dan berubah menjadi status <strong>Sinkron</strong>.
+                </span>
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2 bg-slate-50/70 dark:bg-slate-800/40">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isMerging}
+                onClick={() => setMergeSourceDapodik(null)}
+              >
+                Batal
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={isMerging || !selectedMergeTargetAbsenta}
+                onClick={handleConfirmMerge}
+                className="gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold"
+              >
+                <GitMerge className="w-3.5 h-3.5" />
+                <span>{isMerging ? 'Menggabungkan...' : 'Gabungkan & Tautkan'}</span>
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

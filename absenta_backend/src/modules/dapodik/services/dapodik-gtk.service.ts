@@ -666,6 +666,7 @@ export class DapodikGtkService {
           }
 
           const updateData: Record<string, any> = {};
+          if (shouldUpdate('nama') && item.nama) updateData.nama_guru = String(item.nama).trim();
           if (shouldUpdate('nip') && item.nip) updateData.nip = String(item.nip).trim();
           if (shouldUpdate('nuptk') && item.nuptk) updateData.nuptk = String(item.nuptk).trim();
           if (shouldUpdate('nik') && item.nik) updateData.nik = String(item.nik).trim();
