@@ -1009,12 +1009,12 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
           ) : (
             <>
           {/* ═══════════════════════════════════════════════════════════════════
-              1. HEADER UTAMA RAMPING (ZERO-NOISE & HIGH-DENSITY ACTION STRIP)
+              1. HEADER UTAMA RAMPING (2-BARIS RAPI & ANTI-TERPOTONG)
           ═══════════════════════════════════════════════════════════════════ */}
-          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs text-xs">
-            {/* Sisi Kiri: Status Lembaga & Snapshot */}
-            <div className="flex items-center gap-2.5 flex-wrap min-w-0">
-              <div className="flex items-center gap-2 min-w-0 max-w-full">
+          <div className="flex flex-col gap-2.5 px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs text-xs">
+            {/* Baris 1: Status Lembaga, Snapshot, Konteks & Periode Akademik */}
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 min-w-0">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
                 {isWalasMode ? (
                   <span className="font-bold text-slate-900 dark:text-slate-100 truncate text-xs sm:text-sm">
@@ -1022,54 +1022,59 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                   </span>
                 ) : (
                   <>
-                    <span className="font-bold text-slate-900 dark:text-slate-100 truncate max-w-[240px]">
+                    <span className="font-bold text-slate-900 dark:text-slate-100 truncate max-w-[280px] sm:max-w-[360px]">
                       {configForm.school_name || `NPSN ${configForm.npsn}`}
                     </span>
                     <span className="text-slate-300 dark:text-slate-700 hidden sm:inline shrink-0">•</span>
-                    <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline truncate">
+                    <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline whitespace-nowrap">
                       {configForm.dapodik_host}
                     </span>
                   </>
                 )}
               </div>
 
-              {formattedCacheTime && (
-                <div className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 px-2 py-0.5 rounded-lg border border-slate-200/60 dark:border-slate-700/60">
-                  <Clock className="w-3 h-3 text-slate-400" />
-                  <span>Snapshot: <strong>{formattedCacheTime}</strong></span>
-                  {cacheInfo?.sourceMode === 'LIVE' ? (
-                    cacheInfo?.isFromCache ? (
-                      <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-medium">(In-Memory Live)</span>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {formattedCacheTime && (
+                  <div className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 px-2 py-0.5 rounded-lg border border-slate-200/60 dark:border-slate-700/60 whitespace-nowrap">
+                    <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+                    <span>Snapshot: <strong>{formattedCacheTime}</strong></span>
+                    {cacheInfo?.sourceMode === 'LIVE' ? (
+                      cacheInfo?.isFromCache ? (
+                        <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-medium">(In-Memory Live)</span>
+                      ) : (
+                        <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">(Live Port 5774)</span>
+                      )
                     ) : (
-                      <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">(Live Port 5774 • Tersimpan ke Staging)</span>
-                    )
-                  ) : (
-                    <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">(Staging Platform)</span>
-                  )}
-                </div>
-              )}
+                      <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">(Staging)</span>
+                    )}
+                  </div>
+                )}
 
-              <div className="hidden sm:flex items-center gap-1 text-[11px] text-indigo-700 dark:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-950/50 px-2 py-0.5 rounded-lg border border-indigo-200/60 dark:border-indigo-800/50 font-semibold">
-                <Users className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
-                <span>{compareOptions.onlyActiveStudents !== false ? 'Konteks: Siswa Aktif' : 'Konteks: Semua Siswa'}</span>
-              </div>
-
-              {comparisonData?.data?.academicContext?.tahunPelajaran && (
-                <div className="hidden sm:flex items-center gap-1 text-[11px] text-emerald-700 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/50 px-2 py-0.5 rounded-lg border border-emerald-200/60 dark:border-emerald-800/50 font-semibold">
-                  <School className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                <div className="flex items-center gap-1 text-[11px] text-indigo-700 dark:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-950/50 px-2 py-0.5 rounded-lg border border-indigo-200/60 dark:border-indigo-800/50 font-semibold whitespace-nowrap">
+                  <Users className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
                   <span>
-                    T.A. {comparisonData.data.academicContext.tahunPelajaran.tahun}
-                    {comparisonData.data.academicContext.semester?.nama_semester ? ` • ${comparisonData.data.academicContext.semester.nama_semester}` : ''}
+                    {compareOptions.onlyActiveStudents !== false ? 'Siswa Aktif' : 'Semua Siswa'}
+                    {compareOptions.onlyActivePeriodRegistered !== false ? ' • Periode Aktif' : ''}
                   </span>
                 </div>
-              )}
+
+                {comparisonData?.data?.academicContext?.tahunPelajaran && (
+                  <div className="flex items-center gap-1 text-[11px] text-emerald-700 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/50 px-2 py-0.5 rounded-lg border border-emerald-200/60 dark:border-emerald-800/50 font-semibold whitespace-nowrap">
+                    <School className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <span>
+                      T.A. {comparisonData.data.academicContext.tahunPelajaran.tahun}
+                      {comparisonData.data.academicContext.semester?.nama_semester ? ` • ${comparisonData.data.academicContext.semester.nama_semester}` : ''}
+                    </span>
+                  </div>
+                )}
+              </div>
             </div>
 
-            {/* Sisi Kanan: Action Buttons Terpadu & Switcher Mode Dapodik */}
-            <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+            {/* Baris 2: Switcher Mode Dapodik & Action Buttons Terpadu */}
+            <div className="flex items-center justify-between gap-2 flex-wrap pt-2 border-t border-slate-100 dark:border-slate-800/80">
               {/* SWITCHER PERBANDINGAN: STAGING PLATFORM VS DAPODIK LANGSUNG (Admin Only) */}
               {!isWalasMode && (
-                <div className="flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] mr-1">
+                <div className="flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px]">
                   <button
                     type="button"
                     onClick={() => {
@@ -1110,6 +1115,7 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                 </div>
               )}
 
+              <div className="flex items-center gap-1.5 flex-wrap">
               {/* Tombol Pengaturan Koneksi (Modal - Admin Only) */}
               {!isWalasMode && (
                 <Button
@@ -1212,6 +1218,7 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                   {isFetchingFresh ? 'Mengambil...' : 'Tarik Data Baru'}
                 </Button>
               )}
+              </div>
             </div>
           </div>
 
