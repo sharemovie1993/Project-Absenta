@@ -49,6 +49,7 @@ export interface EkskulStrukturTabProps {
   pembinaList: any[];
   tahunPelajaranId?: string;
   tpTahun?: string;
+  initialEskulId?: string;
 }
 
 const DEFAULT_PELATIH_POSITION: EskulPengurusPosition = {
@@ -159,6 +160,7 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
   pembinaList,
   tahunPelajaranId,
   tpTahun = '2026/2027',
+  initialEskulId,
 }) => {
   const queryClient = useQueryClient();
   const { user } = useAuthStore();
@@ -210,7 +212,13 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
     return activeEskuls;
   }, [eskulList, isPrivilegedManager, myAssignedEskulIds]);
 
-  const [selectedEskulId, setSelectedEskulId] = useState<string>('');
+  const [selectedEskulId, setSelectedEskulId] = useState<string>(initialEskulId || '');
+
+  useEffect(() => {
+    if (initialEskulId && visibleEskuls.some((e) => e.id === initialEskulId)) {
+      setSelectedEskulId(initialEskulId);
+    }
+  }, [initialEskulId, visibleEskuls]);
   const [viewMode, setViewMode] = useState<'diagram' | 'list'>('diagram');
   const [editingPos, setEditingPos] = useState<EskulPengurusPosition | null>(null);
   const [editRoleTitle, setEditRoleTitle] = useState('');
@@ -313,6 +321,8 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
       queryClient.invalidateQueries({ queryKey: ['jenis-kegiatan-master'] }),
       queryClient.invalidateQueries({ queryKey: ['public-portal-calendar-ekskul'] }),
       queryClient.invalidateQueries({ queryKey: ['public-portal-eskul-detail'] }),
+      queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'] }),
+      queryClient.invalidateQueries({ queryKey: ['action-hub'] }),
     ]);
   }, [queryClient]);
 

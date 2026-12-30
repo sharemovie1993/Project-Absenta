@@ -4,6 +4,7 @@ import { isSystemSuperAdmin } from '@/utils/rbac'
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service'
 import { cacheService } from '@/utils/cache.service'
 import { storageService } from '@/infra/storage/storage.service'
+import { clearDashboardActionHubCache } from '@/modules/dashboard/services/sub/dashboard-action-hub.service'
 import { extractPelatihGuruIds, resolveUserEskulAccess } from '../utils/eskul-access.helper'
 import { organizationalContextCache } from '@/modules/auth/services/organizational-context-cache'
 
@@ -451,6 +452,7 @@ export class JenisKegiatanMasterService {
       cacheService.delete(`pub:calendar_ekskul:v2:${tenantId}`).catch(() => {}),
       cacheService.deletePattern(`public-portal:${tenantId}:eskul:*`).catch(() => {}),
     ])
+    clearDashboardActionHubCache(tenantId)
 
     return updated as JenisKegiatanMasterResponse
   }

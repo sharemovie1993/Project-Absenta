@@ -698,6 +698,7 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
                   pembinaList={normalizedData.rawPembina}
                   tahunPelajaranId={activeTpId}
                   tpTahun={tpTahun}
+                  initialEskulId={normalizedData.validSelectedId}
                 />
               </div>
             )}

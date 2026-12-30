@@ -66,6 +66,7 @@ const ROLE_GROUP_RULES: Array<{ prefixes: string[]; group: ActionRoleGroup }> = 
   { prefixes: ['hubin_staff_'], group: { key: 'HUBIN', label: 'Sebagai Staf Hubin', order: 3 } },
   { prefixes: ['kurikulum_'], group: { key: 'KURIKULUM', label: 'Sebagai Kurikulum', order: 4 } },
   { prefixes: ['walas_'], group: { key: 'WALIKELAS', label: 'Sebagai Wali Kelas', order: 4 } },
+  { prefixes: ['pembina_eskul_'], group: { key: 'PEMBINA_ESKUL', label: 'Sebagai Pembina Ekskul', order: 5 } },
   { prefixes: ['pkl_nilai_pembimbing_'], group: { key: 'PEMBIMBING_PKL', label: 'Sebagai Pembimbing PKL', order: 5 } },
   { prefixes: ['pkl_nilai_sidang_'], group: { key: 'PENGUJI_PKL', label: 'Sebagai Penguji Sidang PKL', order: 6 } },
   { prefixes: ['cbt_pengawas_'], group: { key: 'PENGAWAS_CBT', label: 'Sebagai Pengawas Ujian (CBT)', order: 7 } },
@@ -168,6 +169,7 @@ export class DashboardActionHubService {
       this.detectKurikulumKbmAnomalySummary(tenantId, userId, guruId, timeZone),
       this.detectStaffBiodataTasks(tenantId, userId),
       this.detectWalasStrukturAndPiketTasks(tenantId, userId),
+      this.detectPembinaEskulLogoTasks(tenantId, userId),
     ]);
 
     // 3. Konsolidasi seluruh item yang sukses diambil
@@ -2929,6 +2931,56 @@ export class DashboardActionHubService {
       ];
     } catch (err) {
       console.error('[ActionHub] Error detectStaffBiodataTasks:', err);
+      return [];
+    }
+  }
+
+  // --- DETECTOR ESKUL: Unggah Logo Resmi Organisasi Ekskul (Khusus Akun Pembina Ekskul) ---
+  private async detectPembinaEskulLogoTasks(
+    tenantId: string,
+    userId: string
+  ): Promise<UnifiedActionItem[]> {
+    try {
+      const { resolveUserEskulAccess } = await import(
+        '@/modules/academic/jenis-kegiatan-master/utils/eskul-access.helper'
+      );
+      const access = await resolveUserEskulAccess(tenantId, userId);
+      const pembinaIds = access?.pembinaEskulIds || [];
+      if (pembinaIds.length === 0) return [];
+
+      const missingLogoEskuls = await prisma.jenisKegiatanMaster.findMany({
+        where: {
+          tenant_id: tenantId,
+          id: { in: pembinaIds },
+          tipe: 'ESKUL',
+          aktif: true,
+          OR: [{ logo_url: null }, { logo_url: '' }],
+        },
+        select: { id: true, nama: true },
+        orderBy: [{ urutan: 'asc' }, { nama: 'asc' }],
+      });
+
+      if (missingLogoEskuls.length === 0) return [];
+
+      return missingLogoEskuls.map((esk) => ({
+        id: `pembina_eskul_logo_${esk.id}`,
+        division: 'KESISWAAN' as const,
+        urgency: 'TODAY' as const,
+        title: `Unggah Logo Organisasi ${esk.nama}`,
+        subtitle: `Unit ekstrakurikuler ${esk.nama} belum memiliki logo resmi. Unggah logo PNG/WebP agar tampil di Dashboard Ekskul & halaman Web Sekolah.`,
+        badgeText: 'Logo Kosong',
+        action: {
+          label: 'Upload Logo ➔',
+          type: 'NAVIGATE' as const,
+          target: `/dashboard?tab=ekskul&subtab=struktur&eskulId=${esk.id}`,
+        },
+        sourceModule: {
+          table: 'JenisKegiatanMaster',
+          entityId: esk.id,
+        },
+      }));
+    } catch (err) {
+      console.error('[ActionHub] Error detectPembinaEskulLogoTasks:', err);
       return [];
     }
   }
