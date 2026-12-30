@@ -1620,6 +1620,8 @@ export class DashboardActionHubService {
       ]);
 
       let requireModuleLock = true;
+      let isRaporInputWindowOpen = false;
+      let raporTargetDate: Date | null = null;
       if (activeTp?.id && activeSem?.id) {
         const [raporSettingRow, lockCfg] = await Promise.all([
           prisma.raporSetting.findFirst({
@@ -1628,7 +1630,13 @@ export class DashboardActionHubService {
               tahun_pelajaran_id: activeTp.id,
               semester_id: activeSem.id,
             },
-            select: { require_module_lock_for_print: true },
+            select: {
+              require_module_lock_for_print: true,
+              tanggal_rapor: true,
+              allow_remedial_window: true,
+              remedial_window_start: true,
+              remedial_window_end: true,
+            },
           }),
           prisma.config.findFirst({
             where: { tenant_id: tenantId, key: `RAPOR_REQUIRE_MODULE_LOCK_${activeTp.id}` },
@@ -1637,8 +1645,41 @@ export class DashboardActionHubService {
         ]);
         if (raporSettingRow) {
           requireModuleLock = raporSettingRow.require_module_lock_for_print !== false;
+
+          const now = new Date();
+          // 1. Cek jendela remedial aktif
+          if (raporSettingRow.allow_remedial_window) {
+            const rStart = raporSettingRow.remedial_window_start ? new Date(raporSettingRow.remedial_window_start) : null;
+            const rEnd = raporSettingRow.remedial_window_end ? new Date(raporSettingRow.remedial_window_end) : null;
+            if ((!rStart || now >= rStart) && (!rEnd || now <= rEnd)) {
+              isRaporInputWindowOpen = true;
+            }
+          }
+
+          // 2. Cek kedekatan dengan tanggal_rapor (H-30 s.d. H+14)
+          if (raporSettingRow.tanggal_rapor) {
+            const parsed = new Date(raporSettingRow.tanggal_rapor);
+            if (!Number.isNaN(parsed.getTime())) {
+              raporTargetDate = parsed;
+              const diffDays = Math.ceil((parsed.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+              if (diffDays <= 30 && diffDays >= -14) {
+                isRaporInputWindowOpen = true;
+              }
+            }
+          }
         } else if (lockCfg?.value !== undefined) {
           requireModuleLock = lockCfg.value !== 'false';
+        }
+
+        // 3. Fallback jendela akhir semester (Nov–Des untuk Ganjil, Mei–Jun untuk Genap)
+        if (!isRaporInputWindowOpen) {
+          const now = new Date();
+          const m = now.getMonth() + 1; // 1-12
+          const semNameUpper = String(activeSem.nama_semester || '').toUpperCase();
+          const isGenapSem = semNameUpper.includes('GENAP') || semNameUpper.includes('2');
+          if ((!isGenapSem && (m === 11 || m === 12)) || (isGenapSem && (m === 5 || m === 6))) {
+            isRaporInputWindowOpen = true;
+          }
         }
       }
 
@@ -1750,8 +1791,8 @@ export class DashboardActionHubService {
         }
       }
 
-      // 5B. Ceklis Tuntas & Kunci untuk Pembina/Pelatih Ekstrakurikuler
-      if (requireModuleLock && guruId && activeTp?.id && activeSem?.id) {
+      // 5B. Input Nilai Rapor Ekskul (Opsi A: Jendela Rapor Aktif) & Ceklis Tuntas/Kunci untuk Pembina/Pelatih Ekstrakurikuler
+      if (guruId && activeTp?.id && activeSem?.id && (isRaporInputWindowOpen || requireModuleLock)) {
         try {
           const { resolveUserEskulAccess } = await import(
             '@/modules/academic/jenis-kegiatan-master/utils/eskul-access.helper'
@@ -1769,6 +1810,7 @@ export class DashboardActionHubService {
                   aktif: true,
                 },
                 select: { id: true, nama: true },
+                orderBy: [{ urutan: 'asc' }, { nama: 'asc' }],
               }),
               prisma.raporModuleFinalization.findMany({
                 where: {
@@ -1785,6 +1827,13 @@ export class DashboardActionHubService {
 
             const lockedEskulSet = new Set(existingLocks.map((r: any) => r.scope_key));
             const unlockedReadyEskul: Array<{ id: string; nama: string }> = [];
+            const semLabel = String(activeSem.nama_semester || '').toUpperCase().includes('GENAP')
+              ? 'Genap'
+              : 'Ganjil';
+            const isNearDeadline = Boolean(
+              raporTargetDate &&
+              Math.ceil((raporTargetDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24)) <= 7
+            );
 
             for (const esk of eskulList) {
               if (lockedEskulSet.has(esk.id)) continue;
@@ -1810,12 +1859,43 @@ export class DashboardActionHubService {
                   siswa_id: { in: siswaIds },
                 },
               });
+
               if (gradedCount >= siswaIds.length) {
-                unlockedReadyEskul.push(esk);
+                if (requireModuleLock) {
+                  unlockedReadyEskul.push(esk);
+                }
+              } else if (isRaporInputWindowOpen) {
+                const totalAnggota = siswaIds.length;
+                const remaining = totalAnggota - gradedCount;
+                const pct = Math.round((gradedCount / totalAnggota) * 100);
+                items.push({
+                  id: `pembina_eskul_nilai_${esk.id}`,
+                  division: 'RAPOR',
+                  urgency: isNearDeadline ? 'CRITICAL' : gradedCount === 0 ? 'TODAY' : 'UPCOMING',
+                  title: `Input Nilai Rapor Ekskul ${esk.nama}`,
+                  subtitle: `Baru ${gradedCount} dari ${totalAnggota} anggota aktif yang dinilai pada Semester ${semLabel} (${remaining} siswa belum dinilai).`,
+                  badgeText: `${remaining} Belum Dinilai`,
+                  progress: {
+                    current: gradedCount,
+                    total: totalAnggota,
+                    percent: pct,
+                    label: `${gradedCount}/${totalAnggota} Siswa Dinilai (${pct}%)`,
+                    variant: pct === 0 ? 'rose' : 'amber',
+                  },
+                  action: {
+                    label: 'Input Nilai ➔',
+                    type: 'NAVIGATE',
+                    target: `/dashboard?tab=ekskul&subtab=nilai&eskulId=${esk.id}`,
+                  },
+                  sourceModule: {
+                    table: 'NilaiEskul',
+                    entityId: esk.id,
+                  },
+                });
               }
             }
 
-            if (unlockedReadyEskul.length > 0) {
+            if (requireModuleLock && unlockedReadyEskul.length > 0) {
               const names = unlockedReadyEskul.slice(0, 2).map((e) => e.nama).join(', ');
               const extra = unlockedReadyEskul.length > 2 ? ` +${unlockedReadyEskul.length - 2} lainnya` : '';
               items.push({

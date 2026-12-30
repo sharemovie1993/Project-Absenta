@@ -6,6 +6,7 @@ const ESKUL_GRADES_TTL = 60; // 1 menit
 import { resolveUserEskulAccess } from '../../academic/jenis-kegiatan-master/utils/eskul-access.helper';
 import type { SaveNilaiEskulDto } from './eskul.schema';
 import { RaporFinalizationService } from './rapor-finalization.service';
+import { clearDashboardActionHubCache } from '../../dashboard/services/sub/dashboard-action-hub.service';
 
 export class EskulService {
   /**
@@ -338,6 +339,7 @@ export class EskulService {
     } catch {
       // Abaikan kegagalan invalidasi cache
     }
+    clearDashboardActionHubCache(tenantId);
 
     return {
       success: true,
