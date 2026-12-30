@@ -55,6 +55,12 @@ export interface StudentArchiveMatch {
   match_kind: 'MUTASI_NONAKTIF' | 'MASTER_UNREGISTERED';
 }
 
+export interface StudentWaliKelasInfo {
+  nama: string;
+  no_hp?: string | null;
+  kelas_nama?: string | null;
+}
+
 export interface ReconciledStudent {
   id: string;
   nisn: string;
@@ -70,6 +76,7 @@ export interface ReconciledStudent {
   biodataCompleteness?: BiodataCompletenessSummary;
   academicRegistration?: StudentAcademicRegistrationMeta;
   absentaArchiveMatch?: StudentArchiveMatch | null;
+  waliKelas?: StudentWaliKelasInfo | null;
   dapodikRaw?: any;
   absentaRaw?: any;
 }

@@ -13,7 +13,7 @@ import {
   SlidersHorizontal, Settings2,
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Clock, Sparkles,
   Printer, Bookmark, User, ExternalLink, X, ShieldCheck, Wrench,
-  UserPlus, Edit3, LogOut, Trash2, GitCompare, FileCheck, GitMerge
+  UserPlus, Edit3, LogOut, Trash2, GitCompare, FileCheck, GitMerge, MessageCircle
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -614,7 +614,8 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
         const matchNis = (s.nis || '').toLowerCase().includes(q);
         const matchNik = (s.nik || '').toLowerCase().includes(q);
         const matchRombel = (s.rombel || '').toLowerCase().includes(q);
-        return matchNama || matchNisn || matchNis || matchNik || matchRombel;
+        const matchWalas = (s.waliKelas?.nama || '').toLowerCase().includes(q);
+        return matchNama || matchNisn || matchNis || matchNik || matchRombel || matchWalas;
       }
 
       return true;
@@ -877,6 +878,49 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
     setImportTargetStudents([s]);
     setIsRombelMappingModalOpen(true);
   };
+
+  // Helper 1-Klik Hubungi Wali Kelas via WhatsApp untuk koordinasi data Dapodik
+  const handleWhatsAppWaliKelas = useCallback((student: ReconciledStudent) => {
+    const walas = student.waliKelas;
+    if (!walas) return;
+
+    let issueText = 'Perlu verifikasi keselarasan data Dapodik.';
+    if (student.status === 'DAPODIK_ONLY') {
+      if (student.absentaArchiveMatch?.match_kind === 'MUTASI_NONAKTIF') {
+        issueText = `Di Absenta berstatus ${student.absentaArchiveMatch.status}${student.absentaArchiveMatch.tanggal_keluar ? ` (${student.absentaArchiveMatch.tanggal_keluar})` : ''}, namun di Dapodik masih aktif di rombel ${student.dapodikRaw?.nama_rombel || student.rombel || '-'}. Mohon konfirmasi status siswa tersebut.`;
+      } else {
+        issueText = `Terdaftar aktif di Dapodik (${student.dapodikRaw?.nama_rombel || student.rombel || '-'}), namun belum aktif di Absenta periode berjalan. Mohon konfirmasi apakah siswa masih aktif di kelas.`;
+      }
+    } else if (student.status === 'ABSENTA_ONLY') {
+      issueText = `Terdaftar aktif di Absenta (${student.rombel || '-'}), namun tidak ditemukan di Dapodik. Mohon konfirmasi status & berkas NISN/NIK siswa.`;
+    } else if (student.status === 'MISMATCH' && student.diffs?.length > 0) {
+      issueText = `Terdapat selisih data Dapodik vs Absenta pada: ${student.diffs.map((d) => d.label).join(', ')}.`;
+    }
+
+    const msg =
+      `Assalamu'alaikum Bapak/Ibu ${walas.nama} (Wali Kelas ${walas.kelas_nama || student.rombel || '-'}).\n\n` +
+      `Mohon bantuannya untuk verifikasi data Dapodik siswa berikut:\n` +
+      `• Nama: *${student.nama}*\n` +
+      `• NISN: ${student.nisn || '-'}\n` +
+      `• Keterangan: ${issueText}\n\n` +
+      `Terima kasih atas kerja samanya.`;
+
+    const rawPhone = (walas.no_hp || '').replace(/\D/g, '');
+    if (!rawPhone) {
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(msg).catch(() => {});
+      }
+      toast.info(`No. HP ${walas.nama} belum tercatat. Draf pesan WA sudah disalin ke clipboard.`);
+      return;
+    }
+
+    const waPhone = rawPhone.startsWith('0')
+      ? `62${rawPhone.slice(1)}`
+      : rawPhone.startsWith('62')
+      ? rawPhone
+      : `62${rawPhone}`;
+    window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+  }, []);
 
   // Handlers Mutasi & Keluar Siswa (Tunggal & Massal)
   const handleOpenSingleMutasi = (student: ReconciledStudent) => {
@@ -2203,33 +2247,58 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                                 {s.dapodikRaw?.nama_rombel || '-'}
                               </td>
                               <td className="p-2.5 text-slate-600 dark:text-slate-400">
-                                {s.status === 'DAPODIK_ONLY' ? (
-                                  s.absentaArchiveMatch?.last_kelas ? (
-                                    <span className="text-[11px] text-slate-400">
-                                      Riwayat: {s.absentaArchiveMatch.last_kelas}
-                                    </span>
+                                <div>
+                                  {s.status === 'DAPODIK_ONLY' ? (
+                                    s.absentaArchiveMatch?.last_kelas ? (
+                                      <span className="text-[11px] text-slate-400">
+                                        Riwayat: {s.absentaArchiveMatch.last_kelas}
+                                      </span>
+                                    ) : (
+                                      <span className="text-slate-400">-</span>
+                                    )
+                                  ) : s.academicRegistration && !s.academicRegistration.isRegisteredInActivePeriod ? (
+                                    <div className="space-y-0.5">
+                                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60">
+                                        Belum Terdaftar{s.academicRegistration.activePeriodLabel ? ` (${s.academicRegistration.activePeriodLabel})` : ''}
+                                      </span>
+                                      {s.academicRegistration.lastRegisteredKelas && (
+                                        <div className="text-[10px] text-slate-400">
+                                          Riwayat: {s.academicRegistration.lastRegisteredKelas}
+                                          {s.academicRegistration.lastRegisteredPeriod
+                                            ? ` (${s.academicRegistration.lastRegisteredPeriod})`
+                                            : ''}
+                                        </div>
+                                      )}
+                                    </div>
                                   ) : (
-                                    <span className="text-slate-400">-</span>
-                                  )
-                                ) : s.academicRegistration && !s.academicRegistration.isRegisteredInActivePeriod ? (
-                                  <div className="space-y-0.5">
-                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60">
-                                      Belum Terdaftar{s.academicRegistration.activePeriodLabel ? ` (${s.academicRegistration.activePeriodLabel})` : ''}
+                                    s.absentaRaw?.SiswaAkademik?.[0]?.kelas?.nama_kelas ||
+                                    (s.absentaRaw as any)?.Kelas?.nama_kelas ||
+                                    s.rombel ||
+                                    '-'
+                                  )}
+                                </div>
+                                {s.waliKelas && (
+                                  <div className="mt-1 flex items-center gap-1 flex-wrap">
+                                    <span
+                                      className="text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-[160px]"
+                                      title={`Wali Kelas: ${s.waliKelas.nama}${s.waliKelas.no_hp ? ` (${s.waliKelas.no_hp})` : ''}`}
+                                    >
+                                      Walas: <strong className="text-slate-700 dark:text-slate-300">{s.waliKelas.nama}</strong>
                                     </span>
-                                    {s.academicRegistration.lastRegisteredKelas && (
-                                      <div className="text-[10px] text-slate-400">
-                                        Riwayat: {s.academicRegistration.lastRegisteredKelas}
-                                        {s.academicRegistration.lastRegisteredPeriod
-                                          ? ` (${s.academicRegistration.lastRegisteredPeriod})`
-                                          : ''}
-                                      </div>
-                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleWhatsAppWaliKelas(s)}
+                                      className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 text-[9.5px] font-bold transition-colors cursor-pointer"
+                                      title={
+                                        s.waliKelas.no_hp
+                                          ? `Hubungi Wali Kelas ${s.waliKelas.nama} via WA (${s.waliKelas.no_hp})`
+                                          : `Salin draf pesan WA untuk Wali Kelas ${s.waliKelas.nama}`
+                                      }
+                                    >
+                                      <MessageCircle className="w-2.5 h-2.5" />
+                                      WA
+                                    </button>
                                   </div>
-                                ) : (
-                                  s.absentaRaw?.SiswaAkademik?.[0]?.kelas?.nama_kelas ||
-                                  (s.absentaRaw as any)?.Kelas?.nama_kelas ||
-                                  s.rombel ||
-                                  '-'
                                 )}
                               </td>
                               <td className="p-2.5 text-right whitespace-nowrap">

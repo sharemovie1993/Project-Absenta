@@ -72,6 +72,12 @@ export interface StudentArchiveMatch {
   match_kind: 'MUTASI_NONAKTIF' | 'MASTER_UNREGISTERED';
 }
 
+export interface StudentWaliKelasInfo {
+  nama: string;
+  no_hp?: string | null;
+  kelas_nama?: string | null;
+}
+
 export type StudentReconciliationStatus = 'MATCH' | 'MISMATCH' | 'DAPODIK_ONLY' | 'ABSENTA_ONLY';
 
 export interface ReconciledStudent {
@@ -92,6 +98,8 @@ export interface ReconciledStudent {
   academicRegistration?: StudentAcademicRegistrationMeta;
   /** Cross-check arsip Absenta (PINDAH/KELUAR/LULUS/CALON/belum terdaftar periode aktif) khusus baris DAPODIK_ONLY */
   absentaArchiveMatch?: StudentArchiveMatch | null;
+  /** Informasi Wali Kelas rombel aktif/ekuivalen (untuk koordinasi cepat operator Dapodik) */
+  waliKelas?: StudentWaliKelasInfo | null;
   dapodikRaw?: any;
   absentaRaw?: any;
 }
@@ -1381,6 +1389,101 @@ export class DapodikService {
           },
         });
       }
+    }
+
+    // 5b. Enrich informasi Wali Kelas (nama & no_hp) untuk semua baris siswa (termasuk DAPODIK_ONLY via normalisasi rombel)
+    try {
+      const walasAssignments = await prisma.organizationalAssignment.findMany({
+        where: {
+          tenant_id: tenantId,
+          is_active: true,
+          kelas_id: { not: null },
+          Position: { code: 'WALI_KELAS' },
+          ...(activeTp
+            ? {
+                OR: [
+                  { tahun_pelajaran_id: activeTp.id },
+                  { tahun_pelajaran_id: null },
+                ],
+              }
+            : {}),
+        },
+        select: {
+          kelas_id: true,
+          user_id: true,
+          tahun_pelajaran_id: true,
+          User: { select: { id: true, full_name: true } },
+          Kelas: { select: { id: true, nama_kelas: true } },
+        },
+        orderBy: [{ created_at: 'desc' }],
+      });
+
+      const walasUserIds = Array.from(
+        new Set(walasAssignments.map((w) => w.user_id).filter(Boolean))
+      );
+      const walasGuruRows = walasUserIds.length > 0
+        ? await prisma.guru.findMany({
+            where: { tenant_id: tenantId, user_id: { in: walasUserIds } },
+            select: { user_id: true, nama_guru: true, no_hp: true },
+          })
+        : [];
+      const guruByUserId = new Map(
+        walasGuruRows.filter((g) => g.user_id).map((g) => [g.user_id!, g])
+      );
+
+      // Prioritaskan assignment pada activeTp.id dibanding tahun_pelajaran_id null
+      const sortedAssignments = [...walasAssignments].sort((a, b) => {
+        const aExact = activeTp && a.tahun_pelajaran_id === activeTp.id ? 1 : 0;
+        const bExact = activeTp && b.tahun_pelajaran_id === activeTp.id ? 1 : 0;
+        return bExact - aExact;
+      });
+
+      const walasByKelasId = new Map<string, StudentWaliKelasInfo>();
+      const walasByNormKelas = new Map<string, StudentWaliKelasInfo>();
+
+      for (const wa of sortedAssignments) {
+        if (!wa.kelas_id) continue;
+        const guru = guruByUserId.get(wa.user_id);
+        const info: StudentWaliKelasInfo = {
+          nama: guru?.nama_guru || wa.User?.full_name || 'Wali Kelas',
+          no_hp: guru?.no_hp ? String(guru.no_hp).trim() : null,
+          kelas_nama: wa.Kelas?.nama_kelas || null,
+        };
+        if (!walasByKelasId.has(wa.kelas_id)) {
+          walasByKelasId.set(wa.kelas_id, info);
+        }
+        if (wa.Kelas?.nama_kelas) {
+          const normKey = DapodikService.normalizeClassEquivalent(wa.Kelas.nama_kelas).replace(/\s+/g, '');
+          if (normKey && !walasByNormKelas.has(normKey)) {
+            walasByNormKelas.set(normKey, info);
+          }
+        }
+      }
+
+      for (const row of resultList) {
+        const absKelasId =
+          row.absentaRaw?.SiswaAkademik?.[0]?.kelas?.id ||
+          row.absentaRaw?.Kelas?.id ||
+          row.absentaRaw?.kelas_id ||
+          null;
+        let resolvedWalas = absKelasId ? walasByKelasId.get(absKelasId) || null : null;
+        if (!resolvedWalas) {
+          const candidateRombel =
+            row.absentaRaw?.SiswaAkademik?.[0]?.kelas?.nama_kelas ||
+            row.absentaRaw?.Kelas?.nama_kelas ||
+            row.absentaArchiveMatch?.last_kelas ||
+            row.rombel ||
+            row.dapodikRaw?.nama_rombel ||
+            '';
+          if (candidateRombel) {
+            const normKey = DapodikService.normalizeClassEquivalent(candidateRombel).replace(/\s+/g, '');
+            resolvedWalas = walasByNormKelas.get(normKey) || null;
+          }
+        }
+        row.waliKelas = resolvedWalas;
+      }
+    } catch (walasErr: any) {
+      console.warn('[DapodikService] Gagal memuat informasi Wali Kelas:', walasErr?.message || walasErr);
     }
 
     // 6. Hitung Counter Ringkasan
