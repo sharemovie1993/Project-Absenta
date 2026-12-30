@@ -79,10 +79,14 @@ export const MutasiSiswaView: React.FC<UniversalMutasiSiswaViewProps> = React.me
   const effectiveStatus = filter.values.statusSiswa || 'AKTIF';
   const effectiveSearch = filter.debouncedSearchQuery;
 
-  // 1. Query Siswa Aktif (Untuk Tab Mutasi Keluar)
+  // Selaras dengan Buku Induk: status arsip (Pindah/Keluar/Lulus/Nonaktif) dicari lintas tahun pelajaran
+  const isArchiveStatus = effectiveStatus.toUpperCase() !== 'AKTIF';
+  const queryTpId = isArchiveStatus ? '' : (effectiveTpId || '');
+
+  // 1. Query Siswa (Untuk Tab Mutasi Keluar / Cek Arsip Status)
   const { data: siswaRes, isLoading: isSiswaLoading, refetch: refetchSiswa } = useQuery({
     queryKey: ['siswa-mutasi-keluar', {
-      tp: effectiveTpId,
+      tp: queryTpId,
       kelas: effectiveKelasId,
       status: effectiveStatus,
       search: effectiveSearch,
@@ -99,7 +103,7 @@ export const MutasiSiswaView: React.FC<UniversalMutasiSiswaViewProps> = React.me
         '',
         '',
         jurusanId || '',
-        effectiveTpId || '',
+        queryTpId,
         ''
       ),
     enabled: activeTab === 'keluar',
