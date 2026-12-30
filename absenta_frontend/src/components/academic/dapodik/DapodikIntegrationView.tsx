@@ -1281,7 +1281,17 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-                <div className="bg-white dark:bg-slate-900 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('ALL')}
+                  title="Tampilkan seluruh data siswa"
+                  className={cn(
+                    'text-left bg-white dark:bg-slate-900 p-2.5 rounded-xl border transition-all cursor-pointer shadow-xs',
+                    statusFilter === 'ALL'
+                      ? 'border-slate-900 dark:border-slate-200 ring-2 ring-slate-900/15 dark:ring-slate-200/20'
+                      : 'border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                  )}
+                >
                   <div className="flex items-center justify-between text-slate-500 text-[11px] font-medium">
                     <span>Total Dapodik</span>
                     <Users className="w-3.5 h-3.5 text-blue-500" />
@@ -1289,9 +1299,19 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                   <div className="text-lg font-black text-slate-900 dark:text-white mt-0.5">
                     {summary.totalDapodik.toLocaleString('id-ID')}
                   </div>
-                </div>
+                </button>
 
-                <div className="bg-white dark:bg-slate-900 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('ALL')}
+                  title="Tampilkan seluruh data siswa"
+                  className={cn(
+                    'text-left bg-white dark:bg-slate-900 p-2.5 rounded-xl border transition-all cursor-pointer shadow-xs',
+                    statusFilter === 'ALL'
+                      ? 'border-indigo-500 dark:border-indigo-400 ring-2 ring-indigo-500/15'
+                      : 'border-slate-200/80 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700'
+                  )}
+                >
                   <div className="flex items-center justify-between text-slate-500 text-[11px] font-medium">
                     <span>Total Absenta</span>
                     <School className="w-3.5 h-3.5 text-indigo-500" />
@@ -1299,9 +1319,19 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                   <div className="text-lg font-black text-slate-900 dark:text-white mt-0.5">
                     {summary.totalAbsenta.toLocaleString('id-ID')}
                   </div>
-                </div>
+                </button>
 
-                <div className="bg-emerald-50/50 dark:bg-emerald-950/20 p-2.5 rounded-xl border border-emerald-200/70 dark:border-emerald-800/40 shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter(statusFilter === 'MATCH' ? 'ALL' : 'MATCH')}
+                  title="Filter siswa Selaras (100%)"
+                  className={cn(
+                    'text-left bg-emerald-50/50 dark:bg-emerald-950/20 p-2.5 rounded-xl border transition-all cursor-pointer shadow-xs',
+                    statusFilter === 'MATCH'
+                      ? 'border-emerald-600 dark:border-emerald-400 ring-2 ring-emerald-500/25 bg-emerald-50 dark:bg-emerald-950/40'
+                      : 'border-emerald-200/70 dark:border-emerald-800/40 hover:border-emerald-400'
+                  )}
+                >
                   <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400 text-[11px] font-semibold">
                     <span>Selaras (100%)</span>
                     <CheckCircle2 className="w-3.5 h-3.5" />
@@ -1309,9 +1339,19 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                   <div className="text-lg font-black text-emerald-800 dark:text-emerald-300 mt-0.5">
                     {summary.matchCount.toLocaleString('id-ID')}
                   </div>
-                </div>
+                </button>
 
-                <div className="bg-amber-50/50 dark:bg-amber-950/20 p-2.5 rounded-xl border border-amber-200/70 dark:border-amber-800/40 shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter(statusFilter === 'MISMATCH' ? 'ALL' : 'MISMATCH')}
+                  title="Filter siswa Selisih Data"
+                  className={cn(
+                    'text-left bg-amber-50/50 dark:bg-amber-950/20 p-2.5 rounded-xl border transition-all cursor-pointer shadow-xs',
+                    statusFilter === 'MISMATCH'
+                      ? 'border-amber-600 dark:border-amber-400 ring-2 ring-amber-500/25 bg-amber-50 dark:bg-amber-950/40'
+                      : 'border-amber-200/70 dark:border-amber-800/40 hover:border-amber-400'
+                  )}
+                >
                   <div className="flex items-center justify-between text-amber-800 dark:text-amber-300 text-[11px] font-semibold">
                     <span>Selisih Data</span>
                     <AlertTriangle className="w-3.5 h-3.5" />
@@ -1319,9 +1359,19 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                   <div className="text-lg font-black text-amber-900 dark:text-amber-200 mt-0.5">
                     {summary.mismatchCount.toLocaleString('id-ID')}
                   </div>
-                </div>
+                </button>
 
-                <div className="bg-blue-50/50 dark:bg-blue-950/20 p-2.5 rounded-xl border border-blue-200/70 dark:border-blue-800/40 shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter(statusFilter === 'DAPODIK_ONLY' ? 'ALL' : 'DAPODIK_ONLY')}
+                  title="Filter siswa yang hanya ada di Dapodik"
+                  className={cn(
+                    'text-left bg-blue-50/50 dark:bg-blue-950/20 p-2.5 rounded-xl border transition-all cursor-pointer shadow-xs',
+                    statusFilter === 'DAPODIK_ONLY'
+                      ? 'border-blue-600 dark:border-blue-400 ring-2 ring-blue-500/25 bg-blue-50 dark:bg-blue-950/40'
+                      : 'border-blue-200/70 dark:border-blue-800/40 hover:border-blue-400'
+                  )}
+                >
                   <div className="flex items-center justify-between text-blue-700 dark:text-blue-300 text-[11px] font-semibold">
                     <span>Dapodik Saja</span>
                     <Download className="w-3.5 h-3.5" />
@@ -1329,9 +1379,19 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                   <div className="text-lg font-black text-blue-800 dark:text-blue-200 mt-0.5">
                     {summary.dapodikOnlyCount.toLocaleString('id-ID')}
                   </div>
-                </div>
+                </button>
 
-                <div className="bg-rose-50/50 dark:bg-rose-950/20 p-2.5 rounded-xl border border-rose-200/70 dark:border-rose-800/40 shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter(statusFilter === 'ABSENTA_ONLY' ? 'ALL' : 'ABSENTA_ONLY')}
+                  title="Filter siswa yang hanya ada di Absenta"
+                  className={cn(
+                    'text-left bg-rose-50/50 dark:bg-rose-950/20 p-2.5 rounded-xl border transition-all cursor-pointer shadow-xs',
+                    statusFilter === 'ABSENTA_ONLY'
+                      ? 'border-rose-600 dark:border-rose-400 ring-2 ring-rose-500/25 bg-rose-50 dark:bg-rose-950/40'
+                      : 'border-rose-200/70 dark:border-rose-800/40 hover:border-rose-400'
+                  )}
+                >
                   <div className="flex items-center justify-between text-rose-700 dark:text-rose-300 text-[11px] font-semibold">
                     <span>Absenta Saja</span>
                     <HelpCircle className="w-3.5 h-3.5" />
@@ -1339,7 +1399,7 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                   <div className="text-lg font-black text-rose-800 dark:text-rose-200 mt-0.5">
                     {summary.absentaOnlyCount.toLocaleString('id-ID')}
                   </div>
-                </div>
+                </button>
               </div>
             )
           )}
@@ -1362,53 +1422,35 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                   />
                 </div>
 
-                {/* Status Filter Buttons */}
-                <div className="flex items-center gap-1 overflow-x-auto pb-1 lg:pb-0">
-                  <Button
-                    size="sm"
-                    variant={statusFilter === 'ALL' ? 'primary' : 'outline'}
-                    onClick={() => setStatusFilter('ALL')}
-                    className="h-7 text-xs font-medium px-2.5"
-                  >
-                    Semua ({students.length})
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={statusFilter === 'MISMATCH' ? 'primary' : 'outline'}
-                    onClick={() => setStatusFilter('MISMATCH')}
-                    className="h-7 text-xs font-medium px-2.5 text-amber-700 dark:text-amber-300"
-                  >
-                    {isWalasMode ? 'Perlu Dicek' : 'Selisih Data'} ({summary?.mismatchCount || 0})
-                  </Button>
-                  {!isWalasMode && (
-                    <>
-                      <Button
-                        size="sm"
-                        variant={statusFilter === 'DAPODIK_ONLY' ? 'primary' : 'outline'}
-                        onClick={() => setStatusFilter('DAPODIK_ONLY')}
-                        className="h-7 text-xs font-medium px-2.5 text-blue-700 dark:text-blue-300"
-                      >
-                        Hanya Dapodik ({summary?.dapodikOnlyCount || 0})
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant={statusFilter === 'ABSENTA_ONLY' ? 'primary' : 'outline'}
-                        onClick={() => setStatusFilter('ABSENTA_ONLY')}
-                        className="h-7 text-xs font-medium px-2.5 text-rose-700 dark:text-rose-300"
-                      >
-                        Hanya Absenta ({summary?.absentaOnlyCount || 0})
-                      </Button>
-                    </>
-                  )}
-                  <Button
-                    size="sm"
-                    variant={statusFilter === 'MATCH' ? 'primary' : 'outline'}
-                    onClick={() => setStatusFilter('MATCH')}
-                    className="h-7 text-xs font-medium px-2.5 text-emerald-700 dark:text-emerald-300"
-                  >
-                    Selaras ({summary?.matchCount || 0})
-                  </Button>
-                </div>
+                {/* Status Filter Buttons (Hanya untuk mode Walas; mode Admin langsung klik kartu stats di atas) */}
+                {isWalasMode && (
+                  <div className="flex items-center gap-1 overflow-x-auto pb-1 lg:pb-0">
+                    <Button
+                      size="sm"
+                      variant={statusFilter === 'ALL' ? 'primary' : 'outline'}
+                      onClick={() => setStatusFilter('ALL')}
+                      className="h-7 text-xs font-medium px-2.5"
+                    >
+                      Semua ({students.length})
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant={statusFilter === 'MISMATCH' ? 'primary' : 'outline'}
+                      onClick={() => setStatusFilter('MISMATCH')}
+                      className="h-7 text-xs font-medium px-2.5 text-amber-700 dark:text-amber-300"
+                    >
+                      Perlu Dicek ({summary?.mismatchCount || 0})
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant={statusFilter === 'MATCH' ? 'primary' : 'outline'}
+                      onClick={() => setStatusFilter('MATCH')}
+                      className="h-7 text-xs font-medium px-2.5 text-emerald-700 dark:text-emerald-300"
+                    >
+                      Selaras ({summary?.matchCount || 0})
+                    </Button>
+                  </div>
+                )}
               </div>
 
               {/* Rows Per Page */}
