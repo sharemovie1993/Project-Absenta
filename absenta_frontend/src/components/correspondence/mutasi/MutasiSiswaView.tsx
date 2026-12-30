@@ -153,6 +153,28 @@ export const MutasiSiswaView: React.FC<UniversalMutasiSiswaViewProps> = React.me
   const siswaList = siswaRes?.data ?? [];
   const siswaPagination = siswaRes?.pagination;
 
+  // 1b. Query Counter Antrean Siswa TIDAK_AKTIF (Menunggu Eksekusi TU Administrasi)
+  const { data: tidakAktifCountRes } = useQuery({
+    queryKey: ['siswa-mutasi-tidak-aktif-count', { jurusanId: jurusanId || '', kelasId: effectiveKelasId || '' }],
+    queryFn: () =>
+      getSiswaList(
+        1,
+        1,
+        '',
+        effectiveKelasId || '',
+        'TIDAK_AKTIF',
+        '',
+        '',
+        '',
+        jurusanId || '',
+        '',
+        ''
+      ),
+    enabled: activeTab === 'keluar',
+    staleTime: 60 * 1000,
+  });
+  const tidakAktifCount = tidakAktifCountRes?.pagination?.total ?? 0;
+
   // 2. Query Buku Register Mutasi
   const { data: registerRes, isLoading: isRegisterLoading, refetch: refetchRegister } = useQuery({
     queryKey: mutasiQueryKeys.bukuRegister({
@@ -272,6 +294,38 @@ export const MutasiSiswaView: React.FC<UniversalMutasiSiswaViewProps> = React.me
       {/* ─── TAB 1: MUTASI KELUAR ────────────────────────────────────────── */}
       {activeTab === 'keluar' && (
         <div className="space-y-4">
+          {/* Banner Antrean Eksekusi TU untuk Siswa TIDAK_AKTIF */}
+          {tidakAktifCount > 0 && (
+            <div className="p-3.5 rounded-2xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 text-xs">
+                <div className="w-8 h-8 rounded-xl bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0 font-black">
+                  {tidakAktifCount}
+                </div>
+                <div>
+                  <p className="font-bold text-amber-950 dark:text-amber-200">
+                    {tidakAktifCount} Siswa Berstatus TIDAK AKTIF Menunggu Eksekusi TU
+                  </p>
+                  <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80 mt-0.5">
+                    Siswa dinonaktifkan sementara (dengan catatan) dan belum diproses surat pindah / status keluar resminya.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const isCurrentlyViewing = effectiveStatus.toUpperCase() === 'TIDAK_AKTIF';
+                  filter.setFilter('statusSiswa', isCurrentlyViewing ? 'AKTIF' : 'TIDAK_AKTIF');
+                  setPage(1);
+                }}
+                className="shrink-0 px-3.5 py-2 rounded-xl text-xs font-black bg-amber-600 hover:bg-amber-700 text-white shadow-xs transition-colors cursor-pointer"
+              >
+                {effectiveStatus.toUpperCase() === 'TIDAK_AKTIF'
+                  ? 'Kembali ke Siswa Aktif'
+                  : `Lihat Antrean Tidak Aktif (${tidakAktifCount})`}
+              </button>
+            </div>
+          )}
+
           <AcademicFilterToolbar {...filter.toolbarProps} />
 
           <SectionCard fullWidth noPadding className="overflow-hidden">
@@ -303,7 +357,15 @@ export const MutasiSiswaView: React.FC<UniversalMutasiSiswaViewProps> = React.me
                       const isPindahStatus = ['PINDAH', 'MUTASI', 'MUTASI_KELUAR'].includes(statusUpper);
                       const isKeluarStatus = ['KELUAR', 'DO', 'DROP_OUT', 'MENGUNDURKAN_DIRI', 'MENINGGAL'].includes(statusUpper);
                       const isLulusStatus = ['LULUS', 'ALUMNI'].includes(statusUpper);
-                      const isSudahMutasi = isPindahStatus || isKeluarStatus || statusUpper === 'TIDAK_AKTIF';
+                      const isTidakAktifStatus = statusUpper === 'TIDAK_AKTIF' || statusUpper === 'NONAKTIF';
+                      const isSudahMutasiResmi = isPindahStatus || isKeluarStatus;
+                      const canReactivate = isSudahMutasiResmi || isTidakAktifStatus;
+                      const siswaCatatan =
+                        [siswa.alasan_keluar, siswa.catatan, siswa.alasan_pindah]
+                          .map((v: any) => (v ? String(v).trim() : ''))
+                          .filter(Boolean)
+                          .filter((v: string, i: number, arr: string[]) => arr.indexOf(v) === i)
+                          .join(' • ') || '';
 
                       const statusBadgeClass = isPindahStatus
                         ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
@@ -311,8 +373,8 @@ export const MutasiSiswaView: React.FC<UniversalMutasiSiswaViewProps> = React.me
                         ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
                         : isLulusStatus
                         ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300'
-                        : statusUpper === 'TIDAK_AKTIF'
-                        ? 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                        : isTidakAktifStatus
+                        ? 'bg-amber-50 text-amber-800 border border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
                         : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300';
 
                       return (
@@ -320,8 +382,18 @@ export const MutasiSiswaView: React.FC<UniversalMutasiSiswaViewProps> = React.me
                           <td className="py-3 px-4 text-center font-mono text-slate-400">
                             {(page - 1) * limit + idx + 1}
                           </td>
-                          <td className="py-3 px-4 font-bold text-slate-900 dark:text-slate-100">
-                            {siswa.nama_siswa}
+                          <td className="py-3 px-4">
+                            <div className="font-bold text-slate-900 dark:text-slate-100">
+                              {siswa.nama_siswa}
+                            </div>
+                            {siswaCatatan && (
+                              <div
+                                className="text-[11px] text-amber-700 dark:text-amber-400 mt-0.5 truncate max-w-[280px]"
+                                title={`Catatan: ${siswaCatatan}`}
+                              >
+                                Catatan: {siswaCatatan}
+                              </div>
+                            )}
                           </td>
                           <td className="py-3 px-4 font-mono text-slate-600 dark:text-slate-300">
                             {siswa.nis} / {siswa.nisn || '-'}
@@ -340,13 +412,13 @@ export const MutasiSiswaView: React.FC<UniversalMutasiSiswaViewProps> = React.me
                           <td className="py-3 px-4 text-right whitespace-nowrap">
                             {!readOnly && (
                               <div className="inline-flex items-center justify-end gap-1.5">
-                                {isSudahMutasi && (
+                                {canReactivate && (
                                   <button
                                     type="button"
                                     disabled={reactivatingId === siswa.id}
                                     onClick={() => handleReactivateSiswa(siswa)}
                                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 transition-all cursor-pointer disabled:opacity-50"
-                                    title="Batalkan mutasi / aktifkan kembali siswa menjadi AKTIF"
+                                    title="Batalkan status non-aktif/mutasi & aktifkan kembali menjadi AKTIF"
                                   >
                                     <RotateCcw size={13} />
                                     {reactivatingId === siswa.id ? 'Memproses...' : 'Aktifkan Kembali'}
@@ -356,13 +428,17 @@ export const MutasiSiswaView: React.FC<UniversalMutasiSiswaViewProps> = React.me
                                   type="button"
                                   onClick={() => setKeluarSiswaId(siswa.id)}
                                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                                    isSudahMutasi
+                                    isSudahMutasiResmi
                                       ? 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
                                       : 'bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/50'
                                   }`}
                                 >
                                   <LogOut size={13} />
-                                  {isSudahMutasi ? 'Cetak Ulang Surat' : 'Proses Mutasi Keluar'}
+                                  {isSudahMutasiResmi
+                                    ? 'Cetak Ulang Surat'
+                                    : isTidakAktifStatus
+                                    ? 'Eksekusi Mutasi'
+                                    : 'Proses Mutasi Keluar'}
                                 </button>
                               </div>
                             )}
