@@ -283,35 +283,51 @@ const UserList: React.FC<UserListProps> = ({
                   description: `Anda akan menghapus ${selectedIds.size} pengguna secara permanen. Lanjutkan?`,
                   confirmText: 'Hapus',
                   cancelText: 'Batal',
-                  style: 'danger'
+                  style: 'danger',
+                  withProgress: true,
+                  progressLabel: `Menghapus ${selectedIds.size} pengguna terpilih...`,
                 });
                 if (!ok) return;
                 const role = user?.role?.name || user?.role;
                 try {
                   setBulkDeleting(true);
+                  confirm.setLoading(true, 5);
                   const ids = Array.from(selectedIds);
-                  const results = await Promise.allSettled(ids.map(async id => {
-                    const target = users.find(u => u.id === id);
-                    const tenantId = isSystemSuperAdmin(role, user?.tenant_id) ? target?.tenant_id : user?.tenant_id;
-                    const res = await deleteUser(id, tenantId);
-                    if (!res.success) throw new Error(res.message || 'Gagal menghapus');
-                    return id;
-                  }));
                   const failed: { id: string; name: string; message: string; }[] = [];
                   const succeeded: string[] = [];
-                  results.forEach((r, idx) => {
-                    const id = ids[idx];
-                    if (r.status === 'fulfilled') {
-                      succeeded.push(id);
-                    } else {
-                      const u = users.find(x => x.id === id);
-                      failed.push({
-                        id,
-                        name: u?.full_name || u?.email || id,
-                        message: (r as any).reason?.message || 'Gagal menghapus'
-                      });
-                    }
-                  });
+                  const chunkSize = 5;
+
+                  for (let i = 0; i < ids.length; i += chunkSize) {
+                    const chunk = ids.slice(i, i + chunkSize);
+                    const results = await Promise.allSettled(chunk.map(async id => {
+                      const target = users.find(u => u.id === id);
+                      const tenantId = isSystemSuperAdmin(role, user?.tenant_id) ? target?.tenant_id : user?.tenant_id;
+                      const res = await deleteUser(id, tenantId);
+                      if (!res.success) throw new Error(res.message || 'Gagal menghapus');
+                      return id;
+                    }));
+                    results.forEach((r, idx) => {
+                      const id = chunk[idx];
+                      if (r.status === 'fulfilled') {
+                        succeeded.push(id);
+                      } else {
+                        const u = users.find(x => x.id === id);
+                        failed.push({
+                          id,
+                          name: u?.full_name || u?.email || id,
+                          message: (r as any).reason?.message || 'Gagal menghapus'
+                        });
+                      }
+                    });
+                    const processed = Math.min(ids.length, i + chunk.length);
+                    const pct = Math.min(99, Math.max(10, Math.round((processed / ids.length) * 100)));
+                    confirm.setLoading(true, pct);
+                  }
+
+                  confirm.setLoading(true, 100);
+                  await new Promise((r) => setTimeout(r, 200));
+                  confirm.setLoading(false);
+
                   if (failed.length > 0) {
                     setBulkErrorDetails(failed);
                     setBulkErrorModalOpen(true);
@@ -325,6 +341,7 @@ const UserList: React.FC<UserListProps> = ({
                   await loadUsers();
                   onDataMutated?.();
                 } catch (err: any) {
+                  confirm.setLoading(false);
                   toast.error(err?.message || 'Terjadi kesalahan saat bulk delete');
                 } finally {
                   setBulkDeleting(false);
