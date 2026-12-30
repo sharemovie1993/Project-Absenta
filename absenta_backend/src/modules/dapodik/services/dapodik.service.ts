@@ -1316,6 +1316,8 @@ export class DapodikService {
             nik: true,
             tanggal_keluar: true,
             alasan_keluar: true,
+            alasan_pindah: true,
+            catatan: true,
             Kelas: { select: { nama_kelas: true } },
             SiswaAkademik: {
               take: 1,
@@ -1344,6 +1346,12 @@ export class DapodikService {
           if (found) {
             const stUpper = String(found.status || '').trim().toUpperCase();
             const isMasterUnregistered = stUpper === 'AKTIF' || stUpper === 'ACTIVE' || stUpper === 'CALON';
+            const resolvedNote =
+              [found.alasan_keluar, found.catatan, found.alasan_pindah]
+                .map((v) => (v ? String(v).trim() : ''))
+                .filter(Boolean)
+                .filter((v, idx, arr) => arr.indexOf(v) === idx)
+                .join(' • ') || null;
             row.absentaArchiveMatch = {
               id: found.id,
               nama_siswa: found.nama_siswa,
@@ -1351,7 +1359,7 @@ export class DapodikService {
               nis: found.nis,
               nisn: found.nisn,
               tanggal_keluar: found.tanggal_keluar ? new Date(found.tanggal_keluar).toISOString().split('T')[0] : null,
-              alasan_keluar: found.alasan_keluar || null,
+              alasan_keluar: resolvedNote,
               last_kelas: found.Kelas?.nama_kelas || found.SiswaAkademik?.[0]?.kelas?.nama_kelas || null,
               match_kind: isMasterUnregistered ? 'MASTER_UNREGISTERED' : 'MUTASI_NONAKTIF',
             };

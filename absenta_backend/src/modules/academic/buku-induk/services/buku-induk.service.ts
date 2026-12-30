@@ -283,6 +283,8 @@ export class BukuIndukService {
               tanggal_masuk: true,
               tanggal_keluar: true,
               alasan_keluar: true,
+              alasan_pindah: true,
+              catatan: true,
               foto: true,
               Kelas: {
                 select: {
@@ -352,6 +354,12 @@ export class BukuIndukService {
           const latestSa = s.SiswaAkademik?.[0];
           const resolvedKelas = s.Kelas || latestSa?.kelas || null;
           const resolvedTp = s.TahunPelajaran || latestSa?.tahunPelajaran || null;
+          const resolvedAlasan =
+            [s.alasan_keluar, s.catatan, s.alasan_pindah]
+              .map((v) => (v ? String(v).trim() : ''))
+              .filter(Boolean)
+              .filter((v, idx, arr) => arr.indexOf(v) === idx)
+              .join(' • ') || null;
           return {
             id: s.id,
             nis: s.nis,
@@ -362,7 +370,7 @@ export class BukuIndukService {
             gender: s.jenis_kelamin,
             tanggal_masuk: s.tanggal_masuk,
             tanggal_keluar: s.tanggal_keluar,
-            alasan_keluar: s.alasan_keluar,
+            alasan_keluar: resolvedAlasan,
             foto: s.foto,
             foto_url: s.foto || null,
             Kelas: resolvedKelas,
@@ -972,6 +980,8 @@ export class BukuIndukService {
           tanggal_masuk: true,
           tanggal_keluar: true,
           alasan_keluar: true,
+          alasan_pindah: true,
+          catatan: true,
           foto: true,
           Kelas: {
             select: {
@@ -1022,6 +1032,12 @@ export class BukuIndukService {
         const dataWithKlapperNo = rawData.map((siswa, index) => {
           const no = skip + index + 1;
           const resolvedKelas = siswa.Kelas || siswa.SiswaAkademik?.[0]?.kelas || null;
+          const resolvedAlasan =
+            [siswa.alasan_keluar, siswa.catatan, siswa.alasan_pindah]
+              .map((v) => (v ? String(v).trim() : ''))
+              .filter(Boolean)
+              .filter((v, idx, arr) => arr.indexOf(v) === idx)
+              .join(' • ') || null;
           return {
             id: siswa.id,
             nis: siswa.nis,
@@ -1032,7 +1048,7 @@ export class BukuIndukService {
             gender: siswa.jenis_kelamin,
             tanggal_masuk: siswa.tanggal_masuk,
             tanggal_keluar: siswa.tanggal_keluar,
-            alasan_keluar: siswa.alasan_keluar,
+            alasan_keluar: resolvedAlasan,
             foto: siswa.foto,
             foto_url: siswa.foto || null,
             Kelas: resolvedKelas,
