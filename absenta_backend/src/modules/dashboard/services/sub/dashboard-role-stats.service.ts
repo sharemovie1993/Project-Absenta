@@ -749,20 +749,121 @@ export class DashboardRoleStatsService {
   }
 
   /**
-   * 🆕 Get Toolman Stats
-   * - toolsBorrowed: alat lab sedang dipinjam
-   * - toolsAvailable: alat tersedia (tidak rusak, tidak dipinjam)
-   * - damagedReports: alat rusak
+   * 🆕 Get Toolman Stats (Scoped Jurusan/Bengkel + Info Petugas Toolman)
+   * - Admin: opsional filter `jurusanId` (kosong = Semua Lab/Bengkel)
+   * - Toolman: otomatis terkunci ke `unit_id` (Jurusan) sesuai SK OrganizationalAssignment
    */
-  async getToolmanStats(tenantId: string) {
-    const where = tenantId ? { tenant_id: tenantId } : {};
+  async getToolmanStats(
+    tenantId: string,
+    userId?: string,
+    options?: { jurusanId?: string; isAdmin?: boolean }
+  ) {
+    const now = new Date();
+    let effectiveJurusanId: string | undefined = options?.isAdmin ? options?.jurusanId : undefined;
 
-    const [toolsBorrowed, totalAssets, damagedReports] = await Promise.all([
-      prisma.sarprasLoan.count({
-        where: { ...where, status: 'ACTIVE' }
+    // Jika bukan Admin, kunci otomatis ke Jurusan/Unit SK penugasan Toolman
+    if (!options?.isAdmin && userId) {
+      const assignment = await prisma.organizationalAssignment.findFirst({
+        where: {
+          user_id: userId,
+          tenant_id: tenantId,
+          is_active: true,
+          AND: [
+            { OR: [{ start_date: null }, { start_date: { lte: now } }] },
+            { OR: [{ end_date: null }, { end_date: { gte: now } }] },
+          ],
+          Position: {
+            OR: [
+              { code: { contains: 'TOOLMAN', mode: 'insensitive' } },
+              { code: { contains: 'KABENG', mode: 'insensitive' } },
+              { name: { contains: 'Toolman', mode: 'insensitive' } },
+            ],
+          },
+        },
+        select: { unit_id: true },
+      });
+      if (assignment?.unit_id) {
+        effectiveJurusanId = assignment.unit_id;
+      }
+    }
+
+    const assetWhere: any = {
+      tenant_id: tenantId,
+      deleted_at: null,
+      ...(effectiveJurusanId ? { Location: { unit_id: effectiveJurusanId } } : {}),
+    };
+
+    const loanWhere: any = {
+      tenant_id: tenantId,
+      status: 'ACTIVE',
+      ...(effectiveJurusanId ? { Asset: { Location: { unit_id: effectiveJurusanId } } } : {}),
+    };
+
+    const repairWhere: any = {
+      tenant_id: tenantId,
+      status: 'PROSES',
+      ...(effectiveJurusanId ? { Asset: { Location: { unit_id: effectiveJurusanId } } } : {}),
+    };
+
+    const [
+      toolsBorrowed,
+      totalAssets,
+      damagedReports,
+      activeLoansRaw,
+      pendingRepairsRaw,
+      unitInfo,
+      toolmanAssignments,
+    ] = await Promise.all([
+      prisma.sarprasLoan.count({ where: loanWhere }),
+      prisma.sarprasAsset.count({ where: assetWhere }),
+      prisma.sarprasAsset.count({ where: { ...assetWhere, kondisi: 'RUSAK' } }),
+      prisma.sarprasLoan.findMany({
+        where: loanWhere,
+        orderBy: { tanggal_pinjam: 'desc' },
+        take: 5,
+        include: {
+          Asset: { select: { nama: true, kode: true } },
+          Peminjam: { select: { full_name: true } },
+        },
       }),
-      prisma.sarprasAsset.count({ where }),
-      prisma.sarprasAsset.count({ where: { ...where, kondisi: 'RUSAK' } })
+      prisma.sarprasAssetRepair.findMany({
+        where: repairWhere,
+        orderBy: { tanggal_mulai: 'desc' },
+        take: 5,
+        include: {
+          Asset: { select: { nama: true, kode: true } },
+        },
+      }),
+      effectiveJurusanId
+        ? prisma.jurusan.findFirst({
+            where: { id: effectiveJurusanId, tenant_id: tenantId },
+            select: { id: true, nama: true, singkatan: true, kode: true },
+          })
+        : Promise.resolve(null),
+      prisma.organizationalAssignment.findMany({
+        where: {
+          tenant_id: tenantId,
+          is_active: true,
+          ...(effectiveJurusanId ? { unit_id: effectiveJurusanId } : {}),
+          AND: [
+            { OR: [{ start_date: null }, { start_date: { lte: now } }] },
+            { OR: [{ end_date: null }, { end_date: { gte: now } }] },
+          ],
+          Position: {
+            OR: [
+              { code: { contains: 'TOOLMAN', mode: 'insensitive' } },
+              { name: { contains: 'Toolman', mode: 'insensitive' } },
+            ],
+          },
+        },
+        select: {
+          user_id: true,
+          User: { select: { full_name: true } },
+          Position: { select: { name: true } },
+          Unit: { select: { id: true, nama: true, singkatan: true } },
+        },
+        take: 10,
+      }),
     ]);
 
     const toolsAvailable = Math.max(0, totalAssets - toolsBorrowed - damagedReports);
@@ -770,7 +871,33 @@ export class DashboardRoleStatsService {
     return {
       toolsBorrowed,
       toolsAvailable,
-      damagedReports
+      damagedReports,
+      tools_borrowed: toolsBorrowed,
+      tools_available: toolsAvailable,
+      damaged_reports: damagedReports,
+      total_tools: totalAssets,
+      unit_info: unitInfo,
+      toolman_officers: toolmanAssignments.map((a) => ({
+        user_id: a.user_id,
+        name: a.User?.full_name || 'Petugas Toolman',
+        position_name: a.Position?.name || 'Toolman',
+        unit_name: a.Unit?.nama || a.Unit?.singkatan || null,
+      })),
+      active_loans: activeLoansRaw.map((l: any) => ({
+        id: l.id,
+        nama_peminjam: l.Peminjam?.full_name || 'Siswa/Guru',
+        nama_alat: l.Asset?.nama || 'Alat Praktik',
+        kode_alat: l.Asset?.kode,
+        tanggal_pinjam: l.tanggal_pinjam,
+        status: l.status,
+      })),
+      pending_maintenance: pendingRepairsRaw.map((r: any) => ({
+        id: r.id,
+        nama_alat: r.Asset?.nama || 'Perkakas Lab',
+        teknisi: r.teknisi,
+        status: r.status,
+        tanggal_mulai: r.tanggal_mulai,
+      })),
     };
   }
 

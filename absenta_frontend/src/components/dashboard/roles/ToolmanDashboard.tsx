@@ -12,10 +12,15 @@ import {
   SlidersHorizontal,
   RefreshCw,
   ScanLine,
+  ChevronLeft,
+  ChevronRight,
+  UserCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
 import { getToolmanStats } from '@/api/dashboard.api';
+import { getJurusanList } from '@/api/academic/jurusan.api';
+import { useCapabilities } from '@/hooks/useCapabilities';
 import { sarprasApi } from '@/api/sarpras.api';
 import PremiumFeatureGate from '@/components/auth/PremiumFeatureGate';
 import { ToolmanDashboardSkeleton } from './toolman/ToolmanDashboardSkeleton';
@@ -53,8 +58,11 @@ const ProkerDivisiView = React.lazy(() =>
 export const ToolmanDashboard: React.FC<ToolmanDashboardProps> = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { isAdmin } = useCapabilities();
+  const canSwitchJurusan = Boolean(isAdmin);
   const [searchParams, setSearchParams] = useSearchParams();
   const subtabParam = searchParams.get('subtab') as ToolmanTabId | null;
+  const jurusanIdParam = searchParams.get('jurusanId') || '';
 
   const validTabs: ToolmanTabId[] = ['ringkasan', 'pinjam', 'servis', 'alat', 'rekap', 'proker_divisi'];
 
@@ -119,53 +127,101 @@ export const ToolmanDashboard: React.FC<ToolmanDashboardProps> = () => {
 
   const tpTahun = academicFilter.selectedTahunPelajaranNama || '';
 
-  // Data Queries
+  // Khusus Admin: daftar jurusan untuk selektor Lab/Bengkel + navigasi maju-mundur
+  const { data: adminJurusanListRes } = useQuery({
+    queryKey: ['toolman-admin-jurusan-list'],
+    queryFn: () => getJurusanList(1, 100),
+    enabled: canSwitchJurusan,
+    staleTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const adminJurusanOptions = useMemo(() => {
+    if (!canSwitchJurusan) return [];
+    const sorted = [...(adminJurusanListRes?.data || [])].sort((a, b) =>
+      (a.nama || '').localeCompare(b.nama || '', 'id')
+    );
+    return [
+      { id: '', label: 'Semua Lab / Bengkel' },
+      ...sorted.map((j) => ({
+        id: j.id,
+        label: `${j.nama}${j.singkatan || j.kode ? ` (${j.singkatan || j.kode})` : ''}`,
+      })),
+    ];
+  }, [canSwitchJurusan, adminJurusanListRes]);
+
+  const [selectedAdminJurusanId, setSelectedAdminJurusanId] = useState<string>(jurusanIdParam);
+
+  useEffect(() => {
+    if (!canSwitchJurusan) return;
+    if (jurusanIdParam !== selectedAdminJurusanId) {
+      setSelectedAdminJurusanId(jurusanIdParam);
+    }
+  }, [canSwitchJurusan, jurusanIdParam, selectedAdminJurusanId]);
+
+  const handleSelectAdminJurusan = useCallback((nextId: string) => {
+    if (!canSwitchJurusan) return;
+    setSelectedAdminJurusanId(nextId);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (nextId) {
+        next.set('jurusanId', nextId);
+      } else {
+        next.delete('jurusanId');
+      }
+      return next;
+    }, { replace: true });
+  }, [canSwitchJurusan, setSearchParams]);
+
+  const activeAdminOptionIndex = useMemo(() => {
+    if (!canSwitchJurusan || adminJurusanOptions.length === 0) return 0;
+    const idx = adminJurusanOptions.findIndex((o) => o.id === selectedAdminJurusanId);
+    return idx >= 0 ? idx : 0;
+  }, [canSwitchJurusan, adminJurusanOptions, selectedAdminJurusanId]);
+
+  const handlePrevJurusan = useCallback(() => {
+    if (!canSwitchJurusan || adminJurusanOptions.length <= 1) return;
+    const prevIdx = (activeAdminOptionIndex - 1 + adminJurusanOptions.length) % adminJurusanOptions.length;
+    handleSelectAdminJurusan(adminJurusanOptions[prevIdx].id);
+  }, [canSwitchJurusan, adminJurusanOptions, activeAdminOptionIndex, handleSelectAdminJurusan]);
+
+  const handleNextJurusan = useCallback(() => {
+    if (!canSwitchJurusan || adminJurusanOptions.length <= 1) return;
+    const nextIdx = (activeAdminOptionIndex + 1) % adminJurusanOptions.length;
+    handleSelectAdminJurusan(adminJurusanOptions[nextIdx].id);
+  }, [canSwitchJurusan, adminJurusanOptions, activeAdminOptionIndex, handleSelectAdminJurusan]);
+
+  const effectiveJurusanId = canSwitchJurusan ? (selectedAdminJurusanId || undefined) : undefined;
+
+  // Data Queries (Scoped per Jurusan/Bengkel)
   const {
     data: toolmanStatsData,
     isLoading: loadingStats,
     refetch: refetchStats,
   } = useQuery<ToolmanStats | null>({
-    queryKey: ['dashboard', 'toolman', 'stats'],
+    queryKey: ['dashboard', 'toolman', 'stats', effectiveJurusanId || 'ALL'],
     queryFn: async () => {
       try {
-        const [dashRes, loansRes, repairsRes, inventoryRes] = await Promise.allSettled([
-          getToolmanStats(),
-          sarprasApi.getLoans({ status: 'ACTIVE', limit: 5 }),
-          sarprasApi.getRepairs({ status: 'PROSES', limit: 5 }),
-          sarprasApi.getInventory({ limit: 1 }),
-        ]);
-
-        const rawDash = dashRes.status === 'fulfilled' ? dashRes.value?.data || {} : {};
-        const rawLoans = loansRes.status === 'fulfilled' ? loansRes.value?.data?.list || [] : [];
-        const rawRepairs = repairsRes.status === 'fulfilled' ? repairsRes.value?.data?.list || [] : [];
-        const rawTotalTools = inventoryRes.status === 'fulfilled' ? inventoryRes.value?.data?.pagination?.total || 0 : 0;
+        const dashRes = await getToolmanStats(
+          effectiveJurusanId ? { jurusan_id: effectiveJurusanId } : undefined
+        );
+        const rawDash = dashRes?.data || {};
 
         return {
-          tools_borrowed: rawDash.tools_borrowed ?? rawLoans.length,
-          tools_available: rawDash.tools_available ?? Math.max(0, rawTotalTools - rawLoans.length),
-          damaged_reports: rawDash.damaged_reports ?? rawRepairs.length,
-          total_tools: rawDash.total_tools ?? rawTotalTools,
-          active_loans: rawLoans.map((l: any) => ({
-            id: l.id,
-            nama_peminjam: l.Peminjam?.full_name || 'Siswa/Guru',
-            nama_alat: l.Asset?.nama || 'Alat Praktik',
-            kode_alat: l.Asset?.kode,
-            tanggal_pinjam: l.tanggal_pinjam,
-            status: l.status,
-          })),
-          pending_maintenance: rawRepairs.map((r: any) => ({
-            id: r.id,
-            nama_alat: r.Asset?.nama || 'Perkakas Lab',
-            teknisi: r.teknisi,
-            status: r.status,
-            tanggal_mulai: r.tanggal_mulai,
-          })),
+          tools_borrowed: rawDash.tools_borrowed ?? rawDash.toolsBorrowed ?? 0,
+          tools_available: rawDash.tools_available ?? rawDash.toolsAvailable ?? 0,
+          damaged_reports: rawDash.damaged_reports ?? rawDash.damagedReports ?? 0,
+          total_tools: rawDash.total_tools ?? 0,
+          unit_info: rawDash.unit_info ?? null,
+          toolman_officers: rawDash.toolman_officers ?? [],
+          active_loans: rawDash.active_loans ?? [],
+          pending_maintenance: rawDash.pending_maintenance ?? [],
         };
       } catch {
         return null;
       }
     },
-    staleTime: 5 * 60 * 1000,
+    staleTime: 2 * 60 * 1000,
   });
 
   const stats = toolmanStatsData;
@@ -293,6 +349,43 @@ export const ToolmanDashboard: React.FC<ToolmanDashboardProps> = () => {
           }
         />
 
+        {/* Selektor Jurusan / Bengkel Mobile (Khusus Admin — Tidak Tampil untuk Toolman) */}
+        {canSwitchJurusan && adminJurusanOptions.length > 1 && (
+          <div className="lg:hidden p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-teal-200/80 dark:border-teal-900/50 shadow-xs flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handlePrevJurusan}
+              aria-label="Bengkel/Jurusan sebelumnya"
+              className="w-8 h-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-teal-50 dark:hover:bg-teal-950/50 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <select
+              value={selectedAdminJurusanId}
+              onChange={(e) => handleSelectAdminJurusan(e.target.value)}
+              aria-label="Pilih Lab atau Bengkel Jurusan"
+              className="flex-1 min-w-0 h-8 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+            >
+              {adminJurusanOptions.map((opt) => (
+                <option key={opt.id || 'all'} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 px-1 shrink-0">
+              {activeAdminOptionIndex + 1}/{adminJurusanOptions.length}
+            </span>
+            <button
+              type="button"
+              onClick={handleNextJurusan}
+              aria-label="Bengkel/Jurusan berikutnya"
+              className="w-8 h-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-teal-50 dark:hover:bg-teal-950/50 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 cursor-pointer"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {/* Standalone Collapsible Mobile Filter Toolbar (Terpisah secara mandiri) */}
         {showMobileFilter && (
           <div className="lg:hidden p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs animate-in fade-in slide-in-from-top-2 duration-200">
@@ -333,8 +426,8 @@ export const ToolmanDashboard: React.FC<ToolmanDashboardProps> = () => {
                   <span className="text-[10px] font-bold uppercase tracking-wider text-teal-100/90 block leading-tight drop-shadow-2xs">
                     Teknisi Lab
                   </span>
-                  <h2 className="text-[13px] font-black text-white tracking-wide leading-tight uppercase drop-shadow-2xs">
-                    Toolman
+                  <h2 className="text-[13px] font-black text-white tracking-wide leading-tight uppercase drop-shadow-2xs truncate" title={stats?.unit_info?.nama || 'Toolman'}>
+                    {stats?.unit_info?.singkatan || stats?.unit_info?.nama || 'Toolman'}
                   </h2>
                 </div>
               </div>
@@ -346,6 +439,66 @@ export const ToolmanDashboard: React.FC<ToolmanDashboardProps> = () => {
                   {tpTahun ? `TP ${tpTahun}` : 'Aktif'}
                 </span>
               </div>
+
+              {/* Info Petugas Toolman yang Ditugaskan pada Jurusan/Bengkel Terpilih */}
+              {stats?.toolman_officers && stats.toolman_officers.length > 0 && (
+                <div className="pt-2 border-t border-white/20 space-y-1 relative z-10">
+                  <span className="text-[9.5px] font-bold uppercase tracking-wider text-teal-100/80 flex items-center gap-1">
+                    <UserCheck className="w-3 h-3" />
+                    Petugas Toolman ({stats.toolman_officers.length})
+                  </span>
+                  <div className="text-[11px] font-semibold text-white/95 leading-snug truncate" title={stats.toolman_officers.map((o) => o.name).join(', ')}>
+                    {stats.toolman_officers.slice(0, 2).map((o) => o.name).join(', ')}
+                    {stats.toolman_officers.length > 2 ? ` +${stats.toolman_officers.length - 2}` : ''}
+                  </div>
+                </div>
+              )}
+
+              {/* Selektor Jurusan/Bengkel & Navigasi Maju-Mundur (Khusus Admin — Tidak Tampil untuk Toolman) */}
+              {canSwitchJurusan && adminJurusanOptions.length > 1 && (
+                <div className="pt-2.5 border-t border-white/20 space-y-2 relative z-10">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-teal-100/90">
+                      Pilih Lab / Jurusan
+                    </span>
+                    <span className="text-[10px] font-mono font-bold text-white/90 bg-black/20 px-1.5 py-0.5 rounded">
+                      {activeAdminOptionIndex + 1} / {adminJurusanOptions.length}
+                    </span>
+                  </div>
+                  <select
+                    value={selectedAdminJurusanId}
+                    onChange={(e) => handleSelectAdminJurusan(e.target.value)}
+                    aria-label="Pilih Lab atau Bengkel Jurusan"
+                    className="w-full h-8 px-2 rounded-lg bg-white/95 text-slate-900 text-[11px] font-bold border border-white/40 focus:outline-none focus:ring-2 focus:ring-teal-300/60 cursor-pointer"
+                  >
+                    {adminJurusanOptions.map((opt) => (
+                      <option key={opt.id || 'all'} value={opt.id} className="text-slate-900 bg-white">
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handlePrevJurusan}
+                      aria-label="Bengkel/Jurusan sebelumnya"
+                      className="h-7 px-2 rounded-lg bg-white/15 hover:bg-white/25 active:bg-white/30 border border-white/20 text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      <span>Sebelumnya</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleNextJurusan}
+                      aria-label="Bengkel/Jurusan berikutnya"
+                      className="h-7 px-2 rounded-lg bg-white/15 hover:bg-white/25 active:bg-white/30 border border-white/20 text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                    >
+                      <span>Berikutnya</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Academic Filter Toolbar (Sidebar Variant SSOT) */}

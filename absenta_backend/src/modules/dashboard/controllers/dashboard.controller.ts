@@ -675,7 +675,16 @@ export class DashboardController {
     try {
       const tenantId = request.tenantId;
       if (!tenantId) throw new Error('Tenant ID required');
-      const data = await this.dashboardService.getToolmanStats(tenantId);
+      const user = request.user as any;
+      const userId = user?.id || user?.userId;
+      const rawRole = user?.roleName || user?.Role?.name || (typeof user?.role === 'string' ? user.role : user?.role?.name);
+      const roleName = String(rawRole || '').trim().toUpperCase();
+      const isAdmin = roleName === 'ADMIN' || roleName === 'SUPERADMIN';
+      const { jurusan_id } = (request.query as any) || {};
+      const data = await this.dashboardService.getToolmanStats(tenantId, userId, {
+        jurusanId: jurusan_id ? String(jurusan_id) : undefined,
+        isAdmin,
+      });
       return reply.status(200).send({ success: true, data });
     } catch (error: any) {
       return reply.status(500).send({ success: false, message: error.message });

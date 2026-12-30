@@ -159,8 +159,9 @@ export async function getKepegawaianStats(params?: KepegawaianStatsParams): Prom
 }
 
 // Toolman Stats - GET /dashboard/toolman/stats
-export async function getToolmanStats(): Promise<any> {
+export async function getToolmanStats(params?: { jurusan_id?: string }): Promise<any> {
   return requestWithFallback<any>('get', '/dashboard/toolman/stats', {
+    params,
     headers: { 'X-Skip-403-Redirect': 'true' }
   });
 }

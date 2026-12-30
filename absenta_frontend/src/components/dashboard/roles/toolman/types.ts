@@ -11,11 +11,25 @@ export interface ToolmanNavTabItem {
   badgeColor?: string;
 }
 
+export interface ToolmanOfficerItem {
+  user_id: string;
+  name: string;
+  position_name?: string;
+  unit_name?: string | null;
+}
+
 export interface ToolmanStats {
   tools_borrowed?: number;
   tools_available?: number;
   damaged_reports?: number;
   total_tools?: number;
+  unit_info?: {
+    id: string;
+    nama: string;
+    singkatan?: string | null;
+    kode?: string | null;
+  } | null;
+  toolman_officers?: ToolmanOfficerItem[];
   active_loans?: Array<{
     id: string;
     nama_peminjam: string;
