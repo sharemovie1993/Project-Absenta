@@ -836,13 +836,15 @@ export const renderSertifikatFront = (
         }
       });
     } else {
-      const sigX = 212;
+      // Geser 2 cm (20 mm) ke kiri & naik 5 mm agar bebas dari ornamen sudut kanan bawah kertas blangko
+      const sigX = 192;
+      const sigBaseY = bottomY - 5;
       doc.setFontSize(9.5);
       doc.setFont('Helvetica', 'normal');
-      doc.text(tanggalTerbit, sigX, bottomY + 4, { align: 'left' });
-      doc.text('Kepala Sekolah,', sigX, bottomY + 9, { align: 'left' });
+      doc.text(tanggalTerbit, sigX, sigBaseY + 4, { align: 'left' });
+      doc.text('Kepala Sekolah,', sigX, sigBaseY + 9, { align: 'left' });
 
-      const kepsekNameY = Math.min(191, bottomY + 35);
+      const kepsekNameY = Math.min(186, sigBaseY + 35);
       doc.setFont('Helvetica', 'bold');
       doc.text(kepalaSekolahNama, sigX, kepsekNameY, { align: 'left' });
       if (kepalaSekolahNama) {

@@ -173,7 +173,7 @@ export const SertifikatPklClassicExtendedFrontSheet: React.FC<SertifikatModernRe
               </div>
             </div>
           ) : (
-            <div className="flex items-end justify-between pl-36 pr-20 pt-2">
+            <div className="flex items-end justify-between pl-36 pr-[152px] pt-2">
               <div className="w-[82px] h-[108px] border border-[#5a7aa8] flex flex-col items-center justify-center text-[11px] font-sans text-black shrink-0 overflow-hidden bg-white">
                 {fotoUrl ? (
                   <img src={fotoUrl} alt="Pasfoto Siswa" className="w-full h-full object-cover" />
@@ -185,7 +185,7 @@ export const SertifikatPklClassicExtendedFrontSheet: React.FC<SertifikatModernRe
                 )}
               </div>
 
-              <div className="text-left font-sans text-[12px] leading-snug min-w-[230px]">
+              <div className="text-left font-sans text-[12px] leading-snug min-w-[230px] mb-[18px]">
                 <div>{certData.tanggal_terbit}</div>
                 <div>Kepala Sekolah,</div>
                 <div className="h-[72px]" />
