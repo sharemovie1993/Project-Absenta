@@ -312,29 +312,65 @@ export class BukuIndukService {
                   nama_semester: true,
                 },
               },
+              SiswaAkademik: {
+                take: 1,
+                orderBy: [
+                  { tahunPelajaran: { tahun: 'desc' } },
+                  { created_at: 'desc' },
+                ],
+                select: {
+                  kelas: {
+                    select: {
+                      id: true,
+                      nama_kelas: true,
+                      tingkat: true,
+                      jurusan_id: true,
+                      Jurusan: {
+                        select: {
+                          id: true,
+                          nama: true,
+                          kode: true,
+                          singkatan: true,
+                        },
+                      },
+                    },
+                  },
+                  tahunPelajaran: {
+                    select: {
+                      id: true,
+                      tahun: true,
+                    },
+                  },
+                },
+              },
             },
           }),
           prisma.siswa.count({ where }),
         ]);
 
-        const data = rawData.map((s) => ({
-          id: s.id,
-          nis: s.nis,
-          nama_siswa: s.nama_siswa,
-          nisn: s.nisn,
-          status: s.status,
-          jenis_kelamin: s.jenis_kelamin,
-          gender: s.jenis_kelamin,
-          tanggal_masuk: s.tanggal_masuk,
-          tanggal_keluar: s.tanggal_keluar,
-          alasan_keluar: s.alasan_keluar,
-          foto: s.foto,
-          foto_url: s.foto || null,
-          Kelas: s.Kelas,
-          TahunPelajaran: s.TahunPelajaran,
-          Semester: s.Semester,
-          biodataCompleteness: evaluateSiswaBiodataCompleteness(s),
-        }));
+        const data = rawData.map((s) => {
+          const latestSa = s.SiswaAkademik?.[0];
+          const resolvedKelas = s.Kelas || latestSa?.kelas || null;
+          const resolvedTp = s.TahunPelajaran || latestSa?.tahunPelajaran || null;
+          return {
+            id: s.id,
+            nis: s.nis,
+            nama_siswa: s.nama_siswa,
+            nisn: s.nisn,
+            status: s.status,
+            jenis_kelamin: s.jenis_kelamin,
+            gender: s.jenis_kelamin,
+            tanggal_masuk: s.tanggal_masuk,
+            tanggal_keluar: s.tanggal_keluar,
+            alasan_keluar: s.alasan_keluar,
+            foto: s.foto,
+            foto_url: s.foto || null,
+            Kelas: resolvedKelas,
+            TahunPelajaran: resolvedTp,
+            Semester: s.Semester,
+            biodataCompleteness: evaluateSiswaBiodataCompleteness(s),
+          };
+        });
 
         return {
           data,
@@ -945,6 +981,23 @@ export class BukuIndukService {
               jurusan_id: true,
             },
           },
+          SiswaAkademik: {
+            take: 1,
+            orderBy: [
+              { tahunPelajaran: { tahun: 'desc' as const } },
+              { created_at: 'desc' as const },
+            ],
+            select: {
+              kelas: {
+                select: {
+                  id: true,
+                  nama_kelas: true,
+                  tingkat: true,
+                  jurusan_id: true,
+                },
+              },
+            },
+          },
         };
 
         const [rawData, total] = isExportAll
@@ -968,6 +1021,7 @@ export class BukuIndukService {
 
         const dataWithKlapperNo = rawData.map((siswa, index) => {
           const no = skip + index + 1;
+          const resolvedKelas = siswa.Kelas || siswa.SiswaAkademik?.[0]?.kelas || null;
           return {
             id: siswa.id,
             nis: siswa.nis,
@@ -981,7 +1035,7 @@ export class BukuIndukService {
             alasan_keluar: siswa.alasan_keluar,
             foto: siswa.foto,
             foto_url: siswa.foto || null,
-            Kelas: siswa.Kelas,
+            Kelas: resolvedKelas,
             biodataCompleteness: evaluateSiswaBiodataCompleteness(siswa),
             klapper_no: no,
             klapperNo: no,

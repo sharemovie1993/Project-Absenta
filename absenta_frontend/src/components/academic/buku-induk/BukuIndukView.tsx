@@ -1028,7 +1028,7 @@ export const BukuIndukView: React.FC<UniversalBukuIndukViewProps> = React.memo((
 
         {/* Angkatan Filter (SearchableSelect) & Cetak Massal */}
         <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
-          <div className="w-44">
+          <div className="w-52">
             <SearchableSelect
               value={selectedAngkatan}
               onValueChange={(val) => {
