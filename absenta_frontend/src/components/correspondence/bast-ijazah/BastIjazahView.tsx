@@ -51,6 +51,7 @@ export const BastIjazahView: React.FC<UniversalBastIjazahViewProps> = React.memo
 }) => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('clearance');
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(15);
   const [statusAmbilFilter, setStatusAmbilFilter] = useState<'ALL' | 'DIAMBIL' | 'BELUM'>('ALL');
   const [ekspedisiSearch, setEkspedisiSearch] = useState('');
 
@@ -75,19 +76,24 @@ export const BastIjazahView: React.FC<UniversalBastIjazahViewProps> = React.memo
   const effectiveStatus = filter.values.statusSiswa || '';
   const effectiveSearch = filter.debouncedSearchQuery;
 
+  // Selaras dengan Buku Induk: status arsip (Lulus/Pindah/Keluar/Nonaktif) dicari lintas tahun pelajaran
+  const isArchiveStatus = Boolean(effectiveStatus) && effectiveStatus.toUpperCase() !== 'AKTIF';
+  const queryTpId = isArchiveStatus ? '' : (effectiveTpId || '');
+
   // 1. Query Siswa (Tab 1 & Tab 2)
   const { data: siswaRes, isLoading: isSiswaLoading, refetch: refetchSiswa } = useQuery({
     queryKey: ['siswa-clearance-bast', {
-      tp: effectiveTpId,
+      tp: queryTpId,
       kelas: effectiveKelasId,
       status: effectiveStatus,
       search: effectiveSearch,
       page,
+      limit,
     }],
     queryFn: () =>
       getSiswaList(
         page,
-        15,
+        limit,
         effectiveSearch,
         effectiveKelasId || '',
         effectiveStatus || '',
@@ -95,7 +101,7 @@ export const BastIjazahView: React.FC<UniversalBastIjazahViewProps> = React.memo
         '',
         '',
         jurusanId || '',
-        effectiveTpId || '',
+        queryTpId,
         ''
       ),
     enabled: activeTab === 'clearance' || activeTab === 'bast',
@@ -244,27 +250,49 @@ export const BastIjazahView: React.FC<UniversalBastIjazahViewProps> = React.memo
             )}
 
             {/* Pagination */}
-            {siswaPagination && siswaPagination.totalPages > 1 && (
-              <div className="flex items-center justify-between px-4 py-3 border-t border-slate-100 dark:border-slate-800">
-                <span className="text-xs text-slate-500">
-                  Halaman {page} dari {siswaPagination.totalPages} ({siswaPagination.total} total data)
-                </span>
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    disabled={page <= 1}
-                    className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40"
-                  >
-                    <ChevronLeft size={16} />
-                  </button>
-                  <button
-                    onClick={() => setPage((p) => Math.min(siswaPagination.totalPages, p + 1))}
-                    disabled={page >= siswaPagination.totalPages}
-                    className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40"
-                  >
-                    <ChevronRight size={16} />
-                  </button>
+            {siswaPagination && siswaPagination.total > 0 && (
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 dark:border-slate-800">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <span className="text-xs text-slate-500">
+                    Halaman <strong className="text-slate-700 dark:text-slate-300">{page}</strong> dari{' '}
+                    <strong className="text-slate-700 dark:text-slate-300">{siswaPagination.totalPages}</strong> ({siswaPagination.total} total data)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-slate-500">Baris:</span>
+                    <select
+                      value={limit}
+                      onChange={(e) => {
+                        setLimit(Number(e.target.value));
+                        setPage(1);
+                      }}
+                      className="text-xs font-bold px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+                    >
+                      {[15, 25, 50, 100].map((opt) => (
+                        <option key={opt} value={opt}>{opt} / hal</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
+                {siswaPagination.totalPages > 1 && (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      disabled={page <= 1}
+                      className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      <ChevronLeft size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPage((p) => Math.min(siswaPagination.totalPages, p + 1))}
+                      disabled={page >= siswaPagination.totalPages}
+                      className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      <ChevronRight size={16} />
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </SectionCard>
@@ -331,6 +359,53 @@ export const BastIjazahView: React.FC<UniversalBastIjazahViewProps> = React.memo
                     ))}
                   </tbody>
                 </table>
+              </div>
+            )}
+
+            {/* Pagination Tab 2 (BAST) */}
+            {siswaPagination && siswaPagination.total > 0 && (
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 dark:border-slate-800">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <span className="text-xs text-slate-500">
+                    Halaman <strong className="text-slate-700 dark:text-slate-300">{page}</strong> dari{' '}
+                    <strong className="text-slate-700 dark:text-slate-300">{siswaPagination.totalPages}</strong> ({siswaPagination.total} total data)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-slate-500">Baris:</span>
+                    <select
+                      value={limit}
+                      onChange={(e) => {
+                        setLimit(Number(e.target.value));
+                        setPage(1);
+                      }}
+                      className="text-xs font-bold px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+                    >
+                      {[15, 25, 50, 100].map((opt) => (
+                        <option key={opt} value={opt}>{opt} / hal</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                {siswaPagination.totalPages > 1 && (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      disabled={page <= 1}
+                      className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      <ChevronLeft size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPage((p) => Math.min(siswaPagination.totalPages, p + 1))}
+                      disabled={page >= siswaPagination.totalPages}
+                      className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      <ChevronRight size={16} />
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </SectionCard>

@@ -54,6 +54,7 @@ export const MutasiSiswaView: React.FC<UniversalMutasiSiswaViewProps> = React.me
 }) => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('keluar');
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(15);
   const [agendaPage, setAgendaPage] = useState(1);
   const [agendaSearch, setAgendaSearch] = useState('');
   const [registerFilterTipe, setRegisterFilterTipe] = useState<'ALL' | 'MASUK' | 'KELUAR'>('ALL');
@@ -91,11 +92,12 @@ export const MutasiSiswaView: React.FC<UniversalMutasiSiswaViewProps> = React.me
       status: effectiveStatus,
       search: effectiveSearch,
       page,
+      limit,
     }],
     queryFn: () =>
       getSiswaList(
         page,
-        15,
+        limit,
         effectiveSearch,
         effectiveKelasId || '',
         effectiveStatus || 'AKTIF',
@@ -312,27 +314,49 @@ export const MutasiSiswaView: React.FC<UniversalMutasiSiswaViewProps> = React.me
             )}
 
             {/* Pagination */}
-            {siswaPagination && siswaPagination.totalPages > 1 && (
-              <div className="flex items-center justify-between px-4 py-3 border-t border-slate-100 dark:border-slate-800">
-                <span className="text-xs text-slate-500">
-                  Halaman {page} dari {siswaPagination.totalPages} ({siswaPagination.total} total data)
-                </span>
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    disabled={page <= 1}
-                    className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40"
-                  >
-                    <ChevronLeft size={16} />
-                  </button>
-                  <button
-                    onClick={() => setPage((p) => Math.min(siswaPagination.totalPages, p + 1))}
-                    disabled={page >= siswaPagination.totalPages}
-                    className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40"
-                  >
-                    <ChevronRight size={16} />
-                  </button>
+            {siswaPagination && siswaPagination.total > 0 && (
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 dark:border-slate-800">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <span className="text-xs text-slate-500">
+                    Halaman <strong className="text-slate-700 dark:text-slate-300">{page}</strong> dari{' '}
+                    <strong className="text-slate-700 dark:text-slate-300">{siswaPagination.totalPages}</strong> ({siswaPagination.total} total data)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-slate-500">Baris:</span>
+                    <select
+                      value={limit}
+                      onChange={(e) => {
+                        setLimit(Number(e.target.value));
+                        setPage(1);
+                      }}
+                      className="text-xs font-bold px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+                    >
+                      {[15, 25, 50, 100].map((opt) => (
+                        <option key={opt} value={opt}>{opt} / hal</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
+                {siswaPagination.totalPages > 1 && (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      disabled={page <= 1}
+                      className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      <ChevronLeft size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPage((p) => Math.min(siswaPagination.totalPages, p + 1))}
+                      disabled={page >= siswaPagination.totalPages}
+                      className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      <ChevronRight size={16} />
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </SectionCard>

@@ -49,6 +49,7 @@ export const SuratKeteranganView: React.FC<UniversalSuratKeteranganViewProps> = 
 }) => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('penerbitan');
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(15);
   const [historyPage, setHistoryPage] = useState(1);
   const [historySearch, setHistorySearch] = useState('');
 
@@ -72,19 +73,24 @@ export const SuratKeteranganView: React.FC<UniversalSuratKeteranganViewProps> = 
   const effectiveStatus = filter.values.statusSiswa;
   const effectiveSearch = filter.debouncedSearchQuery;
 
+  // Selaras dengan Buku Induk: status arsip (Lulus/Pindah/Keluar/Nonaktif) dicari lintas tahun pelajaran
+  const isArchiveStatus = Boolean(effectiveStatus) && effectiveStatus.toUpperCase() !== 'AKTIF';
+  const queryTpId = isArchiveStatus ? '' : (effectiveTpId || '');
+
   // 1. Query Daftar Siswa untuk Penerbitan Surat
   const { data: siswaRes, isLoading: isSiswaLoading } = useQuery({
     queryKey: ['siswa-surat-keterangan', {
-      tp: effectiveTpId,
+      tp: queryTpId,
       kelas: effectiveKelasId,
       status: effectiveStatus,
       search: effectiveSearch,
       page,
+      limit,
     }],
     queryFn: () =>
       getSiswaList(
         page,
-        15,
+        limit,
         effectiveSearch,
         effectiveKelasId || '',
         effectiveStatus || '',
@@ -92,7 +98,7 @@ export const SuratKeteranganView: React.FC<UniversalSuratKeteranganViewProps> = 
         '',
         '',
         jurusanId || '',
-        effectiveTpId || '',
+        queryTpId,
         ''
       ),
     enabled: activeTab === 'penerbitan',
@@ -268,31 +274,52 @@ export const SuratKeteranganView: React.FC<UniversalSuratKeteranganViewProps> = 
                 </tbody>
               </table>
 
-              {pagination && pagination.totalPages > 1 && (
-                <div className="flex items-center justify-between px-4 py-3 border-t border-slate-100 dark:border-slate-800">
-                  <p className="text-xs text-slate-500">
-                    Menampilkan <span className="font-bold text-slate-700 dark:text-slate-300">{siswaList.length}</span> dari{' '}
-                    <span className="font-bold text-slate-700 dark:text-slate-300">{pagination.total}</span> data
-                  </p>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      disabled={page <= 1}
-                      className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30"
-                    >
-                      <ChevronLeft size={16} />
-                    </button>
-                    <span className="text-xs font-bold px-3 py-1 bg-slate-100 dark:bg-slate-800 rounded-md text-slate-700 dark:text-slate-300">
-                      Hal. {page} / {pagination.totalPages}
-                    </span>
-                    <button
-                      onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
-                      disabled={page >= pagination.totalPages}
-                      className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30"
-                    >
-                      <ChevronRight size={16} />
-                    </button>
+              {pagination && pagination.total > 0 && (
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <p className="text-xs text-slate-500">
+                      Menampilkan <span className="font-bold text-slate-700 dark:text-slate-300">{siswaList.length}</span> dari{' '}
+                      <span className="font-bold text-slate-700 dark:text-slate-300">{pagination.total}</span> data
+                    </p>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs text-slate-500">Baris:</span>
+                      <select
+                        value={limit}
+                        onChange={(e) => {
+                          setLimit(Number(e.target.value));
+                          setPage(1);
+                        }}
+                        className="text-xs font-bold px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+                      >
+                        {[15, 25, 50, 100].map((opt) => (
+                          <option key={opt} value={opt}>{opt} / hal</option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
+                  {pagination.totalPages > 1 && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        disabled={page <= 1}
+                        className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        <ChevronLeft size={16} />
+                      </button>
+                      <span className="text-xs font-bold px-3 py-1 bg-slate-100 dark:bg-slate-800 rounded-md text-slate-700 dark:text-slate-300">
+                        Hal. {page} / {pagination.totalPages}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
+                        disabled={page >= pagination.totalPages}
+                        className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        <ChevronRight size={16} />
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
