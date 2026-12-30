@@ -17,6 +17,8 @@ interface UserListProps {
   refreshTrigger?: number;
   externalStatusFilter?: string;
   externalRoleFilter?: string;
+  externalLinkageFilter?: string;
+  onDataMutated?: () => void;
 }
 const UserList: React.FC<UserListProps> = ({
   onEdit,
@@ -24,7 +26,9 @@ const UserList: React.FC<UserListProps> = ({
   onAdd,
   refreshTrigger = 0,
   externalStatusFilter,
-  externalRoleFilter
+  externalRoleFilter,
+  externalLinkageFilter,
+  onDataMutated
 }) => {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [users, setUsers] = useState<User[]>([]);
@@ -33,7 +37,8 @@ const UserList: React.FC<UserListProps> = ({
     search: '',
     role: '',
     status: '',
-    tenant: ''
+    tenant: '',
+    linkage: ''
   });
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -80,7 +85,8 @@ const UserList: React.FC<UserListProps> = ({
       }, {
         role: debouncedFilters.role,
         status: debouncedFilters.status,
-        tenant: debouncedFilters.tenant
+        tenant: debouncedFilters.tenant,
+        linkage: debouncedFilters.linkage
       });
       const usersData = Array.isArray((response as any)?.data) ? (response as any).data : [];
       const pagination = (response as any)?.pagination;
@@ -104,16 +110,21 @@ const UserList: React.FC<UserListProps> = ({
     setCurrentPage(1);
   }, [debouncedFilters]);
 
-  // Sinkronisasi filter cepat dari klik kartu statistik di UsersPage
+  // Sinkronisasi filter cepat dari klik kartu statistik / banner Yatim di UsersPage
   useEffect(() => {
-    if (externalStatusFilter === undefined && externalRoleFilter === undefined) return;
+    if (
+      externalStatusFilter === undefined &&
+      externalRoleFilter === undefined &&
+      externalLinkageFilter === undefined
+    ) return;
     setFilters((prev) => ({
       ...prev,
       status: externalStatusFilter ?? prev.status,
       role: externalRoleFilter ?? prev.role,
+      linkage: externalLinkageFilter ?? prev.linkage,
     }));
     setCurrentPage(1);
-  }, [externalStatusFilter, externalRoleFilter]);
+  }, [externalStatusFilter, externalRoleFilter, externalLinkageFilter]);
   const allVisibleSelected = useMemo(() => {
     if (users.length === 0) return false;
     return users.every(u => selectedIds.has(u.id));
@@ -144,7 +155,8 @@ const UserList: React.FC<UserListProps> = ({
       search: '',
       role: '',
       status: '',
-      tenant: ''
+      tenant: '',
+      linkage: ''
     });
   };
   const handlePageChange = (newPage: number) => {
@@ -311,6 +323,7 @@ const UserList: React.FC<UserListProps> = ({
                   succeeded.forEach(id => next.delete(id));
                   setSelectedIds(next);
                   await loadUsers();
+                  onDataMutated?.();
                 } catch (err: any) {
                   toast.error(err?.message || 'Terjadi kesalahan saat bulk delete');
                 } finally {
@@ -391,24 +404,54 @@ const UserList: React.FC<UserListProps> = ({
         render: (value, row) => getRoleBadge(row.role?.name || 'Unknown')
       }, {
         key: 'kelas',
-        label: 'Kelas',
+        label: 'Profil & Kelas',
         render: (_: unknown, row: User) => {
+          if (row.is_orphan) {
+            return (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200 dark:border-rose-800/50">
+                Yatim (Tanpa Profil)
+              </span>
+            );
+          }
+          if (row.guru) {
+            return (
+              <div className="flex flex-col items-start gap-0.5">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/50">
+                  Terikat Guru
+                </span>
+                {row.guru.nip && (
+                  <span className="text-[10px] font-mono text-slate-400">NIP {row.guru.nip}</span>
+                )}
+              </div>
+            );
+          }
           const isSiswa = row.role?.name === 'SISWA';
           const kelasNama = row.kelas || row.siswa?.kelas?.nama_kelas;
+          const siswaStatus = row.siswa?.status;
           if (!isSiswa) {
-            return <span className="text-slate-400 dark:text-slate-600 text-xs font-mono">-</span>;
-          }
-          if (kelasNama) {
             return (
-              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/50">
-                {kelasNama}
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                Akun Sistem / Staf
               </span>
             );
           }
           return (
-            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-900/40">
-              Belum Diplot
-            </span>
+            <div className="flex flex-wrap items-center gap-1">
+              {kelasNama ? (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/50">
+                  {kelasNama}
+                </span>
+              ) : (
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-900/40">
+                  Belum Diplot
+                </span>
+              )}
+              {siswaStatus && siswaStatus !== 'AKTIF' && (
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                  {siswaStatus}
+                </span>
+              )}
+            </div>
           );
         }
       }, ...(isSuper ? [{

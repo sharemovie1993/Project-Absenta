@@ -8,7 +8,7 @@ export const userController = {
       // const scope = request.dataScope; // scope not used here yet, keeping existing logic
       // Authorization handled by middleware
 
-      const { page = 1, limit = 10, search = '', role = '', status = '', tenant = '' } = request.query || {};
+      const { page = 1, limit = 10, search = '', role = '', status = '', tenant = '', linkage = '' } = request.query || {};
 
       const result = await userService.getAllUsers(
         user.roleName,
@@ -20,6 +20,7 @@ export const userController = {
           role: role || undefined,
           status: (status as string) ? String(status).toUpperCase() : undefined,
           tenant: tenant || undefined,
+          linkage: (linkage as string) ? String(linkage).toUpperCase() : undefined,
         }
       );
 

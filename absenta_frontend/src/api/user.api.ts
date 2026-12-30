@@ -20,9 +20,16 @@ export interface User {
     name: string;
   };
   kelas?: string | null;
+  is_orphan?: boolean;
+  guru?: {
+    id: string;
+    nip?: string | null;
+    nama_guru: string;
+  } | null;
   siswa?: {
     id: string;
     nis?: string;
+    status?: string | null;
     kelas?: {
       id: string;
       nama_kelas: string;
@@ -99,13 +106,14 @@ export const getUsers = async (
   search = "",
   tenantId?: string,
   options?: { skipTenantHeader?: boolean },
-  extraFilters?: { role?: string; status?: string; tenant?: string }
+  extraFilters?: { role?: string; status?: string; tenant?: string; linkage?: string }
 ): Promise<PaginatedUserResponse> => {
   const params: any = { page, limit };
   if (search) params.search = search;
   if (extraFilters?.role) params.role = extraFilters.role;
   if (extraFilters?.status) params.status = extraFilters.status.toUpperCase();
   if (extraFilters?.tenant) params.tenant = extraFilters.tenant;
+  if (extraFilters?.linkage) params.linkage = extraFilters.linkage.toUpperCase();
 
   const headers: any = {};
   if (options?.skipTenantHeader) {

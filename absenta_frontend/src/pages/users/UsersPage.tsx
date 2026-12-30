@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, lazy, Suspense, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Users, UserPlus, Shield, Building2, UserCheck } from 'lucide-react';
+import { Users, UserPlus, Shield, Building2, UserCheck, AlertTriangle } from 'lucide-react';
 import { AnalyticsCard } from '@/components/ui/AnalyticsCard';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -27,6 +27,7 @@ interface UserStats {
   active: number;
   inactive: number;
   guruCount: number;
+  orphanCount: number;
   byRole: Record<string, number>;
 }
 
@@ -40,11 +41,13 @@ const UserPage: React.FC = () => {
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [quickStatusFilter, setQuickStatusFilter] = useState<string>('');
   const [quickRoleFilter, setQuickRoleFilter] = useState<string>('');
+  const [quickLinkageFilter, setQuickLinkageFilter] = useState<string>('');
   const [stats, setStats] = useState<UserStats>({
     total: 0,
     active: 0,
     inactive: 0,
     guruCount: 0,
+    orphanCount: 0,
     byRole: {}
   });
   const [loadingStats, setLoadingStats] = useState(true);
@@ -134,17 +137,19 @@ const UserPage: React.FC = () => {
   const { data: statsQueryData, isLoading: isStatsQueryLoading } = useQuery({
     queryKey: ['user-stats', statsTenantId, refreshTrigger],
     queryFn: async () => {
-      const [totalRes, activeRes, inactiveRes, guruRes] = await Promise.all([
+      const [totalRes, activeRes, inactiveRes, guruRes, orphanRes] = await Promise.all([
         getUsers(1, 1, '', statsTenantId, statsOptions),
         getUsers(1, 1, '', statsTenantId, statsOptions, { status: 'ACTIVE' }),
         getUsers(1, 1, '', statsTenantId, statsOptions, { status: 'INACTIVE' }),
-        getUsers(1, 1, '', statsTenantId, statsOptions, { role: 'GURU' })
+        getUsers(1, 1, '', statsTenantId, statsOptions, { role: 'GURU' }),
+        getUsers(1, 1, '', statsTenantId, statsOptions, { linkage: 'ORPHAN' })
       ]);
       return {
         total: totalRes.success ? totalRes.pagination.total : 0,
         active: activeRes.success ? activeRes.pagination.total : 0,
         inactive: inactiveRes.success ? inactiveRes.pagination.total : 0,
         guruCount: guruRes.success ? guruRes.pagination.total : 0,
+        orphanCount: orphanRes.success ? orphanRes.pagination.total : 0,
         byRole: {}
       };
     },
@@ -228,6 +233,7 @@ const UserPage: React.FC = () => {
       onClick: () => {
         setQuickStatusFilter('');
         setQuickRoleFilter('');
+        setQuickLinkageFilter('');
       }
     },
     {
@@ -239,6 +245,7 @@ const UserPage: React.FC = () => {
       onClick: () => {
         setQuickStatusFilter('ACTIVE');
         setQuickRoleFilter('');
+        setQuickLinkageFilter('');
       }
     },
     {
@@ -250,6 +257,7 @@ const UserPage: React.FC = () => {
       onClick: () => {
         setQuickStatusFilter('INACTIVE');
         setQuickRoleFilter('');
+        setQuickLinkageFilter('');
       }
     },
     {
@@ -263,6 +271,7 @@ const UserPage: React.FC = () => {
         : () => {
             setQuickRoleFilter('GURU');
             setQuickStatusFilter('');
+            setQuickLinkageFilter('');
           }
     }
   ], [stats, isSuperAdmin]);
@@ -290,6 +299,32 @@ const UserPage: React.FC = () => {
       canView={canManage}
       isLoading={isLoading}
     >
+      {stats.orphanCount > 0 && (
+        <div className="mb-3 px-4 py-2.5 rounded-2xl bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 text-xs text-rose-800 dark:text-rose-200">
+            <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+            <span>
+              Terdeteksi <strong>{stats.orphanCount.toLocaleString('id-ID')} Akun Yatim (Tanpa Profil Siswa/Guru)</strong>. Akun Admin, TU, dan alumni yang masih terikat master data terlindungi dari filter ini.
+            </span>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setQuickLinkageFilter(quickLinkageFilter === 'ORPHAN' ? '' : 'ORPHAN');
+              setQuickRoleFilter('');
+              setQuickStatusFilter('');
+            }}
+            className="h-8 px-3 rounded-xl text-xs font-bold border-rose-300 bg-white hover:bg-rose-100 text-rose-700 dark:bg-rose-950 dark:border-rose-800 dark:text-rose-200 shrink-0"
+          >
+            {quickLinkageFilter === 'ORPHAN'
+              ? 'Tampilkan Semua Pengguna'
+              : `Tinjau Akun Yatim (${stats.orphanCount.toLocaleString('id-ID')})`}
+          </Button>
+        </div>
+      )}
+
       <Card>
         <CardContent className="p-0">
           <UserList
@@ -299,6 +334,8 @@ const UserPage: React.FC = () => {
             refreshTrigger={refreshTrigger}
             externalStatusFilter={quickStatusFilter}
             externalRoleFilter={quickRoleFilter}
+            externalLinkageFilter={quickLinkageFilter}
+            onDataMutated={() => setRefreshTrigger((prev) => prev + 1)}
           />
         </CardContent>
       </Card>

@@ -41,12 +41,19 @@ export interface UserResponse {
   siswa?: {
     id: string;
     nis: string;
+    status?: string | null;
     kelas?: {
       id: string;
       nama_kelas: string;
       tingkat?: number;
     } | null;
   } | null;
+  guru?: {
+    id: string;
+    nip?: string | null;
+    nama_guru: string;
+  } | null;
+  is_orphan?: boolean;
   kelas?: string | null;
   status: string;
   created_at: Date;
@@ -60,7 +67,19 @@ export interface PaginationParams {
   role?: string;
   status?: string;
   tenant?: string;
+  linkage?: string;
 }
+
+const PROTECTED_NON_PROFILE_ROLES = [
+  'ADMIN',
+  'SUPERADMIN',
+  'KEPALA_SEKOLAH',
+  'TATA_USAHA',
+  'TU',
+  'STAFF',
+  'OPERATOR',
+  'ORANG_TUA',
+];
 
 export interface PaginatedUserResponse {
   data: UserResponse[];
@@ -78,29 +97,64 @@ export class UserService {
     requestingUserTenantId?: string,
     params?: PaginationParams
   ): Promise<PaginatedUserResponse> {
-    let whereClause: any = {};
+    const andConditions: any[] = [];
 
     if (!isSystemSuperAdmin(requestingUserRole, requestingUserTenantId)) {
-      whereClause.tenant_id = requestingUserTenantId;
+      andConditions.push({ tenant_id: requestingUserTenantId });
     } else if (params?.tenant) {
-      whereClause.tenant_id = params.tenant;
+      andConditions.push({ tenant_id: params.tenant });
     }
 
     if (params?.search) {
-      whereClause.OR = [
-        { email: { contains: params.search, mode: 'insensitive' } },
-        { full_name: { contains: params.search, mode: 'insensitive' } },
-        { Siswa: { Kelas: { nama_kelas: { contains: params.search, mode: 'insensitive' } } } },
-      ];
+      andConditions.push({
+        OR: [
+          { email: { contains: params.search, mode: 'insensitive' } },
+          { full_name: { contains: params.search, mode: 'insensitive' } },
+          { Siswa: { Kelas: { nama_kelas: { contains: params.search, mode: 'insensitive' } } } },
+          { Guru: { nip: { contains: params.search, mode: 'insensitive' } } },
+        ],
+      });
     }
 
     if (params?.role) {
-      whereClause.Role = { is: { name: params.role } };
+      andConditions.push({ Role: { is: { name: params.role } } });
     }
 
     if (params?.status) {
-      whereClause.status = params.status;
+      andConditions.push({ status: params.status });
     }
+
+    const linkage = String(params?.linkage || '').toUpperCase();
+    if (linkage === 'ORPHAN') {
+      andConditions.push({
+        Siswa: { is: null },
+        Guru: { is: null },
+        organizationalAssignments: { none: {} },
+        Role: { is: { name: { notIn: PROTECTED_NON_PROFILE_ROLES } } },
+      });
+    } else if (linkage === 'LINKED') {
+      andConditions.push({
+        OR: [
+          { Siswa: { isNot: null } },
+          { Guru: { isNot: null } },
+          { Role: { is: { name: { in: PROTECTED_NON_PROFILE_ROLES } } } },
+        ],
+      });
+    } else if (linkage === 'SISWA_UNPLOTTED') {
+      andConditions.push({
+        Siswa: { is: { kelas_id: null } },
+      });
+    } else if (linkage === 'SISWA_NON_AKTIF') {
+      andConditions.push({
+        Siswa: {
+          is: {
+            status: { in: ['LULUS', 'PINDAH', 'KELUAR', 'TIDAK_AKTIF', 'DO', 'MENINGGAL'] },
+          },
+        },
+      });
+    }
+
+    const whereClause: any = andConditions.length > 0 ? { AND: andConditions } : {};
 
     const page = params?.page || 1;
     const limit = params?.limit || 10;
@@ -113,10 +167,18 @@ export class UserService {
       include: {
         Role: true,
         Tenant: true,
+        Guru: {
+          select: {
+            id: true,
+            nip: true,
+            nama_guru: true,
+          },
+        },
         Siswa: {
           select: {
             id: true,
             nis: true,
+            status: true,
             Kelas: {
               select: {
                 id: true,
@@ -124,6 +186,11 @@ export class UserService {
                 tingkat: true,
               },
             },
+          },
+        },
+        _count: {
+          select: {
+            organizationalAssignments: true,
           },
         },
       },
@@ -134,33 +201,50 @@ export class UserService {
       take: limit,
     }) as any[];
 
-    const data = users.map(user => ({
-      id: user.id,
-      email: user.email,
-      full_name: user.full_name,
-      role: {
-        id: user.Role.id,
-        name: user.Role.name,
-      },
-      tenant_id: user.tenant_id,
-      tenant: user.Tenant ? {
-        id: user.Tenant.id,
-        name: user.Tenant.name,
-      } : null,
-      siswa: user.Siswa ? {
-        id: user.Siswa.id,
-        nis: user.Siswa.nis,
-        kelas: user.Siswa.Kelas ? {
-          id: user.Siswa.Kelas.id,
-          nama_kelas: user.Siswa.Kelas.nama_kelas,
-          tingkat: user.Siswa.Kelas.tingkat,
+    const data = users.map(user => {
+      const roleName = String(user.Role?.name || '').toUpperCase();
+      const orgCount = user._count?.organizationalAssignments ?? 0;
+      const isOrphan =
+        !user.Siswa &&
+        !user.Guru &&
+        orgCount === 0 &&
+        !PROTECTED_NON_PROFILE_ROLES.includes(roleName);
+
+      return {
+        id: user.id,
+        email: user.email,
+        full_name: user.full_name,
+        role: {
+          id: user.Role.id,
+          name: user.Role.name,
+        },
+        tenant_id: user.tenant_id,
+        tenant: user.Tenant ? {
+          id: user.Tenant.id,
+          name: user.Tenant.name,
         } : null,
-      } : null,
-      kelas: user.Siswa?.Kelas?.nama_kelas || null,
-      status: user.status,
-      created_at: user.created_at,
-      updated_at: user.updated_at,
-    }));
+        siswa: user.Siswa ? {
+          id: user.Siswa.id,
+          nis: user.Siswa.nis,
+          status: user.Siswa.status || null,
+          kelas: user.Siswa.Kelas ? {
+            id: user.Siswa.Kelas.id,
+            nama_kelas: user.Siswa.Kelas.nama_kelas,
+            tingkat: user.Siswa.Kelas.tingkat,
+          } : null,
+        } : null,
+        guru: user.Guru ? {
+          id: user.Guru.id,
+          nip: user.Guru.nip || null,
+          nama_guru: user.Guru.nama_guru,
+        } : null,
+        is_orphan: isOrphan,
+        kelas: user.Siswa?.Kelas?.nama_kelas || null,
+        status: user.status,
+        created_at: user.created_at,
+        updated_at: user.updated_at,
+      };
+    });
 
     const totalPages = Math.ceil(total / limit) || 1;
 

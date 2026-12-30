@@ -10,7 +10,16 @@ export interface UserFilterState {
   role: string;
   status: string;
   tenant: string;
+  linkage: string;
 }
+
+const LINKAGE_OPTIONS = [
+  { label: 'Semua Keterikatan', value: '' },
+  { label: 'Akun Yatim (Tanpa Profil)', value: 'ORPHAN' },
+  { label: 'Terikat Profil (Siswa/Guru)', value: 'LINKED' },
+  { label: 'Siswa Belum Diplot Kelas', value: 'SISWA_UNPLOTTED' },
+  { label: 'Siswa Lulus / Pindah / Keluar', value: 'SISWA_NON_AKTIF' },
+];
 
 interface UserFilterProps {
   filters: UserFilterState;
@@ -71,7 +80,7 @@ const UserFilter: React.FC<UserFilterProps> = ({
     setShowAdvanced(false);
   };
 
-  const hasActiveFilters = filters.role || filters.status || filters.tenant;
+  const hasActiveFilters = filters.role || filters.status || filters.tenant || filters.linkage;
 
   return (
     <div className="bg-transparent p-2 space-y-2">
@@ -108,12 +117,25 @@ const UserFilter: React.FC<UserFilterProps> = ({
               value={filters.status}
               onValueChange={(value) => handleFilterChange('status', value)}
               options={[
-                { label: 'SEMUA STATUS', value: '' },
-                { label: 'AKTIF', value: 'active' },
-                { label: 'NON-AKTIF', value: 'inactive' }
+                { label: 'Semua Status', value: '' },
+                { label: 'Aktif', value: 'ACTIVE' },
+                { label: 'Non-Aktif', value: 'INACTIVE' }
               ]}
-              placeholder="FILTER STATUS"
+              placeholder="Filter Status"
               searchPlaceholder="Cari Status..."
+              triggerClassName="h-9 w-full text-[11px] font-bold"
+            />
+          </div>
+        </div>
+
+        <div>
+          <div className="relative">
+            <SearchableSelect
+              value={filters.linkage || ''}
+              onValueChange={(value) => handleFilterChange('linkage', value)}
+              options={LINKAGE_OPTIONS}
+              placeholder="Keterikatan Profil"
+              searchPlaceholder="Cari keterikatan..."
               triggerClassName="h-9 w-full text-[11px] font-bold"
             />
           </div>
@@ -155,14 +177,27 @@ const UserFilter: React.FC<UserFilterProps> = ({
           )}
 
           {filters.status && (
-            <span className="inline-flex items-center gap-1 px-2 py-1 bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200 text-xs rounded-full">
-              Status: {filters.status === 'active' ? 'Active' : 'Inactive'}
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold rounded-md border border-emerald-100 dark:border-emerald-800">
+              Status: {filters.status.toUpperCase() === 'ACTIVE' ? 'Aktif' : 'Non-Aktif'}
               <button
                 onClick={() => handleFilterChange('status', '')}
                 aria-label="Hapus filter status"
-                className="hover:bg-green-200 dark:hover:bg-green-800 rounded-full p-0.5"
+                className="hover:bg-emerald-200 dark:hover:bg-emerald-800 rounded-full p-0.5"
               >
-                <X className="h-3 w-3" />
+                <X className="h-2.5 w-2.5" />
+              </button>
+            </span>
+          )}
+
+          {filters.linkage && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 text-[10px] font-bold rounded-md border border-rose-200 dark:border-rose-800">
+              {LINKAGE_OPTIONS.find((o) => o.value === filters.linkage)?.label || filters.linkage}
+              <button
+                onClick={() => handleFilterChange('linkage', '')}
+                aria-label="Hapus filter keterikatan"
+                className="hover:bg-rose-200 dark:hover:bg-rose-800 rounded-full p-0.5"
+              >
+                <X className="h-2.5 w-2.5" />
               </button>
             </span>
           )}
