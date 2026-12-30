@@ -78,29 +78,54 @@ export default function ConfirmDialog({
     return <Sparkles className="w-5 h-5" />;
   };
 
-  return (
-    <Modal isOpen={isOpen} onClose={onCancel} size="sm">
-      <div className="space-y-4 pt-1">
-        {/* Header Icon + Title + Description */}
-        <div className="flex items-start gap-3.5 pr-6">
-          <div
-            className={cn(
-              'w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5',
-              iconBadgeClassByStyle[style]
-            )}
-          >
-            {renderIcon()}
-          </div>
+  const isRichDescription = React.isValidElement(description);
 
-          <div className="space-y-1.5 min-w-0 flex-1">
-            <h3 className="text-base font-black text-slate-900 dark:text-white leading-snug">
-              {title}
-            </h3>
-            <div className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+  return (
+    <Modal isOpen={isOpen} onClose={onCancel} size={isRichDescription ? 'md' : 'sm'}>
+      <div className="space-y-4 pt-1">
+        {isRichDescription ? (
+          <>
+            {/* Header Icon + Title (full-width body di bawahnya agar kartu/konten tidak tergencet) */}
+            <div className="flex items-center gap-3.5 pr-8">
+              <div
+                className={cn(
+                  'w-10 h-10 rounded-xl flex items-center justify-center shrink-0',
+                  iconBadgeClassByStyle[style]
+                )}
+              >
+                {renderIcon()}
+              </div>
+              <h3 className="text-base font-black text-slate-900 dark:text-white leading-snug min-w-0 flex-1">
+                {title}
+              </h3>
+            </div>
+
+            <div className="w-full text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
               {description}
             </div>
+          </>
+        ) : (
+          /* Header Icon + Title + Plain Text Description */
+          <div className="flex items-start gap-3.5 pr-8">
+            <div
+              className={cn(
+                'w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5',
+                iconBadgeClassByStyle[style]
+              )}
+            >
+              {renderIcon()}
+            </div>
+
+            <div className="space-y-1.5 min-w-0 flex-1">
+              <h3 className="text-base font-black text-slate-900 dark:text-white leading-snug">
+                {title}
+              </h3>
+              <div className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                {description}
+              </div>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Progress Bar — muncul saat loading */}
         {loading && (

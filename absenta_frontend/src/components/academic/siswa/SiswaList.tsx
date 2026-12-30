@@ -1127,6 +1127,7 @@ Terima kasih.
             </div>
           </div>
         ),
+        style: 'primary',
         confirmText: 'Ya, Login Sebagai Siswa',
         cancelText: 'Batal'
       });

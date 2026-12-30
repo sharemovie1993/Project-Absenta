@@ -527,6 +527,7 @@ export const SiswaDetailView: React.FC<SiswaDetailViewProps> = ({
             </div>
           </div>
         ),
+        style: 'primary',
         confirmText: 'Ya, Login Sebagai Siswa',
         cancelText: 'Batal'
       });

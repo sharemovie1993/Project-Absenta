@@ -432,6 +432,7 @@ export const GuruDetailView: React.FC<GuruDetailViewProps> = ({
             </div>
           </div>
         ),
+        style: 'primary',
         confirmText: 'Ya, Login Sebagai Guru',
         cancelText: 'Batal'
       });

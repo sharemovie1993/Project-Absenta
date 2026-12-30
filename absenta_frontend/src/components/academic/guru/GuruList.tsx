@@ -538,6 +538,7 @@ Terima kasih atas kerja samanya.
             </div>
           </div>
         ),
+        style: 'primary',
         confirmText: 'Ya, Login Sebagai Guru',
         cancelText: 'Batal'
       });
