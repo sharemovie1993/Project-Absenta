@@ -538,116 +538,120 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
 
   const toolbarNode = useMemo(
     () => (
-      <div className="flex flex-col w-full gap-4 p-4">
-        {/* Context Switcher Pill (Guru / Siswa / Tren Adopsi / Rapat Sosialisasi) */}
-        <TabSwitcher
-          activeTab={activeTab}
-          onChange={(val) => setActiveTab(val as 'GURU' | 'SISWA' | 'TREND' | 'SOSIALISASI')}
-          tabs={[
-            { id: 'GURU', label: `Guru (${filteredTeachers.length})`, icon: Users },
-            { id: 'SISWA', label: `Siswa (${filteredStudents.length})`, icon: GraduationCap },
-            { id: 'TREND', label: 'Tren Adopsi', icon: TrendingUp },
-            { id: 'SOSIALISASI', label: 'Rapat Sosialisasi', icon: QrCode },
-          ]}
-        />
+      <div className="flex flex-col w-full gap-2.5 px-3.5 py-3">
+        {/* Baris 1: Tab Switcher (kiri) + Tombol Aksi Cepat (kanan) dalam 1 baris ramping */}
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 w-full">
+          <TabSwitcher
+            activeTab={activeTab}
+            onChange={(val) => setActiveTab(val as 'GURU' | 'SISWA' | 'TREND' | 'SOSIALISASI')}
+            tabs={[
+              { id: 'GURU', label: `Guru (${filteredTeachers.length})`, icon: Users },
+              { id: 'SISWA', label: `Siswa (${filteredStudents.length})`, icon: GraduationCap },
+              { id: 'TREND', label: 'Tren Adopsi', icon: TrendingUp },
+              { id: 'SOSIALISASI', label: 'Rapat Sosialisasi', icon: QrCode },
+            ]}
+          />
 
-        {/* Row 1: Search & Filters */}
-        <div className="flex flex-col md:flex-row gap-4 items-center w-full">
-          <div className="flex-1 w-full">
-            <Input
-              type="text"
-              placeholder={activeTab === 'GURU' ? 'Cari nama, NIP, atau mata pelajaran...' : 'Cari nama, NISN, atau kelas...'}
-              aria-label="Cari entitas kepatuhan"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              leftIcon={<Search className="h-4 w-4 text-gray-400" />}
-              className="h-10 rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 shadow-sm"
-            />
-          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {!readOnly && (activeTab === 'GURU' || activeTab === 'SISWA') && (
+              <Button
+                variant="toolbarPrimary"
+                size="toolbar"
+                onClick={handleBulkNudge}
+                disabled={selectedCount === 0}
+                className="h-8 text-xs px-3 rounded-xl"
+              >
+                <Phone className="w-3.5 h-3.5 mr-1.5" />
+                Nudge WA {selectedCount > 0 ? `(${selectedCount})` : ''}
+              </Button>
+            )}
 
-          <div className="flex flex-col md:flex-row gap-3 w-full md:w-auto">
-            <div className="w-full md:w-52">
-              <SearchableSelect
-                value={statusFilter}
-                onValueChange={(val) => setStatusFilter(val as 'ALL' | 'ACTIVE' | 'PASSIVE' | 'DORMANT')}
-                options={[
-                  { label: 'Semua Status Kepatuhan', value: 'ALL' },
-                  { label: 'Lengkap (≥80%)', value: 'ACTIVE' },
-                  { label: 'Sebagian (50-79%)', value: 'PASSIVE' },
-                  { label: 'Belum Lengkap (<50%)', value: 'DORMANT' },
-                ]}
-                placeholder="Semua Status"
-                searchPlaceholder="Cari Status..."
-                className="w-full"
-                triggerClassName="h-10 rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800"
-              />
-            </div>
+            {!readOnly && (
+              <Button
+                variant="toolbarOutline"
+                size="toolbar"
+                onClick={() => setIsGroupBotOpen(true)}
+                className="h-8 text-xs px-3 rounded-xl border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300"
+              >
+                <Bot className="w-3.5 h-3.5 mr-1.5" />
+                Sapaan Bot Grup WA
+              </Button>
+            )}
 
-            <div className="w-full md:w-52">
-              <SearchableSelect
-                value={selectedIssueFilter}
-                onValueChange={setSelectedIssueFilter}
-                options={[
-                  { label: 'Semua Kendala', value: 'ALL' },
-                  { label: 'Belum Ada Kartu RFID', value: 'NO_RFID' },
-                  { label: 'Belum Ada WhatsApp', value: 'NO_WA' },
-                ]}
-                placeholder="Semua Kendala"
-                searchPlaceholder="Cari Kendala..."
-                className="w-full"
-                triggerClassName="h-10 rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Row 2: Secondary Actions Toolbar */}
-        <div className="flex flex-wrap items-center gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 w-full">
-          {!readOnly && (
-            <Button
-              variant="toolbarPrimary"
-              size="toolbar"
-              onClick={handleBulkNudge}
-              disabled={selectedCount === 0}
-            >
-              <Phone className="w-4 h-4 mr-1.5" />
-              Nudge WhatsApp {selectedCount > 0 ? `(${selectedCount})` : ''}
-            </Button>
-          )}
-
-          {!readOnly && (
             <Button
               variant="toolbarOutline"
               size="toolbar"
-              onClick={() => setIsGroupBotOpen(true)}
-              className="rounded-xl border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300"
+              onClick={handleExport}
+              disabled={isExporting}
+              className="h-8 text-xs px-3 rounded-xl"
             >
-              <Bot className="w-3.5 h-3.5 mr-1.5" />
-              Sapaan Bot ke Grup WA
+              <Download className="w-3.5 h-3.5 mr-1.5" />
+              Export Excel
             </Button>
-          )}
 
-          <Button
-            variant="toolbarOutline"
-            size="toolbar"
-            onClick={handleExport}
-            disabled={isExporting}
-            className="rounded-xl"
-          >
-            <Download className="w-3.5 h-3.5 mr-1.5" />
-            Export Excel
-          </Button>
-
-          <Button
-            variant="toolbarOutline"
-            size="toolbarIcon"
-            onClick={handleRefresh}
-            aria-label="Refresh Data"
-            className="rounded-xl"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-          </Button>
+            <Button
+              variant="toolbarOutline"
+              size="toolbarIcon"
+              onClick={handleRefresh}
+              aria-label="Refresh Data"
+              className="h-8 w-8 rounded-xl"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </Button>
+          </div>
         </div>
+
+        {/* Baris 2: Pencarian & Filter Ringkas (hanya saat tab Guru/Siswa) */}
+        {(activeTab === 'GURU' || activeTab === 'SISWA') && (
+          <div className="flex flex-col md:flex-row gap-2 items-center w-full">
+            <div className="flex-1 w-full">
+              <Input
+                type="text"
+                placeholder={activeTab === 'GURU' ? 'Cari nama, NIP, atau mata pelajaran...' : 'Cari nama, NISN, atau kelas...'}
+                aria-label="Cari entitas kepatuhan"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                leftIcon={<Search className="h-3.5 w-3.5 text-gray-400" />}
+                className="h-9 text-xs rounded-xl bg-slate-50/70 dark:bg-slate-950 border-slate-200 dark:border-slate-800"
+              />
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
+              <div className="w-full sm:w-48">
+                <SearchableSelect
+                  value={statusFilter}
+                  onValueChange={(val) => setStatusFilter(val as 'ALL' | 'ACTIVE' | 'PASSIVE' | 'DORMANT')}
+                  options={[
+                    { label: 'Semua Status Kepatuhan', value: 'ALL' },
+                    { label: 'Lengkap (≥80%)', value: 'ACTIVE' },
+                    { label: 'Sebagian (50-79%)', value: 'PASSIVE' },
+                    { label: 'Belum Lengkap (<50%)', value: 'DORMANT' },
+                  ]}
+                  placeholder="Semua Status"
+                  searchPlaceholder="Cari Status..."
+                  className="w-full"
+                  triggerClassName="h-9 text-xs rounded-xl bg-slate-50/70 dark:bg-slate-950 border-slate-200 dark:border-slate-800"
+                />
+              </div>
+
+              <div className="w-full sm:w-48">
+                <SearchableSelect
+                  value={selectedIssueFilter}
+                  onValueChange={setSelectedIssueFilter}
+                  options={[
+                    { label: 'Semua Kendala', value: 'ALL' },
+                    { label: 'Belum Ada Kartu RFID', value: 'NO_RFID' },
+                    { label: 'Belum Ada WhatsApp', value: 'NO_WA' },
+                  ]}
+                  placeholder="Semua Kendala"
+                  searchPlaceholder="Cari Kendala..."
+                  className="w-full"
+                  triggerClassName="h-9 text-xs rounded-xl bg-slate-50/70 dark:bg-slate-950 border-slate-200 dark:border-slate-800"
+                />
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     ),
     [
@@ -668,7 +672,7 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
 
   const contentNode = (
     <>
-      <div className="space-y-6">
+      <div className="space-y-3">
         <SectionCard fullWidth noPadding>
           {activeTab === 'GURU' && (
             <Suspense
@@ -809,23 +813,23 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
   if (hideLayout) {
     return (
       <InfraErrorBoundary>
-        <div className={cn('space-y-6 animate-in fade-in duration-300 w-full min-w-0', isModal ? 'p-3 sm:p-5' : 'pb-12')}>
-          {/* Header View Controller */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2.5 bg-indigo-50 dark:bg-indigo-950/40 rounded-xl text-indigo-600 dark:text-indigo-400 shrink-0">
-                <ShieldCheck className="h-5 w-5" />
+        <div className={cn('space-y-3 animate-in fade-in duration-200 w-full min-w-0', isModal ? 'p-3 sm:p-4' : 'pb-8')}>
+          {/* Compact Header View Controller */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="p-2 bg-indigo-50 dark:bg-indigo-950/40 rounded-xl text-indigo-600 dark:text-indigo-400 shrink-0">
+                <ShieldCheck className="h-4 w-4" />
               </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-tight">
                     Pusat Evaluasi Kepatuhan &amp; Kelengkapan Data
                   </h2>
                   <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300">
                     Kepatuhan Sistem
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-slate-500 truncate">
                   Monitoring kelengkapan RFID presensi, kontak WhatsApp, akun portal mandiri, serta tindak lanjut instan.
                 </p>
               </div>
@@ -841,8 +845,19 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
             </div>
           </div>
 
-          {/* Metric Overview Strip */}
-          <ComplianceStatsCards stats={stats} />
+          {/* High-Density 1-Card Flat Bento Strip (Klikable ke Filter) */}
+          <ComplianceStatsCards
+            stats={stats}
+            activeTab={activeTab}
+            activeIssue={selectedIssueFilter}
+            onSelectMetric={({ tab, issue, status }) => {
+              setActiveTab(tab);
+              if (issue !== undefined) setSelectedIssueFilter(issue);
+              if (status !== undefined) setStatusFilter(status);
+              setTeacherPage(1);
+              setStudentPage(1);
+            }}
+          />
 
           {/* Main Body */}
           {contentNode}
@@ -860,7 +875,7 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
         breadcrumbs={breadcrumbs}
         stats={statCards}
         isLoadingStats={loadingGurus || loadingSiswa}
-        hardeningModuleKey="platform_compliance"
+        hardeningModuleKey="platformcompliancefollowuppage"
         instruction={{
           title: 'Pusat Evaluasi Kepatuhan & Kelengkapan Data',
           description:
