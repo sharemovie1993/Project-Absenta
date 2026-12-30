@@ -110,13 +110,32 @@ export class BukuIndukService {
       });
     }
 
-    if (status) {
-      if (status === 'PINDAH' || status === 'MUTASI') {
-        where.status = { in: ['PINDAH', 'MUTASI'] };
-      } else if (status === 'TIDAK_AKTIF') {
+    const normalizedStatus = status ? status.trim().toUpperCase() : '';
+    const isArchiveStatus = [
+      'LULUS',
+      'ALUMNI',
+      'PINDAH',
+      'MUTASI',
+      'MUTASI_KELUAR',
+      'KELUAR',
+      'DROP_OUT',
+      'DO',
+      'MENINGGAL',
+      'TIDAK_AKTIF',
+      'NONAKTIF',
+    ].includes(normalizedStatus);
+
+    if (normalizedStatus) {
+      if (normalizedStatus === 'PINDAH' || normalizedStatus === 'MUTASI') {
+        where.status = { in: ['PINDAH', 'MUTASI', 'MUTASI_KELUAR'] };
+      } else if (normalizedStatus === 'LULUS' || normalizedStatus === 'ALUMNI') {
+        where.status = { in: ['LULUS', 'ALUMNI'] };
+      } else if (normalizedStatus === 'KELUAR' || normalizedStatus === 'DROP_OUT' || normalizedStatus === 'DO') {
+        where.status = { in: ['KELUAR', 'DROP_OUT', 'DO', 'MENGUNDURKAN_DIRI'] };
+      } else if (normalizedStatus === 'TIDAK_AKTIF' || normalizedStatus === 'NONAKTIF') {
         where.status = { in: ['TIDAK_AKTIF', 'NONAKTIF'] };
       } else {
-        where.status = status;
+        where.status = normalizedStatus;
       }
     }
 
@@ -136,19 +155,22 @@ export class BukuIndukService {
       });
     }
 
-    // Gabungkan filter periode/kelas/tingkat/jurusan ke satu relasi langsung atau SiswaAkademik.some yang menyatu
+    // Gabungkan filter periode/kelas/tingkat/jurusan ke satu relasi langsung atau SiswaAkademik.some yang menyatu.
+    // Untuk status arsip (Lulus/Alumni/Mutasi/Keluar/Nonaktif), abaikan tahun_pelajaran_id otomatis agar
+    // alumni/arsip lintas tahun tetap tampil di Buku Induk & Klapper (dapat disaring via Angkatan).
+    const effectiveTpFilter = isArchiveStatus ? undefined : tahun_pelajaran_id;
     const tingkatNum = tingkat ? parseInt(tingkat, 10) : NaN;
     const hasTingkat = Number.isFinite(tingkatNum);
 
-    if (tahun_pelajaran_id || kelas_id || jurusan_id || hasTingkat) {
+    if (effectiveTpFilter || kelas_id || jurusan_id || hasTingkat) {
       const directBranch: any = {};
       const saBranch: any = {};
       const directKelasCond: any = {};
       const saKelasCond: any = {};
 
-      if (tahun_pelajaran_id) {
-        directBranch.tahun_pelajaran_id = tahun_pelajaran_id;
-        saBranch.tahun_pelajaran_id = tahun_pelajaran_id;
+      if (effectiveTpFilter) {
+        directBranch.tahun_pelajaran_id = effectiveTpFilter;
+        saBranch.tahun_pelajaran_id = effectiveTpFilter;
       }
       if (kelas_id) {
         directBranch.kelas_id = kelas_id;

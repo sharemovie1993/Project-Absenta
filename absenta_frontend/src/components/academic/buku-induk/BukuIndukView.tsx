@@ -731,10 +731,24 @@ export const BukuIndukView: React.FC<UniversalBukuIndukViewProps> = React.memo((
   const effectiveStatus = filter.values.statusSiswa;
   const effectiveSearch = filter.debouncedSearchQuery;
 
+  // Untuk status arsip permanen (Lulus/Mutasi/Keluar/Nonaktif), cari lintas seluruh Tahun Pelajaran
+  const isArchiveStatus = [
+    'LULUS',
+    'ALUMNI',
+    'PINDAH',
+    'MUTASI',
+    'KELUAR',
+    'DROP_OUT',
+    'MENINGGAL',
+    'TIDAK_AKTIF',
+    'NONAKTIF',
+  ].includes((effectiveStatus || '').toUpperCase());
+  const queryTpId = isArchiveStatus ? undefined : (effectiveTpId || undefined);
+
   // ── Query: Buku Induk List ──
   const { data: indukData, isLoading: isLoadingInduk } = useQuery({
     queryKey: bukuIndukQueryKeys.list({
-      tpId: effectiveTpId,
+      tpId: queryTpId,
       kelasId: effectiveKelasId,
       tingkat: effectiveTingkat,
       gender: effectiveGender,
@@ -746,7 +760,7 @@ export const BukuIndukView: React.FC<UniversalBukuIndukViewProps> = React.memo((
     }),
     queryFn: () =>
       bukuIndukApi.getList({
-        tahun_pelajaran_id: effectiveTpId || undefined,
+        tahun_pelajaran_id: queryTpId,
         kelas_id: effectiveKelasId || undefined,
         tingkat: effectiveTingkat ? String(effectiveTingkat) : undefined,
         gender: effectiveGender || undefined,
@@ -764,7 +778,7 @@ export const BukuIndukView: React.FC<UniversalBukuIndukViewProps> = React.memo((
   // ── Query: Buku Klapper ──
   const { data: klapperData, isLoading: isLoadingKlapper } = useQuery({
     queryKey: bukuIndukQueryKeys.klapper({
-      tpId: effectiveTpId,
+      tpId: queryTpId,
       kelasId: effectiveKelasId,
       tingkat: effectiveTingkat,
       gender: effectiveGender,
@@ -777,7 +791,7 @@ export const BukuIndukView: React.FC<UniversalBukuIndukViewProps> = React.memo((
     }),
     queryFn: () =>
       bukuIndukApi.getKlapper({
-        tahun_pelajaran_id: effectiveTpId || undefined,
+        tahun_pelajaran_id: queryTpId,
         kelas_id: effectiveKelasId || undefined,
         tingkat: effectiveTingkat ? String(effectiveTingkat) : undefined,
         gender: effectiveGender || undefined,
@@ -795,7 +809,7 @@ export const BukuIndukView: React.FC<UniversalBukuIndukViewProps> = React.memo((
 
   const { data: klapperPrintRes, isLoading: isLoadingKlapperPrint } = useQuery({
     queryKey: bukuIndukQueryKeys.klapper({
-      tpId: effectiveTpId,
+      tpId: queryTpId,
       kelasId: effectiveKelasId,
       tingkat: effectiveTingkat,
       gender: effectiveGender,
@@ -808,7 +822,7 @@ export const BukuIndukView: React.FC<UniversalBukuIndukViewProps> = React.memo((
     }),
     queryFn: () =>
       bukuIndukApi.getKlapper({
-        tahun_pelajaran_id: effectiveTpId || undefined,
+        tahun_pelajaran_id: queryTpId,
         kelas_id: effectiveKelasId || undefined,
         tingkat: effectiveTingkat ? String(effectiveTingkat) : undefined,
         gender: effectiveGender || undefined,
