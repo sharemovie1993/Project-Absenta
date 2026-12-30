@@ -13,6 +13,7 @@ import { randomBytes } from 'crypto';
 import { cacheService } from '../../../../utils/cache.service';
 import { getSmartFrontendBaseUrl } from '../../../../utils/url-helper';
 import { cacheInvalidationService } from '../../../../utils/cache-invalidation.service';
+import { clearDashboardActionHubCache } from '../../../dashboard/services/sub/dashboard-action-hub.service';
 import { BpbkCommonHelper } from './bpbk-common.helper';
 import { BpbkPemanggilanService } from './bpbk-pemanggilan.service';
 import { BpbkKasusService } from './bpbk-kasus.service';
@@ -236,6 +237,9 @@ export class BpbkAsesmenService extends BpbkCommonHelper {
       entity_id: res.id,
       metadata: { newValue: res }
     });
+
+    await cacheService.deletePattern(`dashboard:holistic:student:*:${tenantId}:*`).catch(() => {});
+    clearDashboardActionHubCache(tenantId);
 
     return res;
   }

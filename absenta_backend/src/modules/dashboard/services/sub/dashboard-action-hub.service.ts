@@ -174,6 +174,7 @@ export class DashboardActionHubService {
       this.detectKurikulumKalenderAkademikTasks(tenantId, userId),
       this.detectKurikulumJadwalPiketTasks(tenantId, userId),
       this.detectRapatNotulenAndCloseTasks(tenantId, userId, guruId, timeZone),
+      this.detectWalasEwsTasks(tenantId, userId),
     ]);
 
     // 3. Konsolidasi seluruh item yang sukses diambil
@@ -3605,6 +3606,126 @@ export class DashboardActionHubService {
       return actions;
     } catch (err) {
       console.error('[ActionHub] Error detectRapatNotulenAndCloseTasks:', err);
+      return [];
+    }
+  }
+
+  // --- DETECTOR WALAS: Prioritas Tindakan EWS Analitik Kelas (SSOT Holistic Analytics) ---
+  private async detectWalasEwsTasks(
+    tenantId: string,
+    userId: string
+  ): Promise<UnifiedActionItem[]> {
+    try {
+      const activeTp = await prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true },
+      });
+
+      const walasAssignments = await prisma.organizationalAssignment.findMany({
+        where: {
+          tenant_id: tenantId,
+          user_id: userId,
+          is_active: true,
+          kelas_id: { not: null },
+          Position: {
+            OR: [
+              { code: STRUKTUR_CODES.WALIKELAS },
+              { code: 'WALIKELAS' },
+              { code: 'WALI_KELAS' },
+              { code: 'WALAS' },
+              { name: { contains: 'Wali Kelas', mode: 'insensitive' } },
+            ],
+          },
+          Kelas: { is_active: true },
+          ...(activeTp?.id ? { OR: [{ tahun_pelajaran_id: activeTp.id }, { tahun_pelajaran_id: null }] } : {}),
+        },
+        select: {
+          Kelas: { select: { id: true, nama_kelas: true } },
+        },
+      });
+
+      const kelasMap = new Map<string, { id: string; nama_kelas: string }>();
+      for (const a of walasAssignments) {
+        if (a.Kelas?.id && !kelasMap.has(a.Kelas.id)) {
+          kelasMap.set(a.Kelas.id, a.Kelas);
+        }
+      }
+      if (kelasMap.size === 0) return [];
+
+      const { DashboardHolisticAnalyticsService } = await import(
+        '../holistic/dashboard-holistic-analytics.service'
+      );
+
+      const actions: UnifiedActionItem[] = [];
+      for (const kelas of kelasMap.values()) {
+        const analytics = await DashboardHolisticAnalyticsService.getStudentHolisticAnalytics(
+          tenantId,
+          { scope: '1M', kelas_id: kelas.id }
+        ).catch(() => null);
+
+        const ewsList: any[] = Array.isArray(analytics?.ews) ? analytics.ews : [];
+        if (ewsList.length === 0) continue;
+
+        const unhandled = ewsList.filter((s) => {
+          const isHandled =
+            (s.walas_pembinaan_count || 0) > 0 ||
+            (s.bk_active_count || 0) > 0 ||
+            (s.bk_referral_pending_count || 0) > 0;
+          return !isHandled;
+        });
+
+        if (unhandled.length === 0) continue;
+
+        const totalEws = ewsList.length;
+        const handledCount = totalEws - unhandled.length;
+        const pct = Math.round((handledCount / totalEws) * 100);
+
+        const criticalUnhandled = unhandled.filter(
+          (s) =>
+            s.risk_level === 'HIGH' ||
+            (s.risk_score || 0) >= 50 ||
+            (s.alpa_streak || 0) >= 3
+        );
+        const hasCritical = criticalUnhandled.length > 0;
+
+        const sampleList = (hasCritical ? criticalUnhandled : unhandled).slice(0, 2);
+        const sampleNames = sampleList
+          .map((s) => `${s.nama}${s.risk_score ? ` (${s.risk_score}/100)` : ''}`)
+          .join(', ');
+        const extraCount = unhandled.length - sampleList.length;
+        const extraLabel = extraCount > 0 ? ` +${extraCount} siswa lainnya` : '';
+
+        actions.push({
+          id: `walas_ews_${kelas.id}`,
+          division: 'KESISWAAN',
+          urgency: hasCritical ? 'CRITICAL' : 'TODAY',
+          title: `Tindaklanjuti ${unhandled.length} Siswa EWS Kelas ${kelas.nama_kelas}`,
+          subtitle: `Siswa prioritas belum dibina/dirujuk BK: ${sampleNames}${extraLabel}. Lakukan pembinaan Wali Kelas (Bina), hubungi Ortu, atau Rujuk BK.`,
+          badgeText: hasCritical
+            ? `${criticalUnhandled.length} EWS Kritis`
+            : `${unhandled.length} Siswa EWS`,
+          progress: {
+            current: handledCount,
+            total: totalEws,
+            percent: pct,
+            label: `${handledCount}/${totalEws} siswa sudah dibina/BK (${pct}%)`,
+            variant: hasCritical ? 'rose' : 'amber',
+          },
+          action: {
+            label: 'Tindaklanjuti EWS ➔',
+            type: 'NAVIGATE',
+            target: '/dashboard?tab=binaan&subtab=analitik',
+          },
+          sourceModule: {
+            table: 'EwsSnapshot',
+            entityId: kelas.id,
+          },
+        });
+      }
+
+      return actions;
+    } catch (err) {
+      console.error('[ActionHub] Error detectWalasEwsTasks:', err);
       return [];
     }
   }
