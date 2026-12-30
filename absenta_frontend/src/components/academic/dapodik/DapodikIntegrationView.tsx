@@ -126,7 +126,7 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
   const [statusFilter, setStatusFilter] = useState<'ALL' | StudentReconciliationStatus>('ALL');
   const [rombelFilter, setRombelFilter] = useState('');
   const [tingkatFilter, setTingkatFilter] = useState('');
-  const [genderFilter, setGenderFilter] = useState('');
+  const [jurusanFilter, setJurusanFilter] = useState('');
   const [diffAttributeFilter, setDiffAttributeFilter] = useState<string>('');
 
   // Matching Options State (Opsi Bidang Pencocokan)
@@ -441,15 +441,48 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
     return '';
   }, []);
 
-  // Daftar Pilihan Rombel Unik
+  // Helper Ekstraksi Jurusan / Kompetensi Keahlian Siswa dari Rombel (dengan normalisasi alias resmi)
+  const getStudentJurusan = useCallback((s: ReconciledStudent): string => {
+    const rawRombel = (s.rombel || s.dapodikRaw?.nama_rombel || '').trim().toUpperCase();
+    if (!rawRombel) return '';
+    // Hapus prefix kelas/tingkat (10/11/12/13 atau X/XI/XII/XIII)
+    let cleaned = rawRombel
+      .replace(/^(?:KELAS|TINGKAT)\s+/i, '')
+      .replace(/^(?:XIII|XII|XI|X|13|12|11|10)(?:[\s\-_.]+|(?=[A-Z]))/i, '')
+      .replace(/[\-_.]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    // Hapus nomor paralel di akhir (mis. "TAV 2" / "TAV2" -> "TAV")
+    cleaned = cleaned.replace(/\s*\d+\s*$/, '').trim();
+    if (!cleaned) return '';
+    // Samakan alias jurusan resmi (KULINER -> KUL, TKJ -> TJKT, TP -> TM)
+    if (cleaned === 'KULINER') return 'KUL';
+    if (cleaned === 'TKJ') return 'TJKT';
+    if (cleaned === 'TP') return 'TM';
+    return cleaned;
+  }, []);
+
+  // Daftar Pilihan Jurusan Unik
+  const availableJurusanList = useMemo(() => {
+    const jurusanSet = new Set<string>();
+    students.forEach((s) => {
+      const j = getStudentJurusan(s);
+      if (j) jurusanSet.add(j);
+    });
+    return Array.from(jurusanSet).sort((a, b) => a.localeCompare(b, 'id'));
+  }, [students, getStudentJurusan]);
+
+  // Daftar Pilihan Rombel Unik (otomatis menyaring sesuai jurusan/tingkat bila dipilih)
   const availableRombelList = useMemo(() => {
     const rombelSet = new Set<string>();
     students.forEach((s) => {
+      if (jurusanFilter && getStudentJurusan(s) !== jurusanFilter) return;
+      if (tingkatFilter && getStudentTingkat(s) !== tingkatFilter) return;
       const r = (s.rombel || s.dapodikRaw?.nama_rombel || '').trim();
       if (r) rombelSet.add(r);
     });
     return Array.from(rombelSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  }, [students]);
+  }, [students, jurusanFilter, tingkatFilter, getStudentJurusan, getStudentTingkat]);
 
   // Agregasi Statistik Perbedaan Atribut Siswa (Dapodik vs Absenta)
   const diffAttributeStats = useMemo(() => {
@@ -509,7 +542,7 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
     statusFilter !== 'ALL' ||
     rombelFilter ||
     tingkatFilter ||
-    genderFilter ||
+    jurusanFilter ||
     diffAttributeFilter
   );
 
@@ -518,7 +551,7 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
     setStatusFilter('ALL');
     setRombelFilter('');
     setTingkatFilter('');
-    setGenderFilter('');
+    setJurusanFilter('');
     setDiffAttributeFilter('');
   }, []);
 
@@ -554,10 +587,10 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
         }
       }
 
-      // 5. Filter Gender
-      if (genderFilter) {
-        const sGender = (s.jenis_kelamin || '').toUpperCase().startsWith('L') ? 'L' : 'P';
-        if (sGender !== genderFilter) {
+      // 5. Filter Jurusan
+      if (jurusanFilter) {
+        const sJurusan = getStudentJurusan(s);
+        if (sJurusan !== jurusanFilter) {
           return false;
         }
       }
@@ -575,12 +608,12 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
 
       return true;
     });
-  }, [students, statusFilter, diffAttributeFilter, rombelFilter, tingkatFilter, genderFilter, searchQuery, getStudentTingkat]);
+  }, [students, statusFilter, diffAttributeFilter, rombelFilter, tingkatFilter, jurusanFilter, searchQuery, getStudentTingkat, getStudentJurusan]);
 
   // Reset pagination when filter/search/options change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, statusFilter, diffAttributeFilter, rombelFilter, tingkatFilter, genderFilter, compareOptions, pageSize]);
+  }, [searchQuery, statusFilter, diffAttributeFilter, rombelFilter, tingkatFilter, jurusanFilter, compareOptions, pageSize]);
 
   // Paginated Slicing (Lightweight DOM: Render only 25 - 100 rows instead of 2,755)
   const totalPages = Math.max(1, Math.ceil(filteredStudents.length / pageSize));
@@ -1532,18 +1565,21 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                 </div>
               )}
 
-              {/* 3. Filter Gender (Admin Only) */}
+              {/* 3. Filter Jurusan (Admin Only) */}
               {!isWalasMode && (
-                <div className="w-full sm:w-32">
+                <div className="w-full sm:w-40">
                   <SearchableSelect
-                    value={genderFilter}
-                    onValueChange={setGenderFilter}
+                    value={jurusanFilter}
+                    onValueChange={(val) => {
+                      setJurusanFilter(val);
+                      setRombelFilter('');
+                    }}
                     options={[
-                      { value: '', label: 'Semua Gender' },
-                      { value: 'L', label: 'Laki-laki (L)' },
-                      { value: 'P', label: 'Perempuan (P)' },
+                      { value: '', label: 'Semua Jurusan' },
+                      ...availableJurusanList.map((j) => ({ value: j, label: `Jurusan ${j}` })),
                     ]}
-                    placeholder="Semua Gender"
+                    placeholder="Semua Jurusan"
+                    searchPlaceholder="Cari jurusan..."
                     triggerClassName="h-7 text-xs rounded-lg bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700"
                   />
                 </div>
