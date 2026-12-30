@@ -237,7 +237,7 @@ export const HubinSettingsRekapTable: React.FC<HubinSettingsRekapTableProps> = R
                               {row.penandatanganNama}
                             </span>
                             <span className="text-[10px] text-slate-400 block font-mono">
-                              NIP. {row.penandatanganNip || '-'}
+                              NIP {row.penandatanganNip || '-'}
                             </span>
                           </div>
                         ) : (

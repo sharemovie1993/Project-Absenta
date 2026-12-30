@@ -250,7 +250,7 @@ export const renderRaporPklPage1 = (doc: jsPDF, data: RaporPklItemData, isNewPag
 
   y += 4.5;
   doc.setFont('Helvetica', 'normal');
-  doc.text(`NIP. ${data.pkl.pembimbing_nip || '197906202022211010'}`, 16, y);
+  doc.text(`NIP ${data.pkl.pembimbing_nip || '197906202022211010'}`, 16, y);
 };
 
 /**
@@ -359,7 +359,7 @@ export const renderRaporPklPage2 = (doc: jsPDF, data: RaporPklItemData) => {
 
   const waliKelasNama = data.wali_kelas?.nama?.trim() || '';
   const rawNip = cleanNip(data.wali_kelas?.nip);
-  const waliKelasNipLabel = rawNip !== '-' && rawNip !== '' ? `NIP. ${rawNip}` : 'NIP. -';
+  const waliKelasNipLabel = rawNip !== '-' && rawNip !== '' ? `NIP ${rawNip}` : 'NIP -';
 
   if (waliKelasNama) {
     doc.setFont('Helvetica', 'bold');
@@ -382,7 +382,7 @@ export const renderRaporPklPage2 = (doc: jsPDF, data: RaporPklItemData) => {
   y += 26;
   const kepsekNama = data.sekolah.kepala_sekolah || '';
   const rawKepsekNip = cleanNip(data.sekolah.nip_kepala);
-  const kepsekNipLabel = rawKepsekNip && rawKepsekNip !== '-' ? `NIP. ${rawKepsekNip}` : '';
+  const kepsekNipLabel = rawKepsekNip && rawKepsekNip !== '-' ? `NIP ${rawKepsekNip}` : '';
 
   if (kepsekNama) {
     doc.setFont('Helvetica', 'bold');

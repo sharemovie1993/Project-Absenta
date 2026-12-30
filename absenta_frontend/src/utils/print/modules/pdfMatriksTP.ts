@@ -309,7 +309,7 @@ function renderTTD(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(71, 85, 105);
-  doc.text(`NIP. ${data.wakasekHubin?.nip || '-'}`, xLeft, yRow1Name + 4, {
+  doc.text(`NIP ${data.wakasekHubin?.nip || '-'}`, xLeft, yRow1Name + 4, {
     align: 'center',
   });
 
@@ -319,7 +319,7 @@ function renderTTD(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(71, 85, 105);
-  doc.text(`NIP. ${data.kaprog?.nip || '-'}`, xRight, yRow1Name + 4, {
+  doc.text(`NIP ${data.kaprog?.nip || '-'}`, xRight, yRow1Name + 4, {
     align: 'center',
   });
 
@@ -342,7 +342,7 @@ function renderTTD(
   doc.setFontSize(7.5);
   doc.setTextColor(71, 85, 105);
   doc.text(
-    `NIP. ${data.kepsek?.nip || data.sekolah.nip_kepala || '-'}`,
+    `NIP ${data.kepsek?.nip || data.sekolah.nip_kepala || '-'}`,
     xCenter,
     yRow2Name + 4,
     { align: 'center' }

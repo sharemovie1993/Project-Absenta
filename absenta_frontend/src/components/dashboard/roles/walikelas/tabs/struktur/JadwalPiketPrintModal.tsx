@@ -573,7 +573,7 @@ export const JadwalPiketPrintModal: React.FC<JadwalPiketPrintModalProps> = ({
                 {activeWaliKelasNama}
               </p>
               <p className="text-[9.5px] text-slate-700 font-mono">
-                {activeWaliKelasNip ? `NIP. ${activeWaliKelasNip}` : 'NIP. ........................................'}
+                {activeWaliKelasNip ? `NIP ${activeWaliKelasNip}` : 'NIP ........................................'}
               </p>
             </div>
           </div>
@@ -587,7 +587,7 @@ export const JadwalPiketPrintModal: React.FC<JadwalPiketPrintModalProps> = ({
                 {activeKepsekNama}
               </p>
               <p className="text-[9.5px] text-slate-700 font-mono">
-                {activeKepsekNip ? `NIP. ${activeKepsekNip}` : 'NIP. ........................................'}
+                {activeKepsekNip ? `NIP ${activeKepsekNip}` : 'NIP ........................................'}
               </p>
             </div>
           </div>

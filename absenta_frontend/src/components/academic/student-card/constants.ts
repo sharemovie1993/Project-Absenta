@@ -80,7 +80,7 @@ export const DEFAULT_CONFIG: StudentCardConfig = {
   back_show_signature: true,
   back_signature_title: 'Kepala Sekolah',
   back_principal_name: 'Nama Kepala Sekolah, M.Pd',
-  back_principal_nip: 'NIP. 198001012005011001',
+  back_principal_nip: 'NIP 198001012005011001',
   back_signature_image_url: '',
   back_stamp_image_url: '',
 };

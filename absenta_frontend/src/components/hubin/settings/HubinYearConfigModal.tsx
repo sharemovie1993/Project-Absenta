@@ -332,7 +332,7 @@ export const HubinYearConfigModal: React.FC<HubinYearConfigModalProps> = React.m
                     {penandatanganNama ? (
                       <div className="pt-2 border-t border-slate-800/80 text-[11px] text-slate-400">
                         <span className="block font-bold text-white">{penandatanganNama}</span>
-                        <span>NIP. {penandatanganNip || '-'}</span>
+                        <span>NIP {penandatanganNip || '-'}</span>
                       </div>
                     ) : (
                       <div className="pt-2 border-t border-slate-800/80 text-[11px] text-slate-500 italic">

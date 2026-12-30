@@ -316,7 +316,7 @@ export const generateGenericPdf = async (options: GenerateGenericPdfOptions): Pr
   const principalName = sekolah?.kepala_sekolah || tenantInfo?.kepala_sekolah || principalGuru?.nama_guru || 'DRS. H. CONTOH KEPSEK, M.Pd.';
   let principalNip = sekolah?.nip_kepala || tenantInfo?.nip_kepala || principalGuru?.nip || '19720512 199803 1 002';
   if (principalNip && !principalNip.startsWith('NIP')) {
-    principalNip = `NIP. ${principalNip}`;
+    principalNip = `NIP ${principalNip}`;
   }
 
   // Handle coming soon documents

@@ -159,7 +159,7 @@ export const CetakFormGeneric: React.FC<CetakFormGenericProps> = ({
             >
               <option value="all">🖨️ CETAK SEMUA GURU</option>
               {gurus.map(g => (
-                <option key={g.id} value={g.id}>{g.nama_guru} {g.nip ? `(NIP. ${g.nip})` : ''}</option>
+                <option key={g.id} value={g.id}>{g.nama_guru} {g.nip ? `(NIP ${g.nip})` : ''}</option>
               ))}
             </select>
           )}

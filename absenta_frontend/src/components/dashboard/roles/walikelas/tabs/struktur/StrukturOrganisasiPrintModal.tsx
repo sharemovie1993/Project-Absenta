@@ -413,7 +413,7 @@ export const StrukturOrganisasiPrintModal: React.FC<StrukturOrganisasiPrintModal
             </span>
             <p className="text-xs font-bold text-black mt-0.5">{activeWaliKelasNama}</p>
             {activeWaliKelasNip && (
-              <p className="text-[9px] font-mono text-slate-700">NIP. {activeWaliKelasNip}</p>
+              <p className="text-[9px] font-mono text-slate-700">NIP {activeWaliKelasNip}</p>
             )}
           </div>
 

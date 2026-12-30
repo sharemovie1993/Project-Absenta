@@ -598,7 +598,7 @@ export const RekapSesiKbmPrintModal: React.FC<RekapSesiKbmPrintModalProps> = ({
                             <div className="font-semibold">{sesi.guru_nama}</div>
                             {sesi.Guru?.nip && (
                               <div className="text-[7pt] text-slate-600 font-mono">
-                                NIP. {sesi.Guru.nip}
+                                NIP {sesi.Guru.nip}
                               </div>
                             )}
                           </td>

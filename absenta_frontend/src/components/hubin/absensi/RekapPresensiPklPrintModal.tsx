@@ -544,7 +544,7 @@ export const RekapPresensiPklPrintModal: React.FC<RekapPresensiPklPrintModalProp
               ) : activePembimbingNama ? (
                 <p className="text-[11px] text-slate-700 mt-0.5">
                   Guru Pembimbing: <span className="font-bold">{activePembimbingNama}</span>
-                  {activePembimbingNip ? ` (NIP. ${activePembimbingNip})` : ''}
+                  {activePembimbingNip ? ` (NIP ${activePembimbingNip})` : ''}
                   {kelasNama ? <span> • Kelas: <span className="font-bold">{kelasNama}</span></span> : ''}
                 </p>
               ) : null}

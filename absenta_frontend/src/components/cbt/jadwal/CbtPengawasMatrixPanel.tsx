@@ -197,7 +197,7 @@ export const CbtPengawasMatrixPanel: React.FC<CbtPengawasMatrixPanelProps> = ({
 
         options.push({
           value: g.id,
-          label: `${g.nama_guru}${g.nip ? ` (NIP. ${g.nip})` : ''}`,
+          label: `${g.nama_guru}${g.nip ? ` (NIP ${g.nip})` : ''}`,
           rightBadge: isTU ? '⭐ KANDIDAT (TU)' : '⭐ KANDIDAT',
           rightBadgeClass: isTU
             ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200 border border-amber-300'
@@ -227,7 +227,7 @@ export const CbtPengawasMatrixPanel: React.FC<CbtPengawasMatrixPanelProps> = ({
 
           options.push({
             value: g.id,
-            label: `${g.nama_guru}${g.nip ? ` (NIP. ${g.nip})` : ''}`,
+            label: `${g.nama_guru}${g.nip ? ` (NIP ${g.nip})` : ''}`,
             rightBadge: isTU ? 'TU' : 'PENDIDIK',
             rightBadgeClass: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
             statusDotClass: 'bg-slate-400',
@@ -247,7 +247,7 @@ export const CbtPengawasMatrixPanel: React.FC<CbtPengawasMatrixPanelProps> = ({
         pendidikList.forEach((g) => {
           options.push({
             value: g.id,
-            label: `${g.nama_guru}${g.nip ? ` (NIP. ${g.nip})` : ''}`,
+            label: `${g.nama_guru}${g.nip ? ` (NIP ${g.nip})` : ''}`,
             rightBadge: 'PENDIDIK',
             rightBadgeClass: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800',
             statusDotClass: 'bg-indigo-500',
@@ -266,7 +266,7 @@ export const CbtPengawasMatrixPanel: React.FC<CbtPengawasMatrixPanelProps> = ({
         tenagaKependidikanList.forEach((g) => {
           options.push({
             value: g.id,
-            label: `${g.nama_guru}${g.nip ? ` (NIP. ${g.nip})` : ''}`,
+            label: `${g.nama_guru}${g.nip ? ` (NIP ${g.nip})` : ''}`,
             rightBadge: 'STAF TU',
             rightBadgeClass: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800',
             statusDotClass: 'bg-amber-500',
@@ -2138,7 +2138,7 @@ export const CbtPengawasMatrixPanel: React.FC<CbtPengawasMatrixPanelProps> = ({
                         {g.nama_guru}
                       </div>
                       <div className="text-[10px] text-slate-400 font-mono">
-                        {g.nip ? `NIP. ${g.nip}` : 'Non-NIP'}
+                        {g.nip ? `NIP ${g.nip}` : 'Non-NIP'}
                       </div>
                     </div>
                     <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 font-semibold">

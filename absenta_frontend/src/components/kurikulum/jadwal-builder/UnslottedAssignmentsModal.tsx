@@ -340,7 +340,7 @@ export const UnslottedAssignmentsModal: React.FC<UnslottedAssignmentsModalProps>
                           </div>
                           {item.guruNip && (
                             <div className="text-[10px] font-mono text-slate-400">
-                              NIP. {item.guruNip}
+                              NIP {item.guruNip}
                             </div>
                           )}
                         </td>

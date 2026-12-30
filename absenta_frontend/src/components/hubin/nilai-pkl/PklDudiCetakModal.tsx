@@ -318,7 +318,7 @@ export const PklDudiCetakModal: React.FC<PklDudiCetakModalProps> = ({
                 </div>
                 <div>
                   <p className="font-bold underline uppercase">{pembimbingSigner.name}</p>
-                  <p className="text-[10px] text-slate-600">NIP. {pembimbingSigner.nip || '-'}</p>
+                  <p className="text-[10px] text-slate-600">NIP {pembimbingSigner.nip || '-'}</p>
                 </div>
               </div>
 
@@ -330,7 +330,7 @@ export const PklDudiCetakModal: React.FC<PklDudiCetakModalProps> = ({
                 </div>
                 <div>
                   <p className="font-bold underline uppercase">{kaprogSigner.name}</p>
-                  <p className="text-[10px] text-slate-600">NIP. {kaprogSigner.nip || '-'}</p>
+                  <p className="text-[10px] text-slate-600">NIP {kaprogSigner.nip || '-'}</p>
                 </div>
               </div>
 
@@ -342,7 +342,7 @@ export const PklDudiCetakModal: React.FC<PklDudiCetakModalProps> = ({
                 </div>
                 <div>
                   <p className="font-bold underline uppercase">{hubinSigner.name}</p>
-                  <p className="text-[10px] text-slate-600">NIP. {hubinSigner.nip || '-'}</p>
+                  <p className="text-[10px] text-slate-600">NIP {hubinSigner.nip || '-'}</p>
                 </div>
               </div>
             </div>

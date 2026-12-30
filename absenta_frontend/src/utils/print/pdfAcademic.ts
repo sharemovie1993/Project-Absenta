@@ -67,7 +67,7 @@ export const generateAcademicPdf = async (options: GeneratePdfOptions): Promise<
   
   let principalNip = sekolah?.nip_kepala || tenantInfo?.nip_kepala || principalGuru?.nip || '19720512 199803 1 002';
   if (principalNip && !principalNip.startsWith('NIP')) {
-    principalNip = `NIP. ${principalNip}`;
+    principalNip = `NIP ${principalNip}`;
   }
 
   for (let classIndex = 0; classIndex < targetClasses.length; classIndex++) {
@@ -92,7 +92,7 @@ export const generateAcademicPdf = async (options: GeneratePdfOptions): Promise<
     if (classWaliKelasObj?.nip) {
       const cleanNip = String(classWaliKelasObj.nip).replace(/\s/g, '');
       const isNuptk = cleanNip.length === 16;
-      classWaliKelasNip = isNuptk ? `NUPTK. ${classWaliKelasObj.nip}` : `NIP. ${classWaliKelasObj.nip}`;
+      classWaliKelasNip = isNuptk ? `NUPTK. ${classWaliKelasObj.nip}` : `NIP ${classWaliKelasObj.nip}`;
     }
 
     // Draw header using shared drawKopSurat helper from pdfGeneric

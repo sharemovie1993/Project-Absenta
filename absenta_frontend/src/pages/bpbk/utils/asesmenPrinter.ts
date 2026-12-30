@@ -343,7 +343,7 @@ export async function printAsesmenBlankSheet(
   doc.text('___________________________', 155, lastY + 38, { align: 'center' });
   doc.setFontSize(8.5);
   doc.setFont('Helvetica', 'normal');
-  doc.text('NIP. ___________________________', 155, lastY + 42, { align: 'center' });
+  doc.text('NIP ___________________________', 155, lastY + 42, { align: 'center' });
 
   // Output PDF blob and open
   const blob = doc.output('blob');
@@ -483,7 +483,7 @@ export async function printAsesmenResult(
   doc.text(userFullname || '___________________________', 155, lastY + 38, { align: 'center' });
   doc.setFontSize(8.5);
   doc.setFont('Helvetica', 'normal');
-  doc.text('NIP. ___________________________', 155, lastY + 42, { align: 'center' });
+  doc.text('NIP ___________________________', 155, lastY + 42, { align: 'center' });
 
   // Output PDF blob and open
   const blob = doc.output('blob');

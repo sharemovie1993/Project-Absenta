@@ -1036,7 +1036,7 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
                             {slot.personName || '........................................'}
                           </div>
                           <div className="text-[8pt] text-slate-800 mt-0.5">
-                            {slot.nip ? `NIP. ${slot.nip}` : '\u00A0'}
+                            {slot.nip ? `NIP ${slot.nip}` : '\u00A0'}
                           </div>
                         </div>
                       ))}
@@ -1259,7 +1259,7 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
                       {resolvedSigners.instrukturName}
                     </div>
                     <div className="text-[8pt] text-slate-800 mt-0.5">
-                      {resolvedSigners.instrukturNip ? `NIP. ${resolvedSigners.instrukturNip}` : '\u00A0'}
+                      {resolvedSigners.instrukturNip ? `NIP ${resolvedSigners.instrukturNip}` : '\u00A0'}
                     </div>
                   </div>
                   <div className="flex flex-col items-center justify-end">
@@ -1270,7 +1270,7 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
                       {resolvedSigners.pembinaName}
                     </div>
                     <div className="text-[8pt] text-slate-800 mt-0.5">
-                      {resolvedSigners.pembinaNip ? `NIP. ${resolvedSigners.pembinaNip}` : '\u00A0'}
+                      {resolvedSigners.pembinaNip ? `NIP ${resolvedSigners.pembinaNip}` : '\u00A0'}
                     </div>
                   </div>
                 </div>

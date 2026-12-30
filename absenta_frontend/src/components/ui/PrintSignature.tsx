@@ -55,7 +55,7 @@ export const PrintSignature: React.FC<PrintSignatureProps> = ({
         </p>
         {nip && (
           <p className="text-[10px] font-mono text-gray-700 mt-1.5 leading-none">
-            NIP. {nip}
+            NIP {nip}
           </p>
         )}
       </div>
@@ -99,7 +99,7 @@ export const PrintSignature: React.FC<PrintSignatureProps> = ({
       </p>
       {nip ? (
         <p className="text-[10px] font-mono text-gray-700 mt-1.5 leading-none">
-          NIP. {nip}
+          NIP {nip}
         </p>
       ) : customSubLabel ? (
         <p className="text-[10px] text-gray-600 mt-1.5 leading-none">

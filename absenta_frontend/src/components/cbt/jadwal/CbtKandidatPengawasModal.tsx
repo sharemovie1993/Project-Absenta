@@ -719,7 +719,7 @@ export const CbtKandidatPengawasModal: React.FC<CbtKandidatPengawasModalProps> =
                           {staff.nama_guru}
                         </div>
                         <div className="text-[10px] text-slate-400 font-mono">
-                          {staff.nip ? `NIP. ${staff.nip}` : 'Non-NIP'}
+                          {staff.nip ? `NIP ${staff.nip}` : 'Non-NIP'}
                         </div>
                       </td>
 

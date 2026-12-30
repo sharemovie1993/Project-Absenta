@@ -163,7 +163,7 @@ export const BackSettingsPanel: React.FC<BackSettingsPanelProps> = React.memo(({
                     id="sig-nip"
                     value={config.back_principal_nip || ''}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setConfig({ ...config, back_principal_nip: e.target.value })}
-                    placeholder="NIP. 1980..."
+                    placeholder="NIP 1980..."
                     className="h-8 text-xs rounded-lg bg-white"
                   />
                 </div>

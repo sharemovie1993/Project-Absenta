@@ -393,10 +393,10 @@ export function generatePdfDapodikWaliKelas(data: PdfDapodikWaliKelasData): { bl
   doc.setFont('times', 'normal');
   doc.setFontSize(7.5);
   if (data.signers.operatorDapodik.nip) {
-    doc.text(`NIP. ${data.signers.operatorDapodik.nip}`, leftX + signWidth / 2, currentY, { align: 'center' });
+    doc.text(`NIP ${data.signers.operatorDapodik.nip}`, leftX + signWidth / 2, currentY, { align: 'center' });
   }
   if (data.signers.waliKelas.nip) {
-    doc.text(`NIP. ${data.signers.waliKelas.nip}`, rightX + signWidth / 2, currentY, { align: 'center' });
+    doc.text(`NIP ${data.signers.waliKelas.nip}`, rightX + signWidth / 2, currentY, { align: 'center' });
   }
   currentY += 4;
 
@@ -417,7 +417,7 @@ export function generatePdfDapodikWaliKelas(data: PdfDapodikWaliKelasData): { bl
     doc.setFont('times', 'normal');
     doc.setFontSize(7.5);
     if (data.signers.kepsek.nip) {
-      doc.text(`NIP. ${data.signers.kepsek.nip}`, centerX + signWidth / 2, currentY, { align: 'center' });
+      doc.text(`NIP ${data.signers.kepsek.nip}`, centerX + signWidth / 2, currentY, { align: 'center' });
     }
   }
 

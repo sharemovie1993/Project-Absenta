@@ -103,7 +103,7 @@ export const generateTranskripPdf = async (options: {
   doc.text(kepalaSekolahNama, 140, targetSignY + 24);
   doc.setFont('Helvetica', 'normal');
   doc.setFontSize(8);
-  doc.text(`NIP. ${kepalaSekolahNip}`, 140, targetSignY + 28);
+  doc.text(`NIP ${kepalaSekolahNip}`, 140, targetSignY + 28);
 
   const filename = `Transkrip_Nilai_${(siswa.nama_siswa || 'Siswa').replace(/\s+/g, '_')}.pdf`;
   const blobUrl = URL.createObjectURL(doc.output('blob'));

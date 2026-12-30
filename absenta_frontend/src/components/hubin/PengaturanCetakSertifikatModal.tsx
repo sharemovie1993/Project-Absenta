@@ -551,7 +551,7 @@ export const PengaturanCetakSertifikatModal: React.FC<PengaturanCetakSertifikatM
                 personName: prev.overrideKepalaSekolah || defaultData?.kepalaSekolah || '',
                 nip:
                   prev.overrideNipKepala || defaultData?.nipKepala
-                    ? `NIP. ${prev.overrideNipKepala || defaultData?.nipKepala}`
+                    ? `NIP ${prev.overrideNipKepala || defaultData?.nipKepala}`
                     : '',
                 showTitimangsa: true,
               },
@@ -948,7 +948,7 @@ export const PengaturanCetakSertifikatModal: React.FC<PengaturanCetakSertifikatM
                               personName: prev.overrideKepalaSekolah || defaultData?.kepalaSekolah || '',
                               nip:
                                 prev.overrideNipKepala || defaultData?.nipKepala
-                                  ? `NIP. ${prev.overrideNipKepala || defaultData?.nipKepala}`
+                                  ? `NIP ${prev.overrideNipKepala || defaultData?.nipKepala}`
                                   : '',
                               showTitimangsa: true,
                             },

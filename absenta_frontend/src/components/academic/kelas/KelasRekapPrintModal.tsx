@@ -458,7 +458,7 @@ export const KelasRekapPrintModal: React.FC<KelasRekapPrintModalProps> = ({
       ws1.getCell(r + 5, 6).font = { name: 'Arial', size: 8.5, bold: true, underline: true };
       if (kepsekNip) {
         ws1.mergeCells(r + 6, 6, r + 6, 9);
-        ws1.getCell(r + 6, 6).value = `NIP. ${kepsekNip}`;
+        ws1.getCell(r + 6, 6).value = `NIP ${kepsekNip}`;
         ws1.getCell(r + 6, 6).font = { name: 'Arial', size: 8 };
       }
 

@@ -956,7 +956,7 @@ export const TenantSettingsView: React.FC<UniversalTenantSettingsViewProps> = ({
                       <option value="">-- Pilih Kepala Sekolah --</option>
                       {gurus.map((g) => (
                         <option key={g.id} value={g.id}>
-                          {g.nama_guru} {g.nip ? `(NIP. ${g.nip})` : ''}
+                          {g.nama_guru} {g.nip ? `(NIP ${g.nip})` : ''}
                         </option>
                       ))}
                     </select>

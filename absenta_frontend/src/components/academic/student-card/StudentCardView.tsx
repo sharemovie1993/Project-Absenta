@@ -313,8 +313,8 @@ export const StudentCardView: React.FC<UniversalStudentCardViewProps> = React.me
         'Nama Kepala Sekolah, M.Pd';
 
       const finalNip = resolvedNipKepsek ||
-        (activeConfig.back_principal_nip === 'NIP. 198001012005011001' ? '' : activeConfig.back_principal_nip) ||
-        'NIP. 198001012005011001';
+        (activeConfig.back_principal_nip === 'NIP 198001012005011001' ? '' : activeConfig.back_principal_nip) ||
+        'NIP 198001012005011001';
 
       setConfig({
         ...activeConfig,

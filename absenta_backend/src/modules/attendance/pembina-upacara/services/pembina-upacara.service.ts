@@ -651,9 +651,9 @@ export const pembinaUpacaraService = {
 
     const isReplaced = !!schedule.guru_pengganti_id;
     const guruUtamaNama = schedule.GuruUtama?.nama_guru || '-';
-    const guruUtamaNip = schedule.GuruUtama?.nip ? ` (NIP. ${schedule.GuruUtama.nip})` : '';
+    const guruUtamaNip = schedule.GuruUtama?.nip ? ` (NIP ${schedule.GuruUtama.nip})` : '';
     const guruPenggantiNama = schedule.GuruPengganti?.nama_guru || '-';
-    const guruPenggantiNip = schedule.GuruPengganti?.nip ? ` (NIP. ${schedule.GuruPengganti.nip})` : '';
+    const guruPenggantiNip = schedule.GuruPengganti?.nip ? ` (NIP ${schedule.GuruPengganti.nip})` : '';
     const kelasPetugasNama = schedule.KelasPetugas?.nama_kelas || '-';
     const temaAmanat = schedule.tema_amanat ? `"${schedule.tema_amanat}"` : '_Umum / Amanat Kedisiplinan_';
     const tzLabel = getTimezoneLabel(timezone);

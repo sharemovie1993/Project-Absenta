@@ -87,7 +87,7 @@ export const PerangkatAjarGridCard: React.FC<PerangkatAjarGridCardProps> = React
             {item.judul}
           </h3>
           <p className="text-[11px] text-slate-400 mt-1 font-semibold">
-            Guru: {item.Guru?.nama_guru || '-'} | NIP. {item.Guru?.nip || '-'}
+            Guru: {item.Guru?.nama_guru || '-'} | NIP {item.Guru?.nip || '-'}
           </p>
           <p className="text-[11px] text-slate-400 font-semibold">
             Mapel: {item.Mapel?.nama_mapel || '-'} ({item.Mapel?.kode_mapel || '-'})

@@ -268,7 +268,7 @@ export const RapatSosialisasiBeritaAcaraPrintModal: React.FC<RapatSosialisasiBer
                 {rawSekolah?.nama_kepsek || tenantInfo?.kepsek_nama || '( .................................................... )'}
               </p>
               <p className="text-[10px] text-slate-500">
-                NIP. {rawSekolah?.nip_kepsek || tenantInfo?.kepsek_nip || '...........................................'}
+                NIP {rawSekolah?.nip_kepsek || tenantInfo?.kepsek_nip || '...........................................'}
               </p>
             </div>
           </div>

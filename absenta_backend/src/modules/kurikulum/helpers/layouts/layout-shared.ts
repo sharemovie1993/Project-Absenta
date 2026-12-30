@@ -177,13 +177,13 @@ export function buildTtdBlock(ctx: PerangkatLayoutContext): string {
 
   const namaKepsek = ctx.nama_kepala_sekolah || '_______________________';
   const nipKepsek = ctx.nip_kepala_sekolah
-    ? `NIP. ${ctx.nip_kepala_sekolah}`
-    : 'NIP. ___________________';
+    ? `NIP ${ctx.nip_kepala_sekolah}`
+    : 'NIP ___________________';
 
   const namaGuru = ctx.nama_guru || '_______________________';
   const nipGuru = ctx.nip_guru
-    ? `NIP. ${ctx.nip_guru}`
-    : 'NIP. ___________________';
+    ? `NIP ${ctx.nip_guru}`
+    : 'NIP ___________________';
 
   const hasRealKepsek = !!ctx.nama_kepala_sekolah;
   const hasRealGuru = !!ctx.nama_guru;
@@ -264,13 +264,13 @@ STANDAR PROMPTING & FORMATTING OUTPUT (STRICT):
     <div>Mengetahui,</div>
     <div style="font-weight: bold;">Kepala Sekolah</div>
     <div style="margin: 60px 0 4px 0;"><div style="font-weight: bold; text-decoration: underline;">${ctx.nama_kepala_sekolah || '_______________________'}</div></div>
-    <div style="color: #64748b; font-size: 11px;">${ctx.nip_kepala_sekolah ? `NIP. ${ctx.nip_kepala_sekolah}` : 'NIP. ___________________'}</div>
+    <div style="color: #64748b; font-size: 11px;">${ctx.nip_kepala_sekolah ? `NIP ${ctx.nip_kepala_sekolah}` : 'NIP ___________________'}</div>
   </div>
   <div style="text-align: center; min-width: 200px;">
     <div>${ttdKota}, Juli ${ttdTahun}</div>
     <div style="font-weight: bold;">Guru Mata Pelajaran</div>
     <div style="margin: 60px 0 4px 0;"><div style="font-weight: bold; text-decoration: underline;">${ctx.nama_guru || '_______________________'}</div></div>
-    <div style="color: #64748b; font-size: 11px;">${ctx.nip_guru ? `NIP. ${ctx.nip_guru}` : 'NIP. ___________________'}</div>
+    <div style="color: #64748b; font-size: 11px;">${ctx.nip_guru ? `NIP ${ctx.nip_guru}` : 'NIP ___________________'}</div>
   </div>
 </div>
 --- END LEMBAR PENGESAHAN TEMPLATE (gunakan persis seperti di atas, JANGAN modifikasi struktur HTML) ---`;

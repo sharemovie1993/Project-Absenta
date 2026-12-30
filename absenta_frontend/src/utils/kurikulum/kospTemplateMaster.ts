@@ -82,7 +82,7 @@ export const getDefaultKospMasterPages = (): WordEditorPage[] => {
             {{KOTASEKOLAH}}, {{TANGGALPENGESAHAN}}<br/>
             Kepala Sekolah,<br/><br/><br/><br/>
             <strong><u>{{NAMAKEPALASEKOLAH}}</u></strong><br/>
-            NIP. {{NIPKEPALASEKOLAH}}
+            NIP {{NIPKEPALASEKOLAH}}
           </div>
         </div>
       `
@@ -144,7 +144,7 @@ export const getDefaultKospMasterPages = (): WordEditorPage[] => {
                 <strong>Kepala Sekolah</strong>
                 <br/><br/><br/><br/>
                 <strong><u>{{NAMAKEPALASEKOLAH}}</u></strong><br/>
-                NIP. {{NIPKEPALASEKOLAH}}
+                NIP {{NIPKEPALASEKOLAH}}
               </td>
               <td style="padding-top:30px; text-align:left; vertical-align:top;">
                 Mengesahkan,<br/>
@@ -152,7 +152,7 @@ export const getDefaultKospMasterPages = (): WordEditorPage[] => {
                 Kepala Cabang Dinas Pendidikan
                 <br/><br/><br/><br/>
                 <strong><u>{{NAMAKEPAKACABDIN}}</u></strong><br/>
-                NIP. {{NIPKEPAKACABDIN}}
+                NIP {{NIPKEPAKACABDIN}}
               </td>
             </tr>
           </table>

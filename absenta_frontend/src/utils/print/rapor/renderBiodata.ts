@@ -312,7 +312,7 @@ export const renderOfficialBiodataPage = (
 
   doc.setFont(fontFamily, 'normal');
   doc.setFontSize(9.5);
-  doc.text(`NIP. ${cleanKepsekNip}`, rightX, photoY + 35);
+  doc.text(`NIP ${cleanKepsekNip}`, rightX, photoY + 35);
 };
 
 /**

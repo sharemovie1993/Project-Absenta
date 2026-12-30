@@ -412,7 +412,7 @@ export default React.memo(function PerangkatAjarPdfPreviewModal({
                     <tbody>
                       <tr className="border-b border-slate-300">
                         <td className="w-1/3 p-2 font-bold bg-slate-100 border-r border-slate-300">Nama Penyusun / Guru Pengampu</td>
-                        <td className="p-2 font-semibold">{item?.Guru?.nama_guru || 'Guru Pengajar Utama'} (NIP. {item?.Guru?.nip || '-'})</td>
+                        <td className="p-2 font-semibold">{item?.Guru?.nama_guru || 'Guru Pengajar Utama'} (NIP {item?.Guru?.nip || '-'})</td>
                       </tr>
                       <tr className="border-b border-slate-300">
                         <td className="p-2 font-bold bg-slate-100 border-r border-slate-300">Mata Pelajaran & Kode Mapel</td>
@@ -795,7 +795,7 @@ export default React.memo(function PerangkatAjarPdfPreviewModal({
                     </div>
                     <div>
                       <span className="font-bold underline">Dr. H. Mulyadi, M.Pd.</span><br />
-                      NIP. 19780512 200312 1 002
+                      NIP 19780512 200312 1 002
                     </div>
                   </div>
 
@@ -816,7 +816,7 @@ export default React.memo(function PerangkatAjarPdfPreviewModal({
                     </div>
                     <div>
                       <span className="font-bold underline">{item?.Guru?.nama_guru || 'Guru Pengajar'}</span><br />
-                      NIP. {item?.Guru?.nip || '-'}
+                      NIP {item?.Guru?.nip || '-'}
                     </div>
                   </div>
                 </div>

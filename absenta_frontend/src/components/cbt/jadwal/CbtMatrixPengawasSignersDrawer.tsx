@@ -130,7 +130,7 @@ export const CbtMatrixPengawasSignersDrawer: React.FC<CbtMatrixPengawasSignersDr
               type="text"
               value={panitiaSigner.nip}
               onChange={(e) => setPanitiaSigner((p) => ({ ...p, nip: e.target.value }))}
-              placeholder="NIP. 19..."
+              placeholder="NIP 19..."
               className="w-full p-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
             />
           </div>
@@ -183,7 +183,7 @@ export const CbtMatrixPengawasSignersDrawer: React.FC<CbtMatrixPengawasSignersDr
               type="text"
               value={kepsekSigner.nip}
               onChange={(e) => setKepsekSigner((p) => ({ ...p, nip: e.target.value }))}
-              placeholder="NIP. 19..."
+              placeholder="NIP 19..."
               className="w-full p-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
             />
           </div>

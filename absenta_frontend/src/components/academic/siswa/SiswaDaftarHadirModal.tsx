@@ -656,12 +656,12 @@ export const SiswaDaftarHadirModal: React.FC<SiswaDaftarHadirModalProps> = ({
 
     if (kepsekNip) {
       ws.mergeCells(curRow + 6, 2, curRow + 6, 4);
-      ws.getCell(curRow + 6, 2).value = `NIP. ${kepsekNip}`;
+      ws.getCell(curRow + 6, 2).value = `NIP ${kepsekNip}`;
       ws.getCell(curRow + 6, 2).font = { name: 'Arial', size: 8 };
     }
     if (walasNip) {
       ws.mergeCells(curRow + 6, rightStart, curRow + 6, totalCols);
-      ws.getCell(curRow + 6, rightStart).value = `NIP. ${walasNip}`;
+      ws.getCell(curRow + 6, rightStart).value = `NIP ${walasNip}`;
       ws.getCell(curRow + 6, rightStart).font = { name: 'Arial', size: 8 };
     }
   };

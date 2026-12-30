@@ -21,7 +21,7 @@ export function usePembimbingPklOptions() {
   const options: SearchableSelectOption[] = useMemo(() => {
     return rawList.map((g: any) => ({
       value: g.id,
-      label: `${g.nama_guru || g.full_name || 'Guru'}${g.nip ? ` (NIP. ${g.nip})` : ''}`,
+      label: `${g.nama_guru || g.full_name || 'Guru'}${g.nip ? ` (NIP ${g.nip})` : ''}`,
       raw: g
     }));
   }, [rawList]);

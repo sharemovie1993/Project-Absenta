@@ -120,7 +120,7 @@ export function buildPresetPklSigners(
   }
 ): PklCustomSignerSlot[] {
   const kepsekName = certData?.sekolah?.kepala_sekolah || 'Kepala Sekolah';
-  const kepsekNip = certData?.sekolah?.nip_kepala ? `NIP. ${certData.sekolah.nip_kepala}` : '';
+  const kepsekNip = certData?.sekolah?.nip_kepala ? `NIP ${certData.sekolah.nip_kepala}` : '';
   const schoolTitle = options?.schoolShortTitle
     ? `Kepala ${options.schoolShortTitle},`
     : 'Kepala Sekolah,';
@@ -168,7 +168,7 @@ export function buildPresetPklSigners(
       ? `Ketua Program Keahlian\n${jurusanLabel},`
       : 'Ketua Program Keahlian,',
     personName: options?.kaprogName || 'Ketua Program Keahlian',
-    nip: options?.kaprogNip ? `NIP. ${options.kaprogNip}` : '',
+    nip: options?.kaprogNip ? `NIP ${options.kaprogNip}` : '',
     showTitimangsa: true,
   };
 
@@ -177,7 +177,7 @@ export function buildPresetPklSigners(
     headerPrefix: 'Diverifikasi oleh,',
     roleTitle: 'Wakasek Bidang Hubin / Kemitraan,',
     personName: options?.wakaHubinName || 'Wakasek Bidang Hubin',
-    nip: options?.wakaHubinNip ? `NIP. ${options.wakaHubinNip}` : '',
+    nip: options?.wakaHubinNip ? `NIP ${options.wakaHubinNip}` : '',
     showTitimangsa: true,
   };
 
@@ -299,7 +299,7 @@ export function buildBackPresetPklSigners(
     headerPrefix: '',
     roleTitle: 'Guru Pembimbing PKL,',
     personName: certData?.pembimbing?.nama || 'Pembimbing PKL',
-    nip: certData?.pembimbing?.nip ? `NIP. ${certData.pembimbing.nip}` : '',
+    nip: certData?.pembimbing?.nip ? `NIP ${certData.pembimbing.nip}` : '',
     showTitimangsa: false,
   };
 
@@ -312,7 +312,7 @@ export function buildBackPresetPklSigners(
       ? `Ketua Program Keahlian\n${jurusanLabel},`
       : 'Ketua Program Keahlian,',
     personName: options?.kaprogName || 'Ketua Program Keahlian',
-    nip: options?.kaprogNip ? `NIP. ${options.kaprogNip}` : '',
+    nip: options?.kaprogNip ? `NIP ${options.kaprogNip}` : '',
     showTitimangsa: false,
   };
 
@@ -324,7 +324,7 @@ export function buildBackPresetPklSigners(
     headerPrefix: 'Mengetahui,',
     roleTitle: schoolTitle,
     personName: certData?.sekolah?.kepala_sekolah || 'Kepala Sekolah',
-    nip: certData?.sekolah?.nip_kepala ? `NIP. ${certData.sekolah.nip_kepala}` : '',
+    nip: certData?.sekolah?.nip_kepala ? `NIP ${certData.sekolah.nip_kepala}` : '',
     showTitimangsa: preset === '2_PIHAK_DUDI_KEPSEK',
   };
 
@@ -474,7 +474,7 @@ export const PklSignaturesBlock: React.FC<PklSignaturesBlockProps> = ({
                   : '11.5px',
               }}
             >
-              {slot.nip}
+              {slot.nip.replace(/^NIP\.\s*/i, 'NIP ')}
             </div>
           )}
         </div>

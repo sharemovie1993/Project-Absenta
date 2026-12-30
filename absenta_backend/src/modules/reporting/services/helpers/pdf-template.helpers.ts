@@ -223,9 +223,9 @@ export function renderSignaturesBlock(params: {
 }): string {
   const includeOrtu = params.includeOrtu !== false;
   const walasNama = params.walas?.nama || '...................................................';
-  const walasNip = params.walas?.nip ? `NIP. ${params.walas.nip}` : 'NIP. -';
+  const walasNip = params.walas?.nip ? `NIP ${params.walas.nip}` : 'NIP -';
   const kepsekNama = params.kepsek?.nama || '...................................................';
-  const kepsekNip = params.kepsek?.nip ? `NIP. ${params.kepsek.nip}` : 'NIP. -';
+  const kepsekNip = params.kepsek?.nip ? `NIP ${params.kepsek.nip}` : 'NIP -';
   const kepsekJabatan = params.kepsek?.status === 'PLT' ? 'Plt. Kepala Sekolah,' : 'Kepala Sekolah,';
   const dateText = `${params.kepsek?.kota || 'Purwakarta'}, ${params.titimangsaDate || new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`;
 

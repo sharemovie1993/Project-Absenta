@@ -394,17 +394,17 @@ export const ProtaPromesBuilderView: React.FC<ProtaPromesBuilderViewProps> = ({
     doc.text('Diverifikasi oleh,', 25, currentY + 5);
     doc.text('Wakasek Bidang Kurikulum', 25, currentY + 10);
     doc.text(resolvedWakaNama, 25, currentY + 28);
-    doc.text(`NIP. ${wakaNip}`, 25, currentY + 33);
+    doc.text(`NIP ${wakaNip}`, 25, currentY + 33);
 
     doc.text('Disusun oleh,', pageW - 75, currentY + 5);
     doc.text('Guru Mata Pelajaran', pageW - 75, currentY + 10);
     doc.text(guruNama, pageW - 75, currentY + 28);
-    doc.text(`NIP. ${guruNip || '-'}`, pageW - 75, currentY + 33);
+    doc.text(`NIP ${guruNip || '-'}`, pageW - 75, currentY + 33);
 
     doc.text('Mengetahui / Menyetujui,', pageW / 2, currentY + 42, { align: 'center' });
     doc.text('Kepala Sekolah', pageW / 2, currentY + 47, { align: 'center' });
     doc.text(resolvedKepsekNama, pageW / 2, currentY + 64, { align: 'center' });
-    doc.text(`NIP. ${kepsekNip}`, pageW / 2, currentY + 69, { align: 'center' });
+    doc.text(`NIP ${kepsekNip}`, pageW / 2, currentY + 69, { align: 'center' });
 
     return doc;
   }, [

@@ -323,7 +323,7 @@ export const ModulAjarPrintModal: React.FC<ModulAjarPrintModalProps> = ({
                   <p className="font-bold">Wakasek Bidang Kurikulum</p>
                   <div className="h-14" />
                   <p className="font-bold underline underline-offset-2">{wakaNamaEdit}</p>
-                  <p className="text-[9.5px]">NIP. {wakaNipEdit}</p>
+                  <p className="text-[9.5px]">NIP {wakaNipEdit}</p>
                 </div>
                 <div className="text-center">
                   <p>{kotaEdit}, {todayFormatted}</p>
@@ -331,7 +331,7 @@ export const ModulAjarPrintModal: React.FC<ModulAjarPrintModalProps> = ({
                   <p className="font-bold">Guru Mata Pelajaran</p>
                   <div className="h-14" />
                   <p className="font-bold underline underline-offset-2">{guruNama}</p>
-                  <p className="text-[9.5px]">NIP. {guruNip || '-'}</p>
+                  <p className="text-[9.5px]">NIP {guruNip || '-'}</p>
                 </div>
               </div>
 
@@ -341,7 +341,7 @@ export const ModulAjarPrintModal: React.FC<ModulAjarPrintModalProps> = ({
                   <p className="font-bold">Kepala Sekolah</p>
                   <div className="h-14" />
                   <p className="font-bold underline underline-offset-2">{kepsekNamaEdit}</p>
-                  <p className="text-[9.5px]">NIP. {kepsekNipEdit}</p>
+                  <p className="text-[9.5px]">NIP {kepsekNipEdit}</p>
                 </div>
               </div>
             </div>

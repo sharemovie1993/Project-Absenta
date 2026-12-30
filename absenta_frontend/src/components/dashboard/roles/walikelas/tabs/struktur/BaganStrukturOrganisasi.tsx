@@ -552,7 +552,7 @@ export const BaganStrukturOrganisasi: React.FC<BaganStrukturOrganisasiProps> = R
                     {waliKelasNama}
                   </h5>
                   <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                    {waliKelasNip ? `NIP. ${waliKelasNip}` : 'Pembimbing & Pengarah'}
+                    {waliKelasNip ? `NIP ${waliKelasNip}` : 'Pembimbing & Pengarah'}
                   </p>
                 </div>
               </div>

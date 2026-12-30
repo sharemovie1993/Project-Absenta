@@ -413,7 +413,7 @@ export const StrukturDivisiPrintModal: React.FC<StrukturDivisiPrintModalProps> =
                   </p>
                   {leaderPerson.nip && (
                     <p className="text-[9.5px] font-mono text-slate-600 mt-0.5">
-                      NIP. {leaderPerson.nip}
+                      NIP {leaderPerson.nip}
                     </p>
                   )}
                 </div>
@@ -640,7 +640,7 @@ export const StrukturDivisiPrintModal: React.FC<StrukturDivisiPrintModalProps> =
                 </p>
                 {leaderPerson.nip && (
                   <p className="text-xs font-mono text-slate-600 font-semibold mt-0.5">
-                    NIP. {leaderPerson.nip}
+                    NIP {leaderPerson.nip}
                   </p>
                 )}
               </div>
@@ -702,7 +702,7 @@ export const StrukturDivisiPrintModal: React.FC<StrukturDivisiPrintModalProps> =
                 {leaderPerson.personName}
               </p>
               <p className="font-mono text-[11px] text-slate-800 font-semibold">
-                {leaderPerson.nip ? `NIP. ${leaderPerson.nip}` : 'NIP. —'}
+                {leaderPerson.nip ? `NIP ${leaderPerson.nip}` : 'NIP —'}
               </p>
             </div>
 
@@ -727,7 +727,7 @@ export const StrukturDivisiPrintModal: React.FC<StrukturDivisiPrintModalProps> =
                 {signers.kepsek.personName}
               </p>
               <p className="font-mono text-[11px] text-slate-800 font-semibold">
-                {signers.kepsek.nip ? `NIP. ${signers.kepsek.nip}` : 'NIP. —'}
+                {signers.kepsek.nip ? `NIP ${signers.kepsek.nip}` : 'NIP —'}
               </p>
             </div>
           </div>

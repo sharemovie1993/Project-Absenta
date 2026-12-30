@@ -370,7 +370,7 @@ export const renderOfficialP5Page = (
     ? normalizeTeacherIdentity({ nama: rawKepsekNama, nip: cleanKepsekNip })
     : null;
   const kepalaSekolahNama = normalizedKepsek?.nama || rawKepsekNama || '';
-  const kepalaSekolahNipLine = normalizedKepsek?.nipFormatted || (cleanKepsekNip ? `NIP. ${cleanKepsekNip}` : '');
+  const kepalaSekolahNipLine = normalizedKepsek?.nipFormatted || (cleanKepsekNip ? `NIP ${cleanKepsekNip}` : '');
 
   const rawWalasNama = String(
     siswa?.walas_nama ||
@@ -389,7 +389,7 @@ export const renderOfficialP5Page = (
     ? normalizeTeacherIdentity({ nama: rawWalasNama, nip: cleanWalasNip })
     : null;
   const walasNama = normalizedWalas?.nama || rawWalasNama || '';
-  const walasNipLine = normalizedWalas?.nipFormatted || (cleanWalasNip ? `NIP. ${cleanWalasNip}` : '');
+  const walasNipLine = normalizedWalas?.nipFormatted || (cleanWalasNip ? `NIP ${cleanWalasNip}` : '');
 
   // 1. Ortu (Left)
   doc.setFont('Helvetica', 'normal');

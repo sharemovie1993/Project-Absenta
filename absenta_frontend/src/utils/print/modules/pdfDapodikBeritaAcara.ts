@@ -146,7 +146,7 @@ function drawSignaturePerson(
   if (person.nip) {
     doc.setFont('times', 'normal');
     doc.setFontSize(9);
-    doc.text(`NIP. ${person.nip}`, centerX, nameY + 4, { align: 'center' });
+    doc.text(`NIP ${person.nip}`, centerX, nameY + 4, { align: 'center' });
   }
 }
 

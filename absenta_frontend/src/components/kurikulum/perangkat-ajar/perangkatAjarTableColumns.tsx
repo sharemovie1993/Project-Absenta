@@ -102,7 +102,7 @@ export const getPerangkatAjarTableColumns = (params: GetPerangkatAjarColumnsPara
       render: (_: unknown, item: PerangkatAjar) => (
         <div className="text-xs">
           <div className="font-bold text-slate-800 dark:text-slate-200">{item.Guru?.nama_guru || '-'}</div>
-          <div className="text-[10px] text-slate-400 font-medium">NIP. {item.Guru?.nip || '-'}</div>
+          <div className="text-[10px] text-slate-400 font-medium">NIP {item.Guru?.nip || '-'}</div>
         </div>
       )
     });

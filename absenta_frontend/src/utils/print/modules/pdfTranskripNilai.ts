@@ -311,7 +311,7 @@ export function generatePdfTranskripNilai(data: TranskripPrintData): { blobUrl: 
   doc.text(data.sekolah.kepala_sekolah, signX, y);
   y += 4;
   doc.setFont('Helvetica', 'normal');
-  doc.text(`NIP. ${data.sekolah.nip_kepala || '-'}`, signX, y);
+  doc.text(`NIP ${data.sekolah.nip_kepala || '-'}`, signX, y);
 
   const cleanFilename = `TRANSKRIP_NILAI_${data.siswa.nama_siswa.replace(/\s+/g, '_')}_${data.siswa.nis || 'NIS'}.pdf`;
   const blob = doc.output('blob');

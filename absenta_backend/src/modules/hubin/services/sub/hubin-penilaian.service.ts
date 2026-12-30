@@ -320,7 +320,7 @@ export class HubinPenilaianService extends HubinCommonHelper {
       params.tanggalTerbit ? `<tr><td style="padding:2px 0;">Tanggal Terbit</td><td style="padding:2px 0;">:</td><td style="padding:2px 0;">${escapeHtml(params.tanggalTerbit)}</td></tr>` : '',
       params.tempatTerbit ? `<tr><td style="padding:2px 0;">Tempat Terbit</td><td style="padding:2px 0;">:</td><td style="padding:2px 0;">${escapeHtml(params.tempatTerbit)}</td></tr>` : '',
       params.durasiJp ? `<tr><td style="padding:2px 0;">Durasi PKL</td><td style="padding:2px 0;">:</td><td style="padding:2px 0;">${escapeHtml(String(params.durasiJp))} JP</td></tr>` : '',
-      params.penandatanganNama ? `<tr><td style="padding:2px 0;">Penandatangan</td><td style="padding:2px 0;">:</td><td style="padding:2px 0;">${escapeHtml(params.penandatanganNama)}${params.penandatanganNip ? ` (NIP. ${escapeHtml(params.penandatanganNip)})` : ''}</td></tr>` : '',
+      params.penandatanganNama ? `<tr><td style="padding:2px 0;">Penandatangan</td><td style="padding:2px 0;">:</td><td style="padding:2px 0;">${escapeHtml(params.penandatanganNama)}${params.penandatanganNip ? ` (NIP ${escapeHtml(params.penandatanganNip)})` : ''}</td></tr>` : '',
       `</table>`,
     ].filter(Boolean).join('');
 

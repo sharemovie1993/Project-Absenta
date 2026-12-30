@@ -878,7 +878,7 @@ export class DashboardAttendanceStatsService {
         return {
           rank: idx + 1,
           name: info?.nama_guru || 'Guru',
-          subtitle: info?.nip ? `NIP. ${info.nip}` : 'Tenaga Pendidik',
+          subtitle: info?.nip ? `NIP ${info.nip}` : 'Tenaga Pendidik',
           badge: `${poin} Poin • ${sesi} Sesi${tapTime}`,
           photoUrl: info?.foto || null,
         };

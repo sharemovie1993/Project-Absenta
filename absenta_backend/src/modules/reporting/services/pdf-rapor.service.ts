@@ -71,7 +71,7 @@ export class PdfRaporService {
     ]);
 
     let walasNama = '...................................................';
-    let walasNip = 'NIP. ...................................................';
+    let walasNip = 'NIP ...................................................';
 
     if (kelasId) {
       const waliAssignment = await prisma.organizationalAssignment.findFirst({
@@ -93,15 +93,15 @@ export class PdfRaporService {
 
       if (waliAssignment?.User?.Guru) {
         walasNama = waliAssignment.User.Guru.nama_guru;
-        walasNip = waliAssignment.User.Guru.nip ? `NIP. ${waliAssignment.User.Guru.nip}` : 'NIP. -';
+        walasNip = waliAssignment.User.Guru.nip ? `NIP ${waliAssignment.User.Guru.nip}` : 'NIP -';
       } else if (waliAssignment?.User?.full_name) {
         walasNama = waliAssignment.User.full_name;
-        walasNip = 'NIP. -';
+        walasNip = 'NIP -';
       }
     }
 
     const kepsekNama = raporSettings?.kepsek_nama || sekolah?.kepala_sekolah || '...................................................';
-    const kepsekNip = raporSettings?.kepsek_nip || sekolah?.nip_kepala || 'NIP. -';
+    const kepsekNip = raporSettings?.kepsek_nip || sekolah?.nip_kepala || 'NIP -';
     const kepsekStatus = raporSettings?.kepsek_status || 'DEFINITIF';
     const kota = raporSettings?.tempat_terbit || sekolah?.kota || 'Purwakarta';
 
@@ -415,7 +415,7 @@ export class PdfRaporService {
               <div style="font-size: 11px;">${schoolMeta.kepsek.kota}, ${schoolMeta.dateStr}</div>
               <div style="margin-top: 3px; font-size: 11px; margin-bottom: 60px;">Kepala Sekolah</div>
               <div style="font-size: 11px; font-weight: bold; text-decoration: underline;">${schoolMeta.kepsek.nama}</div>
-              <div style="font-size: 10.5px; color: #222;">${schoolMeta.kepsek.nip ? `NIP. ${schoolMeta.kepsek.nip.replace('NIP.', '').trim()}` : 'NIP. -'}</div>
+              <div style="font-size: 10.5px; color: #222;">${schoolMeta.kepsek.nip ? `NIP ${schoolMeta.kepsek.nip.replace(/^NIP\.?\s*/i, '').trim()}` : 'NIP -'}</div>
             </td>
           </tr>
         </table>
@@ -1293,7 +1293,7 @@ export class PdfRaporService {
             <div>Mengetahui,</div>
             <div style="margin-bottom: 42px;">Kepala ${schoolMeta.schoolName}</div>
             <div style="font-weight: bold; text-decoration: underline;">${schoolMeta.kepsek.nama}</div>
-            <div>NIP. ${schoolMeta.kepsek.nip}</div>
+            <div>NIP ${schoolMeta.kepsek.nip}</div>
           </div>
 
           <!-- Right Signatory: Wali Kelas -->
@@ -1301,7 +1301,7 @@ export class PdfRaporService {
             <div>${schoolMeta.kepsek.kota || 'Purwakarta'}, ${schoolMeta.dateStr}</div>
             <div style="margin-bottom: 42px;">Wali Kelas,</div>
             <div style="font-weight: bold; text-decoration: underline;">${schoolMeta.walas.nama}</div>
-            <div>NIP. ${schoolMeta.walas.nip}</div>
+            <div>NIP ${schoolMeta.walas.nip}</div>
           </div>
         </div>
       </div>
@@ -1416,7 +1416,7 @@ export class PdfRaporService {
           <div>Kepala Sekolah,</div>
           <div class="sig-space"></div>
           <div style="font-weight: bold; text-decoration: underline;">........................................</div>
-          <div>NIP. ........................................</div>
+          <div>NIP ........................................</div>
         </div>
       </body>
       </html>
@@ -1971,7 +1971,7 @@ export class PdfRaporService {
     }
 
     let waliKelasNama = '...................................................';
-    let waliKelasNip = 'NIP. ...................................................';
+    let waliKelasNip = 'NIP ...................................................';
     if (student.kelas_id) {
       const waliAssignment = await prisma.organizationalAssignment.findFirst({
         where: {
@@ -1991,15 +1991,15 @@ export class PdfRaporService {
       });
       if (waliAssignment?.User?.Guru) {
         waliKelasNama = waliAssignment.User.Guru.nama_guru;
-        waliKelasNip = waliAssignment.User.Guru.nip ? `NIP. ${waliAssignment.User.Guru.nip}` : 'NIP. -';
+        waliKelasNip = waliAssignment.User.Guru.nip ? `NIP ${waliAssignment.User.Guru.nip}` : 'NIP -';
       } else if (waliAssignment?.User?.full_name) {
         waliKelasNama = waliAssignment.User.full_name;
-        waliKelasNip = 'NIP. -';
+        waliKelasNip = 'NIP -';
       }
     }
 
     const kepsekNama = raporSettings?.kepsek_nama || sekolah?.kepala_sekolah || '...................................................';
-    const kepsekNip = raporSettings?.kepsek_nip ? `NIP. ${raporSettings.kepsek_nip}` : (sekolah?.nip_kepala ? `NIP. ${sekolah.nip_kepala}` : 'NIP. ...................................................');
+    const kepsekNip = raporSettings?.kepsek_nip ? `NIP ${raporSettings.kepsek_nip}` : (sekolah?.nip_kepala ? `NIP ${sekolah.nip_kepala}` : 'NIP ...................................................');
     const kepsekJabatan = raporSettings?.kepsek_status === 'PLT' ? 'Plt. Kepala Sekolah,' : 'Kepala Sekolah,';
     const tempatTanggal = `${raporSettings?.tempat_terbit || sekolah?.kota || 'Purwakarta'}, ${dateStr}`;
 

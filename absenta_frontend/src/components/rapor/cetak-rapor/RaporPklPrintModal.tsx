@@ -656,7 +656,7 @@ export const RaporPklPrintModal: React.FC<RaporPklPrintModalProps> = React.memo(
                 <div className="font-bold underline decoration-black decoration-[1px] underline-offset-2 inline-block">
                   {raporItem?.pkl.pembimbing_nama || 'Guru Pembimbing'}
                 </div>
-                <div>NIP. {raporItem?.pkl.pembimbing_nip || '-'}</div>
+                <div>NIP {raporItem?.pkl.pembimbing_nip || '-'}</div>
               </div>
             </div>
           </div>

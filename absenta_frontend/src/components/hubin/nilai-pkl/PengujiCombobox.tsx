@@ -293,7 +293,7 @@ export const PengujiCombobox: React.FC<PengujiComboboxProps> = ({
                         </div>
                         {g.nip && (
                           <div className="text-[10px] text-slate-400 font-mono">
-                            NIP. {g.nip}
+                            NIP {g.nip}
                           </div>
                         )}
                       </div>

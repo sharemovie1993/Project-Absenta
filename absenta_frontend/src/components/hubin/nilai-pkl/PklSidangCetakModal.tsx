@@ -1305,14 +1305,14 @@ export const PklSidangCetakModal: React.FC<PklSidangCetakModalProps> = ({
                       <td className="p-1.5 align-top font-bold text-center bg-slate-50 border-r border-slate-300">5.</td>
                       <td className="p-1.5 align-top font-semibold bg-slate-50 border-r border-slate-300">Guru Penguji Sidang PKL</td>
                       <td className="p-1.5 align-top font-bold">
-                        : {customSigners.penguji.nama} {customSigners.penguji.nip && customSigners.penguji.nip !== '-' ? `(NIP. ${customSigners.penguji.nip})` : ''}
+                        : {customSigners.penguji.nama} {customSigners.penguji.nip && customSigners.penguji.nip !== '-' ? `(NIP ${customSigners.penguji.nip})` : ''}
                       </td>
                     </tr>
                     <tr className="border-b border-slate-200">
                       <td className="p-1.5 align-top font-bold text-center bg-slate-50 border-r border-slate-300">6.</td>
                       <td className="p-1.5 align-top font-semibold bg-slate-50 border-r border-slate-300">Ketua Program Keahlian</td>
                       <td className="p-1.5 align-top">
-                        : {customSigners.kaprog.nama} {customSigners.kaprog.nip && customSigners.kaprog.nip !== '-' ? `(NIP. ${customSigners.kaprog.nip})` : ''}
+                        : {customSigners.kaprog.nama} {customSigners.kaprog.nip && customSigners.kaprog.nip !== '-' ? `(NIP ${customSigners.kaprog.nip})` : ''}
                       </td>
                     </tr>
                     <tr className="border-b border-slate-200">
@@ -1365,7 +1365,7 @@ export const PklSidangCetakModal: React.FC<PklSidangCetakModalProps> = ({
                           {customSigners.kaprog.nama}
                         </p>
                         <p className="text-[10px] text-slate-600 font-mono">
-                          NIP. {customSigners.kaprog.nip || '-'}
+                          NIP {customSigners.kaprog.nip || '-'}
                         </p>
                       </div>
                     </div>
@@ -1388,7 +1388,7 @@ export const PklSidangCetakModal: React.FC<PklSidangCetakModalProps> = ({
                           {customSigners.penguji.nama}
                         </p>
                         <p className="text-[10px] text-slate-600 font-mono">
-                          NIP. {customSigners.penguji.nip || '-'}
+                          NIP {customSigners.penguji.nip || '-'}
                         </p>
                       </div>
                     </div>
@@ -1409,7 +1409,7 @@ export const PklSidangCetakModal: React.FC<PklSidangCetakModalProps> = ({
                           {customSigners.kepsek.nama}
                         </p>
                         <p className="text-[10px] text-slate-600 font-mono">
-                          NIP. {customSigners.kepsek.nip || '-'}
+                          NIP {customSigners.kepsek.nip || '-'}
                         </p>
                       </div>
                     </div>
@@ -1506,7 +1506,7 @@ export const PklSidangCetakModal: React.FC<PklSidangCetakModalProps> = ({
                           {renderSignatureBox('PENGUJI', 'Guru Penguji Sidang PKL', 'right', 18)}
                           <div className="pt-0.5">
                             <p className="font-bold underline uppercase text-slate-900">{customSigners.penguji.nama}</p>
-                            <p className="text-[9.5px] text-slate-600 font-mono">NIP. {customSigners.penguji.nip || '-'}</p>
+                            <p className="text-[9.5px] text-slate-600 font-mono">NIP {customSigners.penguji.nip || '-'}</p>
                           </div>
                         </div>
                       </div>
@@ -1911,7 +1911,7 @@ export const PklSidangCetakModal: React.FC<PklSidangCetakModalProps> = ({
                                   {customSigners.kaprog.nama}
                                 </p>
                                 <p className="text-[9.5px] text-slate-600 font-mono">
-                                  NIP. {customSigners.kaprog.nip || '-'}
+                                  NIP {customSigners.kaprog.nip || '-'}
                                 </p>
                               </div>
                             </div>
@@ -1934,7 +1934,7 @@ export const PklSidangCetakModal: React.FC<PklSidangCetakModalProps> = ({
                                   {customSigners.penguji.nama}
                                 </p>
                                 <p className="text-[9.5px] text-slate-600 font-mono">
-                                  NIP. {customSigners.penguji.nip || '-'}
+                                  NIP {customSigners.penguji.nip || '-'}
                                 </p>
                               </div>
                             </div>
@@ -1954,7 +1954,7 @@ export const PklSidangCetakModal: React.FC<PklSidangCetakModalProps> = ({
                                   {customSigners.kepsek.nama}
                                 </p>
                                 <p className="text-[9.5px] text-slate-600 font-mono">
-                                  NIP. {customSigners.kepsek.nip || '-'}
+                                  NIP {customSigners.kepsek.nip || '-'}
                                 </p>
                               </div>
                             </div>
@@ -1980,7 +1980,7 @@ export const PklSidangCetakModal: React.FC<PklSidangCetakModalProps> = ({
                                   {customSigners.wakaHubin.nama}
                                 </p>
                                 <p className="text-[9.5px] text-slate-600 font-mono">
-                                  NIP. {customSigners.wakaHubin.nip || '-'}
+                                  NIP {customSigners.wakaHubin.nip || '-'}
                                 </p>
                               </div>
                             </div>
@@ -2003,7 +2003,7 @@ export const PklSidangCetakModal: React.FC<PklSidangCetakModalProps> = ({
                                   {customSigners.kaprog.nama}
                                 </p>
                                 <p className="text-[9.5px] text-slate-600 font-mono">
-                                  NIP. {customSigners.kaprog.nip || '-'}
+                                  NIP {customSigners.kaprog.nip || '-'}
                                 </p>
                               </div>
                             </div>
@@ -2023,7 +2023,7 @@ export const PklSidangCetakModal: React.FC<PklSidangCetakModalProps> = ({
                                   {customSigners.kepsek.nama}
                                 </p>
                                 <p className="text-[9.5px] text-slate-600 font-mono">
-                                  NIP. {customSigners.kepsek.nip || '-'}
+                                  NIP {customSigners.kepsek.nip || '-'}
                                 </p>
                               </div>
                             </div>

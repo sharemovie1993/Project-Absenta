@@ -534,7 +534,7 @@ export const JadwalPrintPreviewModal: React.FC<Props> = React.memo(({
                 <p className="font-bold">Wakasek Kurikulum</p>
                 <div className="h-14"></div>
                 <p className="font-black underline">( .................................................. )</p>
-                <p className="text-[10px] text-slate-500">NIP. -</p>
+                <p className="text-[10px] text-slate-500">NIP -</p>
               </div>
 
               <div>
@@ -546,7 +546,7 @@ export const JadwalPrintPreviewModal: React.FC<Props> = React.memo(({
                 </p>
                 <div className="h-14"></div>
                 <p className="font-black underline">( .................................................. )</p>
-                <p className="text-[10px] text-slate-500">NIP. -</p>
+                <p className="text-[10px] text-slate-500">NIP -</p>
               </div>
             </div>
 

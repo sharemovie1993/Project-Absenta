@@ -285,19 +285,19 @@ export const generateSertifikatKetarunaanPdf = (
         colX: 100,
         role: 'Pembina Ketarunaan,',
         name: data.signatories?.pembina_nama || 'Asep Suryadi, S.Pd.',
-        idLabel: `NIP. ${data.signatories?.pembina_nip || '198504122011011003'}`,
+        idLabel: `NIP ${data.signatories?.pembina_nip || '198504122011011003'}`,
       },
       {
         colX: 160,
         role: 'Ketua Pelaksana / Kesiswaan,',
         name: data.signatories?.ketua_pelaksana_nama || 'H. Ahmad Syarifudin, M.Pd.',
-        idLabel: `NIP. ${data.signatories?.ketua_pelaksana_nip || '197608142005011002'}`,
+        idLabel: `NIP ${data.signatories?.ketua_pelaksana_nip || '197608142005011002'}`,
       },
       {
         colX: 220,
         role: 'Mengetahui,\nKepala Sekolah,',
         name: data.signatories?.kepsek_nama || data.sekolah?.kepala_sekolah || 'Wahyu Tamimbarkah, S.Pd.',
-        idLabel: `NIP. ${data.signatories?.kepsek_nip || data.sekolah?.nip_kepala || '197111022008011001'}`,
+        idLabel: `NIP ${data.signatories?.kepsek_nip || data.sekolah?.nip_kepala || '197111022008011001'}`,
       },
     ];
 
@@ -501,7 +501,7 @@ export const generateSertifikatKetarunaanPdf = (
     doc.line(pageWidth - 65 - 25, sigBackY + 16.8, pageWidth - 65 + 25, sigBackY + 16.8);
     doc.setFont('Helvetica', 'normal');
     doc.setFontSize(7.5);
-    doc.text(`NIP. ${data.signatories?.pembina_nip || '198504122011011003'}`, pageWidth - 65, sigBackY + 20.5, { align: 'center' });
+    doc.text(`NIP ${data.signatories?.pembina_nip || '198504122011011003'}`, pageWidth - 65, sigBackY + 20.5, { align: 'center' });
   }
 
   return doc;

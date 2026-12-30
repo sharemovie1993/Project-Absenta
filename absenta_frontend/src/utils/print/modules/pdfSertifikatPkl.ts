@@ -1738,7 +1738,8 @@ export const renderSertifikatBack = (
     if (slot.nip && slot.nip.trim().length > 0) {
       doc.setFont('Helvetica', 'normal');
       doc.setFontSize(baseFontSize - 1);
-      doc.text(slot.nip, centerX, effectiveLineY + 3.8, { align: 'center' });
+      const cleanSlotNip = slot.nip.trim().replace(/^NIP\.\s*/i, 'NIP ');
+      doc.text(cleanSlotNip, centerX, effectiveLineY + 3.8, { align: 'center' });
     }
   };
 

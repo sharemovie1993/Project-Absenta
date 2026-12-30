@@ -303,7 +303,7 @@ export const generatePdfUkkBeritaAcara = (
 
   doc.setFont('times', 'normal');
   doc.setFontSize(8.5);
-  doc.text(`NIP. ${data.sekolah.nip_kepala || '-'}`, margin + colWidth + 5, currentY + 4);
+  doc.text(`NIP ${data.sekolah.nip_kepala || '-'}`, margin + colWidth + 5, currentY + 4);
 
   // If photos exist, add Page 2 for Photo Documentation
   if (ba.foto_dokumentasi && ba.foto_dokumentasi.length > 0) {

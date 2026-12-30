@@ -274,7 +274,7 @@ export const RapatBeritaAcaraPrintModal: React.FC<RapatBeritaAcaraPrintModalProp
             <p>Notulis Rapat,</p>
             <div className="h-16" />
             <p className="font-bold underline text-slate-900">{rapat.notulis || '( ...................................... )'}</p>
-            <p className="text-[11px] text-slate-600">NIP. -</p>
+            <p className="text-[11px] text-slate-600">NIP -</p>
           </div>
 
           <div className="w-56 text-center">
@@ -282,7 +282,7 @@ export const RapatBeritaAcaraPrintModal: React.FC<RapatBeritaAcaraPrintModalProp
             <p className="font-semibold">Pimpinan Rapat,</p>
             <div className="h-16" />
             <p className="font-bold underline text-slate-900">{rapat.pimpinan_rapat || 'Kepala Sekolah'}</p>
-            <p className="text-[11px] text-slate-600">NIP. -</p>
+            <p className="text-[11px] text-slate-600">NIP -</p>
           </div>
         </div>
       </PrintDocumentSheet>

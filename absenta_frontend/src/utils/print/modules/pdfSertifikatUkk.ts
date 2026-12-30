@@ -787,7 +787,7 @@ export const renderSuratKeteranganUkk = (
   doc.text(kepalaSekolahNama, signCenterX, signBlockY + 28, { align: 'center' });
   doc.setFont('Helvetica', 'normal');
   doc.setFontSize(8.5);
-  doc.text(`NIP. ${nipKepala}`, signCenterX, signBlockY + 32, { align: 'center' });
+  doc.text(`NIP ${nipKepala}`, signCenterX, signBlockY + 32, { align: 'center' });
 };
 
 /**

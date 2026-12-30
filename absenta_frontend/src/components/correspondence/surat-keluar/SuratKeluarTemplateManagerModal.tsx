@@ -185,7 +185,7 @@ export const SuratKeluarTemplateManagerModal: React.FC<SuratKeluarTemplateManage
     setNamaTemplate('');
     setKategori('Umum');
     setIsiTemplate(
-      `<p>Nomor : {{nomor_surat}}<br/>Lampiran : -<br/>Perihal : [Isi Perihal Surat]</p><p>Kepada Yth.<br/>[Tujuan Surat]<br/>di Tempat</p><p>Dengan hormat,</p><p>[Tulis redaksi isi surat resmi di sini...]</p><p>Demikian surat ini kami sampaikan. Atas perhatian dan kerja sama Bapak/Ibu, kami ucapkan terima kasih.</p><p style="text-align:right;">{{tanggal}}<br/>Kepala {{nama_sekolah}},<br/><br/><br/><strong>{{kepala_sekolah}}</strong><br/>NIP. {{nip_kepala}}</p>`
+      `<p>Nomor : {{nomor_surat}}<br/>Lampiran : -<br/>Perihal : [Isi Perihal Surat]</p><p>Kepada Yth.<br/>[Tujuan Surat]<br/>di Tempat</p><p>Dengan hormat,</p><p>[Tulis redaksi isi surat resmi di sini...]</p><p>Demikian surat ini kami sampaikan. Atas perhatian dan kerja sama Bapak/Ibu, kami ucapkan terima kasih.</p><p style="text-align:right;">{{tanggal}}<br/>Kepala {{nama_sekolah}},<br/><br/><br/><strong>{{kepala_sekolah}}</strong><br/>NIP {{nip_kepala}}</p>`
     );
   };
 

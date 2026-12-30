@@ -1013,7 +1013,7 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
                           </h2>
                           <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
                             {((teacherBeban as any)?.nip || (user?.guru_profile as any)?.nip || (myLeaderboardRank?.data as any)?.nip)
-                              ? `NIP. ${(teacherBeban as any)?.nip || (user?.guru_profile as any)?.nip || (myLeaderboardRank?.data as any)?.nip}`
+                              ? `NIP ${(teacherBeban as any)?.nip || (user?.guru_profile as any)?.nip || (myLeaderboardRank?.data as any)?.nip}`
                               : 'Pendidik'}
                           </p>
                         </div>

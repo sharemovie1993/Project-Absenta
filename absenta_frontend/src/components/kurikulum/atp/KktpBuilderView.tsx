@@ -255,17 +255,17 @@ export const KktpBuilderView: React.FC<KktpBuilderViewProps> = ({
     doc.text('Diverifikasi oleh,', 25, currentY + 5);
     doc.text('Wakasek Bidang Kurikulum', 25, currentY + 10);
     doc.text(signers.wakaNama, 25, currentY + 28);
-    doc.text(`NIP. ${signers.wakaNip}`, 25, currentY + 33);
+    doc.text(`NIP ${signers.wakaNip}`, 25, currentY + 33);
 
     doc.text('Disusun oleh,', pageW - 75, currentY + 5);
     doc.text('Guru Mata Pelajaran', pageW - 75, currentY + 10);
     doc.text(guruNama, pageW - 75, currentY + 28);
-    doc.text(`NIP. ${guruNip || '-'}`, pageW - 75, currentY + 33);
+    doc.text(`NIP ${guruNip || '-'}`, pageW - 75, currentY + 33);
 
     doc.text('Mengetahui / Menyetujui,', pageW / 2, currentY + 42, { align: 'center' });
     doc.text('Kepala Sekolah', pageW / 2, currentY + 47, { align: 'center' });
     doc.text(signers.kepsekNama, pageW / 2, currentY + 64, { align: 'center' });
-    doc.text(`NIP. ${signers.kepsekNip}`, pageW / 2, currentY + 69, { align: 'center' });
+    doc.text(`NIP ${signers.kepsekNip}`, pageW / 2, currentY + 69, { align: 'center' });
 
     return doc;
   }, [approach, selectedMapelLabel, selectedFase, tahunPelajaranLabel, guruNama, guruNip, kktpThreshold, intervals, tpList, rubricMap]);

@@ -165,7 +165,7 @@ export const EditJadwalModal: React.FC<EditJadwalModalProps> = ({
   const guruOptions = useMemo(() => {
     return (guruList || [])?.map((g) => ({
       value: g.id,
-      label: `${g.nama_guru}${g.nip ? ` • NIP. ${g.nip}` : ''}`,
+      label: `${g.nama_guru}${g.nip ? ` • NIP ${g.nip}` : ''}`,
     }));
   }, [guruList]);
 

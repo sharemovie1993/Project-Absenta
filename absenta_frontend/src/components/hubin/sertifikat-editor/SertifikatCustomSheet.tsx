@@ -523,7 +523,7 @@ export const SertifikatCustomSheet: React.FC<SertifikatCustomSheetProps> = ({
               {certData.sekolah.kepala_sekolah || '................................'}
             </div>
             <div className="text-[8.5pt]">
-              NIP. {certData.sekolah.nip_kepala || '........................'}
+              NIP {certData.sekolah.nip_kepala || '........................'}
             </div>
           </div>
         </div>

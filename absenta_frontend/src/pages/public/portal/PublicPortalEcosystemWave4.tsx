@@ -180,7 +180,7 @@ export const PublicPortalEcosystemWave4: React.FC<PublicPortalEcosystemWave4Prop
                             {leader.nama_pejabat}
                           </h3>
                           {leader.nip && (
-                            <p className="text-xs text-indigo-200/90 font-mono mt-0.5">NIP. {leader.nip}</p>
+                            <p className="text-xs text-indigo-200/90 font-mono mt-0.5">NIP {leader.nip}</p>
                           )}
                           <p className="text-[11px] text-slate-300 mt-1">{leader.unit_label}</p>
                         </div>

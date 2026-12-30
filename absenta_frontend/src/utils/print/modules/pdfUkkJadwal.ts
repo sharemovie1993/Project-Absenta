@@ -212,8 +212,8 @@ export const generatePdfUkkJadwal = (data: UkkJadwalPrintData): { doc: jsPDF; bl
 
   doc.setFont('times', 'normal');
   doc.setFontSize(8.5);
-  doc.text(`NIP. ${data.kaprog?.nip || '-'}`, margin + 10, currentY + 4);
-  doc.text(`NIP. ${data.sekolah.nip_kepala || '-'}`, pageWidth - margin - 60, currentY + 4);
+  doc.text(`NIP ${data.kaprog?.nip || '-'}`, margin + 10, currentY + 4);
+  doc.text(`NIP ${data.sekolah.nip_kepala || '-'}`, pageWidth - margin - 60, currentY + 4);
 
   const blobUrl = doc.output('bloburl').toString();
   return { doc, blobUrl };

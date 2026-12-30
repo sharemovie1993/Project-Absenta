@@ -748,7 +748,7 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
                         </span>
                         <p className="text-sm font-black text-slate-900 dark:text-white leading-snug">{pb.nama_guru}</p>
                         {pb.nip && pb.nip !== '-' && (
-                          <p className="text-[11px] font-mono text-slate-500 mt-0.5">NIP. {pb.nip}</p>
+                          <p className="text-[11px] font-mono text-slate-500 mt-0.5">NIP {pb.nip}</p>
                         )}
                       </div>
                     ))}
@@ -1069,7 +1069,7 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
                         </span>
                       </div>
                       {pb.nip && pb.nip !== '-' && (
-                        <p className="text-[10px] font-mono text-slate-500">NIP. {pb.nip}</p>
+                        <p className="text-[10px] font-mono text-slate-500">NIP {pb.nip}</p>
                       )}
                     </div>
                     <div className="flex items-center gap-1 shrink-0">

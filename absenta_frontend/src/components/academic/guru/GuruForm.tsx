@@ -179,8 +179,8 @@ export const GuruForm = React.memo<GuruFormProps>(({
         'Nama Kepala Sekolah, M.Pd';
       
       const finalNip = resolvedNipKepsek || 
-        (parsedGuruConfig.back_principal_nip === 'NIP. 198001012005011001' ? '' : parsedGuruConfig.back_principal_nip) || 
-        'NIP. 198001012005011001';
+        (parsedGuruConfig.back_principal_nip === 'NIP 198001012005011001' ? '' : parsedGuruConfig.back_principal_nip) || 
+        'NIP 198001012005011001';
 
       const guruConfigObj: StudentCardConfig = {
         ...parsedGuruConfig,

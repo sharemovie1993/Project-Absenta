@@ -462,7 +462,7 @@ export const LogAksesGerbangPage: React.FC = React.memo(() => {
             <div>Kepala Sekolah</div>
             <div class="sig-space"></div>
             <div>( .................................................. )</div>
-            <div>NIP. ..........................................</div>
+            <div>NIP ..........................................</div>
           </div>
           <div class="sig-box">
             <div>Petugas Pencatat,</div>

@@ -413,7 +413,7 @@ Pada tanggal  : {{tanggal}}
 Kepala {{nama_sekolah}},
 
 {{kepala_sekolah}}
-NIP. {{nip_kepsek}}
+NIP {{nip_kepsek}}
 
 ---
 LAMPIRAN KEPUTUSAN KEPALA {{nama_sekolah}}
@@ -433,7 +433,7 @@ Tentang : Susunan Tim Pengelola Kotak Saran Digital & Layanan Pengaduan Tahun Pe
 Kepala {{nama_sekolah}},
 
 {{kepala_sekolah}}
-NIP. {{nip_kepsek}}`,
+NIP {{nip_kepsek}}`,
       },
       {
         nama_template: 'Surat Pengantar Resmi Sekolah',
@@ -791,7 +791,7 @@ Penerima Kuasa,                     Pemberi Kuasa,
       <div>Kepala {{nama_sekolah}},</div>
       <div style="height:64px;"></div>
       <div><strong style="text-decoration:underline;">{{kepala_sekolah}}</strong></div>
-      <div>NIP. {{nip_kepala}}</div>
+      <div>NIP {{nip_kepala}}</div>
     </td>
   </tr>
 </table>`,
@@ -860,7 +860,7 @@ Penerima Kuasa,                     Pemberi Kuasa,
       <div>Kepala {{nama_sekolah}},</div>
       <div style="height:64px;"></div>
       <div><strong style="text-decoration:underline;">{{kepala_sekolah}}</strong></div>
-      <div>NIP. {{nip_kepala}}</div>
+      <div>NIP {{nip_kepala}}</div>
     </td>
   </tr>
 </table>`,

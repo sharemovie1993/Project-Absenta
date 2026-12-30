@@ -466,13 +466,13 @@ export const UkkRabTab: React.FC<UkkRabTabProps> = ({
               <span>
                 <strong>Kaprog {jurusanNama}:</strong>{' '}
                 <span className="text-slate-900 dark:text-white font-medium">{autoSigners.kaprog.nama}</span>
-                {autoSigners.kaprog.nip !== '-' && ` (NIP. ${autoSigners.kaprog.nip})`}
+                {autoSigners.kaprog.nip !== '-' && ` (NIP ${autoSigners.kaprog.nip})`}
               </span>
               <span>•</span>
               <span>
                 <strong>Wakasek Sarpras:</strong>{' '}
                 <span className="text-slate-900 dark:text-white font-medium">{autoSigners.wakasekSarpras.nama}</span>
-                {autoSigners.wakasekSarpras.nip !== '-' && ` (NIP. ${autoSigners.wakasekSarpras.nip})`}
+                {autoSigners.wakasekSarpras.nip !== '-' && ` (NIP ${autoSigners.wakasekSarpras.nip})`}
               </span>
             </div>
           </div>

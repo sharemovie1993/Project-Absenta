@@ -181,7 +181,7 @@ export const RaporSettingsRekapTable: React.FC<RaporSettingsRekapTableProps> = R
                               {row.kepsek_nama}
                             </span>
                             <span className="text-[9.5px] text-slate-400 block font-mono whitespace-nowrap">
-                              NIP. {row.kepsek_nip || '-'}
+                              NIP {row.kepsek_nip || '-'}
                             </span>
                           </div>
                         ) : (

@@ -292,7 +292,7 @@ export function ThreadProfileModal({
                         {profile.waliKelas.name}
                       </p>
                       <p className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
-                        {profile.waliKelas.nip ? `NIP. ${profile.waliKelas.nip}` : profile.waliKelas.jabatan || 'Wali Kelas'}
+                        {profile.waliKelas.nip ? `NIP ${profile.waliKelas.nip}` : profile.waliKelas.jabatan || 'Wali Kelas'}
                       </p>
                     </div>
                     {profile.waliKelas.no_hp && (
@@ -744,7 +744,7 @@ export function UserProfileModal({
                         {waliKelas.name}
                       </p>
                       <p className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
-                        {waliKelas.nip ? `NIP. ${waliKelas.nip}` : waliKelas.jabatan || 'Wali Kelas'}
+                        {waliKelas.nip ? `NIP ${waliKelas.nip}` : waliKelas.jabatan || 'Wali Kelas'}
                       </p>
                     </div>
                     {waliKelas.no_hp && (

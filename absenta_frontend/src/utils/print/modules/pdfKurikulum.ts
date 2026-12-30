@@ -250,12 +250,12 @@ export const renderStrukturKurikulumPdf = (opts: RenderStrukturOptions): Blob =>
     drawSignatureName(wakasekName, leftBlockX, sigY + 18);
     doc.setFont('Helvetica', 'normal');
     doc.setFontSize(7.5);
-    doc.text(`NIP. ${wakasekNip || '-'}`, leftBlockX, sigY + 22.5);
+    doc.text(`NIP ${wakasekNip || '-'}`, leftBlockX, sigY + 22.5);
   } else {
     doc.setFontSize(8);
     doc.text('(___________________________)', leftBlockX, sigY + 18);
     doc.setFontSize(7.5);
-    doc.text('NIP. ________________________', leftBlockX, sigY + 22.5);
+    doc.text('NIP ________________________', leftBlockX, sigY + 22.5);
   }
 
   // ── TTD KANAN: Kepala Sekolah ──
@@ -268,12 +268,12 @@ export const renderStrukturKurikulumPdf = (opts: RenderStrukturOptions): Blob =>
     drawSignatureName(principalName, rightBlockX, sigY + 18);
     doc.setFont('Helvetica', 'normal');
     doc.setFontSize(7.5);
-    doc.text(`NIP. ${principalNip || '-'}`, rightBlockX, sigY + 22.5);
+    doc.text(`NIP ${principalNip || '-'}`, rightBlockX, sigY + 22.5);
   } else {
     doc.setFontSize(8);
     doc.text('(___________________________)', rightBlockX, sigY + 18);
     doc.setFontSize(7.5);
-    doc.text('NIP. ________________________', rightBlockX, sigY + 22.5);
+    doc.text('NIP ________________________', rightBlockX, sigY + 22.5);
   }
 
 

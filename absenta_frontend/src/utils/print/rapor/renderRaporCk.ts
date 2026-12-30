@@ -822,7 +822,7 @@ export const renderStudentRaporPages = (
   };
   const normalizedWalas = normalizeTeacherIdentity(walasRaw);
   const waliKelasNama = normalizedWalas.nama;
-  const waliKelasNip = normalizedWalas.nipFormatted || 'NIP. -';
+  const waliKelasNip = normalizedWalas.nipFormatted || 'NIP -';
 
   // Row 1: Orang Tua & Wali Kelas
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -868,7 +868,7 @@ export const renderStudentRaporPages = (
   doc.line(kepsekStartX, y + 0.8, kepsekStartX + kepsekWidth, y + 0.8);
 
   doc.setFont(font, 'normal');
-  doc.text(`NIP. ${kepalaSekolahNip}`, pageWidth / 2, y + 4.5, { align: 'center' });
+  doc.text(`NIP ${kepalaSekolahNip}`, pageWidth / 2, y + 4.5, { align: 'center' });
 };
 
 /**

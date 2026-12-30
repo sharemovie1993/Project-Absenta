@@ -274,11 +274,11 @@ export const renderAttendancePdf = (
     doc.setFont('Helvetica', 'normal');
     doc.setFontSize(7);
     if (leftNip) {
-      const nipText = leftNip.startsWith('NIP') ? leftNip : `NIP. ${leftNip}`;
+      const nipText = leftNip.startsWith('NIP') ? leftNip : `NIP ${leftNip}`;
       doc.text(nipText, leftCenterX, nipY, { align: 'center' });
     }
     if (principalNip) {
-      const nipText = principalNip.startsWith('NIP') ? principalNip : `NIP. ${principalNip}`;
+      const nipText = principalNip.startsWith('NIP') ? principalNip : `NIP ${principalNip}`;
       doc.text(nipText, rightCenterX, nipY, { align: 'center' });
     }
 

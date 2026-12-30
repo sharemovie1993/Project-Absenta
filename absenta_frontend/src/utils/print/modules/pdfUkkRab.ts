@@ -408,7 +408,7 @@ export const generatePdfUkkRab = (data: UkkRabPrintData): { doc: jsPDF; blobUrl:
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(71, 85, 105);
-  doc.text(`NIP. ${data.wakasekSarpras?.nip || '-'}`, xLeft, yRow1Name + 3.5, { align: 'center' });
+  doc.text(`NIP ${data.wakasekSarpras?.nip || '-'}`, xLeft, yRow1Name + 3.5, { align: 'center' });
 
   // Nama & NIP Kaprog (Kanan)
   doc.setFont('helvetica', 'bold');
@@ -420,7 +420,7 @@ export const generatePdfUkkRab = (data: UkkRabPrintData): { doc: jsPDF; blobUrl:
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(71, 85, 105);
-  doc.text(`NIP. ${data.kaprog?.nip || '-'}`, xRight, yRow1Name + 3.5, { align: 'center' });
+  doc.text(`NIP ${data.kaprog?.nip || '-'}`, xRight, yRow1Name + 3.5, { align: 'center' });
 
   // --- BARIS 2: KEPALA SEKOLAH (TENGAH DI BAWAH) ---
   currentY = yRow1Name + 7;
@@ -439,7 +439,7 @@ export const generatePdfUkkRab = (data: UkkRabPrintData): { doc: jsPDF; blobUrl:
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(71, 85, 105);
-  doc.text(`NIP. ${data.sekolah.nip_kepala || '-'}`, xCenter, yRow2Name + 3.5, { align: 'center' });
+  doc.text(`NIP ${data.sekolah.nip_kepala || '-'}`, xCenter, yRow2Name + 3.5, { align: 'center' });
 
   const blobUrl = doc.output('bloburl').toString();
   return { doc, blobUrl };
