@@ -616,84 +616,138 @@ export const SiswaDashboard: React.FC = () => {
           "hidden self-start space-y-3 pb-12",
           activeTab !== 'koperasi' ? "lg:block" : "lg:hidden"
         )}>
-          {/* Identity Mini Card */}
-          <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2.5">
-            <div className="flex items-center gap-3">
+          {/* Identity Hero Card (Selaras Pola Ecosystem Dashboard: Admin/Guru/Kaprog) */}
+          <div className="p-3.5 rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-blue-700 dark:from-blue-900 dark:via-indigo-950 dark:to-slate-900 border border-blue-500/30 dark:border-indigo-800/60 shadow-sm text-white relative overflow-hidden space-y-2.5">
+            <div className="pointer-events-none absolute -top-8 -right-8 w-24 h-24 rounded-full bg-white/10 blur-xl" />
+
+            <div className="flex items-center gap-3 relative z-10">
               <div className="relative shrink-0">
                 {data.studentPhotoUrl ? (
                   <img
                     src={data.studentPhotoUrl}
                     alt={data.studentName}
-                    className="w-10 h-10 rounded-xl object-cover ring-1 ring-blue-500/30"
+                    className="w-11 h-11 rounded-xl object-cover ring-2 ring-white/30 bg-white/10"
                   />
                 ) : (
-                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white font-black text-sm flex items-center justify-center ring-1 ring-blue-500/30">
+                  <div className="w-11 h-11 rounded-xl bg-white/20 backdrop-blur-xs text-white font-black text-sm flex items-center justify-center ring-2 ring-white/30">
                     {data.studentInitials}
                   </div>
                 )}
-                <div className="absolute -bottom-1 -right-1 px-1 rounded-full text-[8px] font-black bg-amber-500 text-slate-950 ring-1 ring-white dark:ring-slate-900">
+                <div className="absolute -bottom-1 -right-1 px-1.5 py-0.2 rounded-full text-[8px] font-black bg-amber-400 text-slate-950 ring-1 ring-blue-700 shadow-2xs">
                   Lv.{data.gamification.level}
                 </div>
               </div>
               <div className="min-w-0 flex-1">
-                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block truncate">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-blue-100/90 block truncate leading-tight">
                   Kelas {data.currentClassName}
                 </span>
-                <h2 className="text-xs font-black text-slate-900 dark:text-white truncate">
+                <h2 className="text-[13px] font-black text-white truncate leading-tight mt-0.5" title={data.studentName}>
                   {data.studentName}
                 </h2>
-                {data.primaryRoleTitle && (
-                  <span className="inline-block px-1.5 py-0.5 mt-0.5 rounded text-[8.5px] font-bold bg-violet-100 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 truncate max-w-full">
-                    {data.primaryRoleTitle}
+                {data.currentNisn && (
+                  <span className="text-[10px] font-mono text-blue-100/80 block truncate mt-0.5">
+                    NISN {data.currentNisn}
                   </span>
                 )}
               </div>
             </div>
 
+            {/* Badge Ekskul / Peran Siswa (ringkas di sidebar, menggantikan duplikasi header desktop) */}
+            {(data.studentBadges?.length > 0 || data.primaryRoleTitle) && (
+              <div className="flex flex-wrap gap-1 relative z-10">
+                {data.studentBadges?.length > 0 ? (
+                  data.studentBadges.slice(0, 3).map((b: any, idx: number) => (
+                    <span
+                      key={idx}
+                      className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9.5px] font-bold bg-white/15 border border-white/20 text-white/95 truncate max-w-full"
+                    >
+                      {b.label}
+                    </span>
+                  ))
+                ) : (
+                  data.primaryRoleTitle && (
+                    <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9.5px] font-bold bg-white/15 border border-white/20 text-white/95 truncate max-w-full">
+                      {data.primaryRoleTitle}
+                    </span>
+                  )
+                )}
+              </div>
+            )}
+
             {/* Streak & XP Strip */}
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-              <span className="flex items-center gap-1 text-orange-600 dark:text-orange-400 font-bold">
-                <Flame size={12} className="animate-pulse" />
+            <div className="pt-2 border-t border-white/20 flex items-center justify-between text-[10.5px] relative z-10">
+              <span className="flex items-center gap-1 text-amber-200 font-bold">
+                <Flame size={12} className="shrink-0" />
                 <span>{data.gamification.streakDays} Hari Streak</span>
               </span>
-              <span className="font-mono font-bold text-blue-600 dark:text-blue-400">
+              <span className="font-mono font-extrabold text-white bg-white/15 px-1.5 py-0.5 rounded-md text-[10px]">
                 {data.gamification.points} XP
               </span>
             </div>
+
+            {/* Aksi Cepat Kartu Digital (Desktop) */}
+            {!isExamLockdown && (
+              <button
+                type="button"
+                onClick={() => setShowDigitalCardModal(true)}
+                className="w-full h-8 px-2.5 rounded-xl bg-white/15 hover:bg-white/25 active:bg-white/30 border border-white/25 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer relative z-10"
+              >
+                <QrCode size={13} />
+                <span>Kartu Digital</span>
+              </button>
+            )}
           </div>
 
-          {/* Desktop Vertical Nav Menu */}
-          <nav className="p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1">
-            {navTabs.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
+          {/* Desktop Vertical Nav Menu Terkelompok per Kategori (Selaras Pola Guru/Admin/Kaprog) */}
+          <nav className="p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2">
+            {categories.map((cat, idx) => {
+              const catTabs = navTabs.filter((t) => t.category === cat.id);
+              if (catTabs.length === 0) return null;
+              const CatIcon = cat.icon;
               return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => handleTabChange(tab.id)}
-                  className={cn(
-                    'w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left',
-                    isActive
-                      ? 'bg-blue-600 text-white shadow-xs font-extrabold'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                <React.Fragment key={cat.id}>
+                  {idx > 0 && (
+                    <div className="border-t border-slate-100 dark:border-slate-800/80 mx-1.5" />
                   )}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span>{tab.label}</span>
+                  <div className="space-y-0.5">
+                    <div className="px-2.5 pt-1 pb-0.5 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                      <CatIcon className="w-3 h-3 text-blue-500/80 dark:text-blue-400/80 shrink-0" />
+                      <span className="truncate">{cat.label}</span>
+                    </div>
+                    {catTabs.map((tab) => {
+                      const Icon = tab.icon;
+                      const isActive = activeTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => handleTabChange(tab.id)}
+                          className={cn(
+                            'w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left',
+                            isActive
+                              ? 'bg-blue-600 text-white shadow-xs font-extrabold'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          )}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <Icon className="w-4 h-4 shrink-0" />
+                            <span className="truncate">{tab.label}</span>
+                          </div>
+                          {tab.badge !== undefined && tab.badge !== null && Number(tab.badge) > 0 && (
+                            <span
+                              className={cn(
+                                'px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none shrink-0',
+                                isActive ? 'bg-white/20 text-white' : 'bg-rose-500/20 text-rose-600 dark:text-rose-400'
+                              )}
+                            >
+                              {tab.badge}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
-                  {tab.badge !== undefined && tab.badge !== null && Number(tab.badge) > 0 && (
-                    <span
-                      className={cn(
-                        'px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none',
-                        isActive ? 'bg-white/20 text-white' : 'bg-rose-500/20 text-rose-600 dark:text-rose-400'
-                      )}
-                    >
-                      {tab.badge}
-                    </span>
-                  )}
-                </button>
+                </React.Fragment>
               );
             })}
           </nav>
@@ -804,22 +858,50 @@ export const SiswaDashboard: React.FC = () => {
             </div>
           )}
 
-          {/* Header Identity Banner (Sembunyikan saat di Tab CBT & Koperasi agar tidak tumpuk) */}
+          {/* Header Identity Banner: Hanya tampil di Mobile/Tablet agar tidak duplikat dengan Sidebar Hero Card di Desktop */}
           {activeTab !== 'cbt' && activeTab !== 'koperasi' && (
-            <SiswaHeaderBanner
-              studentName={data.studentName}
-              studentInitials={data.studentInitials}
-              studentPhotoUrl={data.studentPhotoUrl}
-              currentNisn={data.currentNisn}
-              currentJurusan={data.currentJurusan}
-              currentClassName={data.currentClassName}
-              isPetugasKelas={data.isPetugasKelas}
-              studentBadges={data.studentBadges}
-              gamification={data.gamification}
-              onOpenDigitalCard={() => setShowDigitalCardModal(true)}
-              onOpenBelumAbsen={() => setShowBelumAbsenModal(true)}
-              onOpenPresensiKelas={() => handleTabChange('presensi-kelas')}
-            />
+            <div className="lg:hidden">
+              <SiswaHeaderBanner
+                studentName={data.studentName}
+                studentInitials={data.studentInitials}
+                studentPhotoUrl={data.studentPhotoUrl}
+                currentNisn={data.currentNisn}
+                currentJurusan={data.currentJurusan}
+                currentClassName={data.currentClassName}
+                isPetugasKelas={data.isPetugasKelas}
+                studentBadges={data.studentBadges}
+                gamification={data.gamification}
+                onOpenDigitalCard={() => setShowDigitalCardModal(true)}
+                onOpenBelumAbsen={() => setShowBelumAbsenModal(true)}
+                onOpenPresensiKelas={() => handleTabChange('presensi-kelas')}
+              />
+            </div>
+          )}
+
+          {/* Strip Aksi Cepat Petugas Kelas khusus Desktop (ringkas 1 baris tanpa duplikasi kartu profil) */}
+          {data.isPetugasKelas && !isExamLockdown && activeTab !== 'cbt' && activeTab !== 'koperasi' && (
+            <div className="hidden lg:flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-indigo-50/80 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-800/60">
+              <div className="flex items-center gap-2 text-xs font-bold text-indigo-800 dark:text-indigo-200">
+                <ClipboardCheck size={15} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
+                <span>Aksi Cepat Petugas Kelas {data.currentClassName}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleTabChange('presensi-kelas')}
+                  className="h-7 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition-colors cursor-pointer"
+                >
+                  Presensi Kelas
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowBelumAbsenModal(true)}
+                  className="h-7 px-3 rounded-lg bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-[11px] font-bold transition-colors cursor-pointer"
+                >
+                  Cek Belum Absen
+                </button>
+              </div>
+            </div>
           )}
 
           {/* 🌍 GLOBAL SCHOOL PHASE BANNER (Di bawah Header Profil Siswa agar hierarki rapi) */}
