@@ -46,6 +46,7 @@ import type { AdminTabId } from '../types';
 import type { DashboardOverviewStats, ChartData } from '@/types/dashboard';
 import type { AcademicStats } from '@/api/academic-stats.api';
 import { getTenantActivityLogs, getTenantSecurityCenter, type ActivityLogItem } from '@/api/activityLog.api';
+import { getActionBadgeStyle } from '@/pages/academic/activity-log/activityLog.helpers';
 import { cn } from '@/lib/utils';
 
 const SchoolAttendanceAnalytics = lazy(() =>
@@ -212,8 +213,8 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
   }, []);
 
   const { data: localLogsRes, isLoading: isLocalLogsLoading } = useQuery({
-    queryKey: ['admin-recent-logs'],
-    queryFn: () => getTenantActivityLogs({ limit: 4 }),
+    queryKey: ['admin-recent-logs', 'WRITE'],
+    queryFn: () => getTenantActivityLogs({ limit: 5, category: 'WRITE' }),
     enabled: isLogsInView,
     staleTime: 3 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -653,7 +654,7 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
 
         <HubCard
           title="Jejak Aktivitas Terkini"
-          subtitle="(Audit Trail Singkat)"
+          subtitle="(Perubahan Data Operasional)"
           actionLabel="Lihat Semua Log"
           onAction={() => onNavigateSubtab?.('audit')}
           noPadding={true}
@@ -662,10 +663,10 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
             {effectiveLogsLoading ? (
               <div className="py-8 flex items-center justify-center gap-2 text-xs text-slate-400">
                 <Loader size="sm" />
-                <span>Memuat log aktivitas terbaru...</span>
+                <span>Memuat log perubahan data terbaru...</span>
               </div>
             ) : effectiveLogs.length > 0 ? (
-              effectiveLogs.map((log) => {
+              effectiveLogs?.map((log) => {
               const meta = getLogMeta(log.action);
               const actorName = log.user?.name || 'Sistem Otomatis';
               return (
@@ -676,7 +677,12 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
                   title={log.description || `${log.action} pada ${log.entity}`}
                   subtitle={`Oleh ${actorName} • ${formatRelativeTime(log.created_at)}`}
                   rightBadge={
-                    <span className="px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 shrink-0">
+                    <span
+                      className={cn(
+                        'px-2 py-0.5 rounded-md text-[9px] font-mono font-bold border shrink-0',
+                        getActionBadgeStyle(log.action)
+                      )}
+                    >
                       {log.action}
                     </span>
                   }
@@ -686,7 +692,7 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
             })
           ) : (
             <div className="py-6 text-center text-xs text-slate-400 dark:text-slate-500">
-              Belum ada rekaman aktivitas staf/admin baru
+              Belum ada rekaman perubahan data operasional terbaru
             </div>
           )}
         </div>
