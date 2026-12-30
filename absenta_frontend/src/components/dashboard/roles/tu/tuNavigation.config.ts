@@ -27,7 +27,13 @@ import {
 import type { TuTabId, TuNavTabItem } from './types';
 import type { UniversalSubtabCategory } from '../common';
 
-export type TuTabCategory = 'persuratan' | 'administrasi' | 'keuangan' | 'sarpras';
+export type TuTabCategory =
+  | 'ringkasan'
+  | 'persuratan'
+  | 'kesiswaan'
+  | 'kepegawaian'
+  | 'keuangan'
+  | 'sarpras';
 
 export interface TuTabDefinition {
   id: TuTabId;
@@ -54,38 +60,50 @@ export interface TuMobileChildItem {
 
 export const TU_CATEGORIES: UniversalSubtabCategory[] = [
   {
+    id: 'ringkasan',
+    label: 'Utama',
+    shortLabel: 'Utama',
+    icon: LayoutDashboard,
+  },
+  {
     id: 'persuratan',
-    label: 'Persuratan & Pelayanan',
+    label: 'TU Persuratan & Humas',
     shortLabel: 'Persuratan',
     icon: Inbox,
   },
   {
-    id: 'administrasi',
-    label: 'Administrasi & Kepegawaian',
-    shortLabel: 'Administrasi',
-    icon: FileSpreadsheet,
+    id: 'kesiswaan',
+    label: 'TU Kesiswaan & Arsip',
+    shortLabel: 'Kesiswaan',
+    icon: GraduationCap,
+  },
+  {
+    id: 'kepegawaian',
+    label: 'TU Kepegawaian & Dapodik',
+    shortLabel: 'Kepegawaian',
+    icon: Users,
   },
   {
     id: 'keuangan',
-    label: 'Keuangan & SPP Sekolah',
+    label: 'TU Keuangan & SPP',
     shortLabel: 'Keuangan',
     icon: Wallet,
   },
   {
     id: 'sarpras',
-    label: 'Logistik & Inventaris KIB',
+    label: 'TU Sarpras & KIB',
     shortLabel: 'Sarpras',
     icon: Package,
   },
 ];
 
 export const TU_SUBTABS_BASE: TuTabDefinition[] = [
-  // 📬 KATEGORI 1: PERSURATAN & PELAYANAN
+  // 🏠 UTAMA
   {
     id: 'beranda',
     label: 'Ringkasan',
     shortLabel: 'Ringkasan',
-    category: 'persuratan',
+    category: 'ringkasan',
     icon: LayoutDashboard,
     targetPath: '/dashboard?tab=kepegawaian&subtab=beranda',
     color: 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400',
@@ -134,7 +152,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     id: 'proker_divisi',
     label: 'Program Kerja TU',
     shortLabel: 'Proker',
-    category: 'administrasi',
+    category: 'kepegawaian',
     icon: ClipboardList,
     targetPath: '/dashboard?tab=kepegawaian&subtab=proker_divisi',
     color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400',
@@ -154,7 +172,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     id: 'pkks',
     label: 'Portofolio PKKS',
     shortLabel: 'PKKS',
-    category: 'administrasi',
+    category: 'kepegawaian',
     icon: ClipboardCheck,
     targetPath: '/dashboard?tab=kepegawaian&subtab=pkks',
     color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400',
@@ -172,7 +190,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
   },
   {
     id: 'surat-keterangan',
-    label: 'Keterangan',
+    label: 'Surat Keterangan',
     shortLabel: 'Keterangan',
     category: 'persuratan',
     icon: FileText,
@@ -182,9 +200,9 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
   },
   {
     id: 'mutasi',
-    label: 'Mutasi',
+    label: 'Mutasi Siswa',
     shortLabel: 'Mutasi',
-    category: 'persuratan',
+    category: 'kesiswaan',
     icon: ArrowLeftRight,
     targetPath: '/dashboard?tab=kepegawaian&subtab=mutasi',
     color: 'bg-purple-50 dark:bg-purple-950/70 text-purple-600 dark:text-purple-400',
@@ -192,21 +210,21 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
   },
   {
     id: 'bast-ijazah',
-    label: 'Clearance',
+    label: 'Clearance & Ijazah',
     shortLabel: 'Clearance',
-    category: 'persuratan',
+    category: 'kesiswaan',
     icon: Award,
     targetPath: '/dashboard?tab=kepegawaian&subtab=bast-ijazah',
     color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400',
     anyOfCapabilities: ['correspondence.outbox.manage', 'correspondence.outbox.sign', 'tu.finance.invoices.view.list', 'academic.transitions.manage', 'tu.library.clearance'],
   },
 
-  // 📂 KATEGORI 2: ADMINISTRASI & KEPEGAWAIAN
+  // 🎓 KATEGORI: TU KESISWAAN & ARSIP
   {
     id: 'dkn',
     label: 'DKN',
     shortLabel: 'DKN',
-    category: 'administrasi',
+    category: 'kesiswaan',
     icon: FileSpreadsheet,
     targetPath: '/dashboard?tab=kepegawaian&subtab=dkn',
     color: 'bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400',
@@ -216,7 +234,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     id: 'data-siswa',
     label: 'Data Siswa',
     shortLabel: 'Siswa',
-    category: 'administrasi',
+    category: 'kesiswaan',
     icon: GraduationCap,
     targetPath: '/dashboard?tab=kepegawaian&subtab=data-siswa',
     color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400',
@@ -226,7 +244,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     id: 'data-kelas',
     label: 'Data Kelas',
     shortLabel: 'Kelas',
-    category: 'administrasi',
+    category: 'kesiswaan',
     icon: School,
     targetPath: '/dashboard?tab=kepegawaian&subtab=data-kelas',
     color: 'bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400',
@@ -234,19 +252,21 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
   },
   {
     id: 'buku-induk',
-    label: 'Klapper',
+    label: 'Buku Induk / Klapper',
     shortLabel: 'Klapper',
-    category: 'administrasi',
+    category: 'kesiswaan',
     icon: BookOpen,
     targetPath: '/dashboard?tab=kepegawaian&subtab=buku-induk',
     color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400',
     anyOfCapabilities: ['academic.students.manage', 'academic.dapodik.view'],
   },
+
+  // 👥 KATEGORI: TU KEPEGAWAIAN & DAPODIK
   {
     id: 'kepegawaian',
-    label: 'PTK',
+    label: 'Data PTK',
     shortLabel: 'PTK',
-    category: 'administrasi',
+    category: 'kepegawaian',
     icon: Users,
     targetPath: '/dashboard?tab=kepegawaian&subtab=kepegawaian',
     color: 'bg-violet-50 dark:bg-violet-950/70 text-violet-600 dark:text-violet-400',
@@ -256,7 +276,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     id: 'dapodik',
     label: 'Integrasi Dapodik',
     shortLabel: 'Dapodik',
-    category: 'administrasi',
+    category: 'kepegawaian',
     icon: Database,
     targetPath: '/dashboard?tab=kepegawaian&subtab=dapodik',
     color: 'bg-cyan-50 dark:bg-cyan-950/70 text-cyan-600 dark:text-cyan-400',
@@ -266,7 +286,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     id: 'rapat',
     label: 'Rapat & Notulen',
     shortLabel: 'Rapat',
-    category: 'administrasi',
+    category: 'kepegawaian',
     icon: Calendar,
     targetPath: '/dashboard?tab=kepegawaian&subtab=rapat',
     color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400',
@@ -331,7 +351,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     id: 'struktur_organisasi',
     label: 'Organisasi',
     shortLabel: 'Organisasi',
-    category: 'administrasi',
+    category: 'kepegawaian',
     icon: Network,
     targetPath: '/dashboard?tab=kepegawaian&subtab=struktur_organisasi',
     color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400',

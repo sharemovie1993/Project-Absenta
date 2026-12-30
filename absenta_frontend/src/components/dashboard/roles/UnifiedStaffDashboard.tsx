@@ -1104,21 +1104,28 @@ export const UnifiedStaffDashboard: React.FC = () => {
   const teacherInitials = teacherIdentity.initials || 'GU';
   const nipText = teacherIdentity.nipClean;
 
-  // Dynamic TU Tab Label & Badge
+  // Dynamic TU Tab Label & Badge (Sinkron: Staf tunggal = "TU [Bidang]", Kepala TU / Admin / Multi-bidang = "Tata Usaha")
   const tuTabMeta = useMemo(() => {
-    if (isTUKepala) return { label: 'Tata Usaha', badge: 'KOR TU' };
-    if (isTUKepegawaian) return { label: 'TU Kepegawaian', badge: 'DAPODIK' };
-    if (isTUPersuratan) return { label: 'TU Persuratan', badge: 'SURAT' };
-    if (isTUKeuangan) return { label: 'TU Keuangan', badge: 'SPP' };
-    if (isTUSarpras) return { label: 'TU Sarpras & Logistik', badge: 'KIB' };
-    if (isTUKesiswaan) return { label: 'TU Kesiswaan', badge: 'SISWA' };
-    if (isTUPerpustakaan) return { label: 'TU Perpustakaan', badge: 'PUSTAKA' };
-    if (isTUKurikulum) return { label: 'TU Adm. Kurikulum', badge: 'ADM KUR' };
-    if (isTUHumas) return { label: 'TU Humas & Front Office', badge: 'HUMAS' };
-    if (isTUIt) return { label: 'Teknisi IT & CBT', badge: 'IT/CBT' };
-    if (isTULayananKhusus) return { label: 'Layanan Khusus TU', badge: 'LAYANAN' };
-    return { label: 'Tata Usaha', badge: 'TU' };
-  }, [isTUKepala, isTUKepegawaian, isTUPersuratan, isTUKeuangan, isTUSarpras, isTUKesiswaan, isTUPerpustakaan, isTUKurikulum, isTUHumas, isTUIt, isTULayananKhusus]);
+    if (isAdminRole || isTUKepala) {
+      return { label: 'Tata Usaha', shortLabel: 'Tata Usaha', badge: isTUKepala ? 'KOR TU' : 'TU' };
+    }
+    const activeSpecialized: Array<{ label: string; shortLabel: string; badge: string }> = [];
+    if (isTUKepegawaian) activeSpecialized.push({ label: 'TU Kepegawaian', shortLabel: 'TU Kepegawaian', badge: 'DAPODIK' });
+    if (isTUPersuratan) activeSpecialized.push({ label: 'TU Persuratan', shortLabel: 'TU Persuratan', badge: 'SURAT' });
+    if (isTUKeuangan) activeSpecialized.push({ label: 'TU Keuangan', shortLabel: 'TU Keuangan', badge: 'SPP' });
+    if (isTUSarpras) activeSpecialized.push({ label: 'TU Sarpras', shortLabel: 'TU Sarpras', badge: 'KIB' });
+    if (isTUKesiswaan) activeSpecialized.push({ label: 'TU Kesiswaan', shortLabel: 'TU Kesiswaan', badge: 'SISWA' });
+    if (isTUPerpustakaan) activeSpecialized.push({ label: 'TU Perpustakaan', shortLabel: 'TU Perpus', badge: 'PUSTAKA' });
+    if (isTUKurikulum) activeSpecialized.push({ label: 'TU Kurikulum', shortLabel: 'TU Kurikulum', badge: 'ADM KUR' });
+    if (isTUHumas) activeSpecialized.push({ label: 'TU Humas', shortLabel: 'TU Humas', badge: 'HUMAS' });
+    if (isTUIt) activeSpecialized.push({ label: 'TU IT & CBT', shortLabel: 'TU IT', badge: 'IT/CBT' });
+    if (isTULayananKhusus) activeSpecialized.push({ label: 'TU Layanan Khusus', shortLabel: 'TU Layanan', badge: 'LAYANAN' });
+
+    if (activeSpecialized.length === 1) {
+      return activeSpecialized[0];
+    }
+    return { label: 'Tata Usaha', shortLabel: 'Tata Usaha', badge: 'TU' };
+  }, [isAdminRole, isTUKepala, isTUKepegawaian, isTUPersuratan, isTUKeuangan, isTUSarpras, isTUKesiswaan, isTUPerpustakaan, isTUKurikulum, isTUHumas, isTUIt, isTULayananKhusus]);
 
   // Navigation Tabs Definition STRICTLY based on SK/Position Codes (Jabatan Nyata)
   // Urutan: 1. Beranda/Dashboard Utama > 2. Menu Jabatan > 3. Menu Umum
@@ -1199,7 +1206,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
     if ((isKaprog || isAdminRole) && !isKepsek) {
       roleTabs.push({
         id: 'kaprog',
-        label: isAdminRole && !isKaprog ? 'Kaprog' : 'Jurusan',
+        label: 'Kaprog',
         fullLabel: 'Ruang Kerja Ketua Program Keahlian',
         group: 'role',
         icon: Award,
@@ -1394,7 +1401,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
     if ((isTuStaff || isTU || isTUKepala || isTUPersuratan || isTUKepegawaian || isTUKeuangan || isTUSarpras || isTUKesiswaan || isTUPerpustakaan || isTUKurikulum || isTUHumas || isTUIt || isTULayananKhusus || (isAdminRole && !isKepsek)) && !isKepsek) {
       roleTabs.push({
         id: 'kepegawaian',
-        label: tuTabMeta.badge === 'TU' ? 'Tata Usaha' : (tuTabMeta.label || 'Tata Usaha').replace(/^TU\s+/i, ''),
+        label: tuTabMeta.shortLabel || 'Tata Usaha',
         fullLabel: `Ruang Kerja ${tuTabMeta.label || 'Tata Usaha'}`,
         group: 'role',
         icon: Building,
