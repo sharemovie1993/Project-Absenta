@@ -26,6 +26,7 @@ interface UserStats {
   total: number;
   active: number;
   inactive: number;
+  guruCount: number;
   byRole: Record<string, number>;
 }
 
@@ -37,10 +38,13 @@ const UserPage: React.FC = () => {
   const [modalMode, setModalMode] = useState<'create' | 'edit' | 'view'>('create');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const [quickStatusFilter, setQuickStatusFilter] = useState<string>('');
+  const [quickRoleFilter, setQuickRoleFilter] = useState<string>('');
   const [stats, setStats] = useState<UserStats>({
     total: 0,
     active: 0,
     inactive: 0,
+    guruCount: 0,
     byRole: {}
   });
   const [loadingStats, setLoadingStats] = useState(true);
@@ -96,15 +100,8 @@ const UserPage: React.FC = () => {
       : Array.isArray(input)
         ? input
         : [];
-    if (isLoading) {
-    return (
-      <div className="flex justify-center items-center min-h-screen">
-        <Loader size="lg" />
-      </div>
-    );
-  }
 
-  return (src as unknown[])
+    return (src as unknown[])
       ?.map((r) => {
         const obj = r as Record<string, unknown>;
         const id = obj.id;
@@ -137,15 +134,17 @@ const UserPage: React.FC = () => {
   const { data: statsQueryData, isLoading: isStatsQueryLoading } = useQuery({
     queryKey: ['user-stats', statsTenantId, refreshTrigger],
     queryFn: async () => {
-      const [totalRes, activeRes, inactiveRes] = await Promise.all([
+      const [totalRes, activeRes, inactiveRes, guruRes] = await Promise.all([
         getUsers(1, 1, '', statsTenantId, statsOptions),
         getUsers(1, 1, '', statsTenantId, statsOptions, { status: 'ACTIVE' }),
-        getUsers(1, 1, '', statsTenantId, statsOptions, { status: 'INACTIVE' })
+        getUsers(1, 1, '', statsTenantId, statsOptions, { status: 'INACTIVE' }),
+        getUsers(1, 1, '', statsTenantId, statsOptions, { role: 'GURU' })
       ]);
       return {
         total: totalRes.success ? totalRes.pagination.total : 0,
         active: activeRes.success ? activeRes.pagination.total : 0,
         inactive: inactiveRes.success ? inactiveRes.pagination.total : 0,
+        guruCount: guruRes.success ? guruRes.pagination.total : 0,
         byRole: {}
       };
     },
@@ -222,30 +221,51 @@ const UserPage: React.FC = () => {
   const userStats = useMemo(() => [
     {
       title: "Total Pengguna",
-      value: stats.total,
+      value: stats.total.toLocaleString('id-ID'),
+      subtitle: "Klik untuk tampilkan semua",
       icon: <Users size={14} />,
       gradient: "from-blue-500 to-indigo-600",
-      onClick: () => navigate('/academic/struktur-organisasi')
+      onClick: () => {
+        setQuickStatusFilter('');
+        setQuickRoleFilter('');
+      }
     },
     {
-      title: "Aktif",
-      value: stats.active,
+      title: "Akun Aktif",
+      value: stats.active.toLocaleString('id-ID'),
+      subtitle: "Klik untuk filter akun aktif",
       icon: <UserCheck size={14} />,
-      gradient: "from-emerald-500 to-teal-600"
+      gradient: "from-emerald-500 to-teal-600",
+      onClick: () => {
+        setQuickStatusFilter('ACTIVE');
+        setQuickRoleFilter('');
+      }
     },
     {
       title: "Tidak Aktif",
-      value: stats.inactive,
+      value: stats.inactive.toLocaleString('id-ID'),
+      subtitle: "Klik untuk filter nonaktif",
       icon: <Shield size={14} />,
-      gradient: "from-red-500 to-pink-600"
+      gradient: "from-red-500 to-pink-600",
+      onClick: () => {
+        setQuickStatusFilter('INACTIVE');
+        setQuickRoleFilter('');
+      }
     },
     {
-      title: "Cakupan Data",
-      value: tenantLabel === 'Semua Tenant' ? 'GLOBAL' : tenantLabel,
+      title: isSuperAdmin ? "Cakupan Data" : "Akun Guru",
+      value: isSuperAdmin ? 'GLOBAL' : stats.guruCount.toLocaleString('id-ID'),
+      subtitle: isSuperAdmin ? "Semua sekolah terdaftar" : "Klik untuk filter role Guru",
       icon: <Building2 size={14} />,
-      gradient: "from-purple-500 to-indigo-600"
+      gradient: "from-purple-500 to-indigo-600",
+      onClick: isSuperAdmin
+        ? undefined
+        : () => {
+            setQuickRoleFilter('GURU');
+            setQuickStatusFilter('');
+          }
     }
-  ], [stats, tenantLabel, navigate]);
+  ], [stats, isSuperAdmin]);
 
   const breadcrumbs = useMemo(() => [
     { label: 'Manajemen', path: '/users' },
@@ -277,6 +297,8 @@ const UserPage: React.FC = () => {
             onView={handleViewUser}
             onAdd={handleAddUser}
             refreshTrigger={refreshTrigger}
+            externalStatusFilter={quickStatusFilter}
+            externalRoleFilter={quickRoleFilter}
           />
         </CardContent>
       </Card>

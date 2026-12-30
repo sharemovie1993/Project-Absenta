@@ -15,12 +15,16 @@ interface UserListProps {
   onView?: (user: User) => void;
   onAdd?: () => void;
   refreshTrigger?: number;
+  externalStatusFilter?: string;
+  externalRoleFilter?: string;
 }
 const UserList: React.FC<UserListProps> = ({
   onEdit,
   onView,
   onAdd,
-  refreshTrigger = 0
+  refreshTrigger = 0,
+  externalStatusFilter,
+  externalRoleFilter
 }) => {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [users, setUsers] = useState<User[]>([]);
@@ -99,6 +103,17 @@ const UserList: React.FC<UserListProps> = ({
   useEffect(() => {
     setCurrentPage(1);
   }, [debouncedFilters]);
+
+  // Sinkronisasi filter cepat dari klik kartu statistik di UsersPage
+  useEffect(() => {
+    if (externalStatusFilter === undefined && externalRoleFilter === undefined) return;
+    setFilters((prev) => ({
+      ...prev,
+      status: externalStatusFilter ?? prev.status,
+      role: externalRoleFilter ?? prev.role,
+    }));
+    setCurrentPage(1);
+  }, [externalStatusFilter, externalRoleFilter]);
   const allVisibleSelected = useMemo(() => {
     if (users.length === 0) return false;
     return users.every(u => selectedIds.has(u.id));
@@ -207,15 +222,27 @@ const UserList: React.FC<UserListProps> = ({
     return <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium border ${cls}`}>{label}</span>;
   };
   const getRoleBadge = (roleName: string) => {
+    const key = String(roleName || '').toUpperCase();
     const roleColors: Record<string, string> = {
-      'SUPERADMIN': 'bg-purple-100 text-purple-800',
-      'ADMIN': 'bg-blue-100 text-blue-800',
-      'GURU': 'bg-green-100 text-green-800',
-      'SISWA': 'bg-gray-100 text-gray-800'
+      SUPERADMIN: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800/50',
+      ADMIN: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/50',
+      GURU: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800/50',
+      SISWA: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/50',
+      ORANG_TUA: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50',
+      TATA_USAHA: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-800/50',
+      TU: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-800/50',
+      STAFF: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-800/50',
     };
-    return <Badge variant="outline" className={roleColors[roleName] || 'bg-gray-100 text-gray-800'}>
+    return (
+      <Badge
+        variant="outline"
+        className={`font-bold text-[10.5px] px-2 py-0.5 rounded-md border ${
+          roleColors[key] || 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+        }`}
+      >
         {roleName}
-      </Badge>;
+      </Badge>
+    );
   };
   if (loading && users.length === 0) {
     return <Card className="p-6">
@@ -225,91 +252,103 @@ const UserList: React.FC<UserListProps> = ({
       </Card>;
   }
   return <div className="flex flex-col">
-      {/* Toolbar Baris Atas - Aksi Utama */}
-      <div className="flex flex-wrap items-center px-4 py-2 border-b border-gray-100 dark:border-gray-800 bg-white dark:bg-slate-900 overflow-x-auto gap-2">
-          {canManage && onAdd && <div onClick={onAdd} className="flex items-center cursor-pointer text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors select-none py-1">
-              <Plus className="w-3.5 h-3.5 mr-1.5" />
-              <span className="text-xs font-bold uppercase tracking-tight">Tambah Pengguna</span>
-            </div>}
-          
-          {canManage && onAdd && <div className="text-gray-200 dark:text-gray-700 mx-2 select-none">|</div>}
+      {/* Toolbar Terpadu 1 Baris: Filter & Search (kiri) + Tombol Aksi Ber-Affordance (kanan) */}
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
+        <div className="flex-1 min-w-0">
+          <UserFilter filters={filters} onFiltersChange={handleFiltersChange} onReset={handleResetFilters} />
+        </div>
 
-          {canManage && selectedIds.size > 0 && <>
-              <div onClick={async () => {
-          const ok = await confirm({
-            title: 'Hapus Beberapa Pengguna',
-            description: `Anda akan menghapus ${selectedIds.size} pengguna secara permanen. Lanjutkan?`,
-            confirmText: 'Hapus',
-            cancelText: 'Batal',
-            style: 'danger'
-          });
-          if (!ok) return;
-          const role = user?.role?.name || user?.role;
-          try {
-            setBulkDeleting(true);
-            const ids = Array.from(selectedIds);
-            const results = await Promise.allSettled(ids.map(async id => {
-              const target = users.find(u => u.id === id);
-              const tenantId = isSystemSuperAdmin(role, user?.tenant_id) ? target?.tenant_id : user?.tenant_id;
-              const res = await deleteUser(id, tenantId);
-              if (!res.success) throw new Error(res.message || 'Gagal menghapus');
-              return id;
-            }));
-            const failed: {
-              id: string;
-              name: string;
-              message: string;
-            }[] = [];
-            const succeeded: string[] = [];
-            results.forEach((r, idx) => {
-              const id = ids[idx];
-              if (r.status === 'fulfilled') {
-                succeeded.push(id);
-              } else {
-                const u = users.find(x => x.id === id);
-                failed.push({
-                  id,
-                  name: u?.full_name || u?.email || id,
-                  message: (r as any).reason?.message || 'Gagal menghapus'
+        <div className="flex flex-wrap items-center gap-2 shrink-0 px-2 xl:px-0">
+          {canManage && selectedIds.size > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={bulkDeleting}
+              onClick={async () => {
+                const ok = await confirm({
+                  title: 'Hapus Beberapa Pengguna',
+                  description: `Anda akan menghapus ${selectedIds.size} pengguna secara permanen. Lanjutkan?`,
+                  confirmText: 'Hapus',
+                  cancelText: 'Batal',
+                  style: 'danger'
                 });
-              }
-            });
-            if (failed.length > 0) {
-              setBulkErrorDetails(failed);
-              setBulkErrorModalOpen(true);
-              toast(`Berhasil: ${succeeded.length}, Gagal: ${failed.length}`, {
-                icon: '⚠️'
-              });
-            } else {
-              toast.success(`Berhasil menghapus ${succeeded.length} pengguna`);
-            }
-            const next = new Set<string>(selectedIds);
-            succeeded.forEach(id => next.delete(id));
-            setSelectedIds(next);
-            await loadUsers();
-          } catch (err: any) {
-            toast.error(err?.message || 'Terjadi kesalahan saat bulk delete');
-          } finally {
-            setBulkDeleting(false);
-          }
-        }} className={`flex items-center cursor-pointer text-red-500 hover:text-red-600 transition-colors select-none py-1 ${bulkDeleting ? 'opacity-50 cursor-not-allowed' : ''}`}>
-                <Trash2 className="w-3.5 h-3.5 mr-1.5" />
-                <span className="text-xs font-bold uppercase tracking-tight text-red-500">Hapus ({selectedIds.size})</span>
-              </div>
-              <div className="text-gray-200 dark:text-gray-700 mx-2 select-none">|</div>
-            </>}
+                if (!ok) return;
+                const role = user?.role?.name || user?.role;
+                try {
+                  setBulkDeleting(true);
+                  const ids = Array.from(selectedIds);
+                  const results = await Promise.allSettled(ids.map(async id => {
+                    const target = users.find(u => u.id === id);
+                    const tenantId = isSystemSuperAdmin(role, user?.tenant_id) ? target?.tenant_id : user?.tenant_id;
+                    const res = await deleteUser(id, tenantId);
+                    if (!res.success) throw new Error(res.message || 'Gagal menghapus');
+                    return id;
+                  }));
+                  const failed: { id: string; name: string; message: string; }[] = [];
+                  const succeeded: string[] = [];
+                  results.forEach((r, idx) => {
+                    const id = ids[idx];
+                    if (r.status === 'fulfilled') {
+                      succeeded.push(id);
+                    } else {
+                      const u = users.find(x => x.id === id);
+                      failed.push({
+                        id,
+                        name: u?.full_name || u?.email || id,
+                        message: (r as any).reason?.message || 'Gagal menghapus'
+                      });
+                    }
+                  });
+                  if (failed.length > 0) {
+                    setBulkErrorDetails(failed);
+                    setBulkErrorModalOpen(true);
+                    toast(`Berhasil: ${succeeded.length}, Gagal: ${failed.length}`, { icon: '⚠️' });
+                  } else {
+                    toast.success(`Berhasil menghapus ${succeeded.length} pengguna`);
+                  }
+                  const next = new Set<string>(selectedIds);
+                  succeeded.forEach(id => next.delete(id));
+                  setSelectedIds(next);
+                  await loadUsers();
+                } catch (err: any) {
+                  toast.error(err?.message || 'Terjadi kesalahan saat bulk delete');
+                } finally {
+                  setBulkDeleting(false);
+                }
+              }}
+              className="h-9 px-3 rounded-xl border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/30 dark:border-rose-900/50 dark:text-rose-300 text-xs font-bold gap-1.5"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Hapus ({selectedIds.size})
+            </Button>
+          )}
 
-          <div className="flex-1" />
+          {canManage && onAdd && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={onAdd}
+              className="h-9 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs gap-1.5"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Tambah Pengguna
+            </Button>
+          )}
 
-          <Button variant="ghost" size="sm" className="h-7 text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-gray-100 dark:hover:bg-gray-800 px-2" onClick={() => loadUsers()} aria-label="Refresh Data" disabled={loading}>
-            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
-            <span className="text-xs font-bold uppercase tracking-tight">Refresh</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => loadUsers()}
+            aria-label="Refresh Data"
+            disabled={loading}
+            className="h-9 px-3 rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold gap-1.5"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Muat Ulang
           </Button>
-      </div>
-
-      {/* Toolbar Baris Kedua - Filter & Search */}
-      <div className="px-1 border-b border-gray-50 dark:border-gray-800">
-        <UserFilter filters={filters} onFiltersChange={handleFiltersChange} onReset={handleResetFilters} />
+        </div>
       </div>
 
       {/* Users Table */}
@@ -334,17 +373,18 @@ const UserList: React.FC<UserListProps> = ({
           setSelectedIds(next);
         }} />
       }] : []), {
-        key: 'email',
-        label: 'Email',
-        render: (value, row) => <div className="font-medium text-gray-900 dark:text-gray-100">
-                  {value}
-                </div>
-      }, {
         key: 'full_name',
-        label: 'Nama Lengkap',
-        render: (value, row) => <div className="text-gray-900 dark:text-gray-100">
-                  {value}
-                </div>
+        label: 'Nama & Email',
+        render: (value, row) => (
+          <div className="min-w-0">
+            <div className="font-bold text-slate-900 dark:text-slate-100 leading-tight">
+              {value || '-'}
+            </div>
+            <div className="text-[11px] font-mono text-slate-400 dark:text-slate-500 mt-0.5 truncate max-w-[260px]">
+              {row.email}
+            </div>
+          </div>
+        )
       }, {
         key: 'role',
         label: 'Role',
