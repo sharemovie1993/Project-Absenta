@@ -8,11 +8,13 @@ import { resolveProfilePhotoUrl } from '@/lib/utils';
 
 import { useAcademicFilter, AcademicFilterToolbar } from '@/components/common/academic-filter';
 import { Loader, SectionCard } from '@/components/ui';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import {
   bukuIndukApi,
   bukuIndukQueryKeys,
   type BukuIndukListItem,
   type KlapperListItem,
+  type BukuIndukBiodataCompleteness,
 } from '@/api/academic/buku-induk.api';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -39,16 +41,84 @@ const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 function StatusBadge({ status }: { status: string }) {
   const upper = (status || '').toUpperCase();
   const colorMap: Record<string, string> = {
-    AKTIF: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300',
-    LULUS: 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300',
-    MUTASI: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300',
-    KELUAR: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300',
+    AKTIF: 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800',
+    ACTIVE: 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800',
+    LULUS: 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800',
+    ALUMNI: 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800',
+    PINDAH: 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800',
+    MUTASI: 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800',
+    MUTASI_KELUAR: 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800',
+    KELUAR: 'bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800',
+    DO: 'bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800',
+    DROP_OUT: 'bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800',
+    MENGUNDURKAN_DIRI: 'bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800',
+    CALON: 'bg-indigo-100 text-indigo-800 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800',
   };
-  const cls = colorMap[upper] ?? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
+  const cls = colorMap[upper] ?? 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
   return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${cls}`}>
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${cls}`}>
       {status || '-'}
     </span>
+  );
+}
+
+function BiodataBadge({ info }: { info?: BukuIndukBiodataCompleteness }) {
+  if (!info) return <span className="text-slate-300 dark:text-slate-600 italic text-xs">—</span>;
+  const cls = info.isComplete
+    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+    : info.percent >= 60
+    ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+    : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800';
+  const title = info.isComplete
+    ? '10/10 butir wajib Buku Induk & Sampul Rapor lengkap (siap cetak)'
+    : `Belum lengkap (${info.filledCount}/${info.totalFields}). Kurang: ${info.missingFields.join(', ')}`;
+  return (
+    <span
+      title={title}
+      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${cls}`}
+    >
+      {info.isComplete ? `${info.filledCount}/${info.totalFields} Siap` : `${info.filledCount}/${info.totalFields}`}
+    </span>
+  );
+}
+
+function DateLifecycleCell({
+  tanggalMasuk,
+  tanggalKeluar,
+  alasanKeluar,
+  status,
+}: {
+  tanggalMasuk?: string;
+  tanggalKeluar?: string | null;
+  alasanKeluar?: string | null;
+  status?: string;
+}) {
+  const fmt = (val?: string | null) =>
+    val ? new Date(val).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : null;
+  const masukStr = fmt(tanggalMasuk);
+  const keluarStr = fmt(tanggalKeluar);
+  const isLulus = (status || '').toUpperCase() === 'LULUS' || (status || '').toUpperCase() === 'ALUMNI';
+  return (
+    <div className="space-y-0.5 text-xs">
+      <div className="text-slate-600 dark:text-slate-400 whitespace-nowrap">
+        {masukStr ? (
+          <span>{masukStr}</span>
+        ) : (
+          <span className="text-slate-300 dark:text-slate-600 italic">—</span>
+        )}
+      </div>
+      {(keluarStr || alasanKeluar) && (
+        <div
+          className={`text-[10.5px] font-semibold truncate max-w-[190px] ${
+            isLulus ? 'text-blue-600 dark:text-blue-400' : 'text-amber-700 dark:text-amber-400'
+          }`}
+          title={`${isLulus ? 'Lulus' : 'Keluar'}: ${keluarStr || '-'}${alasanKeluar ? ` • ${alasanKeluar}` : ''}`}
+        >
+          {isLulus ? 'Lulus' : 'Keluar'}: {keluarStr || '-'}
+          {alasanKeluar ? ` • ${alasanKeluar}` : ''}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -185,7 +255,8 @@ function BukuIndukTable({ data, isLoading, onDetail, onPrint }: BukuIndukTablePr
             <th className="py-3 px-4 text-left text-[10px] font-black text-slate-500 uppercase tracking-widest">NISN</th>
             <th className="py-3 px-4 text-left text-[10px] font-black text-slate-500 uppercase tracking-widest">Kelas</th>
             <th className="py-3 px-4 text-left text-[10px] font-black text-slate-500 uppercase tracking-widest">Status</th>
-            <th className="py-3 px-4 text-left text-[10px] font-black text-slate-500 uppercase tracking-widest whitespace-nowrap">Tgl. Masuk</th>
+            <th className="py-3 px-4 text-left text-[10px] font-black text-slate-500 uppercase tracking-widest whitespace-nowrap">Biodata</th>
+            <th className="py-3 px-4 text-left text-[10px] font-black text-slate-500 uppercase tracking-widest whitespace-nowrap">Tgl. Masuk / Keluar</th>
             <th className="py-3 px-4 text-right text-[10px] font-black text-slate-500 uppercase tracking-widest">Aksi</th>
           </tr>
         </thead>
@@ -226,10 +297,16 @@ function BukuIndukTable({ data, isLoading, onDetail, onPrint }: BukuIndukTablePr
               <td className="py-3 px-4">
                 <StatusBadge status={siswa.status} />
               </td>
-              <td className="py-3 px-4 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                {siswa.tanggal_masuk
-                  ? new Date(siswa.tanggal_masuk).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
-                  : <span className="text-slate-300 dark:text-slate-600 italic">—</span>}
+              <td className="py-3 px-4">
+                <BiodataBadge info={siswa.biodataCompleteness} />
+              </td>
+              <td className="py-3 px-4">
+                <DateLifecycleCell
+                  tanggalMasuk={siswa.tanggal_masuk}
+                  tanggalKeluar={siswa.tanggal_keluar}
+                  alasanKeluar={siswa.alasan_keluar}
+                  status={siswa.status}
+                />
               </td>
               <td className="py-3 px-4 text-right">
                 <div className="flex items-center justify-end gap-1">
@@ -312,7 +389,8 @@ function KlapperTable({ data, isLoading, selectedHuruf, onDetail, onPrint }: Kla
             <th className="py-3 px-4 text-left text-[10px] font-black text-slate-500 uppercase tracking-widest">NISN</th>
             <th className="py-3 px-4 text-left text-[10px] font-black text-slate-500 uppercase tracking-widest">Kelas</th>
             <th className="py-3 px-4 text-left text-[10px] font-black text-slate-500 uppercase tracking-widest">Status</th>
-            <th className="py-3 px-4 text-left text-[10px] font-black text-slate-500 uppercase tracking-widest whitespace-nowrap">Tgl. Masuk</th>
+            <th className="py-3 px-4 text-left text-[10px] font-black text-slate-500 uppercase tracking-widest whitespace-nowrap">Biodata</th>
+            <th className="py-3 px-4 text-left text-[10px] font-black text-slate-500 uppercase tracking-widest whitespace-nowrap">Tgl. Masuk / Keluar</th>
             <th className="py-3 px-4 text-right text-[10px] font-black text-slate-500 uppercase tracking-widest">Aksi</th>
           </tr>
         </thead>
@@ -321,7 +399,7 @@ function KlapperTable({ data, isLoading, selectedHuruf, onDetail, onPrint }: Kla
             <React.Fragment key={letter}>
               {/* Letter separator row */}
               <tr className="bg-slate-50 dark:bg-slate-800/60">
-                <td colSpan={8} className="py-2 px-4">
+                <td colSpan={9} className="py-2 px-4">
                   <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-indigo-600 text-white text-xs font-black shadow-sm">
                     {letter}
                   </span>
@@ -365,10 +443,16 @@ function KlapperTable({ data, isLoading, selectedHuruf, onDetail, onPrint }: Kla
                   <td className="py-3 px-4">
                     <StatusBadge status={siswa.status} />
                   </td>
-                  <td className="py-3 px-4 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                    {siswa.tanggal_masuk
-                      ? new Date(siswa.tanggal_masuk).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
-                      : <span className="text-slate-300 dark:text-slate-600 italic">—</span>}
+                  <td className="py-3 px-4">
+                    <BiodataBadge info={siswa.biodataCompleteness} />
+                  </td>
+                  <td className="py-3 px-4">
+                    <DateLifecycleCell
+                      tanggalMasuk={siswa.tanggal_masuk}
+                      tanggalKeluar={siswa.tanggal_keluar}
+                      alasanKeluar={siswa.alasan_keluar}
+                      status={siswa.status}
+                    />
                   </td>
                   <td className="py-3 px-4 text-right">
                     <div className="flex items-center justify-end gap-1">
@@ -906,54 +990,72 @@ export const BukuIndukView: React.FC<UniversalBukuIndukViewProps> = React.memo((
       {/* Filter Toolbar */}
       <AcademicFilterToolbar {...filter.toolbarProps} />
 
-      {/* Tabs & Scope Selector (Angkatan) */}
+      {/* Tabs, Total Counter, Angkatan & Cetak Massal */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit">
-          <button
-            onClick={() => handleTabSwitch('induk')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all ${
-              activeTab === 'induk'
-                ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-sm'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300'
-            }`}
-          >
-            <BookOpen size={15} />
-            Buku Induk
-          </button>
-          <button
-            onClick={() => handleTabSwitch('klapper')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all ${
-              activeTab === 'klapper'
-                ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-sm'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300'
-            }`}
-          >
-            <BookMarked size={15} />
-            Buku Klapper
-          </button>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit">
+            <button
+              onClick={() => handleTabSwitch('induk')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all cursor-pointer ${
+                activeTab === 'induk'
+                  ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-sm'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300'
+              }`}
+            >
+              <BookOpen size={15} />
+              Buku Induk
+            </button>
+            <button
+              onClick={() => handleTabSwitch('klapper')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all cursor-pointer ${
+                activeTab === 'klapper'
+                  ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-sm'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300'
+              }`}
+            >
+              <BookMarked size={15} />
+              Buku Klapper
+            </button>
+          </div>
+
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60">
+            Total:{' '}
+            {(activeTab === 'induk' ? indukPagination?.total : klapperPagination?.total)?.toLocaleString('id-ID') ?? 0}{' '}
+            Siswa
+            {effectiveStatus ? ` (${effectiveStatus})` : ''}
+          </span>
         </div>
 
-        {/* Angkatan Filter */}
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <span className="text-xs font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">
-            Angkatan:
-          </span>
-          <select
-            value={selectedAngkatan}
-            onChange={(e) => {
-              setSelectedAngkatan(e.target.value);
-              setPage(1);
-              setKlapperPage(1);
-            }}
-            className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-sm transition-colors"
+        {/* Angkatan Filter (SearchableSelect) & Cetak Massal */}
+        <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+          <div className="w-44">
+            <SearchableSelect
+              value={selectedAngkatan}
+              onValueChange={(val) => {
+                setSelectedAngkatan(val);
+                setPage(1);
+                setKlapperPage(1);
+              }}
+              options={[
+                { value: '', label: 'Semua Angkatan' },
+                ...angkatanOptions.map((yr) => ({ value: String(yr), label: `Angkatan ${yr}` })),
+              ]}
+              placeholder="Semua Angkatan"
+              searchPlaceholder="Cari angkatan..."
+              triggerClassName="h-9 text-xs rounded-xl bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowKlapperPrint(true)}
+            disabled={(activeTab === 'induk' ? indukPagination?.total : klapperPagination?.total) === 0}
+            className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white shadow-xs transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
+            title="Cetak massal seluruh daftar siswa hasil filter aktif (format Buku Klapper / Register Induk)"
           >
-            <option value="">Semua Angkatan</option>
-            {angkatanOptions.map((yr) => (
-              <option key={yr} value={String(yr)}>
-                Angkatan {yr}
-              </option>
-            ))}
-          </select>
+            <Printer size={14} />
+            Cetak Massal ({(activeTab === 'induk' ? indukPagination?.total : klapperPagination?.total) ?? 0})
+          </button>
         </div>
       </div>
 

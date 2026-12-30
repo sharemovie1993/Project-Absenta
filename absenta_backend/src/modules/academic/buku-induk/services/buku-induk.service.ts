@@ -1,5 +1,9 @@
 import crypto from 'crypto';
 import { prisma } from '@/utils/prisma';
+import {
+  SISWA_BIODATA_SELECT,
+  evaluateSiswaBiodataCompleteness,
+} from '@/modules/academic/siswa/services/siswa-biodata-completeness.helper';
 import { cacheService } from '@/utils/cache.service';
 import { CACHE_KEYS, CACHE_TTL } from '@/constants/cache-keys';
 
@@ -269,6 +273,7 @@ export class BukuIndukService {
             take: limit,
             orderBy: { nama_siswa: 'asc' },
             select: {
+              ...SISWA_BIODATA_SELECT,
               id: true,
               nis: true,
               nama_siswa: true,
@@ -276,6 +281,8 @@ export class BukuIndukService {
               status: true,
               jenis_kelamin: true,
               tanggal_masuk: true,
+              tanggal_keluar: true,
+              alasan_keluar: true,
               foto: true,
               Kelas: {
                 select: {
@@ -311,9 +318,22 @@ export class BukuIndukService {
         ]);
 
         const data = rawData.map((s) => ({
-          ...s,
+          id: s.id,
+          nis: s.nis,
+          nama_siswa: s.nama_siswa,
+          nisn: s.nisn,
+          status: s.status,
+          jenis_kelamin: s.jenis_kelamin,
           gender: s.jenis_kelamin,
+          tanggal_masuk: s.tanggal_masuk,
+          tanggal_keluar: s.tanggal_keluar,
+          alasan_keluar: s.alasan_keluar,
+          foto: s.foto,
           foto_url: s.foto || null,
+          Kelas: s.Kelas,
+          TahunPelajaran: s.TahunPelajaran,
+          Semester: s.Semester,
+          biodataCompleteness: evaluateSiswaBiodataCompleteness(s),
         }));
 
         return {
@@ -906,6 +926,7 @@ export class BukuIndukService {
         const where = this.buildListWhere(tenantId, params, org);
 
         const baseSelect = {
+          ...SISWA_BIODATA_SELECT,
           id: true,
           nis: true,
           nama_siswa: true,
@@ -913,6 +934,8 @@ export class BukuIndukService {
           status: true,
           jenis_kelamin: true,
           tanggal_masuk: true,
+          tanggal_keluar: true,
+          alasan_keluar: true,
           foto: true,
           Kelas: {
             select: {
@@ -946,9 +969,20 @@ export class BukuIndukService {
         const dataWithKlapperNo = rawData.map((siswa, index) => {
           const no = skip + index + 1;
           return {
-            ...siswa,
+            id: siswa.id,
+            nis: siswa.nis,
+            nama_siswa: siswa.nama_siswa,
+            nisn: siswa.nisn,
+            status: siswa.status,
+            jenis_kelamin: siswa.jenis_kelamin,
             gender: siswa.jenis_kelamin,
+            tanggal_masuk: siswa.tanggal_masuk,
+            tanggal_keluar: siswa.tanggal_keluar,
+            alasan_keluar: siswa.alasan_keluar,
+            foto: siswa.foto,
             foto_url: siswa.foto || null,
+            Kelas: siswa.Kelas,
+            biodataCompleteness: evaluateSiswaBiodataCompleteness(siswa),
             klapper_no: no,
             klapperNo: no,
           };

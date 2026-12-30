@@ -8,6 +8,14 @@ export const bukuIndukQueryKeys = {
   klapper: (filters: Record<string, any>) => [...bukuIndukQueryKeys.all, 'klapper', filters] as const,
 };
 
+export interface BukuIndukBiodataCompleteness {
+  filledCount: number;
+  totalFields: number;
+  percent: number;
+  isComplete: boolean;
+  missingFields: string[];
+}
+
 // Types
 export interface BukuIndukListItem {
   id: string;
@@ -17,6 +25,9 @@ export interface BukuIndukListItem {
   status: string;
   gender?: string;
   tanggal_masuk?: string;
+  tanggal_keluar?: string | null;
+  alasan_keluar?: string | null;
+  biodataCompleteness?: BukuIndukBiodataCompleteness;
   foto?: string;
   foto_url?: string;
   Kelas?: {
@@ -48,6 +59,9 @@ export interface KlapperListItem {
   status: string;
   gender?: string;
   tanggal_masuk?: string;
+  tanggal_keluar?: string | null;
+  alasan_keluar?: string | null;
+  biodataCompleteness?: BukuIndukBiodataCompleteness;
   foto?: string;
   foto_url?: string;
   Kelas?: { id: string; nama_kelas: string; tingkat: number };
