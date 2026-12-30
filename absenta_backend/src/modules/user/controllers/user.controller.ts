@@ -42,6 +42,56 @@ export const userController = {
     }
   },
 
+  async getReconciliationAudit(request: any, reply: any) {
+    try {
+      const user = request.user!;
+      const tenantId = request.tenantId || user.tenantId;
+      if (!tenantId) {
+        reply.status(400);
+        return { success: false, message: 'Tenant ID diperlukan untuk audit rekonsiliasi.' };
+      }
+
+      const data = await userService.getReconciliationAudit(String(tenantId));
+      reply.status(200);
+      return {
+        success: true,
+        message: 'Audit rekonsiliasi akun berhasil dimuat.',
+        data,
+      };
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Gagal memuat audit rekonsiliasi akun';
+      reply.status(500);
+      return { success: false, message: errorMessage };
+    }
+  },
+
+  async provisionMissingSiswaAccounts(request: any, reply: any) {
+    try {
+      const user = request.user!;
+      const tenantId = request.tenantId || user.tenantId;
+      if (!tenantId) {
+        reply.status(400);
+        return { success: false, message: 'Tenant ID diperlukan.' };
+      }
+
+      const siswaIds = Array.isArray(request.body?.siswa_ids)
+        ? request.body.siswa_ids.map((id: unknown) => String(id))
+        : undefined;
+
+      const result = await userService.provisionMissingSiswaAccounts(String(tenantId), siswaIds);
+      reply.status(200);
+      return {
+        success: true,
+        message: `Berhasil membuat ${result.created_count} akun login siswa.${result.failed_count > 0 ? ` (${result.failed_count} gagal)` : ''}`,
+        data: result,
+      };
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Gagal membuat akun login siswa otomatis';
+      reply.status(500);
+      return { success: false, message: errorMessage };
+    }
+  },
+
   async completeOnboarding(request: any, reply: any) {
     try {
       const user = request.user!;

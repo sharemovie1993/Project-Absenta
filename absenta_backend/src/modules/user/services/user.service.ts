@@ -281,6 +281,229 @@ export class UserService {
     });
   }
 
+  /**
+   * Audit Rekonsiliasi Akun User vs Master Data (Siswa lintas angkatan, Guru, Member Koperasi, Akun Yatim)
+   */
+  async getReconciliationAudit(tenantId: string) {
+    const nonActiveStatuses = ['LULUS', 'PINDAH', 'KELUAR', 'TIDAK_AKTIF', 'DO', 'MENINGGAL'];
+
+    const [
+      totalUsers,
+      totalGuruMaster,
+      totalMemberExternal,
+      orphanUsersCount,
+      alumniActiveLoginCount,
+      allSiswaSummary,
+      missingSiswaAktifRows,
+      missingSiswaNonAktifRows,
+    ] = await Promise.all([
+      prisma.user.count({ where: { tenant_id: tenantId } }),
+      prisma.guru.count({ where: { tenant_id: tenantId } }),
+      prisma.user.count({
+        where: {
+          tenant_id: tenantId,
+          Siswa: { is: null },
+          Guru: { is: null },
+          Member: { isNot: null },
+        },
+      }),
+      prisma.user.count({
+        where: {
+          tenant_id: tenantId,
+          Siswa: { is: null },
+          Guru: { is: null },
+          Member: { is: null },
+          organizationalAssignments: { none: {} },
+          Role: { is: { name: { in: PROFILE_REQUIRED_ROLES } } },
+        },
+      }),
+      prisma.user.count({
+        where: {
+          tenant_id: tenantId,
+          status: 'ACTIVE',
+          Siswa: { is: { status: { in: nonActiveStatuses } } },
+        },
+      }),
+      prisma.siswa.findMany({
+        where: { tenant_id: tenantId },
+        select: { status: true, user_id: true },
+      }),
+      prisma.siswa.findMany({
+        where: { tenant_id: tenantId, status: 'AKTIF', user_id: null },
+        select: {
+          id: true,
+          nis: true,
+          nisn: true,
+          nama_siswa: true,
+          status: true,
+          Kelas: { select: { nama_kelas: true } },
+        },
+        orderBy: { nama_siswa: 'asc' },
+        take: 250,
+      }),
+      prisma.siswa.findMany({
+        where: { tenant_id: tenantId, status: { not: 'AKTIF' }, user_id: null },
+        select: {
+          id: true,
+          nis: true,
+          nisn: true,
+          nama_siswa: true,
+          status: true,
+          Kelas: { select: { nama_kelas: true } },
+        },
+        orderBy: { nama_siswa: 'asc' },
+        take: 250,
+      }),
+    ]);
+
+    const statusMap = new Map<string, { status: string; with_user: number; without_user: number; total: number }>();
+    for (const s of allSiswaSummary) {
+      const st = s.status || 'TIDAK_DIKETAHUI';
+      const entry = statusMap.get(st) || { status: st, with_user: 0, without_user: 0, total: 0 };
+      if (s.user_id) entry.with_user++;
+      else entry.without_user++;
+      entry.total++;
+      statusMap.set(st, entry);
+    }
+
+    const siswaByStatus = Array.from(statusMap.values()).sort((a, b) => b.total - a.total);
+
+    return {
+      summary: {
+        total_users: totalUsers,
+        total_siswa_master: allSiswaSummary.length,
+        total_guru_master: totalGuruMaster,
+        total_member_eksternal: totalMemberExternal,
+        orphan_users_count: orphanUsersCount,
+        siswa_aktif_tanpa_user_count: missingSiswaAktifRows.length,
+        siswa_nonaktif_tanpa_user_count: missingSiswaNonAktifRows.length,
+        alumni_masih_aktif_login_count: alumniActiveLoginCount,
+      },
+      siswa_by_status: siswaByStatus,
+      missing_user_siswa_aktif: missingSiswaAktifRows.map((s) => ({
+        id: s.id,
+        nis: s.nis,
+        nisn: s.nisn || null,
+        nama_siswa: s.nama_siswa,
+        status: s.status,
+        kelas: s.Kelas?.nama_kelas || null,
+      })),
+      missing_user_siswa_nonaktif: missingSiswaNonAktifRows.map((s) => ({
+        id: s.id,
+        nis: s.nis,
+        nisn: s.nisn || null,
+        nama_siswa: s.nama_siswa,
+        status: s.status,
+        kelas: s.Kelas?.nama_kelas || null,
+      })),
+    };
+  }
+
+  /**
+   * Membuat akun login User otomatis (email NISN/NIS@absenta.id, password default NISN/NIS)
+   * untuk Siswa berstatus AKTIF yang belum memiliki user_id.
+   */
+  async provisionMissingSiswaAccounts(tenantId: string, siswaIds?: string[]) {
+    const siswaRole = await prisma.role.findFirst({
+      where: { name: 'SISWA' },
+      select: { id: true },
+    });
+    if (!siswaRole) {
+      throw new Error('Role SISWA tidak ditemukan di sistem.');
+    }
+
+    const targets = await prisma.siswa.findMany({
+      where: {
+        tenant_id: tenantId,
+        status: 'AKTIF',
+        user_id: null,
+        ...(siswaIds && siswaIds.length > 0 ? { id: { in: siswaIds } } : {}),
+      },
+      select: {
+        id: true,
+        nis: true,
+        nisn: true,
+        nama_siswa: true,
+      },
+      orderBy: { nama_siswa: 'asc' },
+      take: 250,
+    });
+
+    const items: Array<{
+      siswa_id: string;
+      nama_siswa: string;
+      email: string;
+      status: 'CREATED' | 'FAILED';
+      error?: string;
+    }> = [];
+
+    let createdCount = 0;
+    let failedCount = 0;
+
+    for (const siswa of targets) {
+      try {
+        const cleanNisn = (siswa.nisn || '').replace(/\s+/g, '').trim();
+        const cleanNis = (siswa.nis || '').replace(/\s+/g, '').trim();
+        const baseLocal = cleanNisn || cleanNis || `siswa.${siswa.id.slice(0, 8)}`;
+        let candidateEmail = `${baseLocal}@absenta.id`.toLowerCase();
+
+        const existing = await prisma.user.findFirst({
+          where: { email: candidateEmail, tenant_id: tenantId },
+          select: { id: true },
+        });
+        if (existing) {
+          candidateEmail = `siswa.${cleanNis || siswa.id.slice(0, 8)}.${siswa.id.slice(0, 4)}@absenta.id`.toLowerCase();
+        }
+
+        const rawPassword = cleanNisn || cleanNis || '123456';
+        const hashedPassword = await bcrypt.hash(rawPassword, 10);
+
+        await prisma.$transaction(async (tx) => {
+          const createdUser = await tx.user.create({
+            data: {
+              tenant_id: tenantId,
+              email: candidateEmail,
+              password: hashedPassword,
+              full_name: siswa.nama_siswa,
+              role_id: siswaRole.id,
+              status: 'ACTIVE',
+            },
+            select: { id: true },
+          });
+
+          await tx.siswa.update({
+            where: { id: siswa.id },
+            data: { user_id: createdUser.id },
+          });
+        });
+
+        createdCount++;
+        items.push({
+          siswa_id: siswa.id,
+          nama_siswa: siswa.nama_siswa,
+          email: candidateEmail,
+          status: 'CREATED',
+        });
+      } catch (err: any) {
+        failedCount++;
+        items.push({
+          siswa_id: siswa.id,
+          nama_siswa: siswa.nama_siswa,
+          email: '-',
+          status: 'FAILED',
+          error: err?.message || 'Gagal membuat akun',
+        });
+      }
+    }
+
+    return {
+      created_count: createdCount,
+      failed_count: failedCount,
+      total_processed: targets.length,
+      items,
+    };
+  }
+
   async createUser(input: CreateUserInput): Promise<UserResponse> {
     const { email, password, full_name, role, tenant_id } = input;
 

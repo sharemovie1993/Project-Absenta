@@ -130,6 +130,67 @@ export const getUsers = async (
   return requestWithFallback<PaginatedUserResponse>('get', `/users`, { params, headers });
 };
 
+export interface MissingUserSiswaItem {
+  id: string;
+  nis: string;
+  nisn: string | null;
+  nama_siswa: string;
+  status: string;
+  kelas: string | null;
+}
+
+export interface UserReconciliationAuditData {
+  summary: {
+    total_users: number;
+    total_siswa_master: number;
+    total_guru_master: number;
+    total_member_eksternal: number;
+    orphan_users_count: number;
+    siswa_aktif_tanpa_user_count: number;
+    siswa_nonaktif_tanpa_user_count: number;
+    alumni_masih_aktif_login_count: number;
+  };
+  siswa_by_status: Array<{
+    status: string;
+    with_user: number;
+    without_user: number;
+    total: number;
+  }>;
+  missing_user_siswa_aktif: MissingUserSiswaItem[];
+  missing_user_siswa_nonaktif: MissingUserSiswaItem[];
+}
+
+export const getUserReconciliationAudit = async (): Promise<{
+  success: boolean;
+  message: string;
+  data: UserReconciliationAuditData;
+}> => {
+  return requestWithFallback('get', '/users/audit-reconciliation');
+};
+
+export const provisionMissingSiswaAccounts = async (
+  siswaIds?: string[]
+): Promise<{
+  success: boolean;
+  message: string;
+  data: {
+    created_count: number;
+    failed_count: number;
+    total_processed: number;
+    items: Array<{
+      siswa_id: string;
+      nama_siswa: string;
+      email: string;
+      status: 'CREATED' | 'FAILED';
+      error?: string;
+    }>;
+  };
+}> => {
+  return requestWithFallback('post', '/users/audit-reconciliation/provision-siswa', {
+    data: siswaIds && siswaIds.length > 0 ? { siswa_ids: siswaIds } : {},
+  });
+};
+
 export const getUserById = async (
   id: string,
   tenantId?: string,

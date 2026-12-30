@@ -14,7 +14,12 @@ import { formatDate } from '../../utils/layoutUtils';
 
 const Modal = lazy(() => import('../../components/ui/Modal').then(m => ({ default: m.Modal })));
 const UserForm = lazy(() => import('../../components/management/UserForm'));
-import { getUsers, deleteUser, type User } from '../../api/user.api';
+const UserReconciliationAuditModal = lazy(() =>
+  import('../../components/management/UserReconciliationAuditModal').then((m) => ({
+    default: m.UserReconciliationAuditModal,
+  }))
+);
+import { getUsers, deleteUser, getUserReconciliationAudit, type User } from '../../api/user.api';
 import { useAuthStore } from '../../store/authStore';
 import { useAuth } from '../../hooks/useAuth';
 import useConfirm from '../../hooks/useConfirm';
@@ -39,6 +44,7 @@ const UserPage: React.FC = () => {
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [modalMode, setModalMode] = useState<'create' | 'edit' | 'view'>('create');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [quickStatusFilter, setQuickStatusFilter] = useState<string>('');
   const [quickRoleFilter, setQuickRoleFilter] = useState<string>('');
@@ -82,6 +88,17 @@ const UserPage: React.FC = () => {
     queryFn: () => getTenantById(tenantId as string),
     enabled: !isSuperAdmin && !!tenantId,
   });
+
+  const { data: reconciliationPreview } = useQuery({
+    queryKey: ['user-reconciliation-preview', statsTenantId, refreshTrigger],
+    queryFn: getUserReconciliationAudit,
+    enabled: !!user && !isSuperAdmin,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  });
+
+  const missingAktifSiswaCount = reconciliationPreview?.data?.summary?.siswa_aktif_tanpa_user_count ?? 0;
+  const totalMasterSiswaCount = reconciliationPreview?.data?.summary?.total_siswa_master ?? 0;
 
   useEffect(() => {
     if (isSuperAdmin) {
@@ -127,6 +144,17 @@ const UserPage: React.FC = () => {
     queryFn: () => axiosInstance.get('/users/roles'),
   });
 
+  const { data: reconciliationPreview } = useQuery({
+    queryKey: ['user-reconciliation-preview', statsTenantId, refreshTrigger],
+    queryFn: getUserReconciliationAudit,
+    enabled: !!user && !isSuperAdmin,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  });
+
+  const missingAktifSiswaCount = reconciliationPreview?.data?.summary?.siswa_aktif_tanpa_user_count ?? 0;
+  const totalMasterSiswaCount = reconciliationPreview?.data?.summary?.total_siswa_master ?? 0;
+
   useEffect(() => {
     if (rolesResponse?.data) {
       setRoleList(toRoleArray(rolesResponse.data));
@@ -158,6 +186,17 @@ const UserPage: React.FC = () => {
     },
     enabled: !!user,
   });
+
+  const { data: reconciliationPreview } = useQuery({
+    queryKey: ['user-reconciliation-preview', statsTenantId, refreshTrigger],
+    queryFn: getUserReconciliationAudit,
+    enabled: !!user && !isSuperAdmin,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  });
+
+  const missingAktifSiswaCount = reconciliationPreview?.data?.summary?.siswa_aktif_tanpa_user_count ?? 0;
+  const totalMasterSiswaCount = reconciliationPreview?.data?.summary?.total_siswa_master ?? 0;
 
   useEffect(() => {
     if (statsQueryData) {
@@ -385,6 +424,32 @@ const UserPage: React.FC = () => {
       canView={canManage}
       isLoading={isLoading}
     >
+      {!isSuperAdmin && (
+        <div className="mb-3 px-4 py-2.5 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/25 border border-indigo-200/70 dark:border-indigo-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 flex-wrap">
+            <Shield className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <span>
+              <strong>Rekonsiliasi Akun vs Master Data:</strong>{' '}
+              {totalMasterSiswaCount > 0 ? `${totalMasterSiswaCount.toLocaleString('id-ID')} master siswa lintas angkatan` : 'Audit keselarasan akun login'}
+            </span>
+            {missingAktifSiswaCount > 0 && (
+              <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50">
+                {missingAktifSiswaCount} Siswa Aktif Tanpa Akun
+              </span>
+            )}
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setIsAuditModalOpen(true)}
+            className="h-8 px-3 rounded-xl text-xs font-bold border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-700 dark:bg-slate-900 dark:border-indigo-800 dark:text-indigo-300 shrink-0"
+          >
+            Buka Audit Rekonsiliasi
+          </Button>
+        </div>
+      )}
+
       {stats.orphanCount > 0 && (
         <div className="mb-3 px-4 py-2.5 rounded-2xl bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 text-xs text-rose-800 dark:text-rose-200">
@@ -457,6 +522,21 @@ const UserPage: React.FC = () => {
           />
         </Modal>
       </Suspense>
+      {/* Audit Rekonsiliasi Akun vs Master Data Modal */}
+      {isAuditModalOpen && (
+        <Suspense fallback={null}>
+          <UserReconciliationAuditModal
+            isOpen={isAuditModalOpen}
+            onClose={() => setIsAuditModalOpen(false)}
+            onFilterAlumniNonAktif={() => {
+              setQuickLinkageFilter('SISWA_NON_AKTIF');
+              setQuickStatusFilter('ACTIVE');
+              setQuickRoleFilter('');
+            }}
+            onProvisionSuccess={() => setRefreshTrigger((prev) => prev + 1)}
+          />
+        </Suspense>
+      )}
     </AcademicPageLayout>
   );
 };

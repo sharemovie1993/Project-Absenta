@@ -15,6 +15,18 @@ export async function userRoutes(fastify: any) {
     handler: userController.getAllUsers.bind(userController),
   });
 
+  // GET /users/audit-reconciliation - Audit rekonsiliasi User vs Master Siswa/Guru/Koperasi
+  fastify.get('/audit-reconciliation', {
+    preHandler: [requireCapability('core.users.view.list'), determineDataScope()],
+    handler: userController.getReconciliationAudit.bind(userController),
+  });
+
+  // POST /users/audit-reconciliation/provision-siswa - Buat akun login otomatis untuk Siswa AKTIF tanpa User
+  fastify.post('/audit-reconciliation/provision-siswa', {
+    preHandler: [requireCapability('core.users.create'), determineDataScope()],
+    handler: userController.provisionMissingSiswaAccounts.bind(userController),
+  });
+
   // POST /users - Create a new user
   fastify.post('/', {
     preHandler: [requireCapability('core.users.create'), determineDataScope()],
