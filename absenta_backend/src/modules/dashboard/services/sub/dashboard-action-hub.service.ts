@@ -170,6 +170,7 @@ export class DashboardActionHubService {
       this.detectStaffBiodataTasks(tenantId, userId),
       this.detectWalasStrukturAndPiketTasks(tenantId, userId),
       this.detectPembinaEskulLogoTasks(tenantId, userId),
+      this.detectKurikulumKalenderAkademikTasks(tenantId, userId),
     ]);
 
     // 3. Konsolidasi seluruh item yang sukses diambil
@@ -2981,6 +2982,218 @@ export class DashboardActionHubService {
       }));
     } catch (err) {
       console.error('[ActionHub] Error detectPembinaEskulLogoTasks:', err);
+      return [];
+    }
+  }
+
+  // --- DETECTOR KURIKULUM: Kesiapan Kalender Akademik Semester Aktif & Transisi Semester ---
+  private async detectKurikulumKalenderAkademikTasks(
+    tenantId: string,
+    userId: string
+  ): Promise<UnifiedActionItem[]> {
+    try {
+      const now = new Date();
+      const [userRecord, kurikulumAssign] = await Promise.all([
+        prisma.user.findFirst({
+          where: { id: userId, tenant_id: tenantId },
+          select: { Role: { select: { name: true } } },
+        }),
+        prisma.organizationalAssignment.findFirst({
+          where: {
+            user_id: userId,
+            tenant_id: tenantId,
+            is_active: true,
+            AND: [
+              { OR: [{ start_date: null }, { start_date: { lte: now } }] },
+              { OR: [{ end_date: null }, { end_date: { gte: now } }] },
+            ],
+            Position: {
+              OR: [
+                { code: STRUKTUR_CODES.KURIKULUM },
+                { code: STRUKTUR_CODES.TU_KURIKULUM },
+                { code: { contains: 'KURIKULUM', mode: 'insensitive' } },
+                { name: { contains: 'Kurikulum', mode: 'insensitive' } },
+              ],
+            },
+          },
+          select: { id: true },
+        }),
+      ]);
+
+      const roleName = String(userRecord?.Role?.name || '').toUpperCase();
+      const isKurikulumOwner =
+        Boolean(kurikulumAssign) ||
+        roleName === 'KURIKULUM' ||
+        roleName === 'WAKIL_KURIKULUM';
+
+      if (!isKurikulumOwner) return [];
+
+      const activeTp = await prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: {
+          id: true,
+          tahun: true,
+          Semester: {
+            where: { is_active: true },
+            select: { id: true, nama: true },
+            take: 1,
+          },
+        },
+      });
+      if (!activeTp) return [];
+
+      const activeSem = activeTp.Semester?.[0];
+      const semNameRaw = String(activeSem?.nama || '').toUpperCase();
+      const isGenap = semNameRaw.includes('GENAP') || semNameRaw.includes('2');
+      const semLabel = isGenap ? 'Genap' : 'Ganjil';
+      const semKey = isGenap ? 'genap' : 'ganjil';
+
+      const parts = String(activeTp.tahun || '').split(/[\/\-]/);
+      const year1 = parseInt(parts[0], 10);
+      const year2 = parts[1] ? parseInt(parts[1], 10) : year1 + 1;
+      if (Number.isNaN(year1) || Number.isNaN(year2)) return [];
+
+      const semStart = isGenap
+        ? new Date(Date.UTC(year2, 0, 1, 0, 0, 0))
+        : new Date(Date.UTC(year1, 6, 1, 0, 0, 0));
+      const semEnd = isGenap
+        ? new Date(Date.UTC(year2, 5, 30, 23, 59, 59))
+        : new Date(Date.UTC(year1, 11, 31, 23, 59, 59));
+
+      const events = await prisma.kalenderAkademik.findMany({
+        where: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id: activeTp.id,
+        },
+        select: {
+          id: true,
+          jenis: true,
+          tanggal_mulai: true,
+          tanggal_selesai: true,
+        },
+      });
+
+      const semEvents = events.filter(
+        (ev) => ev.tanggal_mulai <= semEnd && ev.tanggal_selesai >= semStart
+      );
+
+      const isLiburEvent = (jenis: string) =>
+        String(jenis || '').toUpperCase().startsWith('LIBUR');
+      const isEvalOrKegiatanEvent = (jenis: string) => {
+        const u = String(jenis || '').toUpperCase();
+        return (
+          ['PTS', 'PAS', 'PAT', 'US', 'UKK', 'KEGIATAN'].includes(u) ||
+          u.includes('UJIAN') ||
+          u.includes('ASESMEN') ||
+          u.includes('RAPOR') ||
+          u.includes('STS') ||
+          u.includes('SAS') ||
+          u.includes('EVALUASI')
+        );
+      };
+
+      const hasLibur = semEvents.some((ev) => isLiburEvent(ev.jenis));
+      const hasEvalOrKegiatan = semEvents.some((ev) => isEvalOrKegiatanEvent(ev.jenis));
+      const completedAnchors = (hasLibur ? 1 : 0) + (hasEvalOrKegiatan ? 1 : 0);
+
+      if (semEvents.length === 0) {
+        return [
+          {
+            id: `kurikulum_kalender_akademik_${activeTp.id}_${semKey}`,
+            division: 'KURIKULUM',
+            urgency: 'CRITICAL',
+            title: `Kalender Akademik Semester ${semLabel} Belum Diisi`,
+            subtitle: `Belum ada agenda Kalender Akademik untuk TP ${activeTp.tahun} Semester ${semLabel}. Isi minimal jadwal Libur & Evaluasi/Kegiatan agar presensi otomatis dan kalender Web Sekolah akurat.`,
+            badgeText: 'Belum Diisi',
+            progress: {
+              current: 0,
+              total: 2,
+              percent: 0,
+              label: '0/2 komponen pokok (Libur ✗, Ujian/Kegiatan ✗)',
+              variant: 'rose',
+            },
+            action: {
+              label: 'Isi Kalender Akademik ➔',
+              type: 'NAVIGATE',
+              target: '/dashboard?tab=kurikulum&subtab=kalender',
+            },
+            sourceModule: {
+              table: 'KalenderAkademik',
+              entityId: activeTp.id,
+            },
+          },
+        ];
+      }
+
+      if (completedAnchors < 2) {
+        const missingLabel = !hasLibur
+          ? 'Jadwal Libur (Nasional/Semester)'
+          : 'Jadwal Ujian / Evaluasi / Kegiatan';
+        return [
+          {
+            id: `kurikulum_kalender_akademik_${activeTp.id}_${semKey}`,
+            division: 'KURIKULUM',
+            urgency: 'TODAY',
+            title: `Lengkapi Kalender Akademik Semester ${semLabel}`,
+            subtitle: `Kalender TP ${activeTp.tahun} Semester ${semLabel} baru terisi ${semEvents.length} agenda dan belum memiliki ${missingLabel}.`,
+            badgeText: '1/2 Komponen',
+            progress: {
+              current: completedAnchors,
+              total: 2,
+              percent: 50,
+              label: `1/2 komponen pokok (Libur ${hasLibur ? '✓' : '✗'}, Ujian/Kegiatan ${hasEvalOrKegiatan ? '✓' : '✗'})`,
+              variant: 'amber',
+            },
+            action: {
+              label: 'Lengkapi Kalender ➔',
+              type: 'NAVIGATE',
+              target: '/dashboard?tab=kurikulum&subtab=kalender',
+            },
+            sourceModule: {
+              table: 'KalenderAkademik',
+              entityId: activeTp.id,
+            },
+          },
+        ];
+      }
+
+      // Pengingat transisi semester (muncul 30 hari terakhir Semester Ganjil bila Semester Genap masih kosong)
+      if (!isGenap) {
+        const msLeft = semEnd.getTime() - now.getTime();
+        const daysLeft = Math.ceil(msLeft / (1000 * 60 * 60 * 24));
+        if (daysLeft >= 0 && daysLeft <= 30) {
+          const genapStart = new Date(Date.UTC(year2, 0, 1, 0, 0, 0));
+          const genapEnd = new Date(Date.UTC(year2, 5, 30, 23, 59, 59));
+          const genapEvents = events.filter(
+            (ev) => ev.tanggal_mulai <= genapEnd && ev.tanggal_selesai >= genapStart
+          );
+          if (genapEvents.length === 0) {
+            return [
+              {
+                id: `kurikulum_kalender_transisi_genap_${activeTp.id}`,
+                division: 'KURIKULUM',
+                urgency: 'UPCOMING',
+                title: `Siapkan Kalender Akademik Semester Genap`,
+                subtitle: `Semester Ganjil TP ${activeTp.tahun} segera berakhir (${daysLeft} hari lagi), namun agenda untuk Semester Genap belum terisi.`,
+                badgeText: 'Persiapan Genap',
+                action: {
+                  label: 'Atur Kalender Genap ➔',
+                  type: 'NAVIGATE',
+                  target: '/dashboard?tab=kurikulum&subtab=kalender',
+                },
+                sourceModule: {
+                  table: 'KalenderAkademik',
+                  entityId: activeTp.id,
+                },
+              },
+            ];
+          }
+        }
+      }
+
+      return [];
+    } catch (err) {
+      console.error('[ActionHub] Error detectKurikulumKalenderAkademikTasks:', err);
       return [];
     }
   }

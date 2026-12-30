@@ -1,6 +1,7 @@
 import { prisma } from '../../../utils/prisma';
 import { cacheInvalidationService } from '../../../utils/cache-invalidation.service';
 import { SchoolPhaseService } from '../../tenant/services/school-phase.service';
+import { clearDashboardActionHubCache } from '../../dashboard/services/sub/dashboard-action-hub.service';
 
 export class KalenderAkademikController {
   // GET /kurikulum/kalender?tahun_pelajaran_id=xxx
@@ -174,6 +175,7 @@ export class KalenderAkademikController {
       if (tenantId) {
         await cacheInvalidationService.invalidateAcademicCache(tenantId);
         await cacheInvalidationService.invalidateAttendanceCache(tenantId);
+      clearDashboardActionHubCache(tenantId);
         void SchoolPhaseService.invalidatePhaseCache(tenantId);
       }
 
@@ -208,6 +210,7 @@ export class KalenderAkademikController {
       if (tenantId) {
         await cacheInvalidationService.invalidateAcademicCache(tenantId);
         await cacheInvalidationService.invalidateAttendanceCache(tenantId);
+      clearDashboardActionHubCache(tenantId);
         void SchoolPhaseService.invalidatePhaseCache(tenantId);
       }
 
@@ -232,6 +235,7 @@ export class KalenderAkademikController {
       if (tenantId) {
         await cacheInvalidationService.invalidateAcademicCache(tenantId);
         await cacheInvalidationService.invalidateAttendanceCache(tenantId);
+      clearDashboardActionHubCache(tenantId);
         void SchoolPhaseService.invalidatePhaseCache(tenantId);
       }
 
@@ -406,6 +410,7 @@ export class KalenderAkademikController {
       if (createdEvents.length > 0 && tenantId) {
         await cacheInvalidationService.invalidateAcademicCache(tenantId);
         await cacheInvalidationService.invalidateAttendanceCache(tenantId);
+      clearDashboardActionHubCache(tenantId);
         void SchoolPhaseService.invalidatePhaseCache(tenantId);
       }
 
@@ -532,6 +537,7 @@ export class KalenderAkademikController {
       if (tenantId) {
         await cacheInvalidationService.invalidateAcademicCache(tenantId);
         await cacheInvalidationService.invalidateAttendanceCache(tenantId);
+      clearDashboardActionHubCache(tenantId);
         void SchoolPhaseService.invalidatePhaseCache(tenantId);
       }
 
