@@ -1,5 +1,5 @@
-import React, { useState, useCallback, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import React, { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   LogOut,
   LogIn,
@@ -14,10 +14,12 @@ import {
   User,
   ArrowRight,
   FileCheck,
+  RotateCcw,
 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { useAcademicFilter, AcademicFilterToolbar } from '@/components/common/academic-filter';
 import { SectionCard, Loader } from '@/components/ui';
-import { getSiswaList } from '@/api/academic/siswa.api';
+import { getSiswaList, bulkUpdateStatus } from '@/api/academic/siswa.api';
 import {
   mutasiApi,
   mutasiQueryKeys,
@@ -52,12 +54,48 @@ export const MutasiSiswaView: React.FC<UniversalMutasiSiswaViewProps> = React.me
   readOnly = false,
   onClose,
 }) => {
+  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<ActiveTab>('keluar');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(15);
   const [agendaPage, setAgendaPage] = useState(1);
   const [agendaSearch, setAgendaSearch] = useState('');
   const [registerFilterTipe, setRegisterFilterTipe] = useState<'ALL' | 'MASUK' | 'KELUAR'>('ALL');
+  const [reactivatingId, setReactivatingId] = useState<string | null>(null);
+
+  const reactivateMutation = useMutation({
+    mutationFn: async (siswa: { id: string; nama_siswa: string }) => {
+      setReactivatingId(siswa.id);
+      return bulkUpdateStatus({
+        ids: [siswa.id],
+        status: 'AKTIF',
+        tanggal: new Date(),
+        keterangan: 'Pembatalan mutasi / pengaktifan kembali siswa melalui modul Mutasi',
+      });
+    },
+    onSuccess: (_res, siswa) => {
+      toast.success(`Status ${siswa.nama_siswa} berhasil diaktifkan kembali (AKTIF).`);
+      queryClient.invalidateQueries({ queryKey: ['siswa-mutasi-keluar'] });
+      queryClient.invalidateQueries({ queryKey: ['siswa'] });
+      queryClient.invalidateQueries({ queryKey: ['buku-induk'] });
+      queryClient.invalidateQueries({ queryKey: mutasiQueryKeys.all });
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || err?.message || 'Gagal mengaktifkan kembali siswa.');
+    },
+    onSettled: () => {
+      setReactivatingId(null);
+    },
+  });
+
+  const handleReactivateSiswa = (siswa: any) => {
+    const ok = window.confirm(
+      `Aktifkan kembali "${siswa.nama_siswa}" ke status AKTIF?\n\nGunakan fitur ini jika siswa batal pindah/keluar atau terjadi kesalahan mutasi.`
+    );
+    if (ok) {
+      reactivateMutation.mutate({ id: siswa.id, nama_siswa: siswa.nama_siswa });
+    }
+  };
 
   // Modals state
   const [keluarSiswaId, setKeluarSiswaId] = useState<string | null>(null);
@@ -261,11 +299,26 @@ export const MutasiSiswaView: React.FC<UniversalMutasiSiswaViewProps> = React.me
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {siswaList.map((siswa: any, idx: number) => {
-                      const isSudahMutasi = (siswa.status || '').toUpperCase() === 'MUTASI';
+                      const statusUpper = (siswa.status || 'AKTIF').toUpperCase();
+                      const isPindahStatus = ['PINDAH', 'MUTASI', 'MUTASI_KELUAR'].includes(statusUpper);
+                      const isKeluarStatus = ['KELUAR', 'DO', 'DROP_OUT', 'MENGUNDURKAN_DIRI', 'MENINGGAL'].includes(statusUpper);
+                      const isLulusStatus = ['LULUS', 'ALUMNI'].includes(statusUpper);
+                      const isSudahMutasi = isPindahStatus || isKeluarStatus || statusUpper === 'TIDAK_AKTIF';
+
+                      const statusBadgeClass = isPindahStatus
+                        ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                        : isKeluarStatus
+                        ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                        : isLulusStatus
+                        ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300'
+                        : statusUpper === 'TIDAK_AKTIF'
+                        ? 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                        : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300';
+
                       return (
                         <tr key={siswa.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors">
                           <td className="py-3 px-4 text-center font-mono text-slate-400">
-                            {(page - 1) * 15 + idx + 1}
+                            {(page - 1) * limit + idx + 1}
                           </td>
                           <td className="py-3 px-4 font-bold text-slate-900 dark:text-slate-100">
                             {siswa.nama_siswa}
@@ -280,29 +333,38 @@ export const MutasiSiswaView: React.FC<UniversalMutasiSiswaViewProps> = React.me
                             {siswa.jenis_kelamin || siswa.gender || '-'}
                           </td>
                           <td className="py-3 px-4">
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                                isSudahMutasi
-                                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-                                  : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                              }`}
-                            >
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${statusBadgeClass}`}>
                               {siswa.status || 'AKTIF'}
                             </span>
                           </td>
-                          <td className="py-3 px-4 text-right">
+                          <td className="py-3 px-4 text-right whitespace-nowrap">
                             {!readOnly && (
-                              <button
-                                onClick={() => setKeluarSiswaId(siswa.id)}
-                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
-                                  isSudahMutasi
-                                    ? 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
-                                    : 'bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/50'
-                                }`}
-                              >
-                                <LogOut size={13} />
-                                {isSudahMutasi ? 'Cetak Ulang Pindah' : 'Proses Mutasi Keluar'}
-                              </button>
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                {isSudahMutasi && (
+                                  <button
+                                    type="button"
+                                    disabled={reactivatingId === siswa.id}
+                                    onClick={() => handleReactivateSiswa(siswa)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 transition-all cursor-pointer disabled:opacity-50"
+                                    title="Batalkan mutasi / aktifkan kembali siswa menjadi AKTIF"
+                                  >
+                                    <RotateCcw size={13} />
+                                    {reactivatingId === siswa.id ? 'Memproses...' : 'Aktifkan Kembali'}
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => setKeluarSiswaId(siswa.id)}
+                                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                                    isSudahMutasi
+                                      ? 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+                                      : 'bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/50'
+                                  }`}
+                                >
+                                  <LogOut size={13} />
+                                  {isSudahMutasi ? 'Cetak Ulang Surat' : 'Proses Mutasi Keluar'}
+                                </button>
+                              </div>
                             )}
                           </td>
                         </tr>
