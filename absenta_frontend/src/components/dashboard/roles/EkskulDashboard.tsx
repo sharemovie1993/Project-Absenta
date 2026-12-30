@@ -807,7 +807,7 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
                 aria-hidden={activeTab !== 'jadwal'}
                 className={cn('w-full min-w-0', activeTab === 'jadwal' ? 'block' : 'hidden')}
               >
-                <EkskulJadwalTab />
+                <EkskulJadwalTab selectedEskulName={normalizedData.activeEskulObj?.nama} />
               </div>
             )}
 

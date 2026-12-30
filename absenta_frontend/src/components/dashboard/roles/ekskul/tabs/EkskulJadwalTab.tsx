@@ -62,7 +62,11 @@ function calculateDuration(start?: string | null, end?: string | null): string {
   return '';
 }
 
-export const EkskulJadwalTab: React.FC = () => {
+export interface EkskulJadwalTabProps {
+  selectedEskulName?: string;
+}
+
+export const EkskulJadwalTab: React.FC<EkskulJadwalTabProps> = ({ selectedEskulName }) => {
   const queryClient = useQueryClient();
   const { user } = useAuthStore();
   const { confirm } = useConfirm();
@@ -209,15 +213,31 @@ export const EkskulJadwalTab: React.FC = () => {
     [isMasterAdmin, myAssignedEskulNames, normalizeEskulKey]
   );
 
-  // Urutkan agar Ekskul Binaan user selalu tampil di urutan teratas (mengurangi risiko salah klik)
+  // Fokus kerja & isolasi ketat:
+  // - Pembina/Pelatih: HANYA tampilkan jadwal ekskul binaannya sendiri (sembunyikan ekskul lain).
+  // - Jika user memilih 1 unit ekskul spesifik di sidebar (selectedEskulName), fokuskan hanya pada ekskul tersebut.
   const sortedEskulJadwalList = useMemo(() => {
-    return [...eskulJadwalList].sort((a, b) => {
-      const aMine = canManageEskul(a) ? 0 : 1;
-      const bMine = canManageEskul(b) ? 0 : 1;
-      if (aMine !== bMine) return aMine - bMine;
-      return String(a.nama || '').localeCompare(String(b.nama || ''), 'id');
+    const selectedNorm = normalizeEskulKey(selectedEskulName);
+    const filtered = eskulJadwalList.filter((item) => {
+      if (!isMasterAdmin && !canManageEskul(item)) {
+        return false;
+      }
+      if (selectedNorm) {
+        const candNama = normalizeEskulKey(item.nama);
+        const candJenis = normalizeEskulKey(item.jenis_kegiatan);
+        return (
+          candNama === selectedNorm ||
+          candJenis === selectedNorm ||
+          (selectedNorm.length >= 4 && (candNama.includes(selectedNorm) || candJenis.includes(selectedNorm)))
+        );
+      }
+      return true;
     });
-  }, [eskulJadwalList, canManageEskul]);
+
+    return filtered.sort((a, b) =>
+      String(a.nama || '').localeCompare(String(b.nama || ''), 'id')
+    );
+  }, [eskulJadwalList, isMasterAdmin, canManageEskul, selectedEskulName, normalizeEskulKey]);
 
   // Invalidate queries
   const invalidateAll = useCallback(() => {
@@ -230,9 +250,9 @@ export const EkskulJadwalTab: React.FC = () => {
   const handleOpenCreate = useCallback(() => {
     setEditingItem(null);
     setEditingItems([]);
-    setPresetNama(undefined);
+    setPresetNama(selectedEskulName || undefined);
     setIsModalOpen(true);
-  }, []);
+  }, [selectedEskulName]);
 
   const handleOpenEdit = useCallback((item: JadwalKegiatanItem) => {
     const allRelated = jadwalList.filter(
