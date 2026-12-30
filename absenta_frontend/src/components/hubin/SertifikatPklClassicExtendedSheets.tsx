@@ -51,44 +51,48 @@ export const SertifikatPklClassicExtendedFrontSheet: React.FC<SertifikatModernRe
         className="cert-modern-page w-[1050px] h-[742px] bg-white text-black relative overflow-hidden box-border select-text p-[18px]"
         style={{ letterSpacing: 'normal' }}
       >
-        {/* Bingkai Formal Tipis */}
-        <div className="w-full h-full border border-[#5a7aa8] px-10 pt-[78px] pb-6 flex flex-col justify-between box-border">
+        {/* Bingkai Formal Tipis — proporsi vertikal diselaraskan 1:1 dengan pdfSertifikatPkl.ts (297x210mm) */}
+        <div
+          className={`w-full h-full border border-[#5a7aa8] px-10 pb-5 flex flex-col justify-between box-border ${
+            showDefaultKop ? 'pt-6' : 'pt-[78px]'
+          }`}
+        >
           <div>
             {/* Kop Surat Resmi */}
             {showDefaultKop && (
-              <div className="w-full mb-2">
+              <div className="w-full mb-1">
                 <PrintHeader
                   variant="landscape"
                   tenantInfo={kopTenantInfo}
                   showLogoDaerah={settings.showLogoKiri !== false}
                   showLogoSekolah={settings.showLogoKanan}
-                  className="!mb-1.5 !pb-1"
+                  className="!mb-1 !pb-1"
                 />
               </div>
             )}
 
             {/* Judul 2 Baris + Garis Bawah + Nomor */}
-            <div className="text-center mt-2 mb-3">
-              <div className="text-[20px] font-black uppercase leading-tight text-black font-sans">
+            <div className="text-center mt-1.5 mb-2">
+              <div className="text-[19px] font-black uppercase leading-tight text-black font-sans">
                 SERTIFIKAT
               </div>
               <div className="inline-block border-b-[1.5px] border-black pb-0.5 px-4 mt-0.5">
-                <span className="text-[16px] font-normal uppercase text-black font-sans">
+                <span className="text-[15px] font-normal uppercase text-black font-sans">
                   PRAKTIK KERJA LAPANGAN (PKL)
                 </span>
               </div>
-              <div className="text-[11.5px] font-sans text-black mt-1">
+              <div className="text-[11px] font-sans text-black mt-0.5">
                 Nomor : {certData.nomor_sertifikat || '-'}
               </div>
             </div>
 
             {/* Kalimat Pembuka */}
-            <div className="text-[12px] font-sans text-black mb-1.5 pl-36">
+            <div className="text-[11.5px] leading-[1.35] font-sans text-black mb-1 pl-36">
               {introLine}
             </div>
 
-            {/* 5 Baris Biodata Siswa (Titik dua tepat di tengah dokumen: 192px + 268px + 7px = 467px = 934px / 2) */}
-            <div className="grid grid-cols-[268px_14px_1fr] gap-y-[3px] text-[12px] font-sans pl-48 mb-2">
+            {/* 5 Baris Biodata Siswa (Titik dua tepat di tengah dokumen) */}
+            <div className="grid grid-cols-[268px_14px_1fr] gap-y-[1.5px] text-[11.5px] leading-[1.35] font-sans pl-48 mb-1.5">
               <div>Nama</div>
               <div>:</div>
               <div className="font-bold uppercase">{student.nama}</div>
@@ -111,10 +115,10 @@ export const SertifikatPklClassicExtendedFrontSheet: React.FC<SertifikatModernRe
             </div>
 
             {/* 3 Baris Pelaksanaan PKL */}
-            <div className="text-[12px] font-sans text-black mb-1 pl-36">
+            <div className="text-[11.5px] leading-[1.35] font-sans text-black mb-0.5 pl-36">
               Telah melaksanakan Praktik Kerja Lapangan (PKL) di:
             </div>
-            <div className="grid grid-cols-[268px_14px_1fr] gap-y-[3px] text-[12px] font-sans pl-48 mb-2.5">
+            <div className="grid grid-cols-[268px_14px_1fr] gap-y-[1.5px] text-[11.5px] leading-[1.35] font-sans pl-48 mb-1.5">
               <div>Nama Perusahaan /Instansi/Dunia Usaha</div>
               <div>:</div>
               <div className="font-bold uppercase">{certData.mitra.nama}</div>
@@ -129,7 +133,7 @@ export const SertifikatPklClassicExtendedFrontSheet: React.FC<SertifikatModernRe
             </div>
 
             {/* Klausul Penutup */}
-            <div className="text-[12px] font-sans text-black leading-snug pl-36 space-y-1">
+            <div className="text-[11.5px] leading-[1.35] font-sans text-black pl-36 space-y-0.5">
               <div>
                 dan telah memenuhi waktu : <strong>{durasiJp} jam pelajaran (JP)</strong> dengan hasil :{' '}
                 <strong>{predikatTitle}</strong>
@@ -140,7 +144,7 @@ export const SertifikatPklClassicExtendedFrontSheet: React.FC<SertifikatModernRe
 
           {/* Bagian Bawah: Pas Foto 3x4 cm + Tanda Tangan */}
           {useMultiFrontSig ? (
-            <div className="flex items-end gap-6 pl-36 pr-10 pt-2">
+            <div className="flex items-end gap-6 pl-36 pr-10 pt-1">
               <div className="w-[82px] h-[108px] border border-[#5a7aa8] flex flex-col items-center justify-center text-[11px] font-sans text-black shrink-0 overflow-hidden bg-white">
                 {fotoUrl ? (
                   <img src={fotoUrl} alt="Pasfoto Siswa" className="w-full h-full object-cover" />
@@ -173,7 +177,7 @@ export const SertifikatPklClassicExtendedFrontSheet: React.FC<SertifikatModernRe
               </div>
             </div>
           ) : (
-            <div className="flex items-end justify-between pl-36 pr-[152px] pt-2">
+            <div className="flex items-end justify-between pl-36 pr-[152px] pt-1">
               <div className="w-[82px] h-[108px] border border-[#5a7aa8] flex flex-col items-center justify-center text-[11px] font-sans text-black shrink-0 overflow-hidden bg-white">
                 {fotoUrl ? (
                   <img src={fotoUrl} alt="Pasfoto Siswa" className="w-full h-full object-cover" />
@@ -185,13 +189,13 @@ export const SertifikatPklClassicExtendedFrontSheet: React.FC<SertifikatModernRe
                 )}
               </div>
 
-              <div className="text-left font-sans text-[12px] leading-snug min-w-[230px] mb-[18px]">
+              <div className="text-left font-sans text-[11.5px] leading-[1.3] min-w-[230px] mb-[14px]">
                 <div>{certData.tanggal_terbit}</div>
                 <div>Kepala Sekolah,</div>
-                <div className="h-[72px]" />
+                <div className="h-[52px]" />
                 <div className="font-bold text-black underline decoration-black underline-offset-2">{kepsekNama}</div>
                 {kepsekNipFormatted && (
-                  <div className="text-[11.5px] text-black">{kepsekNipFormatted}</div>
+                  <div className="text-[11px] text-black mt-0.5">{kepsekNipFormatted}</div>
                 )}
               </div>
             </div>
