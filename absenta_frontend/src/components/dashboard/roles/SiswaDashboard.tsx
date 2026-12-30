@@ -652,36 +652,40 @@ export const SiswaDashboard: React.FC = () => {
               </div>
             </div>
 
-            {/* Badge Ekskul / Peran Siswa (ringkas di sidebar, menggantikan duplikasi header desktop) */}
-            {(data.studentBadges?.length > 0 || data.primaryRoleTitle) && (
-              <div className="flex flex-wrap gap-1 relative z-10">
-                {data.studentBadges?.length > 0 ? (
-                  data.studentBadges.slice(0, 3).map((b: any, idx: number) => (
-                    <span
-                      key={idx}
-                      className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9.5px] font-bold bg-white/15 border border-white/20 text-white/95 truncate max-w-full"
-                    >
-                      {b.label}
-                    </span>
-                  ))
-                ) : (
-                  data.primaryRoleTitle && (
-                    <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9.5px] font-bold bg-white/15 border border-white/20 text-white/95 truncate max-w-full">
-                      {data.primaryRoleTitle}
-                    </span>
-                  )
-                )}
-              </div>
-            )}
+            {/* Badge Ekskul / Peran Siswa (filter key 'kelas' agar tidak duplikat dengan label kelas di atas nama) */}
+            {(() => {
+              const sidebarBadges = (data.studentBadges || []).filter((b: any) => b.key !== 'kelas');
+              if (sidebarBadges.length === 0 && !data.primaryRoleTitle) return null;
+              return (
+                <div className="flex flex-wrap gap-1 relative z-10">
+                  {sidebarBadges.length > 0 ? (
+                    sidebarBadges.slice(0, 3).map((b: any, idx: number) => (
+                      <span
+                        key={b.key || idx}
+                        className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9.5px] font-bold bg-white/15 border border-white/20 text-white/95 truncate max-w-full"
+                      >
+                        {b.label}
+                      </span>
+                    ))
+                  ) : (
+                    data.primaryRoleTitle && (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9.5px] font-bold bg-white/15 border border-white/20 text-white/95 truncate max-w-full">
+                        {data.primaryRoleTitle}
+                      </span>
+                    )
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Streak & XP Strip */}
             <div className="pt-2 border-t border-white/20 flex items-center justify-between text-[10.5px] relative z-10">
               <span className="flex items-center gap-1 text-amber-200 font-bold">
                 <Flame size={12} className="shrink-0" />
-                <span>{data.gamification.streakDays} Hari Streak</span>
+                <span>{data.gamification?.streakDays ?? 0} Hari Streak</span>
               </span>
               <span className="font-mono font-extrabold text-white bg-white/15 px-1.5 py-0.5 rounded-md text-[10px]">
-                {data.gamification.points} XP
+                {data.gamification?.points ?? data.gamification?.xp ?? 0} XP
               </span>
             </div>
 
@@ -1011,6 +1015,7 @@ export const SiswaDashboard: React.FC = () => {
                 onOpenKehadiranModal={() => setShowKehadiranModal(true)}
                 onOpenPklModal={handleOpenPklModal}
                 onNavigateTab={handleTabChange}
+                studentExams={studentExams}
               />
             </div>
           )}

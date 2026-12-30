@@ -26,7 +26,8 @@ import {
   KbmOperationalNoticeBanner,
   type KbmOperationalPeriodSummary,
 } from '@/components/dashboard/shared/kbm/KbmOperationalNoticeBanner';
-import { useCbtOperationMode } from '@/components/cbt/cbtModeHelper';
+import { useCbtOperationMode, isCbtEventExpired } from '@/components/cbt/cbtModeHelper';
+import type { CbtStudentExamItem } from '@/types/cbt.types';
 import type { SiswaMonthStats, SiswaGamification, SiswaDisciplineItem } from '../types';
 
 export interface SiswaRingkasanTabProps {
@@ -61,6 +62,7 @@ export interface SiswaRingkasanTabProps {
   onOpenKehadiranModal: () => void;
   onOpenPklModal?: () => void;
   onNavigateTab: (tabId: string) => void;
+  studentExams?: CbtStudentExamItem[];
 }
 
 export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
@@ -89,6 +91,7 @@ export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
   onOpenKehadiranModal,
   onOpenPklModal,
   onNavigateTab,
+  studentExams = [],
 }) => {
   const navigate = useNavigate();
   const { isGerbangEnabled } = useGerbangEnabled();
@@ -96,6 +99,28 @@ export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
   const isHolidayToday = Boolean(schoolPhase?.is_holiday);
   const { activeEvent, eventName } = useCbtOperationMode();
   const topStudents = kelasLeaderboardStudents?.slice(0, 3) || [];
+
+  // Dinamisasi Banner CBT (SSOT):
+  // Sembunyi otomatis bila tanggal event sudah lewat KECUALI siswa masih punya sesi aktif / belum tuntas / susulan.
+  const pendingCbtExams = React.useMemo(() => {
+    const nowMs = Date.now();
+    return (studentExams || []).filter((item) => {
+      if (item.status_peserta === 'FINISHED' || item.status_peserta === 'DISQUALIFIED') {
+        return false;
+      }
+      if (item.status_jadwal === 'ACTIVE' || item.status_jadwal === 'PAUSED') {
+        return true;
+      }
+      if (item.status_jadwal === 'DRAFT') {
+        const endMs = item.tanggal_selesai ? new Date(item.tanggal_selesai).getTime() : NaN;
+        return Number.isNaN(endMs) || endMs >= nowMs;
+      }
+      return false;
+    });
+  }, [studentExams]);
+
+  const isCbtEventOngoing = Boolean(activeEvent && !isCbtEventExpired(activeEvent));
+  const shouldShowCbtBanner = isCbtEventOngoing || pendingCbtExams.length > 0;
 
   return (
     <div className="space-y-3 sm:space-y-4">
@@ -228,8 +253,8 @@ export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
             </div>
           )}
         </div>
-      ) : isGerbangEnabled ? (
-        /* STATUS KEHADIRAN SEKOLAH HARI INI (GABUNGAN GERBANG, KEGIATAN & KBM) */
+      ) : isGerbangEnabled && !isHolidayToday ? (
+        /* STATUS KEHADIRAN SEKOLAH HARI INI (GABUNGAN GERBANG, KEGIATAN & KBM - Hanya Hari Efektif) */
         <div className="relative overflow-hidden rounded-2xl p-3.5 sm:p-4 bg-gradient-to-r from-blue-600/10 via-indigo-600/5 to-blue-600/10 dark:from-slate-900 dark:via-blue-950/30 dark:to-slate-900 border border-blue-500/20 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-3.5">
           <div className="space-y-1.5 max-w-2xl min-w-0">
             <div className="space-y-0.5">
@@ -287,40 +312,17 @@ export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
             </button>
           </div>
         </div>
-      ) : (
-        /* RINGKASAN PRESENSI KELAS (MODE TANPA GERBANG) */
-        <div className="relative overflow-hidden rounded-2xl p-3.5 sm:p-4 bg-gradient-to-r from-indigo-600/10 via-blue-600/5 to-emerald-600/10 dark:from-slate-900 dark:via-indigo-950/30 dark:to-slate-900 border border-indigo-500/20 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-3.5">
-          <div className="space-y-1 max-w-2xl min-w-0">
-            <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black tracking-wider bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">
-              PRESENSI KBM &amp; KEDISIPLINAN • {todayFormattedDate}
-            </span>
-            <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
-              Skor Kedisiplinan: <span className="text-emerald-600 dark:text-emerald-400">{currentDisciplineScore}/100</span>
-            </h2>
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              Kehadiran tercatat melalui presensi kelas &amp; KBM harian bersama guru mata pelajaran.
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              onClick={onOpenKehadiranModal}
-              className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-black text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700/80 transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
-            >
-              <span>Rincian Presensi</span>
-              <ChevronRight size={14} />
-            </button>
-          </div>
-        </div>
-      )}
+      ) : null}
 
-      {/* 🚀 CBT ACTIVE EXAM & ASESMEN HERO LAUNCHER */}
+      {/* 🚀 CBT ACTIVE EXAM & ASESMEN HERO LAUNCHER (Dinamis: sembunyi jika event selesai & semua sesi siswa tuntas) */}
+      {shouldShowCbtBanner && (
       <div className="relative overflow-hidden rounded-2xl p-3.5 sm:p-4 bg-gradient-to-r from-violet-600 via-indigo-600 to-purple-700 text-white shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-3.5">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-md border border-white/20 text-white flex items-center justify-center shrink-0 shadow-inner">
             <Laptop size={20} className="text-white animate-pulse" />
           </div>
           <div className="space-y-0.5 min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className="px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-wider bg-white/20 text-violet-100 border border-white/20">
                 Ujian Berbasis Komputer
               </span>
@@ -328,13 +330,26 @@ export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-300"></span>
               </span>
-              <span className="text-[10px] font-bold text-emerald-200">Sistem CBT Aktif</span>
+              <span className="text-[10px] font-bold text-emerald-200">
+                {pendingCbtExams.length > 0 && !isCbtEventOngoing
+                  ? `${pendingCbtExams.length} Sesi Belum Tuntas`
+                  : 'Sistem CBT Aktif'}
+              </span>
             </div>
             <h3 className="text-sm sm:text-base font-black tracking-tight text-white leading-tight">
               Ruang Ujian &amp; Asesmen Online (CBT)
             </h3>
             <p className="text-xs text-violet-100/85 font-medium truncate">
-              Event Aktif: <strong>{activeEvent?.nama_event || eventName || 'Asesmen CBT'}</strong>. Pantau jadwal &amp; token resmi di sini.
+              {pendingCbtExams.length > 0 && !isCbtEventOngoing ? (
+                <>
+                  Anda memiliki <strong>{pendingCbtExams.length} sesi ujian</strong> aktif atau belum tuntas. Segera selesaikan di Ruang Ujian.
+                </>
+              ) : (
+                <>
+                  Event Aktif: <strong>{activeEvent?.nama_event || eventName || 'Asesmen CBT'}</strong>
+                  {pendingCbtExams.length > 0 ? ` • ${pendingCbtExams.length} sesi belum selesai.` : '. Pantau jadwal & token resmi di sini.'}
+                </>
+              )}
             </p>
           </div>
         </div>
@@ -345,10 +360,11 @@ export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
           className="w-full md:w-auto px-4 py-2.5 rounded-xl bg-white hover:bg-violet-50 text-violet-900 text-xs font-black shadow-sm flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-all active:scale-98"
         >
           <PlayCircle size={15} className="text-violet-700" />
-          <span>Lihat Ujian Saya</span>
+          <span>{pendingCbtExams.length > 0 ? 'Kerjakan Ujian' : 'Lihat Ujian Saya'}</span>
           <ChevronRight size={14} className="text-violet-400" />
         </button>
       </div>
+      )}
 
       {/* 2. 4 STAT CARDS SUMMARY */}
       {isAktifPkl ? (
