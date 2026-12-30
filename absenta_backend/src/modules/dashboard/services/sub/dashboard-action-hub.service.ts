@@ -3664,12 +3664,23 @@ export class DashboardActionHubService {
 
       const actions: UnifiedActionItem[] = [];
       for (const kelas of kelasMap.values()) {
-        const analytics = await DashboardHolisticAnalyticsService.getStudentHolisticAnalytics(
+        // Evaluasi 1M terlebih dahulu; bila kosong (mis. masa ujian/libur akhir semester),
+        // otomatis fallback ke 1S (1 Semester) agar radar EWS semester berjalan tetap terdeteksi.
+        let usedScope: '1M' | '1S' = '1M';
+        let analytics = await DashboardHolisticAnalyticsService.getStudentHolisticAnalytics(
           tenantId,
           { scope: '1M', kelas_id: kelas.id }
         ).catch(() => null);
 
-        const ewsList: any[] = Array.isArray(analytics?.ews) ? analytics.ews : [];
+        let ewsList: any[] = Array.isArray(analytics?.ews) ? analytics.ews : [];
+        if (ewsList.length === 0) {
+          usedScope = '1S';
+          analytics = await DashboardHolisticAnalyticsService.getStudentHolisticAnalytics(
+            tenantId,
+            { scope: '1S', kelas_id: kelas.id }
+          ).catch(() => null);
+          ewsList = Array.isArray(analytics?.ews) ? analytics.ews : [];
+        }
         if (ewsList.length === 0) continue;
 
         const unhandled = ewsList.filter((s) => {
