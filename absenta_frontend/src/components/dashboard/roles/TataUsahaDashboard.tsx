@@ -453,14 +453,16 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
         className="lg:hidden"
       />
 
-      {/* Standalone Compact Filter Mobile */}
-      <div className="lg:hidden p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
-        <AcademicFilterToolbar
-          {...academicFilter.toolbarProps}
-          variant="compact"
-          className="w-full"
-        />
-      </div>
+      {/* Standalone Compact Filter Mobile (Dinamis per sub-tab) */}
+      {['beranda', 'buku-induk', 'mutasi', 'dkn', 'bast-ijazah', 'data-siswa', 'data-kelas', 'keuangan-spp', 'pkks', 'perencanaan'].includes(activeTab) && (
+        <div className="lg:hidden p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+          <AcademicFilterToolbar
+            {...academicFilter.toolbarProps}
+            variant="compact"
+            className="w-full"
+          />
+        </div>
+      )}
 
       {/* ─── 1B. DESKTOP HEADER BANNER: IDENTITAS RESMI DINAMIS (Hanya saat standalone, anti double-hero) ─── */}
       {!hideHero && (
@@ -567,10 +569,13 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
             </div>
           </div>
 
-          <AcademicFilterToolbar
-            {...academicFilter.toolbarProps}
-            variant="sidebar"
-          />
+          {/* Academic Filter Toolbar (Dinamis — hanya tampil pada tab TU yang terikat Periode Akademik) */}
+          {['beranda', 'buku-induk', 'mutasi', 'dkn', 'bast-ijazah', 'data-siswa', 'data-kelas', 'keuangan-spp', 'pkks', 'perencanaan'].includes(activeTab) && (
+            <AcademicFilterToolbar
+              {...academicFilter.toolbarProps}
+              variant="sidebar"
+            />
+          )}
 
           <nav className="p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1">
             {navTabs?.map((tab) => {

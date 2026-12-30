@@ -474,16 +474,7 @@ export const KoperasiDashboard: React.FC<KoperasiDashboardProps> = () => {
           }
         />
 
-        {/* Collapsible Academic Filter Toolbar Mobile */}
-        {showMobileFilter && (
-          <div className="lg:hidden p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs animate-in fade-in slide-in-from-top-2 duration-200">
-            <AcademicFilterToolbar
-              {...academicFilter.toolbarProps}
-              variant="compact"
-              className="w-full"
-            />
-          </div>
-        )}
+        {/* Koperasi memakai Tahun Buku (Jan-Des) sendiri, bukan Periode Akademik Semester */}
 
         {/* Dedicated Universal Mobile Subtab Sidebar Drawer */}
         <UniversalMobileSubtabSidebar
@@ -558,11 +549,7 @@ export const KoperasiDashboard: React.FC<KoperasiDashboardProps> = () => {
               </div>
             )}
 
-            {/* Academic Filter Toolbar (Sidebar Variant SSOT) */}
-            <AcademicFilterToolbar
-              {...academicFilter.toolbarProps}
-              variant="sidebar"
-            />
+            {/* Koperasi menggunakan Tahun Buku sendiri — sidebar bebas filter Periode Akademik */}
 
             {/* Navigasi Menu Vertikal Sidebar */}
             <nav className="p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1">

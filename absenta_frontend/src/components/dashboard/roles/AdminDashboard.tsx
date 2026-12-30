@@ -288,6 +288,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
 
   // Data Fetching dengan React Query (Pilar 31 Optimasi Data Fetching - Lazy Per-Tab)
   const isRingkasanActive = activeTab === 'ringkasan';
+  const needsAcademicFilter = useMemo(
+    () => new Set(['ringkasan', 'analitik', 'kelas', 'siswa', 'pkks', 'perencanaan', 'rkas', 'rkjm']).has(activeTab),
+    [activeTab]
+  );
 
   const { data: overviewRes, isLoading: isOverviewLoading } = useQuery({
     queryKey: ['admin-overview-stats'],
@@ -711,8 +715,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
           </div>
         </div>
 
-        {/* Collapsible Academic Filter Toolbar Mobile */}
-        {showMobileFilter && (
+        {/* Collapsible Academic Filter Toolbar Mobile (Dinamis per sub-tab) */}
+        {showMobileFilter && needsAcademicFilter && (
           <div className="lg:hidden mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 animate-in fade-in slide-in-from-top-2 duration-200">
             <AcademicFilterToolbar
               {...academicFilter.toolbarProps}
@@ -812,11 +816,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
             </div>
           </div>
 
-          {/* Academic Filter Toolbar (Sidebar Variant SSOT) */}
-          <AcademicFilterToolbar
-            {...academicFilter.toolbarProps}
-            variant="sidebar"
-          />
+          {/* Academic Filter Toolbar (Dinamis — hanya tampil pada tab yang membutuhkan Periode Akademik) */}
+          {needsAcademicFilter && (
+            <AcademicFilterToolbar
+              {...academicFilter.toolbarProps}
+              variant="sidebar"
+            />
+          )}
 
           {/* Navigasi Menu Vertikal Terkelompok (Separation of Concerns ala Kurikulum & Kaprog) */}
           <nav className="p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2.5">

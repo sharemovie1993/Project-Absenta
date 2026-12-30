@@ -283,16 +283,7 @@ export const SarprasDashboard: React.FC<SarprasDashboardProps> = ({ user }) => {
           }
         />
 
-        {/* Standalone Collapsible Mobile Filter Toolbar (Terpisah secara mandiri) */}
-        {showMobileFilter && (
-          <div className="lg:hidden p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs animate-in fade-in slide-in-from-top-2 duration-200">
-            <AcademicFilterToolbar
-              {...academicFilter.toolbarProps}
-              variant="compact"
-              className="w-full"
-            />
-          </div>
-        )}
+        {/* Sarpras mengelola aset KIB & lokasi tetap (tidak terikat filter Periode Akademik) */}
 
         {/* Dedicated Universal Mobile Subtab Sidebar Drawer */}
         <UniversalMobileSubtabSidebar
@@ -339,11 +330,7 @@ export const SarprasDashboard: React.FC<SarprasDashboardProps> = ({ user }) => {
               </div>
             </div>
 
-            {/* Academic Filter Toolbar (Sidebar Variant SSOT) */}
-            <AcademicFilterToolbar
-              {...academicFilter.toolbarProps}
-              variant="sidebar"
-            />
+            {/* Sarpras tidak memerlukan filter Periode Akademik di sidebar */}
 
             {/* Navigasi Menu Vertikal Sidebar */}
             <nav className="p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1">
