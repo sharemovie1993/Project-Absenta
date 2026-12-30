@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, lazy, Suspense } from 'react';
 import {
   BookOpen,
   FileText,
@@ -24,8 +24,16 @@ import {
   School,
 } from 'lucide-react';
 import { AnalyticsCard } from '@/components/ui/AnalyticsCard';
+import { Modal } from '@/components/ui/Modal';
+import { Loader } from '@/components/ui/Loader';
 import { ShopeeQuickActionSlider } from '@/components/common/ShopeeQuickActionSlider';
 import type { TuTabId, TuStatsData } from '../types';
+
+const RegistrasiSiswaView = lazy(() =>
+  import('@/components/academic/registrasi-siswa/RegistrasiSiswaView').then((m) => ({
+    default: m.RegistrasiSiswaView,
+  }))
+);
 
 interface TuBerandaTabProps {
   stats?: TuStatsData;
@@ -48,6 +56,7 @@ export const TuBerandaTab: React.FC<TuBerandaTabProps> = React.memo(({
   onOpenDknPrint,
   canAccess = () => true,
 }) => {
+  const [isRegistrasiSiswaOpen, setIsRegistrasiSiswaOpen] = useState(false);
   const recentActivities = stats?.recentActivities || [];
 
   const hasPersuratan =
@@ -284,7 +293,7 @@ export const TuBerandaTab: React.FC<TuBerandaTabProps> = React.memo(({
           title: 'Registrasi Siswa',
           icon: UserPlus,
           color: 'bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400',
-          onClick: () => onNavigatePath('/academic/registrasi-siswa'),
+          onClick: () => setIsRegistrasiSiswaOpen(true),
         });
       }
       if (canAccess('academic.promotions.manage') || canAccess('academic.transitions.manage')) {
@@ -569,6 +578,36 @@ export const TuBerandaTab: React.FC<TuBerandaTabProps> = React.memo(({
           </div>
         </div>
       </div>
+
+      {isRegistrasiSiswaOpen && (
+        <Modal
+          isOpen={isRegistrasiSiswaOpen}
+          onClose={() => setIsRegistrasiSiswaOpen(false)}
+          title={
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-sky-50 dark:bg-sky-950/40 rounded-xl text-sky-600">
+                <UserPlus className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white tracking-tight">
+                  Keberadaan Siswa di Siswa Akademik
+                </h3>
+                <p className="text-[11px] text-slate-500 font-medium">
+                  Verifikasi & aktivasi registrasi siswa per periode akademik
+                </p>
+              </div>
+            </div>
+          }
+          size="full"
+        >
+          <Suspense fallback={<div className="flex justify-center py-16"><Loader size="lg" /></div>}>
+            <RegistrasiSiswaView
+              isModal={true}
+              onClose={() => setIsRegistrasiSiswaOpen(false)}
+            />
+          </Suspense>
+        </Modal>
+      )}
     </div>
   );
 });

@@ -66,6 +66,9 @@ const Table = lazy(() => import('../../ui/Table').then(module => ({ default: mod
 const SiswaDaftarHadirModal = lazy(() =>
   import('./SiswaDaftarHadirModal').then((module) => ({ default: module.SiswaDaftarHadirModal }))
 );
+const RegistrasiSiswaView = lazy(() =>
+  import('../registrasi-siswa/RegistrasiSiswaView').then((module) => ({ default: module.RegistrasiSiswaView }))
+);
 
 interface SiswaListProps {
   onEdit?: (siswa: Siswa) => void;
@@ -385,6 +388,7 @@ const SiswaList: React.FC<SiswaListProps> = React.memo(({
   const [filterTahunPelajaran, setFilterTahunPelajaran] = useState(tahunPelajaranId || '');
   const [filterAppInstalled, setFilterAppInstalled] = useState<string>('ALL'); // 'ALL' | 'INSTALLED' | 'NOT_INSTALLED'
   const [isDaftarHadirOpen, setIsDaftarHadirOpen] = useState(false);
+  const [isRegistrasiSiswaOpen, setIsRegistrasiSiswaOpen] = useState(false);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [kelasList, setKelasList] = useState<Kelas[]>([]);
 
@@ -1947,7 +1951,7 @@ Terima kasih.
                     <Button
                       variant="toolbarOutline"
                       size="toolbar"
-                      onClick={() => navigate('/academic/registrasi-siswa')}
+                      onClick={() => setIsRegistrasiSiswaOpen(true)}
                       className="rounded-xl flex-1 h-8 text-xs border-emerald-200 text-emerald-700 dark:text-emerald-400"
                     >
                       <UserCheck className="w-3.5 h-3.5 mr-1 text-emerald-600" />
@@ -2272,7 +2276,7 @@ Terima kasih.
                     <Button
                       variant="toolbarOutline"
                       size="toolbar"
-                      onClick={() => navigate('/academic/registrasi-siswa')}
+                      onClick={() => setIsRegistrasiSiswaOpen(true)}
                       className="rounded-xl border-emerald-200 hover:bg-emerald-50 dark:border-emerald-900/40 dark:hover:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 font-bold"
                     >
                       <UserCheck className="w-3.5 h-3.5 mr-1.5 text-emerald-600" />
@@ -3426,6 +3430,44 @@ Terima kasih.
             statusFilter={filterStatus || 'AKTIF'}
           />
         </Suspense>
+      )}
+
+      {/* ── Modal Inline View: Keberadaan Siswa di Siswa Akademik (Universal Role-Ready View) ── */}
+      {isRegistrasiSiswaOpen && (
+        <Modal
+          isOpen={isRegistrasiSiswaOpen}
+          onClose={() => {
+            setIsRegistrasiSiswaOpen(false);
+            invalidateSiswaCache();
+            refetch();
+          }}
+          title={
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-emerald-50 dark:bg-emerald-950/40 rounded-xl text-emerald-600">
+                <UserCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white tracking-tight">
+                  Keberadaan Siswa di Siswa Akademik
+                </h3>
+                <p className="text-[11px] text-slate-500 font-medium">
+                  Verifikasi & aktivasi registrasi siswa pada periode akademik tanpa meninggalkan dashboard
+                </p>
+              </div>
+            </div>
+          }
+          size="full"
+        >
+          <Suspense fallback={<div className="flex justify-center py-16"><Loader size="lg" /></div>}>
+            <RegistrasiSiswaView
+              isModal={true}
+              tahunPelajaranId={filterTahunPelajaran || tahunPelajaranId || undefined}
+              semesterId={semesterId || undefined}
+              kelasId={filterKelas || undefined}
+              onClose={() => setIsRegistrasiSiswaOpen(false)}
+            />
+          </Suspense>
+        </Modal>
       )}
 
       {/* ── Modal Colek WhatsApp Unduh APK ── */}
