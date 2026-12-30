@@ -2,8 +2,64 @@ import { activityLogController } from '../controllers/activity-log.controller';
 import { extractClientIp, tenantSecurityService } from '../services/tenant-security.service';
 import { twoFactorService } from '@/modules/auth/services/two-factor.service';
 import { turnstileService } from '@/modules/auth/services/turnstile.service';
+import { authorizationService } from '@/modules/auth/services/authorization.service';
 import { requireCapability } from '@/middlewares/requireCapability';
 import { determineDataScope } from '@/middlewares/dataScope';
+
+const AUDIT_ALLOWED_ROLES = new Set([
+  'ADMIN',
+  'SUPERADMIN',
+  'KEPALA_SEKOLAH',
+  'TATA_USAHA',
+  'TU',
+  'OPERATOR',
+  'STAFF',
+]);
+
+const AUDIT_BLOCKED_ROLES = new Set(['SISWA', 'ORANG_TUA', 'ALUMNI']);
+
+const AUDIT_LEADERSHIP_CAPABILITIES = new Set([
+  'core.sekolah.manage.settings',
+  'system.audit.view',
+  'dashboard.view.kepsek',
+  'dashboard.view.kurikulum',
+  'dashboard.view.tu',
+  'academic.curriculum.manage',
+  'academic.students.manage',
+]);
+
+const requireAuditViewer = async (request: any, reply: any) => {
+  const user = request.user;
+  if (!user) {
+    return reply.status(401).send({ success: false, message: 'Unauthorized' });
+  }
+  const rawRole = user?.roleName || user?.Role?.name || (typeof user?.role === 'string' ? user.role : user?.role?.name);
+  const roleName = String(rawRole || '').trim().toUpperCase();
+
+  if (AUDIT_ALLOWED_ROLES.has(roleName)) {
+    return;
+  }
+
+  if (AUDIT_BLOCKED_ROLES.has(roleName)) {
+    return reply.status(403).send({
+      success: false,
+      message: 'Akses ditolak: Log aktivitas hanya dapat diakses oleh Administrator, Pimpinan, atau Staf berwenang.',
+    });
+  }
+
+  const userId = user.id ?? user.userId ?? user.user_id;
+  if (userId) {
+    const caps = await authorizationService.getCapabilities(String(userId));
+    if (caps.some((c) => AUDIT_LEADERSHIP_CAPABILITIES.has(c))) {
+      return;
+    }
+  }
+
+  return reply.status(403).send({
+    success: false,
+    message: 'Akses ditolak: Anda tidak memiliki hak akses audit log aktivitas.',
+  });
+};
 
 const requireAdminOnly = async (request: any, reply: any) => {
   const user = request.user;
@@ -21,6 +77,7 @@ export async function activityLogRoutes(fastify: any) {
   fastify.get('/', {
     preHandler: [
       requireCapability('core.sekolah.view.profile'),
+      requireAuditViewer,
       determineDataScope(),
     ]
   }, async (request: any, reply: any) => {
@@ -30,6 +87,7 @@ export async function activityLogRoutes(fastify: any) {
   fastify.get('/active-users', {
     preHandler: [
       requireCapability('core.sekolah.view.profile'),
+      requireAuditViewer,
       determineDataScope(),
     ]
   }, async (request: any, reply: any) => {
@@ -39,6 +97,7 @@ export async function activityLogRoutes(fastify: any) {
   fastify.post('/send-logout-wa', {
     preHandler: [
       requireCapability('core.sekolah.view.profile'),
+      requireAuditViewer,
       determineDataScope(),
     ]
   }, async (request: any, reply: any) => {

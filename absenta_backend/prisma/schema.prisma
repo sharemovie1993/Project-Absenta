@@ -2053,6 +2053,7 @@ model ActivityLog {
   User       User?    @relation(fields: [user_id], references: [id])
 
   @@index([tenant_id, created_at])
+  @@index([tenant_id, action, created_at])
   @@index([created_at])
 }
 

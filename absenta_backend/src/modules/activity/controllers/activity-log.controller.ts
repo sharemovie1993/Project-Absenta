@@ -1,4 +1,128 @@
+import { z } from 'zod';
 import { prisma } from '../../../utils/prisma';
+
+const tenantLogsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+  user_id: z.string().trim().max(100).optional(),
+  action: z.string().trim().max(120).optional(),
+  category: z.enum(['ALL', 'WRITE', 'AUTH', 'VIEW']).optional().default('ALL'),
+  date_from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal('')),
+  date_to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal('')),
+  search: z.string().trim().max(100).optional(),
+});
+
+const SENSITIVE_META_KEY_REGEX = /(password|passwd|pwd|token|secret|otp|cookie|authorization|api_?key|private_?key|credential)/i;
+
+function sanitizeLogMetadata(input: unknown, depth = 0): any {
+  if (input === null || input === undefined) return input;
+  if (depth > 4) return '[TRUNCATED]';
+  if (Array.isArray(input)) {
+    return input.slice(0, 50).map((item) => sanitizeLogMetadata(item, depth + 1));
+  }
+  if (typeof input === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(input as Record<string, any>)) {
+      if (SENSITIVE_META_KEY_REGEX.test(k)) {
+        out[k] = '[REDACTED]';
+      } else {
+        out[k] = sanitizeLogMetadata(v, depth + 1);
+      }
+    }
+    return out;
+  }
+  return input;
+}
+
+interface TodaySummaryCacheEntry {
+  expiresAt: number;
+  data: {
+    today_count: number;
+    write_today_count: number;
+    auth_today_count: number;
+    view_today_count: number;
+  };
+}
+
+const SUMMARY_CACHE_TTL_MS = 30 * 1000;
+const todaySummaryCache = new Map<string, TodaySummaryCacheEntry>();
+
+const summaryCacheCleanupTimer = setInterval(() => {
+  const now = Date.now();
+  for (const [key, entry] of todaySummaryCache.entries()) {
+    if (entry.expiresAt <= now) {
+      todaySummaryCache.delete(key);
+    }
+  }
+}, 60 * 1000);
+if (typeof summaryCacheCleanupTimer.unref === 'function') {
+  summaryCacheCleanupTimer.unref();
+}
+
+async function getTenantTodaySummaryCached(tenantId: string) {
+  const nowMs = Date.now();
+  const cached = todaySummaryCache.get(tenantId);
+  if (cached && cached.expiresAt > nowMs) {
+    return cached.data;
+  }
+
+  // Awal hari WIB (UTC+7) untuk ringkasan metrik hari ini menggunakan index (tenant_id, created_at)
+  const wibOffsetMs = 7 * 60 * 60 * 1000;
+  const wibNow = new Date(nowMs + wibOffsetMs);
+  const startOfTodayWib = new Date(
+    Date.UTC(wibNow.getUTCFullYear(), wibNow.getUTCMonth(), wibNow.getUTCDate()) - wibOffsetMs
+  );
+
+  // Agregasi SQL groupBy action agar tidak menarik ribuan baris mentah ke memori Node.js
+  const grouped = await prisma.activityLog.groupBy({
+    by: ['action'],
+    where: {
+      tenant_id: tenantId,
+      created_at: { gte: startOfTodayWib },
+    },
+    _count: { _all: true },
+  });
+
+  let todayCount = 0;
+  let writeTodayCount = 0;
+  let authTodayCount = 0;
+  let viewTodayCount = 0;
+
+  for (const row of grouped) {
+    const act = row.action || '';
+    const count = row._count._all || 0;
+    todayCount += count;
+    if (act.startsWith('VIEW_')) {
+      viewTodayCount += count;
+    } else if (
+      act === 'USER_LOGIN' ||
+      act === 'USER_LOGOUT' ||
+      act.startsWith('AUTH_') ||
+      act.includes('PASSWORD')
+    ) {
+      authTodayCount += count;
+    } else {
+      writeTodayCount += count;
+    }
+  }
+
+  const data = {
+    today_count: todayCount,
+    write_today_count: writeTodayCount,
+    auth_today_count: authTodayCount,
+    view_today_count: viewTodayCount,
+  };
+
+  if (todaySummaryCache.size > 500) {
+    todaySummaryCache.clear();
+  }
+  todaySummaryCache.set(tenantId, {
+    expiresAt: nowMs + SUMMARY_CACHE_TTL_MS,
+    data,
+  });
+
+  return data;
+}
 
 export class ActivityLogController {
   async getTenantLogs(request: any, reply: any) {
@@ -11,15 +135,27 @@ export class ActivityLogController {
         });
       }
 
-      const query = request.query || {};
-      const page = Math.max(1, parseInt(query.page || '1', 10));
-      const limit = Math.max(1, Math.min(100, parseInt(query.limit || '25', 10)));
-      const user_id = query.user_id ? String(query.user_id) : undefined;
-      const action = query.action ? String(query.action) : undefined;
-      const category = query.category ? String(query.category).toUpperCase() : 'ALL';
-      const date_from = query.date_from ? String(query.date_from) : undefined;
-      const date_to = query.date_to ? String(query.date_to) : undefined;
-      const search = query.search ? String(query.search) : undefined;
+      const rawQuery = request.query || {};
+      const parsed = tenantLogsQuerySchema.safeParse({
+        page: rawQuery.page,
+        limit: rawQuery.limit,
+        user_id: rawQuery.user_id || undefined,
+        action: rawQuery.action || undefined,
+        category: rawQuery.category ? String(rawQuery.category).toUpperCase() : 'ALL',
+        date_from: rawQuery.date_from || undefined,
+        date_to: rawQuery.date_to || undefined,
+        search: rawQuery.search || undefined,
+      });
+
+      if (!parsed.success) {
+        return reply.status(400).send({
+          success: false,
+          message: 'Parameter filter log aktivitas tidak valid.',
+          errors: parsed.error.flatten().fieldErrors,
+        });
+      }
+
+      const { page, limit, user_id, action, category, date_from, date_to, search } = parsed.data;
 
       const andConditions: any[] = [{ tenant_id: tenantId }];
 
@@ -82,17 +218,9 @@ export class ActivityLogController {
 
       const whereClause: any = andConditions.length === 1 ? andConditions[0] : { AND: andConditions };
 
-      // Awal hari WIB (UTC+7) untuk ringkasan metrik hari ini yang cepat (menggunakan index tenant_id + created_at)
-      const now = new Date();
-      const wibOffsetMs = 7 * 60 * 60 * 1000;
-      const wibNow = new Date(now.getTime() + wibOffsetMs);
-      const startOfTodayWib = new Date(
-        Date.UTC(wibNow.getUTCFullYear(), wibNow.getUTCMonth(), wibNow.getUTCDate()) - wibOffsetMs
-      );
-
       const offset = (page - 1) * limit;
 
-      const [total, rawLogs, todayActions] = await Promise.all([
+      const [total, rawLogs, summary] = await Promise.all([
         prisma.activityLog.count({ where: whereClause }),
         prisma.activityLog.findMany({
           where: whereClause,
@@ -109,33 +237,8 @@ export class ActivityLogController {
             },
           },
         }),
-        prisma.activityLog.findMany({
-          where: {
-            tenant_id: tenantId,
-            created_at: { gte: startOfTodayWib },
-          },
-          select: { action: true },
-        }),
+        getTenantTodaySummaryCached(tenantId),
       ]);
-
-      let writeTodayCount = 0;
-      let authTodayCount = 0;
-      let viewTodayCount = 0;
-      for (const row of todayActions) {
-        const act = row.action || '';
-        if (act.startsWith('VIEW_')) {
-          viewTodayCount++;
-        } else if (
-          act === 'USER_LOGIN' ||
-          act === 'USER_LOGOUT' ||
-          act.startsWith('AUTH_') ||
-          act.includes('PASSWORD')
-        ) {
-          authTodayCount++;
-        } else {
-          writeTodayCount++;
-        }
-      }
 
       // Map raw activity logs to a premium Indonesian representation
       const logs = rawLogs.map((log: any) => {
@@ -332,13 +435,15 @@ export class ActivityLogController {
             break;
         }
 
+        const safeMeta = Object.keys(meta).length > 0 ? sanitizeLogMetadata(meta) : null;
+
         return {
           id: log.id,
           action: log.action,
           entity: log.entity,
           entity_id: log.entity_id,
           description,
-          metadata: Object.keys(meta).length > 0 ? meta : null,
+          metadata: safeMeta,
           created_at: log.created_at,
           user: log.User
             ? {
@@ -355,12 +460,7 @@ export class ActivityLogController {
         message: 'Logs fetched successfully',
         data: {
           logs,
-          summary: {
-            today_count: todayActions.length,
-            write_today_count: writeTodayCount,
-            auth_today_count: authTodayCount,
-            view_today_count: viewTodayCount,
-          },
+          summary,
           pagination: {
             total,
             page,
