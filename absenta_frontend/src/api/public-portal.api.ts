@@ -435,6 +435,7 @@ export interface PublicEskulDetail {
     nama: string;
     slug: string;
     tipe: string;
+    logo_url?: string | null;
     is_registration_locked: boolean;
     jurusan: { id: string; nama: string; kode: string | null; singkatan: string | null } | null;
   };
@@ -698,6 +699,7 @@ export interface PublicEkskulItem {
   id: string;
   nama: string;
   tipe: string;
+  logo_url?: string | null;
   jadwal_hari: string[];
   waktu_mulai: string | null;
   waktu_selesai: string | null;

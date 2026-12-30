@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Crown,
@@ -22,6 +22,8 @@ import {
   Award,
   Plus,
   Trash2,
+  Upload,
+  Image as ImageIcon,
 } from 'lucide-react';
 import {
   jenisKegiatanMasterApi,
@@ -38,7 +40,7 @@ import { getAssignmentFlagsForPosition, getFlagLabel } from '@/config/assignment
 import { syncStrukturCache } from '@/helpers/strukturQuerySync';
 import { Badge, Button, Input, Modal, SearchableSelect } from '@/components/ui';
 import { useAuthStore } from '@/store/authStore';
-import { cn } from '@/lib/utils';
+import { cn, resolveProfilePhotoUrl } from '@/lib/utils';
 import toast from 'react-hot-toast';
 
 export interface EkskulStrukturTabProps {
@@ -302,6 +304,104 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
       toast.error(err?.response?.data?.message || err?.message || 'Gagal menyimpan struktur organisasi');
     },
   });
+
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
+
+  const invalidateEskulLogoQueries = useCallback(async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['ekskul-jenis-kegiatan'] }),
+      queryClient.invalidateQueries({ queryKey: ['jenis-kegiatan-master'] }),
+      queryClient.invalidateQueries({ queryKey: ['public-portal-calendar-ekskul'] }),
+      queryClient.invalidateQueries({ queryKey: ['public-portal-eskul-detail'] }),
+    ]);
+  }, [queryClient]);
+
+  const uploadLogoMutation = useMutation({
+    mutationFn: async (file: File) => {
+      if (!activeEskul) throw new Error('Ekstrakurikuler belum dipilih');
+      const allowed = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+      if (!allowed.includes(file.type.toLowerCase())) {
+        throw new Error('Format logo harus PNG, JPG, atau WebP');
+      }
+      if (file.size > 4 * 1024 * 1024) {
+        throw new Error('Ukuran file terlalu besar (maksimal 4 MB sebelum kompresi)');
+      }
+
+      const dataUrl: string = await new Promise((resolve, reject) => {
+        const objectUrl = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const maxDim = 512;
+            let { width, height } = img;
+            if (width > maxDim || height > maxDim) {
+              if (width >= height) {
+                height = Math.round((height * maxDim) / width);
+                width = maxDim;
+              } else {
+                width = Math.round((width * maxDim) / height);
+                height = maxDim;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              URL.revokeObjectURL(objectUrl);
+              reject(new Error('Gagal memproses gambar logo'));
+              return;
+            }
+            ctx.drawImage(img, 0, 0, width, height);
+            const outMime = file.type.toLowerCase() === 'image/jpeg' || file.type.toLowerCase() === 'image/jpg'
+              ? 'image/jpeg'
+              : 'image/png';
+            const result = canvas.toDataURL(outMime, 0.9);
+            URL.revokeObjectURL(objectUrl);
+            resolve(result);
+          } catch (e) {
+            URL.revokeObjectURL(objectUrl);
+            reject(e);
+          }
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(objectUrl);
+          reject(new Error('File gambar tidak dapat dibaca'));
+        };
+        img.src = objectUrl;
+      });
+
+      return jenisKegiatanMasterApi.updateLogo(activeEskul.id, dataUrl);
+    },
+    onSuccess: async () => {
+      toast.success(`Logo ${activeEskul?.nama || 'organisasi'} berhasil diperbarui`);
+      await invalidateEskulLogoQueries();
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || err?.message || 'Gagal mengunggah logo organisasi');
+    },
+  });
+
+  const removeLogoMutation = useMutation({
+    mutationFn: () => {
+      if (!activeEskul) throw new Error('Ekstrakurikuler belum dipilih');
+      return jenisKegiatanMasterApi.removeLogo(activeEskul.id);
+    },
+    onSuccess: async () => {
+      toast.success(`Logo ${activeEskul?.nama || 'organisasi'} berhasil dihapus`);
+      await invalidateEskulLogoQueries();
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || err?.message || 'Gagal menghapus logo organisasi');
+    },
+  });
+
+  const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    uploadLogoMutation.mutate(file);
+  };
 
   const addPembinaMutation = useMutation({
     mutationFn: (payload: { guruId: string; flag?: string; customTitle?: string }) => {
@@ -684,6 +784,79 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
             );
           })}
         </div>
+
+        {/* Strip Pengaturan Logo Resmi Organisasi (SSOT JenisKegiatanMaster.logo_url -> Dashboard & Web Sekolah) */}
+        {activeEskul && (
+          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-11 h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 flex items-center justify-center overflow-hidden shrink-0 p-1">
+                {activeEskul.logo_url ? (
+                  <img
+                    src={resolveProfilePhotoUrl(activeEskul.logo_url)}
+                    alt={`Logo ${activeEskul.nama}`}
+                    className="w-full h-full object-contain"
+                  />
+                ) : (
+                  <ImageIcon className="w-5 h-5 text-slate-400" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold text-slate-800 dark:text-slate-100 truncate">
+                  Logo Organisasi {activeEskul.nama}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  {activeEskul.logo_url
+                    ? 'Tampil otomatis di Dashboard Ekskul & halaman Web Sekolah.'
+                    : 'Unggah logo PNG/WebP transparan atau JPG agar tampil di Web Sekolah.'}
+                </p>
+              </div>
+            </div>
+
+            {canEditActiveEskul && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleLogoFileChange}
+                  className="hidden"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => logoInputRef.current?.click()}
+                  disabled={uploadLogoMutation.isPending || removeLogoMutation.isPending}
+                  className="h-8 px-3 text-xs font-bold"
+                >
+                  {uploadLogoMutation.isPending ? (
+                    <Loader2 size={13} className="mr-1.5 animate-spin" />
+                  ) : (
+                    <Upload size={13} className="mr-1.5" />
+                  )}
+                  {activeEskul.logo_url ? 'Ganti Logo' : 'Upload Logo'}
+                </Button>
+                {activeEskul.logo_url && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => removeLogoMutation.mutate()}
+                    disabled={uploadLogoMutation.isPending || removeLogoMutation.isPending}
+                    className="h-8 px-2.5 text-xs font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                    title="Hapus logo organisasi"
+                  >
+                    {removeLogoMutation.isPending ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <Trash2 size={13} />
+                    )}
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 2. Kanvas Struktur Organisasi (Mirip BaganStrukturOrganisasi Wali Kelas) */}

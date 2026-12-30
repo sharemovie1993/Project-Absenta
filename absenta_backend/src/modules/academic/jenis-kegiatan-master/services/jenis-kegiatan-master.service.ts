@@ -2,6 +2,8 @@ import { prisma } from '@/utils/prisma'
 import { RoleName, JenisKegiatan } from '../../../../constants/enums'
 import { isSystemSuperAdmin } from '@/utils/rbac'
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service'
+import { cacheService } from '@/utils/cache.service'
+import { storageService } from '@/infra/storage/storage.service'
 import { extractPelatihGuruIds, resolveUserEskulAccess } from '../utils/eskul-access.helper'
 import { organizationalContextCache } from '@/modules/auth/services/organizational-context-cache'
 
@@ -15,6 +17,7 @@ export interface JenisKegiatanMasterResponse {
   tipe: JenisKegiatan
   urutan?: number | null
   aktif: boolean
+  logo_url?: string | null
   jurusan_id?: string | null
   Jurusan?: { id: string; nama: string; kode?: string | null; singkatan?: string | null } | null
   created_at: Date
@@ -383,6 +386,73 @@ export class JenisKegiatanMasterService {
     }
 
     return item
+  }
+
+  /**
+   * Unggah / Hapus Logo Resmi Organisasi atau Ekstrakurikuler (SSOT pada JenisKegiatanMaster.logo_url).
+   * Diizinkan bagi Admin/Kesiswaan/Waka serta Pembina/Pelatih pada ekstrakurikuler terkait.
+   */
+  async updateLogo(
+    id: string,
+    tenantId: string,
+    logoData: string | null,
+    currentUser?: any
+  ): Promise<JenisKegiatanMasterResponse> {
+    await this.assertCanManageEskul(id, tenantId, currentUser)
+
+    let finalLogoUrl: string | null = null
+
+    if (logoData !== null) {
+      if (logoData.startsWith('data:image/')) {
+        const commaIdx = logoData.indexOf(',')
+        if (commaIdx === -1) {
+          throw new Error('Format data gambar logo tidak valid')
+        }
+        const header = logoData.substring(0, commaIdx)
+        const base64Body = logoData.substring(commaIdx + 1)
+        const mimeMatch = header.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64$/i)
+        const mimeType = mimeMatch ? mimeMatch[1].toLowerCase() : ''
+
+        const allowedMimes: Record<string, string> = {
+          'image/png': 'png',
+          'image/jpeg': 'jpg',
+          'image/jpg': 'jpg',
+          'image/webp': 'webp',
+        }
+        const ext = allowedMimes[mimeType]
+        if (!ext) {
+          throw new Error('Format logo harus berupa PNG, JPG, atau WebP')
+        }
+
+        const buffer = Buffer.from(base64Body, 'base64')
+        if (buffer.length > 2 * 1024 * 1024) {
+          throw new Error('Ukuran file logo maksimal 2 MB')
+        }
+
+        const fileName = `${id.slice(0, 8)}_${Date.now()}.${ext}`
+        const storageKey = `uploads/tenants/${tenantId}/eskul-logos/${fileName}`
+        await storageService.uploadBuffer(storageKey, buffer, { contentType: mimeType })
+        finalLogoUrl = `/api/${storageKey}`
+      } else if (logoData.startsWith('/api/uploads/') || logoData.startsWith('https://')) {
+        finalLogoUrl = logoData
+      } else {
+        throw new Error('Format logo tidak didukung')
+      }
+    }
+
+    const updated = await prisma.jenisKegiatanMaster.update({
+      where: { id },
+      data: { logo_url: finalLogoUrl },
+      include: { Jurusan: { select: { id: true, nama: true, kode: true, singkatan: true } } },
+    })
+
+    await Promise.all([
+      cacheInvalidationService.invalidateAttendanceCache(tenantId).catch(() => {}),
+      cacheService.delete(`pub:calendar_ekskul:v2:${tenantId}`).catch(() => {}),
+      cacheService.deletePattern(`public-portal:${tenantId}:eskul:*`).catch(() => {}),
+    ])
+
+    return updated as JenisKegiatanMasterResponse
   }
 
   /**

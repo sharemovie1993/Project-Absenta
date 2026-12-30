@@ -220,10 +220,19 @@ export const UniversalEskulShowcaseView: React.FC<UniversalEskulShowcaseViewProp
           <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="flex items-start gap-4">
               <div
-                style={{ backgroundColor: `${accent}33`, borderColor: `${accent}66` }}
-                className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border flex items-center justify-center shrink-0 shadow-md"
+                style={eskul.logo_url ? undefined : { backgroundColor: `${accent}33`, borderColor: `${accent}66` }}
+                className={cn(
+                  'w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border flex items-center justify-center shrink-0 shadow-md overflow-hidden',
+                  eskul.logo_url && 'bg-white border-white/80 p-1.5'
+                )}
               >
-                {isPembiasaan ? (
+                {eskul.logo_url ? (
+                  <img
+                    src={resolveProfilePhotoUrl(eskul.logo_url)}
+                    alt={`Logo ${eskul.nama}`}
+                    className="w-full h-full object-contain"
+                  />
+                ) : isPembiasaan ? (
                   <Sparkles className="w-8 h-8 text-amber-300" />
                 ) : (
                   <Trophy className="w-8 h-8 text-emerald-300" />

@@ -11,6 +11,7 @@ import {
   BookOpen,
 } from 'lucide-react';
 import { publicPortalApi, PublicCalendarAndEkskul } from '../../../api/public-portal.api';
+import { resolveProfilePhotoUrl } from '../../../lib/utils';
 import { KalenderAkademikSemesterBoard } from '../../../components/kurikulum/kalender/KalenderAkademikDocumentSheet';
 import type { CalendarEvent } from '../../../components/kurikulum/kalender/EventFormModal';
 import { buildPublicPortalPath, resolvePublicPortalSlug } from '../../../utils/publicPortalUrl';
@@ -331,13 +332,22 @@ export const PublicPortalCalendarEkskul: React.FC<PublicPortalCalendarEkskulProp
                             <div className="space-y-3">
                               <div className="flex items-center justify-between">
                                 <div
-                                  className={`w-10 h-10 rounded-xl flex items-center justify-center border ${
-                                    grp.isPembiasaan
+                                  className={`w-10 h-10 rounded-xl flex items-center justify-center border overflow-hidden shrink-0 ${
+                                    ek.logo_url
+                                      ? 'bg-white border-slate-200 p-1'
+                                      : grp.isPembiasaan
                                       ? 'bg-amber-50 text-amber-600 border-amber-200'
                                       : 'bg-blue-50 text-blue-600 border-blue-200'
                                   }`}
                                 >
-                                  {grp.isPembiasaan ? (
+                                  {ek.logo_url ? (
+                                    <img
+                                      src={resolveProfilePhotoUrl(ek.logo_url)}
+                                      alt={`Logo ${ek.nama}`}
+                                      loading="lazy"
+                                      className="w-full h-full object-contain"
+                                    />
+                                  ) : grp.isPembiasaan ? (
                                     <Sparkles className="w-5 h-5" />
                                   ) : (
                                     <BookOpen className="w-5 h-5" />

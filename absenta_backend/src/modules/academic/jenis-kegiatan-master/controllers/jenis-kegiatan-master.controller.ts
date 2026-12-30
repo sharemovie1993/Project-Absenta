@@ -210,6 +210,58 @@ export const jenisKegiatanMasterController = {
     }
   },
 
+  async updateLogo(request: any, reply: any) {
+    try {
+      const user = request.user!
+      const tenantId = (request as any).tenantId || user.tenantId
+      const { id } = request.params
+      const logoData = typeof request.body?.logo_data === 'string' ? request.body.logo_data.trim() : ''
+      if (!logoData) {
+        return reply.status(400).send({ success: false, message: 'Data gambar logo wajib diisi', data: null })
+      }
+      const result = await service.updateLogo(id, tenantId, logoData, {
+        ...user,
+        organizationalScope: (request as any).organizationalScope,
+      })
+      return reply.status(200).send({
+        success: true,
+        message: 'Logo organisasi berhasil diperbarui',
+        data: result,
+      })
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Controller error')
+      return reply.status(error?.statusCode || 400).send({
+        success: false,
+        message: error?.message || 'Gagal memperbarui logo organisasi',
+        data: null,
+      })
+    }
+  },
+
+  async removeLogo(request: any, reply: any) {
+    try {
+      const user = request.user!
+      const tenantId = (request as any).tenantId || user.tenantId
+      const { id } = request.params
+      const result = await service.updateLogo(id, tenantId, null, {
+        ...user,
+        organizationalScope: (request as any).organizationalScope,
+      })
+      return reply.status(200).send({
+        success: true,
+        message: 'Logo organisasi berhasil dihapus',
+        data: result,
+      })
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Controller error')
+      return reply.status(error?.statusCode || 400).send({
+        success: false,
+        message: error?.message || 'Gagal menghapus logo organisasi',
+        data: null,
+      })
+    }
+  },
+
   async listJurnal(request: any, reply: any) {
     try {
       const user = request.user!

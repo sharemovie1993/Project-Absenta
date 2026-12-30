@@ -41,6 +41,25 @@ export default async function jenisKegiatanMasterRoutes(fastify: any) {
     return jenisKegiatanMasterController.updateStrukturOrganisasi(request, reply);
   });
 
+  // Upload / Hapus Logo Resmi Organisasi / Ekstrakurikuler (Admin, Kesiswaan, & Pembina Eskul terkait)
+  fastify.put('/:id/logo', {
+    preHandler: [
+      requireCapability(['academic.activities.types.manage', 'kesiswaan.schedules.update'], { exemptRoles: [RoleName.GURU] }),
+      determineDataScope()
+    ]
+  }, async (request: any, reply: any) => {
+    return jenisKegiatanMasterController.updateLogo(request, reply);
+  });
+
+  fastify.delete('/:id/logo', {
+    preHandler: [
+      requireCapability(['academic.activities.types.manage', 'kesiswaan.schedules.update'], { exemptRoles: [RoleName.GURU] }),
+      determineDataScope()
+    ]
+  }, async (request: any, reply: any) => {
+    return jenisKegiatanMasterController.removeLogo(request, reply);
+  });
+
   // Jurnal Latihan & Dokumentasi per Eskul
   fastify.get('/:id/jurnal', {
     preHandler: [

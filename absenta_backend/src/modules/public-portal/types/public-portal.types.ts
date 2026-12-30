@@ -235,6 +235,7 @@ export interface PublicEkskulItem {
   id: string;
   nama: string;
   tipe: string;
+  logo_url: string | null;
   jadwal_hari: string[];
   waktu_mulai: string | null;
   waktu_selesai: string | null;

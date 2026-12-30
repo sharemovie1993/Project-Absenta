@@ -8,6 +8,7 @@ export interface JenisKegiatanMaster {
   urutan?: number;
   aktif: boolean;
   is_registration_locked?: boolean;
+  logo_url?: string | null;
   jurusan_id?: string | null;
   Jurusan?: {
     id: string;
@@ -198,6 +199,14 @@ export const jenisKegiatanMasterApi = {
     return requestWithFallback('patch', `/academic/jenis-kegiatan-master/${id}/registration-lock`, {
       data: { is_registration_locked },
     });
+  },
+  updateLogo: async (id: string, logo_data: string): Promise<SingleResponse<JenisKegiatanMaster>> => {
+    return requestWithFallback('put', `/academic/jenis-kegiatan-master/${id}/logo`, {
+      data: { logo_data },
+    });
+  },
+  removeLogo: async (id: string): Promise<SingleResponse<JenisKegiatanMaster>> => {
+    return requestWithFallback('delete', `/academic/jenis-kegiatan-master/${id}/logo`);
   },
 };
 

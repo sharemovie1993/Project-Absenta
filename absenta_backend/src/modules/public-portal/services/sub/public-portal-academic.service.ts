@@ -67,6 +67,7 @@ export class PublicPortalAcademicService {
           id: ek.id,
           nama: ek.nama,
           tipe: String(ek.tipe),
+          logo_url: ek.logo_url || null,
           jadwal_hari: matchedJadwal?.hari?.map((h) => String(h)) || [],
           waktu_mulai: matchedJadwal?.waktu_mulai || '-',
           waktu_selesai: matchedJadwal?.waktu_selesai || '-',

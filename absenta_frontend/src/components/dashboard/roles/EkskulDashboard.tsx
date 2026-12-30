@@ -20,7 +20,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { cn, resolveProfilePhotoUrl } from '@/lib/utils';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
 import { jenisKegiatanMasterApi } from '@/api/academic/jenisKegiatanMaster.api';
 import { getAnggotaKegiatanEskul } from '@/api/attendance/anggotaKegiatanEskul.api';
@@ -532,8 +532,19 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
             <div className={cn("p-3.5 rounded-2xl text-white shadow-xs space-y-2.5 border relative overflow-hidden", getEcosystemTokens('ekskul').heroBorder)} style={{ background: getEcosystemTokens('ekskul').heroBg }}>
               <div className="absolute -top-6 -right-6 w-20 h-20 bg-white/10 rounded-full blur-xl pointer-events-none" aria-hidden="true" />
               <div className="flex items-center gap-3 relative z-10">
-                <div className="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-xs border border-white/30 text-white flex items-center justify-center font-black text-xs tracking-wider shrink-0 overflow-hidden shadow-xs">
-                  <Compass className="w-5 h-5" />
+                <div className={cn(
+                  "w-10 h-10 rounded-xl border border-white/30 flex items-center justify-center font-black text-xs tracking-wider shrink-0 overflow-hidden shadow-xs",
+                  normalizedData.activeEskulObj?.logo_url ? "bg-white p-1" : "bg-white/20 backdrop-blur-xs text-white"
+                )}>
+                  {normalizedData.activeEskulObj?.logo_url ? (
+                    <img
+                      src={resolveProfilePhotoUrl(normalizedData.activeEskulObj.logo_url)}
+                      alt={normalizedData.activeEskulObj.nama}
+                      className="w-full h-full object-contain"
+                    />
+                  ) : (
+                    <Compass className="w-5 h-5" />
+                  )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-rose-100/90 block leading-tight drop-shadow-2xs">

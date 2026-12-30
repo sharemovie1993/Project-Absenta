@@ -99,6 +99,7 @@ export interface PublicEskulDetail {
     nama: string;
     slug: string;
     tipe: string;
+    logo_url: string | null;
     is_registration_locked: boolean;
     jurusan: { id: string; nama: string; kode: string | null; singkatan: string | null } | null;
   };
@@ -958,6 +959,7 @@ export class PublicPortalEskulService {
           nama: target.nama,
           slug: slugifyEskul(target.nama),
           tipe: String(target.tipe || 'EKSKUL'),
+          logo_url: target.logo_url || null,
           is_registration_locked: Boolean(target.is_registration_locked),
           jurusan: target.Jurusan
             ? {
