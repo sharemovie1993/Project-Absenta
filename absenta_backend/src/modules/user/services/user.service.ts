@@ -53,6 +53,11 @@ export interface UserResponse {
     nip?: string | null;
     nama_guru: string;
   } | null;
+  member?: {
+    id: string;
+    member_no?: string | null;
+    status?: string | null;
+  } | null;
   is_orphan?: boolean;
   kelas?: string | null;
   status: string;
@@ -70,16 +75,8 @@ export interface PaginationParams {
   linkage?: string;
 }
 
-const PROTECTED_NON_PROFILE_ROLES = [
-  'ADMIN',
-  'SUPERADMIN',
-  'KEPALA_SEKOLAH',
-  'TATA_USAHA',
-  'TU',
-  'STAFF',
-  'OPERATOR',
-  'ORANG_TUA',
-];
+// Hanya role yang wajib memiliki profil master Siswa/Guru yang boleh dianggap yatim
+const PROFILE_REQUIRED_ROLES = ['SISWA', 'GURU'];
 
 export interface PaginatedUserResponse {
   data: UserResponse[];
@@ -126,18 +123,23 @@ export class UserService {
 
     const linkage = String(params?.linkage || '').toUpperCase();
     if (linkage === 'ORPHAN') {
+      // Aturan ketat anti salah-hapus:
+      // Hanya akun ber-role SISWA/GURU yang kehilangan profil master Siswa & Guru,
+      // BUKAN anggota Koperasi (Member == null), dan tidak punya penugasan organisasi.
       andConditions.push({
         Siswa: { is: null },
         Guru: { is: null },
+        Member: { is: null },
         organizationalAssignments: { none: {} },
-        Role: { is: { name: { notIn: PROTECTED_NON_PROFILE_ROLES } } },
+        Role: { is: { name: { in: PROFILE_REQUIRED_ROLES } } },
       });
     } else if (linkage === 'LINKED') {
       andConditions.push({
         OR: [
           { Siswa: { isNot: null } },
           { Guru: { isNot: null } },
-          { Role: { is: { name: { in: PROTECTED_NON_PROFILE_ROLES } } } },
+          { Member: { isNot: null } },
+          { Role: { is: { name: { notIn: PROFILE_REQUIRED_ROLES } } } },
         ],
       });
     } else if (linkage === 'SISWA_UNPLOTTED') {
@@ -174,6 +176,13 @@ export class UserService {
             nama_guru: true,
           },
         },
+        Member: {
+          select: {
+            id: true,
+            memberNo: true,
+            status: true,
+          },
+        },
         Siswa: {
           select: {
             id: true,
@@ -207,8 +216,9 @@ export class UserService {
       const isOrphan =
         !user.Siswa &&
         !user.Guru &&
+        !user.Member &&
         orgCount === 0 &&
-        !PROTECTED_NON_PROFILE_ROLES.includes(roleName);
+        PROFILE_REQUIRED_ROLES.includes(roleName);
 
       return {
         id: user.id,
@@ -237,6 +247,11 @@ export class UserService {
           id: user.Guru.id,
           nip: user.Guru.nip || null,
           nama_guru: user.Guru.nama_guru,
+        } : null,
+        member: user.Member ? {
+          id: user.Member.id,
+          member_no: user.Member.memberNo || null,
+          status: user.Member.status || null,
         } : null,
         is_orphan: isOrphan,
         kelas: user.Siswa?.Kelas?.nama_kelas || null,

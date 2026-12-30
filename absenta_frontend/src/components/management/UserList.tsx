@@ -244,6 +244,7 @@ const UserList: React.FC<UserListProps> = ({
       TATA_USAHA: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-800/50',
       TU: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-800/50',
       STAFF: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-800/50',
+      ANGGOTA_KOPERASI_EXTERNAL: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50',
     };
     return (
       <Badge
@@ -438,6 +439,18 @@ const UserList: React.FC<UserListProps> = ({
                 </span>
                 {row.guru.nip && (
                   <span className="text-[10px] font-mono text-slate-400">NIP {row.guru.nip}</span>
+                )}
+              </div>
+            );
+          }
+          if (row.member || String(row.role?.name || '').toUpperCase().includes('KOPERASI')) {
+            return (
+              <div className="flex flex-col items-start gap-0.5">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50">
+                  Anggota Koperasi
+                </span>
+                {row.member?.member_no && (
+                  <span className="text-[10px] font-mono text-slate-400">No. {row.member.member_no}</span>
                 )}
               </div>
             );

@@ -26,6 +26,11 @@ export interface User {
     nip?: string | null;
     nama_guru: string;
   } | null;
+  member?: {
+    id: string;
+    member_no?: string | null;
+    status?: string | null;
+  } | null;
   siswa?: {
     id: string;
     nis?: string;
