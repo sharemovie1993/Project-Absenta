@@ -283,9 +283,27 @@ export const purgeDapodikStagingSnapshot = async (): Promise<{ success: boolean;
   return response.data;
 };
 
+export interface SyncStudentItemResult {
+  nama: string;
+  nisn?: string;
+  status: 'UPDATED' | 'IMPORTED' | 'REACTIVATED' | 'SKIPPED' | 'FAILED';
+  message: string;
+}
+
+export interface SyncStudentsResponse {
+  success: boolean;
+  message: string;
+  updatedCount: number;
+  importedCount: number;
+  reactivatedCount?: number;
+  skippedCount?: number;
+  failedCount?: number;
+  results?: SyncStudentItemResult[];
+}
+
 export const syncDapodikStudents = async (
   payload: SyncStudentsPayload
-): Promise<{ success: boolean; message: string; updatedCount: number; importedCount: number }> => {
+): Promise<SyncStudentsResponse> => {
   const response = await axiosInstance.post('/dapodik/sync-students', payload);
   return response.data;
 };

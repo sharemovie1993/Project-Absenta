@@ -44,7 +44,10 @@ import { DapodikWaliKelasChecklistPrintModal } from './DapodikWaliKelasChecklist
 import { resolveAbsentaStudentStatus } from './dapodikStatusHelper';
 import { DapodikConnectionModal } from './DapodikConnectionModal';
 import { DapodikCriteriaModal } from './DapodikCriteriaModal';
-import { DapodikRombelMappingModal } from './DapodikRombelMappingModal';
+import {
+  DapodikRombelMappingModal,
+  type DapodikImportProgress,
+} from './DapodikRombelMappingModal';
 import { DapodikToolsModal, type DapodikToolKey } from './DapodikToolsModal';
 import { DapodikLppdUsiaModal } from './DapodikLppdUsiaModal';
 import { DapodikFieldSyncModal, type DapodikFieldSyncProgress } from './DapodikFieldSyncModal';
@@ -99,6 +102,7 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
 
   // Single & Bulk Import State
   const [importTargetStudents, setImportTargetStudents] = useState<ReconciledStudent[] | null>(null);
+  const [importProgress, setImportProgress] = useState<DapodikImportProgress | null>(null);
 
   // Granular Field Sync State (Pilih Kolom Pembaruan Data dari Dapodik)
   const [isFieldSyncModalOpen, setIsFieldSyncModalOpen] = useState(false);
@@ -2515,34 +2519,104 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
       <DapodikRombelMappingModal
         isOpen={isRombelMappingModalOpen}
         onClose={() => {
+          if (importProgress?.status === 'RUNNING') return;
           setIsRombelMappingModalOpen(false);
           setImportTargetStudents(null);
+          setImportProgress(null);
         }}
         students={
           importTargetStudents && importTargetStudents.length > 0
             ? importTargetStudents
             : selectedStudents.filter((s) => s.status === 'DAPODIK_ONLY')
         }
-        onConfirmImport={(studentsWithKelas, academicContext) => {
-          syncMutation.mutate(
-            {
-              action: 'IMPORT_SELECTED',
-              students: studentsWithKelas,
-              tahun_pelajaran_id: academicContext.tahun_pelajaran_id,
-              semester_id: academicContext.semester_id,
-            },
-            {
-              onSuccess: () => {
-                setIsRombelMappingModalOpen(false);
-                setImportTargetStudents(null);
-                queryClient.invalidateQueries({ queryKey: ['dapodik-student-comparison'] });
-                queryClient.invalidateQueries({ queryKey: ['siswa'] });
-                refetchComparison();
-              },
+        onConfirmImport={async (studentsWithKelas, academicContext) => {
+          const total = studentsWithKelas.length;
+          if (total === 0) return;
+
+          const CHUNK_SIZE = 10;
+          let processed = 0;
+          let importedCount = 0;
+          let reactivatedCount = 0;
+          let skippedCount = 0;
+          let failedCount = 0;
+          const allResults: DapodikImportProgress['results'] = [];
+
+          setImportProgress({
+            status: 'RUNNING',
+            processed: 0,
+            total,
+            importedCount: 0,
+            reactivatedCount: 0,
+            skippedCount: 0,
+            failedCount: 0,
+            results: [],
+          });
+
+          try {
+            for (let i = 0; i < total; i += CHUNK_SIZE) {
+              const chunk = studentsWithKelas.slice(i, i + CHUNK_SIZE);
+              const res = await syncDapodikStudents({
+                action: 'IMPORT_SELECTED',
+                students: chunk,
+                tahun_pelajaran_id: academicContext.tahun_pelajaran_id,
+                semester_id: academicContext.semester_id,
+              });
+
+              processed += chunk.length;
+              importedCount += res.importedCount || 0;
+              reactivatedCount += res.reactivatedCount || 0;
+              skippedCount += res.skippedCount || 0;
+              failedCount += res.failedCount || 0;
+              if (Array.isArray(res.results)) {
+                allResults.push(...res.results);
+              }
+
+              setImportProgress({
+                status: processed >= total ? 'DONE' : 'RUNNING',
+                processed,
+                total,
+                importedCount,
+                reactivatedCount,
+                skippedCount,
+                failedCount,
+                results: [...allResults],
+              });
             }
-          );
+
+            if (failedCount > 0 && importedCount + reactivatedCount === 0) {
+              toast.error(`Penarikan gagal untuk ${failedCount} siswa. Lihat rincian pada modal.`);
+            } else if (failedCount > 0) {
+              toast.warning(
+                `Selesai sebagian: ${importedCount} diimpor, ${reactivatedCount} diaktifkan, ${failedCount} gagal.`
+              );
+            } else {
+              toast.success(
+                `Berhasil menarik siswa Dapodik: ${importedCount} diimpor baru${reactivatedCount > 0 ? `, ${reactivatedCount} diaktifkan ke periode aktif` : ''}.`
+              );
+            }
+
+            setSelectedStudentIds(new Set());
+            queryClient.invalidateQueries({ queryKey: ['dapodik-student-comparison'] });
+            queryClient.invalidateQueries({ queryKey: ['siswa'] });
+            refetchComparison();
+          } catch (err: any) {
+            const errMsg = err?.response?.data?.message || err?.message || 'Gagal menarik data siswa ke Absenta.';
+            setImportProgress({
+              status: 'ERROR',
+              processed,
+              total,
+              importedCount,
+              reactivatedCount,
+              skippedCount,
+              failedCount: failedCount + Math.max(0, total - processed),
+              results: [...allResults],
+              errorMessage: errMsg,
+            });
+            toast.error(errMsg);
+          }
         }}
-        isSubmitting={syncMutation.isPending}
+        isSubmitting={importProgress?.status === 'RUNNING'}
+        importProgress={importProgress}
       />
       {/* ─── MODAL 8: PUSAT TOOLS & UTILITAS DAPODIK ─── */}
       <DapodikToolsModal

@@ -31,7 +31,19 @@ import {
   getTahunPelajaranForDropdown,
   getSemesterForDropdown,
 } from '@/api/dropdown.api';
-import type { ReconciledStudent } from '@/api/dapodik.api';
+import type { ReconciledStudent, SyncStudentItemResult } from '@/api/dapodik.api';
+
+export interface DapodikImportProgress {
+  status: 'RUNNING' | 'DONE' | 'ERROR';
+  processed: number;
+  total: number;
+  importedCount: number;
+  reactivatedCount: number;
+  skippedCount: number;
+  failedCount: number;
+  results: SyncStudentItemResult[];
+  errorMessage?: string;
+}
 
 export interface DapodikRombelMappingModalProps {
   isOpen: boolean;
@@ -58,6 +70,7 @@ export interface DapodikRombelMappingModalProps {
     }
   ) => void;
   isSubmitting?: boolean;
+  importProgress?: DapodikImportProgress | null;
 }
 
 interface RombelGroup {
@@ -122,6 +135,7 @@ export const DapodikRombelMappingModal: React.FC<DapodikRombelMappingModalProps>
   students,
   onConfirmImport,
   isSubmitting = false,
+  importProgress = null,
 }) => {
   // 1. Fetch Data Master Akademik untuk Pemetaan
   const { data: kelasOptions = [], isLoading: isLoadingKelas } = useQuery({
@@ -386,11 +400,19 @@ export const DapodikRombelMappingModal: React.FC<DapodikRombelMappingModalProps>
   };
 
   const isMasterLoading = isLoadingKelas || isLoadingTp || isLoadingSem;
+  const isRunningImport = importProgress?.status === 'RUNNING';
+  const progressPct =
+    importProgress && importProgress.total > 0
+      ? Math.min(100, Math.round((importProgress.processed / importProgress.total) * 100))
+      : 0;
 
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={() => {
+        if (isRunningImport) return;
+        onClose();
+      }}
       size="2xl"
       title={
         <div className="flex items-center gap-2.5">
@@ -401,11 +423,21 @@ export const DapodikRombelMappingModal: React.FC<DapodikRombelMappingModalProps>
             <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <span>Pemetaan Konteks Akademik &amp; Rombel Dapodik</span>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-100 text-indigo-800 dark:bg-indigo-900/60 dark:text-indigo-300">
-                {activeStep === 'map' ? 'Langkah 1 dari 2' : 'Langkah 2 dari 2'}
+                {importProgress
+                  ? importProgress.status === 'RUNNING'
+                    ? 'Memproses Penarikan...'
+                    : 'Hasil Penarikan'
+                  : activeStep === 'map'
+                  ? 'Langkah 1 dari 2'
+                  : 'Langkah 2 dari 2'}
               </span>
             </h3>
             <p className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
-              {activeStep === 'map'
+              {importProgress
+                ? importProgress.status === 'RUNNING'
+                  ? 'Sedang menarik dan mendaftarkan siswa Dapodik ke database Absenta...'
+                  : 'Rincian hasil penarikan siswa dari Dapodik ke Absenta'
+                : activeStep === 'map'
                 ? `Tentukan tahun ajaran, semester, dan petakan rombel agar siswa langsung aktif di platform`
                 : `Verifikasi ringkasan akhir penempatan periode & kelas sebelum data disimpan`}
             </p>
@@ -414,7 +446,137 @@ export const DapodikRombelMappingModal: React.FC<DapodikRombelMappingModalProps>
       }
     >
       <div className="space-y-3.5 text-xs">
-        {isMasterLoading ? (
+        {importProgress ? (
+          /* ═══════════════════════════════════════════════════════════════
+              PANEL PROGRES REAL-TIME & LAPORAN HASIL PENARIKAN
+          ═══════════════════════════════════════════════════════════════ */
+          <div className="space-y-4">
+            {/* Progress Bar */}
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-bold text-slate-800 dark:text-slate-100">
+                  {importProgress.status === 'RUNNING' ? (
+                    <RefreshCw className="w-4 h-4 text-indigo-600 animate-spin" />
+                  ) : importProgress.status === 'ERROR' || importProgress.failedCount > 0 ? (
+                    <AlertTriangle className="w-4 h-4 text-amber-600" />
+                  ) : (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  )}
+                  <span>
+                    {importProgress.status === 'RUNNING'
+                      ? `Menarik siswa (${importProgress.processed} / ${importProgress.total})...`
+                      : importProgress.status === 'ERROR'
+                      ? 'Proses Penarikan Mengalami Kendala'
+                      : 'Proses Penarikan Selesai'}
+                  </span>
+                </div>
+                <span className="font-mono font-black text-indigo-600 dark:text-indigo-400">
+                  {progressPct}%
+                </span>
+              </div>
+              <div className="h-2.5 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    importProgress.status === 'ERROR'
+                      ? 'bg-rose-500'
+                      : importProgress.failedCount > 0
+                      ? 'bg-amber-500'
+                      : 'bg-emerald-500'
+                  }`}
+                  style={{ width: `${Math.max(importProgress.status === 'RUNNING' ? 8 : 100, progressPct)}%` }}
+                />
+              </div>
+              {importProgress.errorMessage && (
+                <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-[11px]">
+                  {importProgress.errorMessage}
+                </div>
+              )}
+            </div>
+
+            {/* Ringkasan Angka */}
+            <div className="grid grid-cols-3 gap-2">
+              <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/50">
+                <div className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400">
+                  Diimpor Baru
+                </div>
+                <div className="text-lg font-black text-emerald-800 dark:text-emerald-300 mt-0.5">
+                  {importProgress.importedCount} Siswa
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-800/50">
+                <div className="text-[10px] font-bold uppercase text-blue-700 dark:text-blue-400">
+                  Diaktifkan ke Periode Aktif
+                </div>
+                <div className="text-lg font-black text-blue-800 dark:text-blue-300 mt-0.5">
+                  {importProgress.reactivatedCount} Siswa
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-800/50">
+                <div className="text-[10px] font-bold uppercase text-rose-700 dark:text-rose-400">
+                  Gagal / Dilewati
+                </div>
+                <div className="text-lg font-black text-rose-800 dark:text-rose-300 mt-0.5">
+                  {importProgress.failedCount + importProgress.skippedCount} Siswa
+                </div>
+              </div>
+            </div>
+
+            {/* Rincian Per Siswa */}
+            {importProgress.results.length > 0 && (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+                <div className="px-3 py-2 bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 font-bold text-[11px] text-slate-600 dark:text-slate-300">
+                  Rincian Status Per Siswa ({importProgress.results.length})
+                </div>
+                <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/70">
+                  {importProgress.results.map((r, idx) => (
+                    <div key={`${r.nama}-${idx}`} className="px-3 py-2 flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-800 dark:text-slate-100 truncate">
+                          {r.nama}
+                          {r.nisn ? <span className="ml-1.5 font-mono text-[10px] text-slate-400">{r.nisn}</span> : null}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">{r.message}</div>
+                      </div>
+                      <span
+                        className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          r.status === 'IMPORTED'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300'
+                            : r.status === 'REACTIVATED'
+                            ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300'
+                            : r.status === 'FAILED'
+                            ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300'
+                            : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300'
+                        }`}
+                      >
+                        {r.status === 'IMPORTED'
+                          ? 'Berhasil Diimpor'
+                          : r.status === 'REACTIVATED'
+                          ? 'Diaktifkan'
+                          : r.status === 'FAILED'
+                          ? 'Gagal'
+                          : 'Dilewati'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end pt-2 border-t border-slate-100 dark:border-slate-800">
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={isRunningImport}
+                onClick={onClose}
+                className="gap-1.5"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>{isRunningImport ? 'Mohon Tunggu...' : 'Selesai & Tutup'}</span>
+              </Button>
+            </div>
+          </div>
+        ) : isMasterLoading ? (
           <div className="p-12 text-center space-y-2">
             <Loader className="w-6 h-6 animate-spin mx-auto text-indigo-600" />
             <p className="text-xs text-slate-500">Memuat data master akademik platform...</p>

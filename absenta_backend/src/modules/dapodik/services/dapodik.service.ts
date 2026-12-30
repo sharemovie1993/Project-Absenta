@@ -1393,6 +1393,15 @@ export class DapodikService {
   ) {
     let updatedCount = 0;
     let importedCount = 0;
+    let reactivatedCount = 0;
+    let skippedCount = 0;
+    let failedCount = 0;
+    const itemResults: Array<{
+      nama: string;
+      nisn?: string;
+      status: 'UPDATED' | 'IMPORTED' | 'REACTIVATED' | 'SKIPPED' | 'FAILED';
+      message: string;
+    }> = [];
 
     // Ambil default periode akademik aktif jika tidak ditentukan
     let defaultTpId = payload.tahun_pelajaran_id;
@@ -1723,20 +1732,35 @@ export class DapodikService {
         }
 
         updatedCount++;
-      } else if (payload.action === 'IMPORT_SELECTED') {
-        // Cek apakah NISN / NIS sudah ada di tenant ini
-        const existing = await prisma.siswa.findFirst({
-          where: {
-            tenant_id: tenantId,
-            OR: [
-              item.nisn ? { nisn: item.nisn } : {},
-              item.nis ? { nis: item.nis } : {},
-            ],
-          },
+        itemResults.push({
+          nama: item.nama,
+          nisn: item.nisn,
+          status: 'UPDATED',
+          message: 'Data siswa berhasil diperbarui dari Dapodik.',
         });
+      } else if (payload.action === 'IMPORT_SELECTED') {
+        try {
+          const cleanNisn = item.nisn ? String(item.nisn).trim() : '';
+          const cleanNis = item.nis ? String(item.nis).trim() : '';
+          const cleanNik = item.nik ? String(item.nik).trim() : '';
 
-        if (!existing) {
-          // Resolve kelas_id & jurusan_id dari kelas jika ada pemetaan kelas atau nama rombel halal
+          // ANTI-BUG: Hanya tambahkan kondisi non-kosong ke OR (jangan pernah push `{}` karena `{}` cocok dengan SEMUA baris!)
+          const orConditions: any[] = [];
+          if (cleanNisn) orConditions.push({ nisn: cleanNisn });
+          if (cleanNis) orConditions.push({ nis: cleanNis });
+          if (cleanNik) orConditions.push({ nik: cleanNik });
+
+          const existing =
+            orConditions.length > 0
+              ? await prisma.siswa.findFirst({
+                  where: {
+                    tenant_id: tenantId,
+                    OR: orConditions,
+                  },
+                })
+              : null;
+
+          // Resolve kelas_id & jurusan_id dari pemetaan kelas atau nama rombel halal
           let targetImportKelasId = item.kelas_id;
           let resolvedJurusanId = item.jurusan_id;
 
@@ -1745,7 +1769,9 @@ export class DapodikService {
               where: { tenant_id: tenantId },
               select: { id: true, nama_kelas: true, jurusan_id: true },
             });
-            const foundEquivalent = allTenantKelas.find((k) => DapodikService.isClassEquivalent(item.rombel, k.nama_kelas));
+            const foundEquivalent = allTenantKelas.find((k) =>
+              DapodikService.isClassEquivalent(item.rombel, k.nama_kelas)
+            );
             if (foundEquivalent) {
               targetImportKelasId = foundEquivalent.id;
               if (!resolvedJurusanId && foundEquivalent.jurusan_id) {
@@ -1764,54 +1790,112 @@ export class DapodikService {
             }
           }
 
-          try {
-            // Gunakan createSiswaCommand agar akun User, SiswaAkademik, dan ActivityLog terbentuk sempurna
-            await createSiswaCommand(
-              {
-                nama_siswa: item.nama,
-                nis: item.nis || undefined,
-                nisn: item.nisn || undefined,
-                nik: item.nik || undefined,
-                jenis_kelamin: (item.jenis_kelamin || 'L').toUpperCase().startsWith('P') ? 'P' : 'L',
-                tempat_lahir: item.tempat_lahir || undefined,
-                tanggal_lahir: item.tanggal_lahir ? new Date(item.tanggal_lahir) : undefined,
-                kelas_id: targetImportKelasId || undefined,
-                jurusan_id: resolvedJurusanId || undefined,
-                tahun_pelajaran_id: targetTpId,
-                semester_id: targetSemId,
-                status: targetImportKelasId ? 'AKTIF' : 'CALON',
-              },
-              {
-                tenantId,
-                org: userContext?.org || { tenant_wide: true },
-                userId: userContext?.userId,
-              }
-            );
-            importedCount++;
-          } catch (createErr: any) {
-            console.error(`[DapodikSync] createSiswaCommand fallback for ${item.nama}:`, createErr?.message || createErr);
-            // Fallback gracefully jika terdapat kondisi khusus
-            const created = await prisma.siswa.create({
-              data: {
-                tenant_id: tenantId,
-                nama_siswa: item.nama,
-                // Zero-Fallback: Jangan pernah mengisi NIS menggunakan NISN
-                nis: item.nis || `NIS-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-                nisn: item.nisn || null,
-                nik: item.nik || null,
-                jenis_kelamin: (item.jenis_kelamin || 'L').toUpperCase().startsWith('P') ? 'P' : 'L',
-                tempat_lahir: item.tempat_lahir || null,
-                tanggal_lahir: item.tanggal_lahir ? new Date(item.tanggal_lahir) : null,
-                kelas_id: item.kelas_id || null,
-                jurusan_id: resolvedJurusanId || null,
-                tahun_pelajaran_id: targetTpId || null,
-                semester_id: targetSemId || null,
-                status: item.kelas_id ? 'AKTIF' : 'CALON',
-              },
+          if (existing) {
+            // Siswa sudah ada di master Absenta (misal status CALON/TIDAK_AKTIF atau belum terdaftar di SiswaAkademik periode aktif)
+            // Aktifkan kembali & daftarkan ke SiswaAkademik periode target agar langsung sinkron!
+            const reactivateData: any = {
+              status: targetImportKelasId ? 'AKTIF' : existing.status || 'CALON',
+              ...(targetImportKelasId ? { kelas_id: targetImportKelasId } : {}),
+              ...(resolvedJurusanId && !existing.jurusan_id ? { jurusan_id: resolvedJurusanId } : {}),
+              ...(targetTpId ? { tahun_pelajaran_id: targetTpId } : {}),
+              ...(targetSemId ? { semester_id: targetSemId } : {}),
+              ...(cleanNisn && !existing.nisn ? { nisn: cleanNisn } : {}),
+              ...(cleanNik && !existing.nik ? { nik: cleanNik } : {}),
+            };
+
+            await prisma.siswa.update({
+              where: { id: existing.id },
+              data: reactivateData,
             });
 
-            if (item.kelas_id && targetTpId && targetSemId) {
-              try {
+            if (targetImportKelasId && targetTpId && targetSemId) {
+              await prisma.siswaAkademik.upsert({
+                where: {
+                  siswa_id_tahun_pelajaran_id_semester_id: {
+                    siswa_id: existing.id,
+                    tahun_pelajaran_id: targetTpId,
+                    semester_id: targetSemId,
+                  },
+                },
+                update: {
+                  kelas_id: targetImportKelasId,
+                  status: 'AKTIF',
+                },
+                create: {
+                  siswa_id: existing.id,
+                  kelas_id: targetImportKelasId,
+                  tahun_pelajaran_id: targetTpId,
+                  semester_id: targetSemId,
+                  status: 'AKTIF',
+                },
+              });
+            }
+
+            reactivatedCount++;
+            itemResults.push({
+              nama: item.nama,
+              nisn: cleanNisn || undefined,
+              status: 'REACTIVATED',
+              message: targetImportKelasId
+                ? 'Siswa sudah ada di master Absenta; berhasil diaktifkan & didaftarkan ke kelas periode aktif.'
+                : 'Siswa sudah ada di master Absenta; biodata identitas diperbarui.',
+            });
+          } else {
+            try {
+              // Gunakan createSiswaCommand agar akun User, SiswaAkademik, dan ActivityLog terbentuk sempurna
+              await createSiswaCommand(
+                {
+                  nama_siswa: item.nama,
+                  nis: cleanNis || undefined,
+                  nisn: cleanNisn || undefined,
+                  nik: cleanNik || undefined,
+                  jenis_kelamin: (item.jenis_kelamin || 'L').toUpperCase().startsWith('P') ? 'P' : 'L',
+                  tempat_lahir: item.tempat_lahir || undefined,
+                  tanggal_lahir: item.tanggal_lahir ? new Date(item.tanggal_lahir) : undefined,
+                  kelas_id: targetImportKelasId || undefined,
+                  jurusan_id: resolvedJurusanId || undefined,
+                  tahun_pelajaran_id: targetTpId,
+                  semester_id: targetSemId,
+                  status: targetImportKelasId ? 'AKTIF' : 'CALON',
+                },
+                {
+                  tenantId,
+                  org: userContext?.org || { tenant_wide: true },
+                  userId: userContext?.userId,
+                }
+              );
+              importedCount++;
+              itemResults.push({
+                nama: item.nama,
+                nisn: cleanNisn || undefined,
+                status: 'IMPORTED',
+                message: targetImportKelasId
+                  ? 'Berhasil diimpor, dibuatkan akun, dan didaftarkan ke SiswaAkademik.'
+                  : 'Berhasil diimpor sebagai Calon Siswa (tanpa kelas).',
+              });
+            } catch (createErr: any) {
+              console.error(`[DapodikSync] createSiswaCommand fallback for ${item.nama}:`, createErr?.message || createErr);
+              // Fallback gracefully jika terdapat kondisi khusus
+              const created = await prisma.siswa.create({
+                data: {
+                  tenant_id: tenantId,
+                  nama_siswa: item.nama,
+                  // Zero-Fallback: Jangan pernah mengisi NIS menggunakan NISN
+                  nis: cleanNis || `NIS-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+                  nisn: cleanNisn || null,
+                  nik: cleanNik || null,
+                  jenis_kelamin: (item.jenis_kelamin || 'L').toUpperCase().startsWith('P') ? 'P' : 'L',
+                  tempat_lahir: item.tempat_lahir || null,
+                  tanggal_lahir: item.tanggal_lahir ? new Date(item.tanggal_lahir) : null,
+                  kelas_id: targetImportKelasId || null,
+                  jurusan_id: resolvedJurusanId || null,
+                  tahun_pelajaran_id: targetTpId || null,
+                  semester_id: targetSemId || null,
+                  status: targetImportKelasId ? 'AKTIF' : 'CALON',
+                },
+              });
+
+              if (targetImportKelasId && targetTpId && targetSemId) {
                 await prisma.siswaAkademik.upsert({
                   where: {
                     siswa_id_tahun_pelajaran_id_semester_id: {
@@ -1821,23 +1905,36 @@ export class DapodikService {
                     },
                   },
                   update: {
-                    kelas_id: item.kelas_id,
+                    kelas_id: targetImportKelasId,
                     status: 'AKTIF',
                   },
                   create: {
                     siswa_id: created.id,
-                    kelas_id: item.kelas_id,
+                    kelas_id: targetImportKelasId,
                     tahun_pelajaran_id: targetTpId,
                     semester_id: targetSemId,
                     status: 'AKTIF',
                   },
                 });
-              } catch (fallbackSaErr: any) {
-                console.error('[DapodikSync] Fallback SiswaAkademik error:', fallbackSaErr?.message || fallbackSaErr);
               }
+              importedCount++;
+              itemResults.push({
+                nama: item.nama,
+                nisn: cleanNisn || undefined,
+                status: 'IMPORTED',
+                message: 'Berhasil diimpor ke database Absenta (mode fallback).',
+              });
             }
-            importedCount++;
           }
+        } catch (itemErr: any) {
+          failedCount++;
+          console.error(`[DapodikSync] Gagal mengimpor ${item.nama}:`, itemErr?.message || itemErr);
+          itemResults.push({
+            nama: item.nama,
+            nisn: item.nisn,
+            status: 'FAILED',
+            message: itemErr?.message || 'Terjadi kesalahan saat menyimpan data siswa.',
+          });
         }
       }
     }
@@ -1849,11 +1946,25 @@ export class DapodikService {
       console.warn('[DapodikSync] Gagal menginvalidasi cache siswa/akademik:', cacheErr?.message || cacheErr);
     });
 
+    const summaryParts: string[] = [];
+    if (updatedCount > 0) summaryParts.push(`${updatedCount} diperbarui`);
+    if (importedCount > 0) summaryParts.push(`${importedCount} diimpor baru`);
+    if (reactivatedCount > 0) summaryParts.push(`${reactivatedCount} diaktifkan ke periode aktif`);
+    if (skippedCount > 0) summaryParts.push(`${skippedCount} dilewati`);
+    if (failedCount > 0) summaryParts.push(`${failedCount} gagal`);
+
     return {
-      success: true,
-      message: `Sinkronisasi berhasil: ${updatedCount} siswa diperbarui, ${importedCount} siswa diimpor.`,
+      success: failedCount === 0 || importedCount + reactivatedCount + updatedCount > 0,
+      message:
+        summaryParts.length > 0
+          ? `Sinkronisasi selesai: ${summaryParts.join(', ')}.`
+          : 'Tidak ada perubahan data yang diproses.',
       updatedCount,
       importedCount,
+      reactivatedCount,
+      skippedCount,
+      failedCount,
+      results: itemResults,
     };
   }
 }
