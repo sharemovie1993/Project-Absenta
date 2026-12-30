@@ -183,6 +183,7 @@ export class DashboardActionHubService {
       this.detectWalasJurnalTasks(tenantId, userId, timeZone),
       this.detectEskulJadwalAndPrestasiTasks(tenantId, userId),
       this.detectDivisionWebNewsTasks(tenantId, userId),
+      this.detectBpbkTasks(tenantId, userId, guruId, timeZone),
     ]);
 
     // 3. Konsolidasi seluruh item yang sukses diambil
@@ -4500,6 +4501,384 @@ export class DashboardActionHubService {
       });
     } catch (err) {
       console.error('[ActionHub] Error detectDivisionWebNewsTasks:', err);
+      return [];
+    }
+  }
+
+  // --- DETECTOR BP/BK: 5 Tugas Operasional Guru BK / Konselor ---
+  private async detectBpbkTasks(
+    tenantId: string,
+    userId: string,
+    guruId?: string,
+    timeZone: string = 'Asia/Jakarta'
+  ): Promise<UnifiedActionItem[]> {
+    try {
+      const now = new Date();
+      const [userRecord, orgAssigns] = await Promise.all([
+        prisma.user.findFirst({
+          where: { id: userId, tenant_id: tenantId },
+          select: { Role: { select: { name: true } } },
+        }),
+        prisma.organizationalAssignment.findMany({
+          where: {
+            user_id: userId,
+            tenant_id: tenantId,
+            is_active: true,
+            AND: [
+              { OR: [{ start_date: null }, { start_date: { lte: now } }] },
+              { OR: [{ end_date: null }, { end_date: { gte: now } }] },
+            ],
+          },
+          select: { Position: { select: { code: true, name: true } } },
+        }),
+      ]);
+
+      const roleName = String(userRecord?.Role?.name || '').toUpperCase();
+      const isBpbkStaff =
+        roleName === 'BPBK' ||
+        roleName === 'BK' ||
+        orgAssigns.some((a) => {
+          const c = String(a.Position?.code || '').toUpperCase();
+          const n = String(a.Position?.name || '').toUpperCase();
+          return (
+            c === STRUKTUR_CODES.BPBK ||
+            c.includes('BPBK') ||
+            c.includes('BK') ||
+            n.includes('BIMBINGAN KONSELING') ||
+            n.includes('BP/BK') ||
+            n.includes('GURU BK')
+          );
+        });
+
+      if (!isBpbkStaff) return [];
+
+      // Hormati ploting kelas binaan BK jika user memiliki ploting spesifik
+      let scopedKelasIds: string[] | null = null;
+      try {
+        const { BpbkPlotingService } = await import(
+          '@/modules/bpbk/services/sub/bpbk-ploting.service'
+        );
+        if (typeof (BpbkPlotingService as any).getEffectiveKelasIdsForUser === 'function') {
+          const plotingRes = await (BpbkPlotingService as any).getEffectiveKelasIdsForUser(tenantId, userId);
+          if (Array.isArray(plotingRes) && plotingRes.length > 0) {
+            scopedKelasIds = plotingRes;
+          }
+        }
+      } catch {
+        // Fallback ke scope seluruh sekolah
+      }
+
+      const siswaScopeFilter = scopedKelasIds
+        ? { Siswa: { kelas_id: { in: scopedKelasIds }, status: 'AKTIF' } }
+        : { Siswa: { status: 'AKTIF' } };
+
+      const endOfToday = new Date(now);
+      endOfToday.setHours(23, 59, 59, 999);
+      const fourteenDaysAgo = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
+      const startOfToday = new Date(now);
+      startOfToday.setHours(0, 0, 0, 0);
+
+      const [
+        pendingRujukans,
+        pendingBookings,
+        activeCases,
+        pendingCalls,
+        incompleteHomeVisits,
+        highEwsSnapshots,
+      ] = await Promise.all([
+        // 1. Rujukan masuk ke BK dari Wali Kelas / Guru
+        prisma.rujukanKasus.findMany({
+          where: {
+            tenant_id: tenantId,
+            deleted_at: null,
+            status: 'DIUSULKAN',
+            NOT: { rujukan_ke: { contains: 'PEMBINAAN_WALAS', mode: 'insensitive' } },
+            ...siswaScopeFilter,
+          },
+          select: {
+            id: true,
+            rujukan_ke: true,
+            Siswa: { select: { nama_siswa: true } },
+          },
+          orderBy: { tanggal: 'desc' },
+          take: 50,
+        }),
+        // 2. Booking Konsultasi Orang Tua (MENUNGGU atau DIKONFIRMASI hari ini)
+        prisma.bkKonsultasiBooking.findMany({
+          where: {
+            tenant_id: tenantId,
+            ...(guruId ? { OR: [{ guru_bk_id: guruId }, { guru_bk_id: null }] } : {}),
+            AND: [
+              {
+                OR: [
+                  { status: 'MENUNGGU' },
+                  {
+                    status: 'DIKONFIRMASI',
+                    tanggal_booking: { gte: startOfToday, lte: endOfToday },
+                  },
+                ],
+              },
+            ],
+            ...siswaScopeFilter,
+          },
+          select: {
+            id: true,
+            status: true,
+            tanggal_booking: true,
+            Siswa: { select: { nama_siswa: true } },
+          },
+          orderBy: { tanggal_booking: 'asc' },
+          take: 50,
+        }).catch(() => []),
+        // 3. Kasus BK Aktif (TERBUKA / PROSES)
+        prisma.kasusBK.findMany({
+          where: {
+            tenant_id: tenantId,
+            deleted_at: null,
+            status: { in: ['TERBUKA', 'PROSES'] },
+            ...siswaScopeFilter,
+          },
+          select: {
+            id: true,
+            siswa_id: true,
+            judul: true,
+            prioritas: true,
+            tanggal_kasus: true,
+            Siswa: { select: { nama_siswa: true } },
+          },
+          orderBy: { tanggal_kasus: 'desc' },
+          take: 100,
+        }),
+        // 4A. Pemanggilan Orang Tua yang belum tuntas
+        prisma.pemanggilanOrangTua.findMany({
+          where: {
+            tenant_id: tenantId,
+            deleted_at: null,
+            status: { in: ['BARU', 'DIKIRIM'] },
+            tanggal_pemanggilan: { lte: endOfToday },
+            ...siswaScopeFilter,
+          },
+          select: {
+            id: true,
+            Siswa: { select: { nama_siswa: true } },
+          },
+          take: 50,
+        }),
+        // 4B. Home Visit yang hasil kunjungannya masih kosong
+        prisma.homeVisit.findMany({
+          where: {
+            tenant_id: tenantId,
+            deleted_at: null,
+            tanggal: { lte: endOfToday },
+            OR: [{ hasil: null }, { hasil: '' }],
+            ...siswaScopeFilter,
+          },
+          select: {
+            id: true,
+            Siswa: { select: { nama_siswa: true } },
+          },
+          take: 50,
+        }),
+        // 5. EWS Snapshot HIGH (30 hari terakhir)
+        prisma.ewsSnapshot.findMany({
+          where: {
+            tenant_id: tenantId,
+            risk_level: 'HIGH',
+            snapshot_date: { gte: new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000) },
+            ...siswaScopeFilter,
+          },
+          select: {
+            siswa_id: true,
+            risk_score: true,
+            Siswa: { select: { nama_siswa: true } },
+          },
+          orderBy: [{ snapshot_date: 'desc' }, { risk_score: 'desc' }],
+          take: 100,
+        }).catch(() => []),
+      ]);
+
+      const actions: UnifiedActionItem[] = [];
+
+      // 1. Rujukan Siswa Baru
+      if (pendingRujukans.length > 0) {
+        const names = pendingRujukans
+          .slice(0, 2)
+          .map((r) => r.Siswa?.nama_siswa || 'Siswa')
+          .join(', ');
+        const extra = pendingRujukans.length > 2 ? ` +${pendingRujukans.length - 2} lainnya` : '';
+        actions.push({
+          id: `bpbk_rujukan_masuk_${tenantId}`,
+          division: 'BPBK',
+          urgency: 'CRITICAL',
+          title: `${pendingRujukans.length} Rujukan Siswa Menunggu Tindak Lanjut BK`,
+          subtitle: `Rujukan baru dari Wali Kelas / Guru untuk ${names}${extra}. Segera tinjau & buka layanan konseling atau kasus BK.`,
+          badgeText: `${pendingRujukans.length} Rujukan`,
+          action: {
+            label: 'Tindaklanjuti Rujukan ➔',
+            type: 'NAVIGATE',
+            target: '/dashboard?tab=bpbk&subtab=rujukan',
+          },
+          sourceModule: {
+            table: 'RujukanKasus',
+            entityId: pendingRujukans[0].id,
+          },
+        });
+      }
+
+      // 2. Booking Konsultasi Orang Tua
+      if (pendingBookings.length > 0) {
+        const waitingCount = pendingBookings.filter((b: any) => b.status === 'MENUNGGU').length;
+        const todayConfirmedCount = pendingBookings.length - waitingCount;
+        const names = pendingBookings
+          .slice(0, 2)
+          .map((b: any) => b.Siswa?.nama_siswa || 'Siswa')
+          .join(', ');
+        const extra = pendingBookings.length > 2 ? ` +${pendingBookings.length - 2} lainnya` : '';
+        const detailParts: string[] = [];
+        if (waitingCount > 0) detailParts.push(`${waitingCount} menunggu konfirmasi`);
+        if (todayConfirmedCount > 0) detailParts.push(`${todayConfirmedCount} jadwal hari ini`);
+
+        actions.push({
+          id: `bpbk_booking_ortu_${tenantId}`,
+          division: 'BPBK',
+          urgency: waitingCount > 0 ? 'TODAY' : 'TODAY',
+          title: `Booking Konsultasi Orang Tua (${pendingBookings.length} Sesi)`,
+          subtitle: `${detailParts.join(', ')} untuk wali dari ${names}${extra}.`,
+          badgeText: waitingCount > 0 ? `${waitingCount} Menunggu` : `${todayConfirmedCount} Hari Ini`,
+          action: {
+            label: 'Kelola Konseling ➔',
+            type: 'NAVIGATE',
+            target: '/dashboard?tab=bpbk&subtab=konseling',
+          },
+          sourceModule: {
+            table: 'BkKonsultasiBooking',
+            entityId: pendingBookings[0].id,
+          },
+        });
+      }
+
+      // 3. Kasus BK Aktif / Prioritas Tinggi
+      if (activeCases.length > 0) {
+        const highPriority = activeCases.filter((c) => c.prioritas === 'TINGGI');
+        const agedCases = activeCases.filter((c) => new Date(c.tanggal_kasus) < fourteenDaysAgo);
+        const isCritical = highPriority.length > 0 || agedCases.length > 0;
+        const sample = (highPriority.length > 0 ? highPriority : activeCases).slice(0, 2);
+        const names = sample
+          .map((c) => `${c.Siswa?.nama_siswa || 'Siswa'} (${c.judul})`)
+          .join(', ');
+        const extra = activeCases.length > 2 ? ` +${activeCases.length - 2} kasus lainnya` : '';
+
+        actions.push({
+          id: `bpbk_kasus_aktif_${tenantId}`,
+          division: 'BPBK',
+          urgency: isCritical ? 'CRITICAL' : 'TODAY',
+          title: `${activeCases.length} Kasus BK Aktif Perlu Penanganan`,
+          subtitle: `${highPriority.length > 0 ? `${highPriority.length} prioritas tinggi. ` : ''}Kasus berjalan: ${names}${extra}.`,
+          badgeText: highPriority.length > 0 ? `${highPriority.length} Prioritas Tinggi` : `${activeCases.length} Kasus`,
+          action: {
+            label: 'Kelola Kasus BK ➔',
+            type: 'NAVIGATE',
+            target: '/dashboard?tab=bpbk&subtab=cases',
+          },
+          sourceModule: {
+            table: 'KasusBK',
+            entityId: activeCases[0].id,
+          },
+        });
+      }
+
+      // 4. Pemanggilan Orang Tua & Home Visit Belum Tuntas
+      if (pendingCalls.length > 0) {
+        const names = pendingCalls
+          .slice(0, 2)
+          .map((p) => p.Siswa?.nama_siswa || 'Siswa')
+          .join(', ');
+        const extra = pendingCalls.length > 2 ? ` +${pendingCalls.length - 2} lainnya` : '';
+        actions.push({
+          id: `bpbk_pemanggilan_ortu_${tenantId}`,
+          division: 'BPBK',
+          urgency: 'TODAY',
+          title: `${pendingCalls.length} Pemanggilan Orang Tua Belum Tercatat Kehadiran`,
+          subtitle: `Perbarui status & catatan pertemuan untuk orang tua dari ${names}${extra}.`,
+          badgeText: `${pendingCalls.length} Pemanggilan`,
+          action: {
+            label: 'Buka Pemanggilan ➔',
+            type: 'NAVIGATE',
+            target: '/dashboard?tab=bpbk&subtab=pemanggilan',
+          },
+          sourceModule: {
+            table: 'PemanggilanOrangTua',
+            entityId: pendingCalls[0].id,
+          },
+        });
+      }
+
+      if (incompleteHomeVisits.length > 0) {
+        const names = incompleteHomeVisits
+          .slice(0, 2)
+          .map((h) => h.Siswa?.nama_siswa || 'Siswa')
+          .join(', ');
+        const extra = incompleteHomeVisits.length > 2 ? ` +${incompleteHomeVisits.length - 2} lainnya` : '';
+        actions.push({
+          id: `bpbk_home_visit_${tenantId}`,
+          division: 'BPBK',
+          urgency: 'TODAY',
+          title: `${incompleteHomeVisits.length} Laporan Home Visit Belum Diisi Hasilnya`,
+          subtitle: `Lengkapi hasil kunjungan rumah untuk ${names}${extra}.`,
+          badgeText: `${incompleteHomeVisits.length} Home Visit`,
+          action: {
+            label: 'Lengkapi Home Visit ➔',
+            type: 'NAVIGATE',
+            target: '/dashboard?tab=bpbk&subtab=homevisit',
+          },
+          sourceModule: {
+            table: 'HomeVisit',
+            entityId: incompleteHomeVisits[0].id,
+          },
+        });
+      }
+
+      // 5. Siswa EWS Kritis Belum Tertangani BK (Deduplicated per siswa_id)
+      if (highEwsSnapshots.length > 0) {
+        const activeCaseSiswaSet = new Set(activeCases.map((c) => c.siswa_id));
+        const unhandledEwsMap = new Map<string, { nama: string; score: number }>();
+        for (const snap of highEwsSnapshots) {
+          if (activeCaseSiswaSet.has(snap.siswa_id) || unhandledEwsMap.has(snap.siswa_id)) continue;
+          unhandledEwsMap.set(snap.siswa_id, {
+            nama: snap.Siswa?.nama_siswa || 'Siswa',
+            score: Math.round(snap.risk_score || 0),
+          });
+        }
+        const unhandledEws = Array.from(unhandledEwsMap.values());
+        if (unhandledEws.length > 0) {
+          const names = unhandledEws
+            .slice(0, 2)
+            .map((s) => `${s.nama} (${s.score}/100)`)
+            .join(', ');
+          const extra = unhandledEws.length > 2 ? ` +${unhandledEws.length - 2} lainnya` : '';
+          actions.push({
+            id: `bpbk_ews_unhandled_${tenantId}`,
+            division: 'BPBK',
+            urgency: 'UPCOMING',
+            title: `${unhandledEws.length} Siswa EWS Kritis Belum Tertangani BK`,
+            subtitle: `Siswa berisiko tinggi tanpa kasus BK aktif: ${names}${extra}. Tinjau di Analitik Kondisi Siswa.`,
+            badgeText: `${unhandledEws.length} EWS Kritis`,
+            action: {
+              label: 'Tinjau Radar EWS ➔',
+              type: 'NAVIGATE',
+              target: '/dashboard?tab=bpbk&subtab=analitik',
+            },
+            sourceModule: {
+              table: 'EwsSnapshot',
+              entityId: tenantId,
+            },
+          });
+        }
+      }
+
+      return actions;
+    } catch (err) {
+      console.error('[ActionHub] Error detectBpbkTasks:', err);
       return [];
     }
   }

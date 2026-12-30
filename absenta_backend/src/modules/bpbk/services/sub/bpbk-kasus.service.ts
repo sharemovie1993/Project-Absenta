@@ -13,6 +13,7 @@ import { randomBytes } from 'crypto';
 import { cacheService } from '../../../../utils/cache.service';
 import { getSmartFrontendBaseUrl } from '../../../../utils/url-helper';
 import { cacheInvalidationService } from '../../../../utils/cache-invalidation.service';
+import { clearDashboardActionHubCache } from '../../../dashboard/services/sub/dashboard-action-hub.service';
 import { BpbkCommonHelper } from './bpbk-common.helper';
 import { BpbkPemanggilanService } from './bpbk-pemanggilan.service';
 import { BpbkKasusService } from './bpbk-kasus.service';
@@ -61,6 +62,7 @@ export class BpbkKasusService extends BpbkCommonHelper {
     }
 
     await cacheInvalidationService.invalidateBpbkCache(tenantId, res.siswa_id);
+    clearDashboardActionHubCache(tenantId);
     return res;
   }
 
@@ -100,6 +102,7 @@ export class BpbkKasusService extends BpbkCommonHelper {
       metadata: { oldValue: oldVal, newValue: res }
     });
     await cacheInvalidationService.invalidateBpbkCache(tenantId, res.siswa_id);
+    clearDashboardActionHubCache(tenantId);
     return res;
   }
 
@@ -122,6 +125,7 @@ export class BpbkKasusService extends BpbkCommonHelper {
       metadata: { oldValue: oldVal, newValue: res }
     });
     await cacheInvalidationService.invalidateBpbkCache(tenantId, res.siswa_id);
+    clearDashboardActionHubCache(tenantId);
     return res;
     return res;
   }

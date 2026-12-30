@@ -278,6 +278,8 @@ export class BpbkAsesmenService extends BpbkCommonHelper {
       entity_id: id,
       metadata: { oldValue: oldVal, newValue: res }
     });
+    await cacheService.deletePattern(`dashboard:holistic:student:*:${tenantId}:*`).catch(() => {});
+    clearDashboardActionHubCache(tenantId);
     return res;
   }
 
