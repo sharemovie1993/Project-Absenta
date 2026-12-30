@@ -118,22 +118,41 @@ export const EkskulJadwalTab: React.FC = () => {
     return jadwalList.filter((j) => !pembiasaanList.some((p) => p.id === j.id));
   }, [jadwalList, pembiasaanList]);
 
-  // Authorization: Is Master Admin/Kesiswaan or Specific Pembina?
+  // Authorization: Hanya Admin / Superadmin / Kepsek / Kesiswaan / Kurikulum yang punya akses penuh ke semua eskul.
+  // Pembina Ekskul TIDAK boleh dianggap Master Admin meski punya capability kesiswaan.schedules.*
   const isMasterAdmin = useMemo(() => {
     if (!user) return false;
-    const roleName = String(user.role?.name || '').toLowerCase();
-    const positions = (user.position_codes || []).map(p => String(p).toUpperCase());
-    const caps = user.capabilities || [];
+    const roleName = String(user.role?.name || '').toUpperCase();
+    const positions = (user.position_codes || []).map((p) => String(p).toUpperCase());
+    const orgPositions = Array.isArray((user as any)?.organizational_assignments)
+      ? (user as any).organizational_assignments.map((a: any) =>
+          String(a?.position?.code || '').toUpperCase()
+        )
+      : [];
+    const allPos = new Set([...positions, ...orgPositions]);
     return (
-      roleName === 'admin' ||
-      roleName === 'superadmin' ||
-      positions.includes('KESISWAAN') ||
-      caps.includes('kesiswaan.schedules.create') ||
-      caps.includes('kesiswaan.schedules.update')
+      roleName === 'ADMIN' ||
+      roleName === 'SUPERADMIN' ||
+      roleName === 'SUPER_ADMIN' ||
+      roleName === 'KEPALA_SEKOLAH' ||
+      roleName === 'KESISWAAN' ||
+      roleName === 'KURIKULUM' ||
+      roleName === 'WAKIL_KURIKULUM' ||
+      allPos.has('KESISWAAN') ||
+      allPos.has('KURIKULUM') ||
+      allPos.has('KEPSEK')
     );
   }, [user]);
 
-  // User's assigned eskul names (Pembina resmi + Pelatih Guru Internal)
+  const normalizeEskulKey = useCallback((val?: string | null) => {
+    return String(val || '')
+      .replace(/^(eskul|ekskul|ekstrakurikuler)\s+/i, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }, []);
+
+  // User's assigned eskul names (Pembina resmi + organizational_assignments + Pelatih Guru Internal)
   const myAssignedEskulNames = useMemo(() => {
     if (!user) return new Set<string>();
     const userGuruId = user.guru_profile?.id || user.id;
@@ -145,28 +164,60 @@ export const EkskulJadwalTab: React.FC = () => {
         (p.nama_guru && p.nama_guru.toLowerCase().trim() === userName)
     );
 
-    const names = new Set(matches.map((p) => (p.eskul_nama || '').toLowerCase().trim()).filter(Boolean));
+    const names = new Set(matches.map((p) => normalizeEskulKey(p.eskul_nama)).filter(Boolean));
+
+    const assignedIds = new Set<string>();
+    if (Array.isArray((user as any)?.organizational_assignments)) {
+      (user as any).organizational_assignments.forEach((a: any) => {
+        if (String(a?.position?.code || '').toUpperCase() === 'PEMBINA_ESKUL' && a?.jenis_kegiatan_id) {
+          assignedIds.add(String(a.jenis_kegiatan_id));
+        }
+      });
+    }
     const pelatihIds: string[] = Array.isArray((user as { guru_profile?: { pelatih_eskul_ids?: string[] } })?.guru_profile?.pelatih_eskul_ids)
       ? ((user as { guru_profile?: { pelatih_eskul_ids?: string[] } }).guru_profile?.pelatih_eskul_ids || [])
       : [];
-    if (pelatihIds.length > 0 && Array.isArray(eskulList)) {
+    pelatihIds.forEach((id) => assignedIds.add(id));
+
+    if (assignedIds.size > 0 && Array.isArray(eskulList)) {
       eskulList.forEach((e: { id: string; nama?: string }) => {
-        if (pelatihIds.includes(e.id) && e.nama) {
-          names.add(e.nama.toLowerCase().trim());
+        if (assignedIds.has(e.id) && e.nama) {
+          names.add(normalizeEskulKey(e.nama));
         }
       });
     }
     return names;
-  }, [user, pembinaList, eskulList]);
+  }, [user, pembinaList, eskulList, normalizeEskulKey]);
 
   const canManageEskul = useCallback(
     (item: { nama?: string; jenis_kegiatan?: string }) => {
       if (isMasterAdmin) return true;
-      const targetName = (item.nama || '').toLowerCase().trim();
-      return myAssignedEskulNames.has(targetName);
+      const candNama = normalizeEskulKey(item.nama);
+      const candJenis = normalizeEskulKey(item.jenis_kegiatan);
+      if (candNama && myAssignedEskulNames.has(candNama)) return true;
+      if (candJenis && myAssignedEskulNames.has(candJenis)) return true;
+      for (const allowed of myAssignedEskulNames) {
+        if (
+          allowed.length >= 4 &&
+          ((candNama && candNama.includes(allowed)) || (candJenis && candJenis.includes(allowed)))
+        ) {
+          return true;
+        }
+      }
+      return false;
     },
-    [isMasterAdmin, myAssignedEskulNames]
+    [isMasterAdmin, myAssignedEskulNames, normalizeEskulKey]
   );
+
+  // Urutkan agar Ekskul Binaan user selalu tampil di urutan teratas (mengurangi risiko salah klik)
+  const sortedEskulJadwalList = useMemo(() => {
+    return [...eskulJadwalList].sort((a, b) => {
+      const aMine = canManageEskul(a) ? 0 : 1;
+      const bMine = canManageEskul(b) ? 0 : 1;
+      if (aMine !== bMine) return aMine - bMine;
+      return String(a.nama || '').localeCompare(String(b.nama || ''), 'id');
+    });
+  }, [eskulJadwalList, canManageEskul]);
 
   // Invalidate queries
   const invalidateAll = useCallback(() => {
@@ -248,10 +299,15 @@ export const EkskulJadwalTab: React.FC = () => {
 
   const handleDeleteItem = useCallback(
     async (item: JadwalKegiatanItem) => {
+      if (!canManageEskul(item)) {
+        toast.error(`Anda tidak memiliki izin untuk menghapus jadwal "${item.nama}".`);
+        return;
+      }
+      const hariLabel = parseArray(item.hari).join(', ') || 'Mingguan';
       const ok = await confirm({
-        title: 'Hapus Jadwal Ekstrakurikuler?',
-        description: `Apakah Anda yakin ingin menghapus jadwal latihan "${item.nama}"?`,
-        confirmText: 'Ya, Hapus',
+        title: `Hapus Jadwal "${item.nama}"?`,
+        description: `Jadwal latihan "${item.nama}" (${hariLabel}, pukul ${item.waktu_mulai}–${item.waktu_selesai || 'Selesai'} WIB) akan dihapus permanen. Pastikan ini adalah ekskul binaan Anda.`,
+        confirmText: 'Ya, Hapus Jadwal',
         cancelText: 'Batal',
         style: 'danger',
       });
@@ -260,12 +316,12 @@ export const EkskulJadwalTab: React.FC = () => {
           await deleteJadwalKegiatan(item.id);
           invalidateAll();
           toast.success(`Jadwal "${item.nama}" berhasil dihapus.`);
-        } catch {
-          toast.error('Gagal menghapus jadwal eskul.');
+        } catch (err: any) {
+          toast.error(err?.response?.data?.message || 'Gagal menghapus jadwal eskul.');
         }
       }
     },
-    [confirm, invalidateAll]
+    [canManageEskul, confirm, invalidateAll]
   );
 
   return (
@@ -391,9 +447,9 @@ export const EkskulJadwalTab: React.FC = () => {
             <div className="py-16 flex justify-center items-center">
               <Loader />
             </div>
-          ) : eskulJadwalList.length > 0 ? (
+          ) : sortedEskulJadwalList.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {eskulJadwalList.map((item) => {
+              {sortedEskulJadwalList.map((item) => {
                 const isManagedByMe = canManageEskul(item);
                 const assignedPembinas = pembinaList.filter(
                   (p) => (p.eskul_nama || '').toLowerCase().trim() === (item.nama || '').toLowerCase().trim()

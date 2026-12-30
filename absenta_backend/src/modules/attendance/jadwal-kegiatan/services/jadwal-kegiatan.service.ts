@@ -3,6 +3,7 @@ import { DataScope } from '../../../../types/fastify';
 import { Hari } from '@prisma/client';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { clearDashboardActionHubCache } from '@/modules/dashboard/services/sub/dashboard-action-hub.service';
+import { resolveUserEskulAccess } from '@/modules/academic/jenis-kegiatan-master/utils/eskul-access.helper';
 import { getTenantTimezone, getTenantOffsetString } from '@/utils/timezone.utils';
 import { getTenantLocalTime, generateSessionsForTenantDirect } from '@/jobs/attendanceAutoSession.job';
 import {
@@ -507,8 +508,99 @@ export class JadwalKegiatanService {
     };
   }
 
-  async create(scope: DataScope, userId: string, input: CreateJadwalKegiatanInput) {
+  /**
+   * Guard Isolasi Ketat Kepemilikan Jadwal Ekstrakurikuler (Anti Human-Error & RBAC Hardening):
+   * - Admin, Superadmin, Kepala Sekolah, Kesiswaan, & Kurikulum berhak mengelola seluruh jadwal.
+   * - Pembina / Pelatih Ekskul HANYA boleh membuat, mengubah, atau menghapus jadwal ekskul binaannya sendiri.
+   */
+  private async assertCanManageSchedule(
+    tenantId: string,
+    targetNama: string,
+    targetJenis: string,
+    currentUser?: any
+  ): Promise<void> {
+    if (!currentUser) return;
+
+    const role = String(
+      currentUser.roleName || currentUser.role?.name || currentUser.role || ''
+    ).toUpperCase();
+
+    const isPrivilegedRole = [
+      'ADMIN',
+      'SUPERADMIN',
+      'SUPER_ADMIN',
+      'KEPALA_SEKOLAH',
+      'KESISWAAN',
+      'KURIKULUM',
+      'WAKIL_KURIKULUM',
+    ].includes(role);
+    if (isPrivilegedRole) return;
+
+    const orgPositions: string[] = Array.isArray(currentUser.organizationalScope?.positions)
+      ? currentUser.organizationalScope.positions.map((p: any) =>
+          String(p?.code || p || '').toUpperCase()
+        )
+      : [];
+    const isPrivilegedDivision =
+      orgPositions.includes('KESISWAAN') ||
+      orgPositions.includes('KURIKULUM') ||
+      orgPositions.includes('KEPSEK');
+    if (isPrivilegedDivision) return;
+
+    const userId = String(currentUser.id || currentUser.userId || currentUser.user_id || '').trim();
+    if (!userId) {
+      const err: any = new Error('Akses ditolak: Identitas pengguna tidak valid.');
+      err.statusCode = 403;
+      throw err;
+    }
+
+    const access = await resolveUserEskulAccess(tenantId, userId);
+    const allowedIds = access?.allEskulIds || [];
+    if (allowedIds.length === 0) {
+      const err: any = new Error(
+        'Akses ditolak: Anda tidak terdaftar sebagai Pembina/Pelatih pada ekstrakurikuler mana pun.'
+      );
+      err.statusCode = 403;
+      throw err;
+    }
+
+    const allowedMasters = await prisma.jenisKegiatanMaster.findMany({
+      where: { tenant_id: tenantId, id: { in: allowedIds }, tipe: 'ESKUL', aktif: true },
+      select: { nama: true },
+    });
+
+    const norm = (v?: string | null) =>
+      String(v || '')
+        .replace(/^(eskul|ekskul|ekstrakurikuler)\s+/i, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+
+    const allowedNames = new Set(allowedMasters.map((m) => norm(m.nama)).filter(Boolean));
+    const candNama = norm(targetNama);
+    const candJenis = norm(targetJenis);
+
+    const isAllowed =
+      (candNama && allowedNames.has(candNama)) ||
+      (candJenis && allowedNames.has(candJenis)) ||
+      Array.from(allowedNames).some(
+        (allowed) =>
+          allowed.length >= 4 &&
+          ((candNama && candNama.includes(allowed)) || (candJenis && candJenis.includes(allowed)))
+      );
+
+    if (!isAllowed) {
+      const err: any = new Error(
+        `Akses ditolak: Jadwal "${targetNama}" bukan termasuk ekstrakurikuler binaan Anda.`
+      );
+      err.statusCode = 403;
+      throw err;
+    }
+  }
+
+  async create(scope: DataScope, userId: string, input: CreateJadwalKegiatanInput, currentUser?: any) {
     if (!scope.tenantId) throw new Error('Tenant ID required');
+    await this.assertCanManageSchedule(scope.tenantId, input.nama, input.jenis_kegiatan, currentUser);
 
     // Validasi format jam (mendukung HH:mm maupun HH:mm:ss dari input time browser)
     const timeRegex = /^\d{2}:\d{2}(:\d{2})?$/;
@@ -580,9 +672,20 @@ export class JadwalKegiatanService {
     return created;
   }
 
-  async update(scope: DataScope, id: string, input: UpdateJadwalKegiatanInput) {
+  async update(scope: DataScope, id: string, input: UpdateJadwalKegiatanInput, currentUser?: any) {
     // Pastikan record ada dan milik tenant tersebut
     const existing = await this.getById(scope, id);
+    if (scope.tenantId) {
+      await this.assertCanManageSchedule(scope.tenantId, existing.nama, existing.jenis_kegiatan, currentUser);
+      if (input.nama !== undefined || input.jenis_kegiatan !== undefined) {
+        await this.assertCanManageSchedule(
+          scope.tenantId,
+          input.nama ?? existing.nama,
+          input.jenis_kegiatan ?? existing.jenis_kegiatan,
+          currentUser
+        );
+      }
+    }
     const nextAktif = input.aktif !== undefined ? input.aktif : existing.aktif;
 
     const targetNama = input.nama ?? existing.nama;
@@ -662,8 +765,11 @@ export class JadwalKegiatanService {
     return updated;
   }
 
-  async delete(scope: DataScope, id: string) {
-    await this.getById(scope, id);
+  async delete(scope: DataScope, id: string, currentUser?: any) {
+    const existing = await this.getById(scope, id);
+    if (scope.tenantId) {
+      await this.assertCanManageSchedule(scope.tenantId, existing.nama, existing.jenis_kegiatan, currentUser);
+    }
 
     if (scope.tenantId) {
       await prisma.sesiAbsensi.deleteMany({

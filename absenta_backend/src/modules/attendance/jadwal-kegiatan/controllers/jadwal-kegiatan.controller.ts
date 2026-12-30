@@ -78,13 +78,17 @@ export const jadwalKegiatanController = {
     try {
       const scope = request.dataScope;
       const userId = request.user?.id || 'system';
+      const currentUser = {
+        ...request.user,
+        organizationalScope: (request as any).organizationalScope,
+      };
       const parsedBody = createJadwalKegiatanSchema.parse(request.body || {});
-      const data = await jadwalKegiatanService.create(scope, userId, parsedBody as any);
+      const data = await jadwalKegiatanService.create(scope, userId, parsedBody as any, currentUser);
       appLogger.info({ id: data.id }, 'Jadwal kegiatan created');
       return reply.status(201).send({ success: true, message: 'Jadwal kegiatan berhasil dibuat', data });
     } catch (error: any) {
       appLogger.error({ err: error }, 'Error creating jadwal kegiatan');
-      return reply.status(400).send({ success: false, message: error.message });
+      return reply.status(error?.statusCode || 400).send({ success: false, message: error.message });
     }
   },
 
@@ -92,11 +96,15 @@ export const jadwalKegiatanController = {
     try {
       const scope = request.dataScope;
       const { id } = request.params as any;
+      const currentUser = {
+        ...request.user,
+        organizationalScope: (request as any).organizationalScope,
+      };
       const parsedBody = updateJadwalKegiatanSchema.parse(request.body || {});
-      const data = await jadwalKegiatanService.update(scope, id, parsedBody as any);
+      const data = await jadwalKegiatanService.update(scope, id, parsedBody as any, currentUser);
       return reply.status(200).send({ success: true, message: 'Jadwal kegiatan berhasil diperbarui', data });
     } catch (error: any) {
-      return reply.status(400).send({ success: false, message: error.message });
+      return reply.status(error?.statusCode || 400).send({ success: false, message: error.message });
     }
   },
 
@@ -104,10 +112,14 @@ export const jadwalKegiatanController = {
     try {
       const scope = request.dataScope;
       const { id } = request.params as any;
-      await jadwalKegiatanService.delete(scope, id);
+      const currentUser = {
+        ...request.user,
+        organizationalScope: (request as any).organizationalScope,
+      };
+      await jadwalKegiatanService.delete(scope, id, currentUser);
       return reply.status(200).send({ success: true, message: 'Jadwal kegiatan berhasil dihapus' });
     } catch (error: any) {
-      return reply.status(400).send({ success: false, message: error.message });
+      return reply.status(error?.statusCode || 400).send({ success: false, message: error.message });
     }
   }
 };
