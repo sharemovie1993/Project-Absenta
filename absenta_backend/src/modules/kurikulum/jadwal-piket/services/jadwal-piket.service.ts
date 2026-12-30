@@ -3,6 +3,7 @@ import { Hari } from '@prisma/client';
 import { cacheInvalidationService } from '../../../../utils/cache-invalidation.service';
 import { appLogger } from '../../../../utils/app-logger';
 import { isSchoolDay } from '../../../../utils/school-day.utils';
+import { clearDashboardActionHubCache } from '../../../dashboard/services/sub/dashboard-action-hub.service';
 
 export class JadwalPiketService {
   /**
@@ -192,6 +193,7 @@ export class JadwalPiketService {
     });
 
     await cacheInvalidationService.invalidateJadwalKbmCache(tenantId);
+    clearDashboardActionHubCache(tenantId);
     return created;
   }
 
@@ -241,6 +243,7 @@ export class JadwalPiketService {
     }
     if (createdItems.length > 0) {
       await cacheInvalidationService.invalidateJadwalKbmCache(tenantId);
+    clearDashboardActionHubCache(tenantId);
     }
     return createdItems;
   }
@@ -263,6 +266,7 @@ export class JadwalPiketService {
     });
 
     await cacheInvalidationService.invalidateJadwalKbmCache(tenantId);
+    clearDashboardActionHubCache(tenantId);
     return updated;
   }
 
@@ -275,6 +279,7 @@ export class JadwalPiketService {
     });
 
     await cacheInvalidationService.invalidateJadwalKbmCache(tenantId);
+    clearDashboardActionHubCache(tenantId);
     return deleted;
   }
 

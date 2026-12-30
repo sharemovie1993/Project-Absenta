@@ -171,6 +171,7 @@ export class DashboardActionHubService {
       this.detectWalasStrukturAndPiketTasks(tenantId, userId),
       this.detectPembinaEskulLogoTasks(tenantId, userId),
       this.detectKurikulumKalenderAkademikTasks(tenantId, userId),
+      this.detectKurikulumJadwalPiketTasks(tenantId, userId),
     ]);
 
     // 3. Konsolidasi seluruh item yang sukses diambil
@@ -3035,7 +3036,7 @@ export class DashboardActionHubService {
           tahun: true,
           Semester: {
             where: { is_active: true },
-            select: { id: true, nama: true },
+            select: { id: true, nama_semester: true },
             take: 1,
           },
         },
@@ -3043,7 +3044,7 @@ export class DashboardActionHubService {
       if (!activeTp) return [];
 
       const activeSem = activeTp.Semester?.[0];
-      const semNameRaw = String(activeSem?.nama || '').toUpperCase();
+      const semNameRaw = String(activeSem?.nama_semester || '').toUpperCase();
       const isGenap = semNameRaw.includes('GENAP') || semNameRaw.includes('2');
       const semLabel = isGenap ? 'Genap' : 'Ganjil';
       const semKey = isGenap ? 'genap' : 'ganjil';
@@ -3194,6 +3195,192 @@ export class DashboardActionHubService {
       return [];
     } catch (err) {
       console.error('[ActionHub] Error detectKurikulumKalenderAkademikTasks:', err);
+      return [];
+    }
+  }
+
+  // --- DETECTOR KURIKULUM: Penyusunan Jadwal Piket Guru (Operational Day Coverage) ---
+  private async detectKurikulumJadwalPiketTasks(
+    tenantId: string,
+    userId: string
+  ): Promise<UnifiedActionItem[]> {
+    try {
+      const now = new Date();
+      const [userRecord, kurikulumAssign] = await Promise.all([
+        prisma.user.findFirst({
+          where: { id: userId, tenant_id: tenantId },
+          select: { Role: { select: { name: true } } },
+        }),
+        prisma.organizationalAssignment.findFirst({
+          where: {
+            user_id: userId,
+            tenant_id: tenantId,
+            is_active: true,
+            AND: [
+              { OR: [{ start_date: null }, { start_date: { lte: now } }] },
+              { OR: [{ end_date: null }, { end_date: { gte: now } }] },
+            ],
+            Position: {
+              OR: [
+                { code: STRUKTUR_CODES.KURIKULUM },
+                { code: STRUKTUR_CODES.TU_KURIKULUM },
+                { code: { contains: 'KURIKULUM', mode: 'insensitive' } },
+                { name: { contains: 'Kurikulum', mode: 'insensitive' } },
+              ],
+            },
+          },
+          select: { id: true },
+        }),
+      ]);
+
+      const roleName = String(userRecord?.Role?.name || '').toUpperCase();
+      const isKurikulumOwner =
+        Boolean(kurikulumAssign) ||
+        roleName === 'KURIKULUM' ||
+        roleName === 'WAKIL_KURIKULUM';
+
+      if (!isKurikulumOwner) return [];
+
+      const [tenant, activeTp] = await Promise.all([
+        prisma.tenant.findUnique({
+          where: { id: tenantId },
+          select: { hari_sekolah: true },
+        }),
+        prisma.tahunPelajaran.findFirst({
+          where: { tenant_id: tenantId, is_active: true },
+          select: {
+            id: true,
+            tahun: true,
+            Semester: {
+              where: { is_active: true },
+              select: { id: true, nama_semester: true },
+              take: 1,
+            },
+          },
+        }),
+      ]);
+
+      const activeSem = activeTp?.Semester?.[0];
+      if (!activeTp || !activeSem) return [];
+
+      const dayOrder: Hari[] = [
+        Hari.SENIN,
+        Hari.SELASA,
+        Hari.RABU,
+        Hari.KAMIS,
+        Hari.JUMAT,
+        Hari.SABTU,
+        Hari.MINGGU,
+      ];
+      const dayLabels: Record<string, string> = {
+        SENIN: 'Senin',
+        SELASA: 'Selasa',
+        RABU: 'Rabu',
+        KAMIS: 'Kamis',
+        JUMAT: 'Jumat',
+        SABTU: 'Sabtu',
+        MINGGU: 'Minggu',
+      };
+
+      const rawSchoolDays =
+        Array.isArray(tenant?.hari_sekolah) && tenant.hari_sekolah.length > 0
+          ? tenant.hari_sekolah
+          : [Hari.SENIN, Hari.SELASA, Hari.RABU, Hari.KAMIS, Hari.JUMAT];
+      const schoolDays = dayOrder.filter((d) => rawSchoolDays.includes(d));
+      if (schoolDays.length === 0) return [];
+
+      const piketRows = await prisma.jadwalPiketGuru.findMany({
+        where: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id: activeTp.id,
+          semester_id: activeSem.id,
+        },
+        select: {
+          hari: true,
+          Guru: {
+            select: {
+              id: true,
+              User: { select: { status: true } },
+            },
+          },
+        },
+      });
+
+      const coveredDaySet = new Set<string>();
+      for (const row of piketRows) {
+        const userStatus = String(row.Guru?.User?.status || 'ACTIVE').toUpperCase();
+        if (userStatus === 'INACTIVE' || userStatus === 'SUSPENDED') continue;
+        if (row.hari) coveredDaySet.add(String(row.hari));
+      }
+
+      const missingDays = schoolDays.filter((d) => !coveredDaySet.has(String(d)));
+      if (missingDays.length === 0) return [];
+
+      const totalDays = schoolDays.length;
+      const coveredCount = totalDays - missingDays.length;
+      const pct = Math.round((coveredCount / totalDays) * 100);
+      const semLabel = String(activeSem.nama_semester || '').toUpperCase().includes('GENAP')
+        ? 'Genap'
+        : 'Ganjil';
+      const missingDayNames = missingDays.map((d) => dayLabels[String(d)] || String(d)).join(', ');
+
+      if (coveredCount === 0) {
+        return [
+          {
+            id: `kurikulum_jadwal_piket_${activeTp.id}_${activeSem.id}`,
+            division: 'KURIKULUM',
+            urgency: 'CRITICAL',
+            title: `Jadwal Piket Guru Semester ${semLabel} Belum Disusun`,
+            subtitle: `Belum ada petugas piket guru terjadwal untuk TP ${activeTp.tahun} Semester ${semLabel} (0/${totalDays} hari sekolah). Susun jadwal piket untuk mendukung operasional harian & penanganan guru izin.`,
+            badgeText: 'Belum Disusun',
+            progress: {
+              current: 0,
+              total: totalDays,
+              percent: 0,
+              label: `0/${totalDays} hari terisi (0%)`,
+              variant: 'rose',
+            },
+            action: {
+              label: 'Susun Jadwal Piket ➔',
+              type: 'NAVIGATE',
+              target: '/dashboard?tab=kurikulum&subtab=piket',
+            },
+            sourceModule: {
+              table: 'JadwalPiketGuru',
+              entityId: activeSem.id,
+            },
+          },
+        ];
+      }
+
+      return [
+        {
+          id: `kurikulum_jadwal_piket_${activeTp.id}_${activeSem.id}`,
+          division: 'KURIKULUM',
+          urgency: 'TODAY',
+          title: `Lengkapi Jadwal Piket Guru (${missingDays.length} Hari Kosong)`,
+          subtitle: `Belum ada petugas piket aktif pada hari: ${missingDayNames} (TP ${activeTp.tahun} Semester ${semLabel}).`,
+          badgeText: `${missingDays.length} Hari Kosong`,
+          progress: {
+            current: coveredCount,
+            total: totalDays,
+            percent: pct,
+            label: `${coveredCount}/${totalDays} hari terisi (${pct}%)`,
+            variant: pct < 50 ? 'rose' : 'amber',
+          },
+          action: {
+            label: 'Lengkapi Jadwal Piket ➔',
+            type: 'NAVIGATE',
+            target: '/dashboard?tab=kurikulum&subtab=piket',
+          },
+          sourceModule: {
+            table: 'JadwalPiketGuru',
+            entityId: activeSem.id,
+          },
+        },
+      ];
+    } catch (err) {
+      console.error('[ActionHub] Error detectKurikulumJadwalPiketTasks:', err);
       return [];
     }
   }
