@@ -10,6 +10,7 @@ import {
   setPublicCache,
   invalidatePublicTenantCache,
 } from './public-portal-cache.helper';
+import { clearDashboardActionHubCache } from '@/modules/dashboard/services/sub/dashboard-action-hub.service';
 
 const VALID_DIVISIONS: readonly ArticleDivisionSource[] = [
   'HUMAS',
@@ -301,6 +302,7 @@ export class PublicPortalCmsService {
     }
 
     await invalidatePublicTenantCache(tenantId);
+    clearDashboardActionHubCache(tenantId);
     return true;
   }
 
@@ -367,6 +369,7 @@ export class PublicPortalCmsService {
     });
 
     await invalidatePublicTenantCache(tenantId);
+    clearDashboardActionHubCache(tenantId);
     return article;
   }
 
@@ -441,6 +444,7 @@ export class PublicPortalCmsService {
     });
 
     await invalidatePublicTenantCache(tenantId);
+    clearDashboardActionHubCache(tenantId);
     return article;
   }
 
@@ -477,6 +481,7 @@ export class PublicPortalCmsService {
     });
 
     await invalidatePublicTenantCache(tenantId);
+    clearDashboardActionHubCache(tenantId);
     return updated;
   }
 
@@ -518,6 +523,7 @@ export class PublicPortalCmsService {
     });
 
     await invalidatePublicTenantCache(tenantId);
+    clearDashboardActionHubCache(tenantId);
     return updated;
   }
 
@@ -547,6 +553,7 @@ export class PublicPortalCmsService {
 
     await (prisma as any).publicSchoolArticle.delete({ where: { id } });
     await invalidatePublicTenantCache(tenantId);
+    clearDashboardActionHubCache(tenantId);
     return true;
   }
 }

@@ -65,6 +65,10 @@ const ROLE_GROUP_RULES: Array<{ prefixes: string[]; group: ActionRoleGroup }> = 
   { prefixes: ['kaprog_'], group: { key: 'KAPROG', label: 'Sebagai Kajur', order: 2 } },
   { prefixes: ['hubin_staff_'], group: { key: 'HUBIN', label: 'Sebagai Staf Hubin', order: 3 } },
   { prefixes: ['kurikulum_'], group: { key: 'KURIKULUM', label: 'Sebagai Kurikulum', order: 4 } },
+  { prefixes: ['kesiswaan_'], group: { key: 'KESISWAAN', label: 'Sebagai Kesiswaan', order: 4 } },
+  { prefixes: ['sarpras_div_'], group: { key: 'SARPRAS', label: 'Sebagai Sarpras', order: 4 } },
+  { prefixes: ['bpbk_'], group: { key: 'BPBK', label: 'Sebagai Guru BP/BK', order: 4 } },
+  { prefixes: ['tu_'], group: { key: 'TU', label: 'Sebagai Tata Usaha', order: 4 } },
   { prefixes: ['walas_'], group: { key: 'WALIKELAS', label: 'Sebagai Wali Kelas', order: 4 } },
   { prefixes: ['pembina_eskul_'], group: { key: 'PEMBINA_ESKUL', label: 'Sebagai Pembina / Pelatih Ekskul', order: 5 } },
   { prefixes: ['rapat_'], group: { key: 'RAPAT', label: 'Sebagai Pengelola / Notulis Rapat', order: 6 } },
@@ -176,6 +180,7 @@ export class DashboardActionHubService {
       this.detectRapatNotulenAndCloseTasks(tenantId, userId, guruId, timeZone),
       this.detectWalasEwsTasks(tenantId, userId),
       this.detectEskulJadwalAndPrestasiTasks(tenantId, userId),
+      this.detectDivisionWebNewsTasks(tenantId, userId),
     ]);
 
     // 3. Konsolidasi seluruh item yang sukses diambil
@@ -3795,15 +3800,29 @@ export class DashboardActionHubService {
         }
       }
 
-      const prestasiCounts = await prisma.prestasiSiswa.groupBy({
-        by: ['jenis_kegiatan_id'],
-        where: {
-          tenant_id: tenantId,
-          jenis_kegiatan_id: { in: eskulList.map((e) => e.id) },
-          tanggal: { gte: tpStart, lte: tpEnd },
-        },
-        _count: { id: true },
-      });
+      const [prestasiCounts, eskulArticles] = await Promise.all([
+        prisma.prestasiSiswa.groupBy({
+          by: ['jenis_kegiatan_id'],
+          where: {
+            tenant_id: tenantId,
+            jenis_kegiatan_id: { in: eskulList.map((e) => e.id) },
+            tanggal: { gte: tpStart, lte: tpEnd },
+          },
+          _count: { id: true },
+        }),
+        (prisma as any).publicSchoolArticle.findMany({
+          where: {
+            tenant_id: tenantId,
+            created_at: { gte: tpStart, lte: tpEnd },
+            OR: [
+              { source_division: 'ESKUL' },
+              { source_division: 'KESISWAAN' },
+              { created_by_id: userId },
+            ],
+          },
+          select: { id: true, title: true, source_division: true, created_by_id: true },
+        }).catch(() => []),
+      ]);
 
       const prestasiByEskul = new Map<string, number>();
       for (const row of prestasiCounts) {
@@ -3834,6 +3853,15 @@ export class DashboardActionHubService {
         });
       };
 
+      const countArticlesForEskul = (eskulNama: string) => {
+        const target = norm(eskulNama);
+        if (!target) return 0;
+        return (eskulArticles || []).filter((a: any) => {
+          const titleNorm = norm(a.title);
+          return titleNorm.includes(target);
+        }).length;
+      };
+
       const actions: UnifiedActionItem[] = [];
       const tpLabel = activeTp?.tahun ? `TP ${activeTp.tahun}` : 'tahun pelajaran aktif';
 
@@ -3859,32 +3887,256 @@ export class DashboardActionHubService {
           });
         }
 
-        // 2. Pengingat Lunak (INFO): Dokumentasi Prestasi Ekskul (hanya bila 0 di TP aktif)
+        // 2. Pengingat Lunak Always-On (INFO): Dokumentasi Prestasi Ekskul (tetap tampil meski sudah >= 1 record)
         const pCount = prestasiByEskul.get(esk.id) || 0;
-        if (pCount === 0) {
-          actions.push({
-            id: `pembina_eskul_prestasi_${esk.id}`,
-            division: 'KESISWAAN',
-            urgency: 'INFO',
-            title: `Catat Prestasi ${esk.nama} (Jika Ada)`,
-            subtitle: `Belum ada dokumentasi prestasi untuk ${esk.nama} pada ${tpLabel}. Jika anggota meraih kejuaraan atau penghargaan, catat di sini agar tampil di Web Sekolah & portofolio siswa.`,
-            badgeText: 'Pengingat Prestasi',
-            action: {
-              label: 'Catat Prestasi ➔',
-              type: 'NAVIGATE',
-              target: `/dashboard?tab=ekskul&subtab=prestasi&eskulId=${esk.id}`,
-            },
-            sourceModule: {
-              table: 'PrestasiSiswa',
-              entityId: esk.id,
-            },
-          });
-        }
+        actions.push({
+          id: `pembina_eskul_prestasi_${esk.id}`,
+          division: 'KESISWAAN',
+          urgency: 'INFO',
+          title: `Catat Prestasi ${esk.nama}`,
+          subtitle:
+            pCount === 0
+              ? `Belum ada dokumentasi prestasi ${esk.nama} pada ${tpLabel}. Jika anggota meraih kejuaraan atau penghargaan, catat di sini agar tampil di Web Sekolah & portofolio siswa.`
+              : `Tercatat ${pCount} prestasi ${esk.nama} pada ${tpLabel}. Ada kejuaraan atau penghargaan baru? Tambahkan agar tampil di Web Sekolah & portofolio siswa.`,
+          badgeText: pCount > 0 ? `${pCount} Prestasi` : '0 Prestasi',
+          action: {
+            label: 'Catat Prestasi ➔',
+            type: 'NAVIGATE',
+            target: `/dashboard?tab=ekskul&subtab=prestasi&eskulId=${esk.id}`,
+          },
+          sourceModule: {
+            table: 'PrestasiSiswa',
+            entityId: esk.id,
+          },
+        });
+
+        // 3. Pengingat Lunak Always-On (INFO): Posting Berita Web Ekskul (tetap tampil meski sudah >= 1 berita)
+        const artCount = countArticlesForEskul(esk.nama);
+        actions.push({
+          id: `pembina_eskul_berita_web_${esk.id}`,
+          division: 'KESISWAAN',
+          urgency: 'INFO',
+          title: `Posting Berita Web Ekskul ${esk.nama}`,
+          subtitle:
+            artCount === 0
+              ? `Belum ada publikasi berita kegiatan ${esk.nama} di Web Sekolah pada ${tpLabel}. Bagikan dokumentasi latihan, lomba, atau agenda ekskul ke publik.`
+              : `Tercatat ${artCount} berita ${esk.nama} terbit pada ${tpLabel}. Punya dokumentasi kegiatan terbaru? Publikasikan lagi ke Web Sekolah.`,
+          badgeText: artCount > 0 ? `${artCount} Berita` : 'Belum Ada Berita',
+          action: {
+            label: 'Buat Berita Web ➔',
+            type: 'NAVIGATE',
+            target: `/dashboard?tab=ekskul&subtab=berita_web&eskulId=${esk.id}`,
+          },
+          sourceModule: {
+            table: 'PublicSchoolArticle',
+            entityId: esk.id,
+          },
+        });
       }
 
       return actions;
     } catch (err) {
       console.error('[ActionHub] Error detectEskulJadwalAndPrestasiTasks:', err);
+      return [];
+    }
+  }
+
+  // --- DETECTOR DIVISI: Pengingat Posting Berita Web Sekolah per Divisi (Always-On INFO) ---
+  private async detectDivisionWebNewsTasks(
+    tenantId: string,
+    userId: string
+  ): Promise<UnifiedActionItem[]> {
+    try {
+      const now = new Date();
+      const [userRecord, orgAssigns, activeTp] = await Promise.all([
+        prisma.user.findFirst({
+          where: { id: userId, tenant_id: tenantId },
+          select: { Role: { select: { name: true } } },
+        }),
+        prisma.organizationalAssignment.findMany({
+          where: {
+            user_id: userId,
+            tenant_id: tenantId,
+            is_active: true,
+            AND: [
+              { OR: [{ start_date: null }, { start_date: { lte: now } }] },
+              { OR: [{ end_date: null }, { end_date: { gte: now } }] },
+            ],
+          },
+          select: { Position: { select: { code: true, name: true } } },
+        }),
+        prisma.tahunPelajaran.findFirst({
+          where: { tenant_id: tenantId, is_active: true },
+          select: { id: true, tahun: true },
+        }),
+      ]);
+
+      const roleName = String(userRecord?.Role?.name || '').toUpperCase();
+      const posCodes = orgAssigns.map((a) => String(a.Position?.code || '').toUpperCase());
+      const posNames = orgAssigns.map((a) => String(a.Position?.name || '').toUpperCase());
+
+      const hasPos = (codes: string[], keywords: string[]) =>
+        posCodes.some((c) => codes.includes(c) || keywords.some((kw) => c.includes(kw))) ||
+        posNames.some((n) => keywords.some((kw) => n.includes(kw)));
+
+      interface DivisionSpec {
+        key: string;
+        idPrefix: string;
+        label: string;
+        actionDivision: UnifiedActionItem['division'];
+        sourceDivisions: string[];
+        target: string;
+        matched: boolean;
+      }
+
+      const specs: DivisionSpec[] = [
+        {
+          key: 'KURIKULUM',
+          idPrefix: 'kurikulum_berita_web',
+          label: 'Kurikulum',
+          actionDivision: 'KURIKULUM',
+          sourceDivisions: ['KURIKULUM'],
+          target: '/dashboard?tab=kurikulum&subtab=berita_web',
+          matched:
+            roleName === 'KURIKULUM' ||
+            roleName === 'WAKIL_KURIKULUM' ||
+            hasPos([STRUKTUR_CODES.KURIKULUM, STRUKTUR_CODES.TU_KURIKULUM], ['KURIKULUM']),
+        },
+        {
+          key: 'KESISWAAN',
+          idPrefix: 'kesiswaan_berita_web',
+          label: 'Kesiswaan',
+          actionDivision: 'KESISWAAN',
+          sourceDivisions: ['KESISWAAN'],
+          target: '/dashboard?tab=kesiswaan&subtab=berita_web',
+          matched:
+            roleName === 'KESISWAAN' ||
+            hasPos([STRUKTUR_CODES.KESISWAAN], ['KESISWAAN']),
+        },
+        {
+          key: 'HUBIN',
+          idPrefix: 'hubin_staff_berita_web',
+          label: 'Hubin & Humas',
+          actionDivision: 'HUBIN',
+          sourceDivisions: ['HUBIN', 'HUMAS'],
+          target: '/dashboard?tab=hubin&subtab=berita_web',
+          matched:
+            roleName === 'HUBIN' ||
+            hasPos([STRUKTUR_CODES.HUBIN], ['HUBIN', 'HUMAS', 'PKL']),
+        },
+        {
+          key: 'SARPRAS',
+          idPrefix: 'sarpras_div_berita_web',
+          label: 'Sarpras',
+          actionDivision: 'SARPRAS',
+          sourceDivisions: ['SARPRAS'],
+          target: '/dashboard?tab=sarpras&subtab=berita_web',
+          matched:
+            roleName === 'SARPRAS' ||
+            hasPos([STRUKTUR_CODES.SARPRAS, STRUKTUR_CODES.TU_SARPRAS], ['SARPRAS']),
+        },
+        {
+          key: 'BPBK',
+          idPrefix: 'bpbk_berita_web',
+          label: 'BP/BK',
+          actionDivision: 'BPBK',
+          sourceDivisions: ['BPBK'],
+          target: '/dashboard?tab=bpbk&subtab=berita_web',
+          matched:
+            roleName === 'BPBK' ||
+            roleName === 'BK' ||
+            hasPos([STRUKTUR_CODES.BPBK], ['BPBK', 'BIMBINGAN KONSELING', 'GURU BK']),
+        },
+        {
+          key: 'KAPROG',
+          idPrefix: 'kaprog_berita_web',
+          label: 'Program Keahlian / Jurusan',
+          actionDivision: 'KURIKULUM',
+          sourceDivisions: ['KAPROG'],
+          target: '/dashboard?tab=kaprog&subtab=berita_web',
+          matched:
+            roleName === 'KAPROG' ||
+            hasPos([STRUKTUR_CODES.KAPROG], ['KAPROG', 'KAJUR', 'KEPALA PROGRAM', 'KETUA JURUSAN']),
+        },
+        {
+          key: 'TU',
+          idPrefix: 'tu_berita_web',
+          label: 'Tata Usaha',
+          actionDivision: 'TU',
+          sourceDivisions: ['TU'],
+          target: '/dashboard?tab=kepegawaian&subtab=berita_web',
+          matched:
+            roleName === 'TU' ||
+            hasPos(
+              [STRUKTUR_CODES.KEPALA_TU, STRUKTUR_CODES.TU_PERSURATAN, STRUKTUR_CODES.TU_KEPEGAWAIAN],
+              ['TATA_USAHA', 'TATA USAHA', 'KEPALA TU']
+            ),
+        },
+      ];
+
+      const matchedSpecs = specs.filter((s) => s.matched);
+      if (matchedSpecs.length === 0) return [];
+
+      let tpStart = new Date(Date.UTC(now.getUTCFullYear(), 6, 1, 0, 0, 0));
+      let tpEnd = new Date(Date.UTC(now.getUTCFullYear() + 1, 5, 30, 23, 59, 59));
+      if (activeTp?.tahun) {
+        const parts = String(activeTp.tahun).split(/[\/\-]/);
+        const y1 = parseInt(parts[0], 10);
+        const y2 = parts[1] ? parseInt(parts[1], 10) : y1 + 1;
+        if (!Number.isNaN(y1) && !Number.isNaN(y2)) {
+          tpStart = new Date(Date.UTC(y1, 6, 1, 0, 0, 0));
+          tpEnd = new Date(Date.UTC(y2, 5, 30, 23, 59, 59));
+        }
+      }
+
+      const grouped = await (prisma as any).publicSchoolArticle
+        .groupBy({
+          by: ['source_division'],
+          where: {
+            tenant_id: tenantId,
+            created_at: { gte: tpStart, lte: tpEnd },
+          },
+          _count: { id: true },
+        })
+        .catch(() => []);
+
+      const countByDiv = new Map<string, number>();
+      for (const row of grouped) {
+        if (row.source_division) {
+          countByDiv.set(String(row.source_division).toUpperCase(), row._count?.id || 0);
+        }
+      }
+
+      const tpLabel = activeTp?.tahun ? `TP ${activeTp.tahun}` : 'tahun pelajaran aktif';
+
+      return matchedSpecs.map((spec) => {
+        const divCount = spec.sourceDivisions.reduce(
+          (sum, code) => sum + (countByDiv.get(code) || 0),
+          0
+        );
+        return {
+          id: `${spec.idPrefix}_${tenantId}`,
+          division: spec.actionDivision,
+          urgency: 'INFO' as const,
+          title: `Posting Berita Web Divisi ${spec.label}`,
+          subtitle:
+            divCount === 0
+              ? `Belum ada publikasi berita dari Divisi ${spec.label} pada ${tpLabel}. Bagikan informasi, agenda, atau dokumentasi kegiatan ke Web Sekolah.`
+              : `Tercatat ${divCount} berita Divisi ${spec.label} pada ${tpLabel}. Ada kegiatan atau pengumuman terbaru? Publikasikan ke Web Sekolah.`,
+          badgeText: divCount > 0 ? `${divCount} Berita` : 'Belum Ada Berita',
+          action: {
+            label: 'Buat Berita Web ➔',
+            type: 'NAVIGATE' as const,
+            target: spec.target,
+          },
+          sourceModule: {
+            table: 'PublicSchoolArticle',
+            entityId: spec.key,
+          },
+        };
+      });
+    } catch (err) {
+      console.error('[ActionHub] Error detectDivisionWebNewsTasks:', err);
       return [];
     }
   }
