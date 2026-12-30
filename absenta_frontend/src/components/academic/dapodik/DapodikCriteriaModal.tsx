@@ -363,7 +363,7 @@ export const DapodikCriteriaModal: React.FC<DapodikCriteriaModalProps> = ({
             </Badge>
           </div>
 
-          <div className="p-3 rounded-xl bg-slate-50/80 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 space-y-2">
+          <div className="p-3 rounded-xl bg-slate-50/80 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 space-y-3">
             <label className="flex items-start gap-2.5 cursor-pointer">
               <input
                 type="checkbox"
@@ -377,6 +377,25 @@ export const DapodikCriteriaModal: React.FC<DapodikCriteriaModalProps> = ({
                 </span>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-normal">
                   Menyaring siswa yang sedang aktif di sekolah pada semester berjalan agar angka selaras dengan Dashboard Admin dan Web Service Dapodik, serta mengecualikan siswa yang sudah lulus (alumni) atau mutasi keluar.
+                </p>
+              </div>
+            </label>
+
+            <label className="flex items-start gap-2.5 cursor-pointer pt-2.5 border-t border-slate-200/70 dark:border-slate-800">
+              <input
+                type="checkbox"
+                checked={compareOptions.onlyActivePeriodRegistered !== false}
+                onChange={(e) =>
+                  setCompareOptions({ ...compareOptions, onlyActivePeriodRegistered: e.target.checked })
+                }
+                className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 mt-0.5"
+              />
+              <div className="space-y-0.5">
+                <span className="font-bold text-slate-800 dark:text-slate-100 text-xs block">
+                  Hanya Siswa Terdaftar di Periode Akademik Aktif (SiswaAkademik)
+                </span>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-normal">
+                  Mengecualikan siswa sisa backfill / periode lama yang masih berstatus Aktif di master biodata namun belum terdaftar di SiswaAkademik semester berjalan agar tidak tertukar periode akademik.
                 </p>
               </div>
             </label>

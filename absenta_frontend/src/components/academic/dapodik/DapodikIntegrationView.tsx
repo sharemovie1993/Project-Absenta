@@ -2072,7 +2072,26 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                                 {s.dapodikRaw?.nama_rombel || '-'}
                               </td>
                               <td className="p-2.5 text-slate-600 dark:text-slate-400">
-                                {s.absentaRaw?.SiswaAkademik?.[0]?.kelas?.nama_kelas || (s.absentaRaw as any)?.Kelas?.nama_kelas || s.rombel || '-'}
+                                {s.academicRegistration && !s.academicRegistration.isRegisteredInActivePeriod ? (
+                                  <div className="space-y-0.5">
+                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60">
+                                      Belum Terdaftar{s.academicRegistration.activePeriodLabel ? ` (${s.academicRegistration.activePeriodLabel})` : ''}
+                                    </span>
+                                    {s.academicRegistration.lastRegisteredKelas && (
+                                      <div className="text-[10px] text-slate-400">
+                                        Riwayat: {s.academicRegistration.lastRegisteredKelas}
+                                        {s.academicRegistration.lastRegisteredPeriod
+                                          ? ` (${s.academicRegistration.lastRegisteredPeriod})`
+                                          : ''}
+                                      </div>
+                                    )}
+                                  </div>
+                                ) : (
+                                  s.absentaRaw?.SiswaAkademik?.[0]?.kelas?.nama_kelas ||
+                                  (s.absentaRaw as any)?.Kelas?.nama_kelas ||
+                                  s.rombel ||
+                                  '-'
+                                )}
                               </td>
                               <td className="p-2.5 text-right whitespace-nowrap">
                                 <div className="flex items-center justify-end gap-1.5">

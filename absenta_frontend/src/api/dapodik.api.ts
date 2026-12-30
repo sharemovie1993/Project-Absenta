@@ -36,6 +36,13 @@ export interface BiodataCompletenessSummary {
   missingFields: string[];
 }
 
+export interface StudentAcademicRegistrationMeta {
+  isRegisteredInActivePeriod: boolean;
+  activePeriodLabel: string | null;
+  lastRegisteredKelas: string | null;
+  lastRegisteredPeriod: string | null;
+}
+
 export interface ReconciledStudent {
   id: string;
   nisn: string;
@@ -49,6 +56,7 @@ export interface ReconciledStudent {
   status: StudentReconciliationStatus;
   diffs: StudentDiffItem[];
   biodataCompleteness?: BiodataCompletenessSummary;
+  academicRegistration?: StudentAcademicRegistrationMeta;
   dapodikRaw?: any;
   absentaRaw?: any;
 }
@@ -205,6 +213,7 @@ export interface CompareOptions {
   checkNamaIbu?: boolean;
   ignoreClassWhitespace?: boolean;
   onlyActiveStudents?: boolean;
+  onlyActivePeriodRegistered?: boolean;
 }
 
 export const DEFAULT_DAPODIK_COMPARE_OPTIONS: CompareOptions = {
@@ -224,6 +233,7 @@ export const DEFAULT_DAPODIK_COMPARE_OPTIONS: CompareOptions = {
   checkNamaIbu: true,
   ignoreClassWhitespace: true,
   onlyActiveStudents: true,
+  onlyActivePeriodRegistered: true,
 };
 
 export const getDapodikStudentComparison = async (
@@ -249,6 +259,9 @@ export const getDapodikStudentComparison = async (
     if (options.checkNamaIbu !== undefined) params.check_nama_ibu = options.checkNamaIbu;
     if (options.ignoreClassWhitespace !== undefined) params.ignore_class_whitespace = options.ignoreClassWhitespace;
     if (options.onlyActiveStudents !== undefined) params.only_active_students = options.onlyActiveStudents;
+    if (options.onlyActivePeriodRegistered !== undefined) {
+      params.only_active_period_registered = options.onlyActivePeriodRegistered;
+    }
   }
   if (forceRefresh) {
     params.force_refresh = true;

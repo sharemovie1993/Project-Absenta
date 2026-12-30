@@ -122,6 +122,7 @@ export const dapodikController = {
         checkNamaIbu: q.check_nama_ibu !== undefined ? q.check_nama_ibu === 'true' || q.check_nama_ibu === true : true,
         ignoreClassWhitespace: q.ignore_class_whitespace !== undefined ? q.ignore_class_whitespace === 'true' || q.ignore_class_whitespace === true : true,
         onlyActiveStudents: q.only_active_students !== undefined ? q.only_active_students === 'true' || q.only_active_students === true : true,
+        onlyActivePeriodRegistered: q.only_active_period_registered !== undefined ? q.only_active_period_registered === 'true' || q.only_active_period_registered === true : true,
       };
 
       const forceRefresh = q.force_refresh === 'true' || q.force_refresh === true;

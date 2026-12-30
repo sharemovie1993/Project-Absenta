@@ -49,6 +49,15 @@ export interface CompareOptions {
   checkNamaIbu?: boolean;
   ignoreClassWhitespace?: boolean;
   onlyActiveStudents?: boolean;
+  /** Hanya bandingkan siswa yang terdaftar di SiswaAkademik pada periode aktif (mencegah sisa backfill/periode lama ikut terhitung) */
+  onlyActivePeriodRegistered?: boolean;
+}
+
+export interface StudentAcademicRegistrationMeta {
+  isRegisteredInActivePeriod: boolean;
+  activePeriodLabel: string | null;
+  lastRegisteredKelas: string | null;
+  lastRegisteredPeriod: string | null;
 }
 
 export type StudentReconciliationStatus = 'MATCH' | 'MISMATCH' | 'DAPODIK_ONLY' | 'ABSENTA_ONLY';
@@ -67,6 +76,8 @@ export interface ReconciledStudent {
   diffs: StudentDiffItem[];
   /** Hasil evaluasi SSOT 10 butir wajib Sampul Rapor & Buku Induk pada record siswa Absenta */
   biodataCompleteness?: BiodataCompletenessResult;
+  /** Status pendaftaran SiswaAkademik pada periode aktif vs riwayat lama (anti salah kamar periode) */
+  academicRegistration?: StudentAcademicRegistrationMeta;
   dapodikRaw?: any;
   absentaRaw?: any;
 }
@@ -773,6 +784,7 @@ export class DapodikService {
       checkNamaIbu: options?.checkNamaIbu ?? true,
       ignoreClassWhitespace: options?.ignoreClassWhitespace ?? true,
       onlyActiveStudents: options?.onlyActiveStudents ?? true,
+      onlyActivePeriodRegistered: options?.onlyActivePeriodRegistered ?? true,
     };
 
     const config = await prisma.dapodikConfig.findUnique({
@@ -891,6 +903,22 @@ export class DapodikService {
       prisma.semester.findFirst({ where: { tenant_id: tenantId, is_active: true } }),
     ]);
 
+    const activePeriodLabel = activeTp
+      ? `${activeTp.tahun}${activeSem?.nama_semester ? ` • ${activeSem.nama_semester}` : ''}`
+      : null;
+
+    // Jika cakupan "Hanya Siswa Terdaftar di Periode Aktif" aktif dan periode aktif tersedia,
+    // saring langsung ke siswa yang terdaftar di SiswaAkademik periode berjalan (anti sisa backfill/periode lama).
+    if (opt.onlyActivePeriodRegistered && activeTp) {
+      studentWhereClause.SiswaAkademik = {
+        some: {
+          status: 'AKTIF',
+          tahun_pelajaran_id: activeTp.id,
+          ...(activeSem ? { semester_id: activeSem.id } : {}),
+        },
+      };
+    }
+
     const absentaStudents = await prisma.siswa.findMany({
       where: studentWhereClause,
       include: {
@@ -918,26 +946,38 @@ export class DapodikService {
       },
     });
 
-    // Helper resolusi rombel aktif yang presisi:
-    // 1. SiswaAkademik pada Tahun Pelajaran Aktif
-    // 2. Kelas master siswa (Siswa.Kelas / kelas_id)
-    // 3. SiswaAkademik terbaru (fallback)
-    const getResolvedKelas = (s: typeof absentaStudents[0]) => {
-      if (activeTp && s.SiswaAkademik && s.SiswaAkademik.length > 0) {
-        const saActive = s.SiswaAkademik.find(
-          (sa) => sa.tahun_pelajaran_id === activeTp.id && sa.kelas
-        );
-        if (saActive?.kelas) {
-          return saActive.kelas;
-        }
-      }
-      if (s.Kelas) {
-        return s.Kelas;
-      }
-      if (s.SiswaAkademik && s.SiswaAkademik.length > 0 && s.SiswaAkademik[0]?.kelas) {
-        return s.SiswaAkademik[0].kelas;
-      }
-      return null;
+    // Helper resolusi rombel aktif & status registrasi periode aktif (ANTI-FALLBACK KE PERIODE LAMA):
+    // 1. SiswaAkademik pada Tahun Pelajaran (& Semester) Aktif -> terdaftar resmi di periode aktif
+    // 2. Jika tidak terdaftar di periode aktif, JANGAN fallback ke kelas tahun lalu seolah-olah kelas aktif;
+    //    simpan kelas/periode lama di academicRegistration agar transparan bagi operator.
+    const resolveAcademicMeta = (s: typeof absentaStudents[0]) => {
+      const saList = s.SiswaAkademik || [];
+      const activeSa = activeTp
+        ? saList.find(
+            (sa) =>
+              sa.tahun_pelajaran_id === activeTp.id &&
+              (!activeSem || sa.semester_id === activeSem.id)
+          ) || saList.find((sa) => sa.tahun_pelajaran_id === activeTp.id)
+        : saList[0];
+
+      const isRegisteredInActivePeriod = Boolean(activeTp ? activeSa : (activeSa || s.Kelas));
+      const resolvedKelas = activeSa?.kelas || (isRegisteredInActivePeriod ? s.Kelas : null) || (!activeTp ? s.Kelas : null);
+
+      const latestSa = saList[0];
+      const lastRegisteredKelas = latestSa?.kelas?.nama_kelas || s.Kelas?.nama_kelas || null;
+      const lastRegisteredPeriod = latestSa?.tahunPelajaran?.tahun
+        ? `${latestSa.tahunPelajaran.tahun}${latestSa.semester?.nama_semester ? ` • ${latestSa.semester.nama_semester}` : ''}`
+        : null;
+
+      return {
+        resolvedKelas,
+        academicRegistration: {
+          isRegisteredInActivePeriod,
+          activePeriodLabel,
+          lastRegisteredKelas,
+          lastRegisteredPeriod,
+        } satisfies StudentAcademicRegistrationMeta,
+      };
     };
 
     // 3. Bangun Indeks Pencocokan (Lookup Maps) untuk Efisiensi O(N)
@@ -1044,7 +1084,7 @@ export class DapodikService {
         matchedAbsentaIds.add(match.id);
         const diffs: StudentDiffItem[] = [];
 
-        const resolvedKelas = getResolvedKelas(match);
+        const { resolvedKelas, academicRegistration } = resolveAcademicMeta(match);
         const aNama = norm(match.nama_siswa);
         const aNis = (match.nis || '').trim();
         const aNisn = (match.nisn || '').trim();
@@ -1211,12 +1251,13 @@ export class DapodikService {
           status: isMatch ? 'MATCH' : 'MISMATCH',
           diffs,
           biodataCompleteness,
+          academicRegistration,
           dapodikRaw: dRow,
           absentaRaw: {
             ...match,
             SiswaAkademik: resolvedKelas
               ? [{ kelas: resolvedKelas, status: 'AKTIF' }, ...(match.SiswaAkademik || [])]
-              : match.SiswaAkademik,
+              : [],
           },
         });
       }
@@ -1225,7 +1266,7 @@ export class DapodikService {
     // 5. Tambahkan Siswa Absenta yang Tidak Ditemukan di Dapodik
     for (const aStudent of absentaStudents) {
       if (!matchedAbsentaIds.has(aStudent.id)) {
-        const resolvedKelas = getResolvedKelas(aStudent);
+        const { resolvedKelas, academicRegistration } = resolveAcademicMeta(aStudent);
         const aTgl = aStudent.tanggal_lahir ? new Date(aStudent.tanggal_lahir).toISOString().split('T')[0] : null;
         resultList.push({
           id: aStudent.id,
@@ -1240,11 +1281,12 @@ export class DapodikService {
           status: 'ABSENTA_ONLY',
           diffs: [],
           biodataCompleteness: evaluateSiswaBiodataCompleteness(aStudent),
+          academicRegistration,
           absentaRaw: {
             ...aStudent,
             SiswaAkademik: resolvedKelas
               ? [{ kelas: resolvedKelas, status: 'AKTIF' }, ...(aStudent.SiswaAkademik || [])]
-              : aStudent.SiswaAkademik,
+              : [],
           },
         });
       }
