@@ -2593,80 +2593,151 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
         sourceMode={cacheInfo?.sourceMode || sourceMode}
       />
 
-      {/* ─── MODAL 4: DETAIL INTIP RAW COMPARISON ─── */}
-      {inspectedStudent && (
+      {/* ─── MODAL 4: DETAIL INTIP KOMPARASI LENGKAP DAPODIK VS ABSENTA ─── */}
+      {inspectedStudent && (() => {
+        const d = inspectedStudent.dapodikRaw || null;
+        const a = inspectedStudent.absentaRaw || null;
+        const arch = inspectedStudent.absentaArchiveMatch || null;
+        const dNipd = d?.nipd || d?.registrasi_peserta_didik?.nipd || null;
+        const aTgl = a?.tanggal_lahir ? new Date(a.tanggal_lahir).toISOString().split('T')[0] : null;
+        const dTgl = d?.tanggal_lahir ? String(d.tanggal_lahir).split('T')[0] : null;
+        const aKelas = a?.SiswaAkademik?.[0]?.kelas?.nama_kelas || a?.Kelas?.nama_kelas || null;
+        const diffFieldSet = new Set((inspectedStudent.diffs || []).map((x) => x.field));
+
+        const comparisonRows: Array<{ label: string; dapodik: any; absenta: any; fieldKey?: string }> = [
+          { label: 'Nama Lengkap', dapodik: d?.nama || d?.nama_siswa, absenta: a?.nama_siswa || arch?.nama_siswa, fieldKey: 'nama_siswa' },
+          { label: 'NISN', dapodik: d?.nisn, absenta: a?.nisn || arch?.nisn, fieldKey: 'nisn' },
+          { label: 'NIK (16 Digit)', dapodik: d?.nik, absenta: a?.nik, fieldKey: 'nik' },
+          { label: 'NIS / NIPD', dapodik: dNipd, absenta: a?.nis || arch?.nis, fieldKey: 'nis' },
+          { label: 'Jenis Kelamin', dapodik: d?.jenis_kelamin, absenta: a?.jenis_kelamin, fieldKey: 'jenis_kelamin' },
+          { label: 'Tempat Lahir', dapodik: d?.tempat_lahir, absenta: a?.tempat_lahir, fieldKey: 'tempat_lahir' },
+          { label: 'Tanggal Lahir', dapodik: dTgl, absenta: aTgl, fieldKey: 'tanggal_lahir' },
+          { label: 'Agama', dapodik: d?.agama_id_str || d?.agama, absenta: a?.agama },
+          { label: 'Rombel / Kelas', dapodik: d?.nama_rombel || d?.rombongan_belajar?.nama, absenta: aKelas || (arch?.last_kelas ? `Riwayat: ${arch.last_kelas}` : null), fieldKey: 'kelas' },
+          { label: 'No. HP / WhatsApp', dapodik: d?.nomor_telepon_seluler || d?.no_hp, absenta: a?.no_hp, fieldKey: 'no_hp' },
+          { label: 'Alamat Tempat Tinggal', dapodik: d?.alamat_jalan || d?.alamat, absenta: a?.alamat, fieldKey: 'alamat' },
+          { label: 'Tinggi / Berat Badan', dapodik: d?.tinggi_badan || d?.berat_badan ? `${d?.tinggi_badan || '-'} cm / ${d?.berat_badan || '-'} kg` : null, absenta: a?.tinggi_badan || a?.berat_badan ? `${a?.tinggi_badan || '-'} cm / ${a?.berat_badan || '-'} kg` : null, fieldKey: 'tinggi_badan' },
+          { label: 'Nama Ayah Kandung', dapodik: d?.nama_ayah, absenta: a?.nama_ayah, fieldKey: 'nama_ayah' },
+          { label: 'Pekerjaan Ayah', dapodik: d?.pekerjaan_ayah_id_str || d?.pekerjaan_ayah, absenta: a?.pekerjaan_ayah },
+          { label: 'Nama Ibu Kandung', dapodik: d?.nama_ibu_kandung || d?.nama_ibu, absenta: a?.nama_ibu, fieldKey: 'nama_ibu' },
+          { label: 'Pekerjaan Ibu', dapodik: d?.pekerjaan_ibu_id_str || d?.pekerjaan_ibu, absenta: a?.pekerjaan_ibu },
+          { label: 'Sekolah Asal', dapodik: d?.sekolah_asal || d?.asal_sekolah, absenta: a?.sekolah_asal },
+          { label: 'Registrasi / Semester Dapodik', dapodik: [d?.jenis_pendaftaran_id_str, d?.semester_id ? `Sem ${d.semester_id}` : null].filter(Boolean).join(' • ') || null, absenta: a?.status || (arch ? `Arsip: ${arch.status}` : null) },
+        ];
+
+        const profileTargetId = a?.id || arch?.id || null;
+
+        return (
         <Modal
           isOpen={Boolean(inspectedStudent)}
           onClose={() => setInspectedStudent(null)}
-          size="2xl"
-          title={`Detail Data Siswa: ${inspectedStudent.nama}`}
+          size="3xl"
+          title={`Detail Perbandingan Data: ${inspectedStudent.nama}`}
         >
-          <div className="space-y-4 text-xs">
-            <div className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800 rounded-xl">
-              <div>
+          <div className="space-y-3.5 text-xs">
+            {/* Header Ringkasan + Wali Kelas */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-slate-50 dark:bg-slate-800 rounded-xl border border-slate-200/70 dark:border-slate-700">
+              <div className="space-y-0.5">
                 <div className="font-bold text-sm text-slate-900 dark:text-white">{inspectedStudent.nama}</div>
-                <div className="text-slate-500 font-mono text-[11px]">NISN: {inspectedStudent.nisn || '-'} | NIK: {inspectedStudent.nik || '-'}</div>
+                <div className="text-slate-500 font-mono text-[11px]">
+                  NISN: {inspectedStudent.nisn || '-'} | NIK: {inspectedStudent.nik || '-'}
+                </div>
+                {inspectedStudent.waliKelas && (
+                  <div className="text-[11px] text-slate-600 dark:text-slate-300 flex items-center gap-1.5 pt-0.5">
+                    <span>Wali Kelas: <strong>{inspectedStudent.waliKelas.nama}</strong></span>
+                    <button
+                      type="button"
+                      onClick={() => handleWhatsAppWaliKelas(inspectedStudent)}
+                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10px] font-bold cursor-pointer"
+                    >
+                      <MessageCircle className="w-3 h-3" /> WA Walas
+                    </button>
+                  </div>
+                )}
               </div>
-              <div>{renderStatusBadge(inspectedStudent.status)}</div>
+              <div className="flex flex-col items-start sm:items-end gap-1">
+                {renderStatusBadge(inspectedStudent.status)}
+                {inspectedStudent.biodataCompleteness && (
+                  <span className="text-[10px] font-semibold text-slate-500">
+                    Kelengkapan Biodata SSOT: <strong>{inspectedStudent.biodataCompleteness.filledCount}/{inspectedStudent.biodataCompleteness.totalFields}</strong>
+                  </span>
+                )}
+              </div>
             </div>
 
-            {inspectedStudent.diffs.length > 0 && (
-              <div className="space-y-2">
-                <h4 className="font-bold text-slate-800 dark:text-slate-200">Perbedaan Atribut Terdeteksi:</h4>
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
-                  {inspectedStudent.diffs.map((diff) => (
-                    <div key={diff.field} className="p-2.5 flex items-center justify-between text-xs">
-                      <span className="font-semibold text-slate-600 dark:text-slate-400">{diff.label}</span>
-                      <div className="flex items-center gap-3">
-                        <span className="px-2 py-0.5 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 rounded font-medium">
-                          Dapodik: {String(diff.dapodikValue || '-')}
-                        </span>
-                        <span className="text-slate-400">vs</span>
-                        <span className="px-2 py-0.5 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 rounded font-medium">
-                          Absenta: {String(diff.absentaValue || '-')}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
+            {/* Banner Arsip Absenta jika DAPODIK_ONLY tapi ditemukan di arsip PINDAH/TIDAK_AKTIF */}
+            {arch && (
+              <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-200 flex items-start gap-2 text-[11px]">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                <div>
+                  <strong>Ditemukan di Arsip Absenta ({arch.status}):</strong>{' '}
+                  {arch.tanggal_keluar ? `Tanggal ${arch.tanggal_keluar} • ` : ''}
+                  {arch.alasan_keluar || 'Belum ada catatan mutasi.'}
                 </div>
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-3 pt-2">
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl space-y-1">
-                <span className="font-bold text-[11px] text-blue-600 uppercase">Data Dapodik</span>
-                <div className="space-y-1 text-slate-600 dark:text-slate-300">
-                  <div>Nama: {inspectedStudent.dapodikRaw?.nama || inspectedStudent.dapodikRaw?.nama_siswa || '-'}</div>
-                  <div>NIS: {inspectedStudent.dapodikRaw?.registrasi_peserta_didik?.nipd || inspectedStudent.nis || '-'}</div>
-                  <div>Tempat Lahir: {inspectedStudent.dapodikRaw?.tempat_lahir || '-'}</div>
-                  <div>Tgl Lahir: {inspectedStudent.dapodikRaw?.tanggal_lahir || '-'}</div>
-                  <div>Rombel: {inspectedStudent.dapodikRaw?.nama_rombel || '-'}</div>
-                </div>
-              </div>
-
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl space-y-1">
-                <span className="font-bold text-[11px] text-indigo-600 uppercase">Data Absenta</span>
-                <div className="space-y-1 text-slate-600 dark:text-slate-300">
-                  <div>Nama: {inspectedStudent.absentaRaw?.nama_siswa || inspectedStudent.absentaRaw?.nama || inspectedStudent.nama || '-'}</div>
-                  <div>NIS: {inspectedStudent.absentaRaw?.nis || '-'}</div>
-                  <div>Tempat Lahir: {inspectedStudent.absentaRaw?.tempat_lahir || '-'}</div>
-                  <div>Tgl Lahir: {inspectedStudent.absentaRaw?.tanggal_lahir ? new Date(inspectedStudent.absentaRaw.tanggal_lahir).toLocaleDateString('id-ID') : '-'}</div>
-                  <div>Kelas: {inspectedStudent.absentaRaw?.SiswaAkademik?.[0]?.kelas?.nama_kelas || '-'}</div>
-                </div>
+            {/* Tabel Perbandingan Lengkap Side-by-Side */}
+            <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+              <div className="max-h-[46vh] overflow-y-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead className="sticky top-0 bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-[10px] uppercase font-bold text-slate-500">
+                    <tr>
+                      <th className="py-2 px-3 w-[28%]">Atribut Data</th>
+                      <th className="py-2 px-3 w-[36%] text-blue-700 dark:text-blue-300">Data Dapodik</th>
+                      <th className="py-2 px-3 w-[36%] text-indigo-700 dark:text-indigo-300">Data Absenta</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {comparisonRows.map((row) => {
+                      const isDiff = row.fieldKey ? diffFieldSet.has(row.fieldKey) : false;
+                      return (
+                        <tr
+                          key={row.label}
+                          className={isDiff ? 'bg-amber-50/70 dark:bg-amber-950/25' : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/30'}
+                        >
+                          <td className="py-2 px-3 font-semibold text-slate-600 dark:text-slate-400">
+                            {row.label}
+                            {isDiff && (
+                              <span className="ml-1.5 text-[9px] font-bold px-1 py-0.2 rounded bg-amber-200/80 text-amber-900">
+                                Beda
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2 px-3 text-slate-800 dark:text-slate-200 break-words">
+                            {row.dapodik ? String(row.dapodik) : <span className="text-slate-400 italic">(Kosong)</span>}
+                          </td>
+                          <td className="py-2 px-3 text-slate-800 dark:text-slate-200 break-words">
+                            {row.absenta ? String(row.absenta) : <span className="text-slate-400 italic">(Kosong)</span>}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             </div>
 
+            {/* Collapsible Raw JSON Dapodik untuk Audit Teknis */}
+            {d && (
+              <details className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/60">
+                <summary className="px-3 py-2 text-[11px] font-bold text-slate-500 cursor-pointer select-none hover:text-slate-800 dark:hover:text-slate-200">
+                  Intip Semua Field Mentah Web Service Dapodik ({Object.keys(d).length} field)
+                </summary>
+                <pre className="p-3 pt-0 text-[10.5px] font-mono text-slate-600 dark:text-slate-300 overflow-x-auto max-h-48">
+                  {JSON.stringify(d, null, 2)}
+                </pre>
+              </details>
+            )}
+
             <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
-              {inspectedStudent.absentaRaw ? (
+              {profileTargetId ? (
                 <div className="flex items-center gap-2">
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => {
-                      const targetId = inspectedStudent.absentaRaw?.id || inspectedStudent.id;
-                      setSelectedSiswaDetailId(targetId);
-                    }}
+                    onClick={() => setSelectedSiswaDetailId(profileTargetId)}
                     className="gap-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 cursor-pointer"
                   >
                     <User className="w-3.5 h-3.5" />
@@ -2674,14 +2745,14 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                   </Button>
                   <FieldDocumentTrigger
                     entityType="SISWA"
-                    entityId={inspectedStudent.absentaRaw.id || inspectedStudent.id}
+                    entityId={profileTargetId}
                     entityName={inspectedStudent.nama}
                     kategori="KK"
                     label="KK"
                   />
                   <FieldDocumentTrigger
                     entityType="SISWA"
-                    entityId={inspectedStudent.absentaRaw.id || inspectedStudent.id}
+                    entityId={profileTargetId}
                     entityName={inspectedStudent.nama}
                     kategori="AKTA"
                     label="Akta"
@@ -2696,7 +2767,8 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
             </div>
           </div>
         </Modal>
-      )}
+        );
+      })()}
 
       {/* ─── MODAL 5: KONFIRMASI AKSI MASSAL ─── */}
       {confirmDialog && (
