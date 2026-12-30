@@ -1,8 +1,60 @@
 import { prisma } from '../../../../utils/prisma';
 import { cacheService } from '@/utils/cache.service';
+import { getTenantTimezone, getTenantOffsetString } from '@/utils/timezone.utils';
+import { clearDashboardActionHubCache } from '@/modules/dashboard/services/sub/dashboard-action-hub.service';
 import crypto from 'crypto';
 
 const RAPAT_CACHE_TTL = 60; // 1 menit
+const AUTO_CLOSE_HOURS_AFTER_END = 12;
+const AUTO_CLOSE_COOLDOWN_MS = 2 * 60 * 1000; // 2 menit throttle on-demand per tenant
+const autoCloseLastRunMap = new Map<string, number>();
+
+/**
+ * Hitung timestamp selesai aktual rapat & batas auto-close (12 jam setelah jam selesai, atau H+1 bila jam_selesai kosong).
+ */
+export function computeRapatTimeBounds(
+  tanggalRapat: Date | string,
+  jamMulai?: string | null,
+  jamSelesai?: string | null,
+  tz: string = 'Asia/Jakarta',
+  tzOffset: string = '+07:00'
+): { endMs: number; autoCloseMs: number } {
+  const dateObj = tanggalRapat instanceof Date ? tanggalRapat : new Date(tanggalRapat);
+  const dateStr = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(dateObj);
+  const hhmmRegex = /^([01]?\d|2[0-3]):([0-5]\d)/;
+
+  const endMatch = String(jamSelesai || '').trim().match(hhmmRegex);
+  if (endMatch) {
+    const hh = endMatch[1].padStart(2, '0');
+    const mm = endMatch[2].padStart(2, '0');
+    const endMs = new Date(`${dateStr}T${hh}:${mm}:00.000${tzOffset}`).getTime();
+    return {
+      endMs,
+      autoCloseMs: endMs + AUTO_CLOSE_HOURS_AFTER_END * 60 * 60 * 1000,
+    };
+  }
+
+  // Fallback jika jam_selesai belum diisi:
+  // endMs = jam_mulai + 2 jam (atau 17:00 lokal), dan autoCloseMs = max(H+1 00:00 lokal, jam_mulai + 12 jam)
+  const startOfDayMs = new Date(`${dateStr}T00:00:00.000${tzOffset}`).getTime();
+  const nextDayStartMs = startOfDayMs + 24 * 60 * 60 * 1000;
+
+  const startMatch = String(jamMulai || '').trim().match(hhmmRegex);
+  if (startMatch) {
+    const hh = startMatch[1].padStart(2, '0');
+    const mm = startMatch[2].padStart(2, '0');
+    const startMs = new Date(`${dateStr}T${hh}:${mm}:00.000${tzOffset}`).getTime();
+    return {
+      endMs: startMs + 2 * 60 * 60 * 1000,
+      autoCloseMs: Math.max(nextDayStartMs, startMs + AUTO_CLOSE_HOURS_AFTER_END * 60 * 60 * 1000),
+    };
+  }
+
+  return {
+    endMs: startOfDayMs + 17 * 60 * 60 * 1000,
+    autoCloseMs: nextDayStartMs,
+  };
+}
 
 export interface RapatFilterParams {
   status?: string;
@@ -106,12 +158,100 @@ export class RapatService {
     } catch {
       // Abaikan kegagalan invalidasi cache agar mutasi tetap berhasil
     }
+    clearDashboardActionHubCache(tenantId);
+  }
+
+  /**
+   * Auto-selesai rapat kadaluarsa:
+   * Menutup otomatis rapat berstatus DIJADWALKAN / BERLANGSUNG yang sudah melewati
+   * 12 jam pasca jam_selesai (atau H+1 jika jam_selesai kosong).
+   */
+  static async autoCloseExpiredMeetings(
+    tenantId?: string,
+    force: boolean = false
+  ): Promise<{ closedCount: number; affectedTenants: string[] }> {
+    const nowMs = Date.now();
+    const throttleKey = tenantId || '__ALL__';
+    if (!force) {
+      const lastRun = autoCloseLastRunMap.get(throttleKey) || 0;
+      if (nowMs - lastRun < AUTO_CLOSE_COOLDOWN_MS) {
+        return { closedCount: 0, affectedTenants: [] };
+      }
+    }
+    autoCloseLastRunMap.set(throttleKey, nowMs);
+
+    try {
+      const candidates = await prisma.rapatMaster.findMany({
+        where: {
+          ...(tenantId ? { tenant_id: tenantId } : {}),
+          status: { in: ['DIJADWALKAN', 'BERLANGSUNG'] },
+        },
+        select: {
+          id: true,
+          tenant_id: true,
+          tanggal_rapat: true,
+          jam_mulai: true,
+          jam_selesai: true,
+        },
+      });
+
+      if (candidates.length === 0) {
+        return { closedCount: 0, affectedTenants: [] };
+      }
+
+      const tzCache = new Map<string, { tz: string; offset: string }>();
+      const idsToClose: string[] = [];
+      const affectedTenantSet = new Set<string>();
+
+      for (const r of candidates) {
+        let tzInfo = tzCache.get(r.tenant_id);
+        if (!tzInfo) {
+          const tz = await getTenantTimezone(r.tenant_id);
+          tzInfo = { tz, offset: getTenantOffsetString(tz) };
+          tzCache.set(r.tenant_id, tzInfo);
+        }
+        const { autoCloseMs } = computeRapatTimeBounds(
+          r.tanggal_rapat,
+          r.jam_mulai,
+          r.jam_selesai,
+          tzInfo.tz,
+          tzInfo.offset
+        );
+        if (nowMs >= autoCloseMs) {
+          idsToClose.push(r.id);
+          affectedTenantSet.add(r.tenant_id);
+        }
+      }
+
+      if (idsToClose.length === 0) {
+        return { closedCount: 0, affectedTenants: [] };
+      }
+
+      await prisma.rapatMaster.updateMany({
+        where: {
+          id: { in: idsToClose },
+          status: { in: ['DIJADWALKAN', 'BERLANGSUNG'] },
+        },
+        data: {
+          status: 'SELESAI',
+          updated_at: new Date(),
+        },
+      });
+
+      const affectedTenants = Array.from(affectedTenantSet);
+      await Promise.all(affectedTenants.map((tid) => this.invalidateRapatCache(tid)));
+
+      return { closedCount: idsToClose.length, affectedTenants };
+    } catch {
+      return { closedCount: 0, affectedTenants: [] };
+    }
   }
 
   /**
    * Mengambil daftar seluruh rapat di tenant dengan filter, statistik kehadiran, dan pagination
    */
   static async listRapat(tenantId: string, params: RapatFilterParams = {}) {
+    await this.autoCloseExpiredMeetings(tenantId);
     const page = Math.max(1, Number(params.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(params.limit) || 20));
     const skip = (page - 1) * limit;
@@ -1168,6 +1308,7 @@ export class RapatService {
     tenantId: string,
     userCtx?: string | { userId?: string; role?: string; guruId?: string; siswaId?: string }
   ) {
+    await this.autoCloseExpiredMeetings(tenantId);
     const ctx =
       typeof userCtx === 'string'
         ? { role: userCtx }

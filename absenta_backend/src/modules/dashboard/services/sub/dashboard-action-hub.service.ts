@@ -67,6 +67,7 @@ const ROLE_GROUP_RULES: Array<{ prefixes: string[]; group: ActionRoleGroup }> = 
   { prefixes: ['kurikulum_'], group: { key: 'KURIKULUM', label: 'Sebagai Kurikulum', order: 4 } },
   { prefixes: ['walas_'], group: { key: 'WALIKELAS', label: 'Sebagai Wali Kelas', order: 4 } },
   { prefixes: ['pembina_eskul_'], group: { key: 'PEMBINA_ESKUL', label: 'Sebagai Pembina Ekskul', order: 5 } },
+  { prefixes: ['rapat_'], group: { key: 'RAPAT', label: 'Sebagai Pengelola / Notulis Rapat', order: 6 } },
   { prefixes: ['pkl_nilai_pembimbing_'], group: { key: 'PEMBIMBING_PKL', label: 'Sebagai Pembimbing PKL', order: 5 } },
   { prefixes: ['pkl_nilai_sidang_'], group: { key: 'PENGUJI_PKL', label: 'Sebagai Penguji Sidang PKL', order: 6 } },
   { prefixes: ['cbt_pengawas_'], group: { key: 'PENGAWAS_CBT', label: 'Sebagai Pengawas Ujian (CBT)', order: 7 } },
@@ -172,6 +173,7 @@ export class DashboardActionHubService {
       this.detectPembinaEskulLogoTasks(tenantId, userId),
       this.detectKurikulumKalenderAkademikTasks(tenantId, userId),
       this.detectKurikulumJadwalPiketTasks(tenantId, userId),
+      this.detectRapatNotulenAndCloseTasks(tenantId, userId, guruId, timeZone),
     ]);
 
     // 3. Konsolidasi seluruh item yang sukses diambil
@@ -3381,6 +3383,228 @@ export class DashboardActionHubService {
       ];
     } catch (err) {
       console.error('[ActionHub] Error detectKurikulumJadwalPiketTasks:', err);
+      return [];
+    }
+  }
+
+  // --- DETECTOR RAPAT: Notulasi Rapat Belum Diisi & Rapat Belum Diselesaikan ---
+  private async detectRapatNotulenAndCloseTasks(
+    tenantId: string,
+    userId: string,
+    guruId?: string,
+    timeZone: string = 'Asia/Jakarta'
+  ): Promise<UnifiedActionItem[]> {
+    try {
+      const { RapatService, computeRapatTimeBounds } = await import(
+        '@/modules/academic/rapat/services/rapat.service'
+      );
+      const { getTenantOffsetString } = await import('@/utils/timezone.utils');
+
+      // 1. Pastikan rapat yang sudah lewat 12 jam pasca selesai / H+1 otomatis berstatus SELESAI dulu
+      await RapatService.autoCloseExpiredMeetings(tenantId);
+
+      const now = new Date();
+      const nowMs = now.getTime();
+      const tzOffset = getTenantOffsetString(timeZone);
+      const lookbackDate = new Date(nowMs - 45 * 24 * 60 * 60 * 1000);
+
+      const [userRecord, guruRecord, orgAssigns, recentMeetings] = await Promise.all([
+        prisma.user.findFirst({
+          where: { id: userId, tenant_id: tenantId },
+          select: { full_name: true, Role: { select: { name: true } } },
+        }),
+        guruId
+          ? prisma.guru.findFirst({
+              where: { id: guruId, tenant_id: tenantId },
+              select: { nama_guru: true },
+            })
+          : Promise.resolve(null),
+        prisma.organizationalAssignment.findMany({
+          where: {
+            user_id: userId,
+            tenant_id: tenantId,
+            is_active: true,
+            AND: [
+              { OR: [{ start_date: null }, { start_date: { lte: now } }] },
+              { OR: [{ end_date: null }, { end_date: { gte: now } }] },
+            ],
+          },
+          select: { Position: { select: { code: true, name: true } } },
+        }),
+        prisma.rapatMaster.findMany({
+          where: {
+            tenant_id: tenantId,
+            status: { in: ['DIJADWALKAN', 'BERLANGSUNG', 'SELESAI'] },
+            OR: [
+              { status: { in: ['DIJADWALKAN', 'BERLANGSUNG'] } },
+              { tanggal_rapat: { gte: lookbackDate } },
+            ],
+          },
+          select: {
+            id: true,
+            judul_rapat: true,
+            tanggal_rapat: true,
+            jam_mulai: true,
+            jam_selesai: true,
+            pimpinan_rapat: true,
+            notulis: true,
+            notulen_hasil: true,
+            status: true,
+            created_by_user_id: true,
+          },
+          orderBy: { tanggal_rapat: 'desc' },
+          take: 50,
+        }),
+      ]);
+
+      if (recentMeetings.length === 0) return [];
+
+      const roleName = String(userRecord?.Role?.name || '').toUpperCase();
+      const posCodes = orgAssigns.map((a) => String(a.Position?.code || '').toUpperCase());
+      const posNames = orgAssigns.map((a) => String(a.Position?.name || '').toUpperCase());
+
+      const isSchoolMeetingManager =
+        ['ADMIN', 'SUPERADMIN', 'SUPER_ADMIN', 'KEPALA_SEKOLAH', 'TU'].includes(roleName) ||
+        posCodes.some((c) =>
+          [
+            STRUKTUR_CODES.KEPALA_TU,
+            STRUKTUR_CODES.TU_PERSURATAN,
+            STRUKTUR_CODES.KURIKULUM,
+            STRUKTUR_CODES.TU_KURIKULUM,
+          ].includes(c) ||
+          c.includes('TATA_USAHA') ||
+          c.includes('PERSURATAN') ||
+          c.includes('SEKRETARIS') ||
+          c.includes('KEPSEK')
+        ) ||
+        posNames.some(
+          (n) =>
+            n.includes('TATA USAHA') ||
+            n.includes('PERSURATAN') ||
+            n.includes('SEKRETARIS') ||
+            n.includes('KEPALA SEKOLAH')
+        );
+
+      const normalizePerson = (val?: string | null) =>
+        String(val || '')
+          .replace(/,.*$/g, '')
+          .replace(/\b(drs|dr|ir|h|hj|prof|s\.pd|m\.pd|s\.t|s\.kom|s\.ag|s\.e|m\.m|s\.si|m\.si)\.?\b/gi, '')
+          .replace(/[^a-z0-9]/gi, '')
+          .toLowerCase();
+
+      const myNames = [userRecord?.full_name, guruRecord?.nama_guru]
+        .map((n) => normalizePerson(n))
+        .filter((n) => n.length >= 4);
+
+      const isMyMeeting = (m: (typeof recentMeetings)[number]) => {
+        if (isSchoolMeetingManager) return true;
+        if (m.created_by_user_id && m.created_by_user_id === userId) return true;
+        if (myNames.length > 0) {
+          const notulisNorm = normalizePerson(m.notulis);
+          const pimpinanNorm = normalizePerson(m.pimpinan_rapat);
+          return myNames.some(
+            (me) =>
+              (notulisNorm.length >= 4 && (notulisNorm.includes(me) || me.includes(notulisNorm))) ||
+              (pimpinanNorm.length >= 4 && (pimpinanNorm.includes(me) || me.includes(pimpinanNorm)))
+          );
+        }
+        return false;
+      };
+
+      const relevantMeetings = recentMeetings.filter(isMyMeeting);
+      if (relevantMeetings.length === 0) return [];
+
+      const unclosedOverdue: typeof relevantMeetings = [];
+      const missingNotulen: typeof relevantMeetings = [];
+
+      for (const m of relevantMeetings) {
+        const hasNotulen = String(m.notulen_hasil || '').trim().length > 0;
+        const { endMs } = computeRapatTimeBounds(
+          m.tanggal_rapat,
+          m.jam_mulai,
+          m.jam_selesai,
+          timeZone,
+          tzOffset
+        );
+
+        if ((m.status === 'DIJADWALKAN' || m.status === 'BERLANGSUNG') && nowMs >= endMs) {
+          unclosedOverdue.push(m);
+        } else if (m.status === 'SELESAI' && !hasNotulen) {
+          missingNotulen.push(m);
+        }
+      }
+
+      const actions: UnifiedActionItem[] = [];
+      const fmtDate = (d: Date) =>
+        new Intl.DateTimeFormat('id-ID', {
+          day: 'numeric',
+          month: 'short',
+          timeZone,
+        }).format(new Date(d));
+
+      if (unclosedOverdue.length > 0) {
+        const first = unclosedOverdue[0];
+        const titles = unclosedOverdue
+          .slice(0, 2)
+          .map((m) => `${m.judul_rapat} (${fmtDate(m.tanggal_rapat)})`)
+          .join(', ');
+        const extra = unclosedOverdue.length > 2 ? ` +${unclosedOverdue.length - 2} lainnya` : '';
+
+        actions.push({
+          id: `rapat_unclosed_${tenantId}`,
+          division: 'TU',
+          urgency: 'TODAY',
+          title:
+            unclosedOverdue.length === 1
+              ? `Selesaikan Rapat: ${first.judul_rapat}`
+              : `${unclosedOverdue.length} Rapat Belum Diselesaikan`,
+          subtitle: `Sesi ${titles}${extra} sudah melewati jam selesai. Tutup rapat & lengkapi notulasi (otomatis selesai 12 jam pasca jam selesai).`,
+          badgeText: `${unclosedOverdue.length} Belum Selesai`,
+          action: {
+            label: 'Kelola Rapat ➔',
+            type: 'NAVIGATE',
+            target: '/dashboard?tab=kepegawaian&subtab=rapat',
+          },
+          sourceModule: {
+            table: 'RapatMaster',
+            entityId: first.id,
+          },
+        });
+      }
+
+      if (missingNotulen.length > 0) {
+        const first = missingNotulen[0];
+        const titles = missingNotulen
+          .slice(0, 2)
+          .map((m) => `${m.judul_rapat} (${fmtDate(m.tanggal_rapat)})`)
+          .join(', ');
+        const extra = missingNotulen.length > 2 ? ` +${missingNotulen.length - 2} lainnya` : '';
+
+        actions.push({
+          id: `rapat_notulen_pending_${tenantId}`,
+          division: 'TU',
+          urgency: 'TODAY',
+          title:
+            missingNotulen.length === 1
+              ? `Isi Notulasi Rapat: ${first.judul_rapat}`
+              : `Notulasi Rapat Belum Diisi (${missingNotulen.length} Rapat)`,
+          subtitle: `Rapat telah selesai namun notulasi/hasil keputusan belum diisi: ${titles}${extra}.`,
+          badgeText: `${missingNotulen.length} Notulasi`,
+          action: {
+            label: 'Isi Notulasi ➔',
+            type: 'NAVIGATE',
+            target: '/dashboard?tab=kepegawaian&subtab=rapat',
+          },
+          sourceModule: {
+            table: 'RapatMaster',
+            entityId: first.id,
+          },
+        });
+      }
+
+      return actions;
+    } catch (err) {
+      console.error('[ActionHub] Error detectRapatNotulenAndCloseTasks:', err);
       return [];
     }
   }

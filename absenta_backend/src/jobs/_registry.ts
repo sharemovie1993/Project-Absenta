@@ -65,5 +65,8 @@ import './complianceWaBroadcast.job';
 // ── Papan Pantau Progres Rapor WA Group Broadcast (Dynamic Tenant Schedule) ─
 import './raporProgressWaBroadcast.job';
 
+// ── Manajemen Rapat Auto-Close (12 Jam Pasca Selesai / H+1) ─────────────────
+import './rapatAutoClose.job';
+
 
 
