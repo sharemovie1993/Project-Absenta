@@ -314,7 +314,7 @@ export const MutasiSiswaView: React.FC<UniversalMutasiSiswaViewProps> = React.me
                 type="button"
                 onClick={() => {
                   const isCurrentlyViewing = effectiveStatus.toUpperCase() === 'TIDAK_AKTIF';
-                  filter.setFilter('statusSiswa', isCurrentlyViewing ? 'AKTIF' : 'TIDAK_AKTIF');
+                  filter.handleStatusSiswaChange(isCurrentlyViewing ? 'AKTIF' : 'TIDAK_AKTIF');
                   setPage(1);
                 }}
                 className="shrink-0 px-3.5 py-2 rounded-xl text-xs font-black bg-amber-600 hover:bg-amber-700 text-white shadow-xs transition-colors cursor-pointer"
