@@ -2,6 +2,7 @@ import { prisma } from '@/utils/prisma';
 import { DataScope } from '../../../../types/fastify';
 import { Hari } from '@prisma/client';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
+import { clearDashboardActionHubCache } from '@/modules/dashboard/services/sub/dashboard-action-hub.service';
 import { getTenantTimezone, getTenantOffsetString } from '@/utils/timezone.utils';
 import { getTenantLocalTime, generateSessionsForTenantDirect } from '@/jobs/attendanceAutoSession.job';
 import {
@@ -575,6 +576,7 @@ export class JadwalKegiatanService {
     await this.syncTodayActivitySessions(scope.tenantId);
     await cacheInvalidationService.invalidateAttendanceCache(scope.tenantId);
     await cacheInvalidationService.invalidatePelanggaranCache(scope.tenantId);
+    clearDashboardActionHubCache(scope.tenantId);
     return created;
   }
 

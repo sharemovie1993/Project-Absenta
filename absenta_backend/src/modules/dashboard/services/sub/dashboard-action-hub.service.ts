@@ -66,7 +66,7 @@ const ROLE_GROUP_RULES: Array<{ prefixes: string[]; group: ActionRoleGroup }> = 
   { prefixes: ['hubin_staff_'], group: { key: 'HUBIN', label: 'Sebagai Staf Hubin', order: 3 } },
   { prefixes: ['kurikulum_'], group: { key: 'KURIKULUM', label: 'Sebagai Kurikulum', order: 4 } },
   { prefixes: ['walas_'], group: { key: 'WALIKELAS', label: 'Sebagai Wali Kelas', order: 4 } },
-  { prefixes: ['pembina_eskul_'], group: { key: 'PEMBINA_ESKUL', label: 'Sebagai Pembina Ekskul', order: 5 } },
+  { prefixes: ['pembina_eskul_'], group: { key: 'PEMBINA_ESKUL', label: 'Sebagai Pembina / Pelatih Ekskul', order: 5 } },
   { prefixes: ['rapat_'], group: { key: 'RAPAT', label: 'Sebagai Pengelola / Notulis Rapat', order: 6 } },
   { prefixes: ['pkl_nilai_pembimbing_'], group: { key: 'PEMBIMBING_PKL', label: 'Sebagai Pembimbing PKL', order: 5 } },
   { prefixes: ['pkl_nilai_sidang_'], group: { key: 'PENGUJI_PKL', label: 'Sebagai Penguji Sidang PKL', order: 6 } },
@@ -175,6 +175,7 @@ export class DashboardActionHubService {
       this.detectKurikulumJadwalPiketTasks(tenantId, userId),
       this.detectRapatNotulenAndCloseTasks(tenantId, userId, guruId, timeZone),
       this.detectWalasEwsTasks(tenantId, userId),
+      this.detectEskulJadwalAndPrestasiTasks(tenantId, userId),
     ]);
 
     // 3. Konsolidasi seluruh item yang sukses diambil
@@ -3726,6 +3727,164 @@ export class DashboardActionHubService {
       return actions;
     } catch (err) {
       console.error('[ActionHub] Error detectWalasEwsTasks:', err);
+      return [];
+    }
+  }
+
+  // --- DETECTOR ESKUL: Jadwal Latihan Ekskul (TODAY) & Pengingat Prestasi Ekskul (INFO) ---
+  private async detectEskulJadwalAndPrestasiTasks(
+    tenantId: string,
+    userId: string
+  ): Promise<UnifiedActionItem[]> {
+    try {
+      const { resolveUserEskulAccess } = await import(
+        '@/modules/academic/jenis-kegiatan-master/utils/eskul-access.helper'
+      );
+      const access = await resolveUserEskulAccess(tenantId, userId);
+      const allEskulIds = access?.allEskulIds || [];
+      if (allEskulIds.length === 0) return [];
+
+      const now = new Date();
+      const todayUtcStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0));
+
+      const [activeTp, eskulList, activeJadwals] = await Promise.all([
+        prisma.tahunPelajaran.findFirst({
+          where: { tenant_id: tenantId, is_active: true },
+          select: { id: true, tahun: true },
+        }),
+        prisma.jenisKegiatanMaster.findMany({
+          where: {
+            tenant_id: tenantId,
+            id: { in: allEskulIds },
+            tipe: 'ESKUL',
+            aktif: true,
+          },
+          select: { id: true, nama: true },
+          orderBy: [{ urutan: 'asc' }, { nama: 'asc' }],
+        }),
+        prisma.jadwalKegiatan.findMany({
+          where: {
+            tenant_id: tenantId,
+            aktif: true,
+            OR: [
+              { berlaku_sampai: null },
+              { berlaku_sampai: { gte: todayUtcStart } },
+            ],
+          },
+          select: {
+            id: true,
+            nama: true,
+            jenis_kegiatan: true,
+            hari: true,
+          },
+        }),
+      ]);
+
+      if (eskulList.length === 0) return [];
+
+      // Rentang Tahun Pelajaran aktif untuk pengecekan prestasi
+      let tpStart = new Date(Date.UTC(now.getUTCFullYear(), 6, 1, 0, 0, 0));
+      let tpEnd = new Date(Date.UTC(now.getUTCFullYear() + 1, 5, 30, 23, 59, 59));
+      if (activeTp?.tahun) {
+        const parts = String(activeTp.tahun).split(/[\/\-]/);
+        const y1 = parseInt(parts[0], 10);
+        const y2 = parts[1] ? parseInt(parts[1], 10) : y1 + 1;
+        if (!Number.isNaN(y1) && !Number.isNaN(y2)) {
+          tpStart = new Date(Date.UTC(y1, 6, 1, 0, 0, 0));
+          tpEnd = new Date(Date.UTC(y2, 5, 30, 23, 59, 59));
+        }
+      }
+
+      const prestasiCounts = await prisma.prestasiSiswa.groupBy({
+        by: ['jenis_kegiatan_id'],
+        where: {
+          tenant_id: tenantId,
+          jenis_kegiatan_id: { in: eskulList.map((e) => e.id) },
+          tanggal: { gte: tpStart, lte: tpEnd },
+        },
+        _count: { id: true },
+      });
+
+      const prestasiByEskul = new Map<string, number>();
+      for (const row of prestasiCounts) {
+        if (row.jenis_kegiatan_id) {
+          prestasiByEskul.set(row.jenis_kegiatan_id, row._count.id);
+        }
+      }
+
+      const norm = (val?: string | null) =>
+        String(val || '')
+          .replace(/^(eskul|ekskul|ekstrakurikuler)\s+/i, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .toLowerCase();
+
+      const hasActiveScheduleFor = (eskulNama: string) => {
+        const target = norm(eskulNama);
+        if (!target) return false;
+        return activeJadwals.some((j) => {
+          if (!Array.isArray(j.hari) || j.hari.length === 0) return false;
+          const jNama = norm(j.nama);
+          const jJenis = norm(j.jenis_kegiatan);
+          return (
+            jNama === target ||
+            jJenis === target ||
+            (target.length >= 4 && (jNama.includes(target) || jJenis.includes(target)))
+          );
+        });
+      };
+
+      const actions: UnifiedActionItem[] = [];
+      const tpLabel = activeTp?.tahun ? `TP ${activeTp.tahun}` : 'tahun pelajaran aktif';
+
+      for (const esk of eskulList) {
+        // 1. Tugas Wajib Operasional: Jadwal Latihan Ekskul belum diset
+        if (!hasActiveScheduleFor(esk.nama)) {
+          actions.push({
+            id: `pembina_eskul_jadwal_${esk.id}`,
+            division: 'KESISWAAN',
+            urgency: 'TODAY',
+            title: `Atur Jadwal Latihan Ekskul ${esk.nama}`,
+            subtitle: `Ekstrakurikuler ${esk.nama} belum memiliki jadwal latihan rutin aktif. Atur hari & jam latihan agar presensi kegiatan berjalan dan jadwal tampil di Web Sekolah.`,
+            badgeText: 'Belum Ada Jadwal',
+            action: {
+              label: 'Atur Jadwal ➔',
+              type: 'NAVIGATE',
+              target: `/dashboard?tab=ekskul&subtab=jadwal&eskulId=${esk.id}`,
+            },
+            sourceModule: {
+              table: 'JadwalKegiatan',
+              entityId: esk.id,
+            },
+          });
+        }
+
+        // 2. Pengingat Lunak (INFO): Dokumentasi Prestasi Ekskul (hanya bila 0 di TP aktif)
+        const pCount = prestasiByEskul.get(esk.id) || 0;
+        if (pCount === 0) {
+          actions.push({
+            id: `pembina_eskul_prestasi_${esk.id}`,
+            division: 'KESISWAAN',
+            urgency: 'INFO',
+            title: `Catat Prestasi ${esk.nama} (Jika Ada)`,
+            subtitle: `Belum ada dokumentasi prestasi untuk ${esk.nama} pada ${tpLabel}. Jika anggota meraih kejuaraan atau penghargaan, catat di sini agar tampil di Web Sekolah & portofolio siswa.`,
+            badgeText: 'Pengingat Prestasi',
+            action: {
+              label: 'Catat Prestasi ➔',
+              type: 'NAVIGATE',
+              target: `/dashboard?tab=ekskul&subtab=prestasi&eskulId=${esk.id}`,
+            },
+            sourceModule: {
+              table: 'PrestasiSiswa',
+              entityId: esk.id,
+            },
+          });
+        }
+      }
+
+      return actions;
+    } catch (err) {
+      console.error('[ActionHub] Error detectEskulJadwalAndPrestasiTasks:', err);
       return [];
     }
   }

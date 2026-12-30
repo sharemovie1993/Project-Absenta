@@ -1,6 +1,7 @@
 import { prisma } from '../../../utils/prisma';
 import { Prisma } from '@prisma/client';
 import { cacheInvalidationService } from '../../../utils/cache-invalidation.service';
+import { clearDashboardActionHubCache } from '../../dashboard/services/sub/dashboard-action-hub.service';
 
 export const DEFAULT_JENIS_PRESTASI = [
   { kategori: "Akademik", nama_prestasi: "Juara 1 Kelas / Umum", poin: 30 },
@@ -59,6 +60,7 @@ export class PrestasiService {
     });
 
     await cacheInvalidationService.invalidatePrestasiCache(tenantId);
+    clearDashboardActionHubCache(tenantId);
     return updated;
   }
 
@@ -142,6 +144,7 @@ export class PrestasiService {
     await Promise.all(
       targetIds.map((sid) => cacheInvalidationService.invalidatePrestasiCache(tenantId, sid))
     );
+    clearDashboardActionHubCache(tenantId);
     return targetIds.length === 1 ? createdList[0] : { count: createdList.length, items: createdList };
   }
 
@@ -161,6 +164,7 @@ export class PrestasiService {
     });
 
     await cacheInvalidationService.invalidatePrestasiCache(tenantId);
+    clearDashboardActionHubCache(tenantId);
     return updated;
   }
 
@@ -171,6 +175,7 @@ export class PrestasiService {
     });
 
     await cacheInvalidationService.invalidatePelanggaranCache(tenantId);
+    clearDashboardActionHubCache(tenantId);
     return deleted;
   }
 
