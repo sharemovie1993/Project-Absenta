@@ -2,6 +2,7 @@ import { sendResponse, sendError } from '../../../utils/response';
 import { prisma } from '../../../utils/prisma';
 import { z } from 'zod';
 import { mockTenant } from '../../../utils/mocks';
+import { clearDashboardActionHubCache } from '../../dashboard/services/sub/dashboard-action-hub.service';
 
 const createBullyingReportSchema = z.object({
   victim_name: z.string().max(255).optional().nullable(),
@@ -36,6 +37,7 @@ export class BullyingReportController {
         }
       });
 
+      clearDashboardActionHubCache(tenant_id);
       return sendResponse(reply, 201, true, 'Laporan perundungan anonim berhasil dikirim', report);
     } catch (error: any) {
       if (error instanceof z.ZodError) {
@@ -84,6 +86,7 @@ export class BullyingReportController {
         data: { status: parsedBody.status }
       });
 
+      clearDashboardActionHubCache(tenant_id);
       return sendResponse(reply, 200, true, 'Status laporan perundungan berhasil diperbarui', updated);
     } catch (error: any) {
       if (error instanceof z.ZodError) {

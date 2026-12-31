@@ -4585,6 +4585,8 @@ export class DashboardActionHubService {
         pendingCalls,
         incompleteHomeVisits,
         highEwsSnapshots,
+        openBullyingReports,
+        openSraSaran,
       ] = await Promise.all([
         // 1. Rujukan masuk ke BK dari Wali Kelas / Guru
         prisma.rujukanKasus.findMany({
@@ -4695,9 +4697,70 @@ export class DashboardActionHubService {
           orderBy: [{ snapshot_date: 'desc' }, { risk_score: 'desc' }],
           take: 100,
         }).catch(() => []),
+        // 6A. Laporan Perundungan / Bullying Anonim yang masih BARU / DIPROSES
+        prisma.bullyingReport.findMany({
+          where: {
+            tenant_id: tenantId,
+            status: { in: ['BARU', 'DIPROSES'] },
+          },
+          select: { id: true, status: true, victim_name: true, reporter_class: true },
+          orderBy: { created_at: 'desc' },
+          take: 50,
+        }).catch(() => []),
+        // 6B. Disposisi Kotak Saran & SRA ke BP/BK yang belum selesai
+        prisma.saranMasuk.findMany({
+          where: {
+            tenant_id: tenantId,
+            status: { in: ['BARU', 'DITELAAH', 'DIPROSES'] },
+            OR: [
+              { Kategori: { unit_tujuan: { contains: 'BK', mode: 'insensitive' } } },
+              { Kategori: { unit_tujuan: { contains: 'SRA', mode: 'insensitive' } } },
+              { Kategori: { nama: { contains: 'Bullying', mode: 'insensitive' } } },
+              { Kategori: { nama: { contains: 'Perundungan', mode: 'insensitive' } } },
+              { Kotak: { nama: { contains: 'SRA', mode: 'insensitive' } } },
+              { Kotak: { nama: { contains: 'Perundungan', mode: 'insensitive' } } },
+            ],
+          },
+          select: { id: true, status: true, judul: true, kode_tiket: true },
+          orderBy: { created_at: 'desc' },
+          take: 50,
+        }).catch(() => []),
       ]);
 
       const actions: UnifiedActionItem[] = [];
+
+      // 0. Darurat Perlindungan Anak: Laporan Perundungan (Bullying) & Disposisi Kotak Saran SRA
+      const totalSraPending = openBullyingReports.length + openSraSaran.length;
+      if (totalSraPending > 0) {
+        const parts: string[] = [];
+        if (openBullyingReports.length > 0) {
+          parts.push(`${openBullyingReports.length} laporan perundungan`);
+        }
+        if (openSraSaran.length > 0) {
+          parts.push(`${openSraSaran.length} disposisi Kotak Saran & SRA`);
+        }
+        const hasNew =
+          openBullyingReports.some((r: any) => r.status === 'BARU') ||
+          openSraSaran.some((s: any) => s.status === 'BARU');
+
+        actions.push({
+          id: `bpbk_sra_bullying_${tenantId}`,
+          division: 'BPBK',
+          urgency: hasNew || openBullyingReports.length > 0 ? 'CRITICAL' : 'TODAY',
+          title: `Tindaklanjuti ${totalSraPending} Laporan Perundungan & Disposisi SRA`,
+          subtitle: `Terdapat ${parts.join(' dan ')} yang belum selesai ditangani. Segera lakukan verifikasi & perlindungan siswa.`,
+          badgeText: `${totalSraPending} Laporan SRA`,
+          action: {
+            label: 'Buka Disposisi SRA ➔',
+            type: 'NAVIGATE',
+            target: '/dashboard?tab=bpbk&subtab=kotak_saran',
+          },
+          sourceModule: {
+            table: openBullyingReports.length > 0 ? 'BullyingReport' : 'SaranMasuk',
+            entityId: openBullyingReports[0]?.id || openSraSaran[0]?.id || tenantId,
+          },
+        });
+      }
 
       // 1. Rujukan Siswa Baru
       if (pendingRujukans.length > 0) {
