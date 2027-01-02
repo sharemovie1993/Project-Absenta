@@ -293,6 +293,28 @@ export const getDapodikStudentComparison = async (
   return response.data;
 };
 
+export interface DapodikDashboardSummary {
+  siswa: {
+    exists: boolean;
+    savedAt: string | null;
+    summary: ReconciliationSummary | null;
+  };
+  gtk: {
+    exists: boolean;
+    savedAt: string | null;
+    summary: ReconciliationSummary | null;
+  };
+  generatedAt: string;
+}
+
+export const getDapodikDashboardSummary = async (): Promise<{
+  success: boolean;
+  data: DapodikDashboardSummary;
+}> => {
+  const response = await axiosInstance.get('/dapodik/summary');
+  return response.data;
+};
+
 export const getDapodikStagingMeta = async (): Promise<{ success: boolean; data: StagingStorageMeta }> => {
   const response = await axiosInstance.get('/dapodik/staging-meta');
   return response.data;

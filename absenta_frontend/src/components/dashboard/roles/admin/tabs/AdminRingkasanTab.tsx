@@ -46,12 +46,7 @@ import type { DashboardOverviewStats, ChartData } from '@/types/dashboard';
 import type { AcademicStats } from '@/api/academic-stats.api';
 import { getTenantActivityLogs, getTenantSecurityCenter, type ActivityLogItem } from '@/api/activityLog.api';
 import { getComplianceEvaluation360, getLocalWhatsappStatus } from '@/api/whatsapp.api';
-import {
-  getDapodikStagingMeta,
-  getDapodikStudentComparison,
-  getDapodikGtkComparison,
-  DEFAULT_DAPODIK_COMPARE_OPTIONS,
-} from '@/api/dapodik.api';
+import { getDapodikDashboardSummary } from '@/api/dapodik.api';
 import { getActionBadgeStyle } from '@/pages/academic/activity-log/activityLog.helpers';
 import { cn } from '@/lib/utils';
 
@@ -173,41 +168,23 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
 
   const complianceSummary = complianceRes?.data?.summary;
 
-  // Ringkasan Kesesuaian Data Dapodik (Mode STAGING — deferred below-the-fold, aman dari port 5774)
-  const { data: dapodikStagingRes, isLoading: isDapodikMetaLoading } = useQuery({
-    queryKey: ['admin-dapodik-staging-meta'],
-    queryFn: () => getDapodikStagingMeta().catch(() => null),
-    enabled: isDeferredReady,
-    staleTime: 5 * 60 * 1000,
-    refetchOnWindowFocus: false,
-  });
-
-  const dapodikStagingMeta = dapodikStagingRes?.data;
-  const hasDapodikStaging = Boolean(dapodikStagingMeta?.exists);
-
+  // Ringkasan Cepat Kesesuaian Data Dapodik (1 endpoint ~400B bercache Redis 5 menit, tanpa tarik ribuan baris)
   const [dapodikEntityTab, setDapodikEntityTab] = useState<'siswa' | 'gtk'>('siswa');
 
-  const { data: dapodikCompareRes, isLoading: isDapodikCompareLoading } = useQuery({
-    queryKey: ['admin-dapodik-compare-staging'],
-    queryFn: () => getDapodikStudentComparison(DEFAULT_DAPODIK_COMPARE_OPTIONS, false, 'STAGING').catch(() => null),
-    enabled: isDeferredReady && hasDapodikStaging,
-    staleTime: 5 * 60 * 1000,
-    refetchOnWindowFocus: false,
-  });
-
-  const { data: dapodikGtkRes, isLoading: isDapodikGtkLoading } = useQuery({
-    queryKey: ['admin-dapodik-gtk-compare-staging'],
-    queryFn: () => getDapodikGtkComparison(false, 'STAGING').catch(() => null),
+  const { data: dapodikSummaryRes, isLoading: isDapodikSummaryLoading } = useQuery({
+    queryKey: ['admin-dapodik-dashboard-summary'],
+    queryFn: () => getDapodikDashboardSummary().catch(() => null),
     enabled: isDeferredReady,
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
 
-  const dapodikSiswaSummary = dapodikCompareRes?.data?.summary;
-  const dapodikGtkSummary = dapodikGtkRes?.data?.summary;
-  const hasDapodikGtkStaging = Boolean(
-    dapodikGtkRes?.data?.stagingMeta?.exists || (dapodikGtkSummary && (dapodikGtkSummary.totalDapodik > 0 || dapodikGtkSummary.totalAbsenta > 0))
-  );
+  const dapodikSiswaBlock = dapodikSummaryRes?.data?.siswa;
+  const dapodikGtkBlock = dapodikSummaryRes?.data?.gtk;
+  const dapodikSiswaSummary = dapodikSiswaBlock?.summary;
+  const dapodikGtkSummary = dapodikGtkBlock?.summary;
+  const hasDapodikStaging = Boolean(dapodikSiswaBlock?.exists && dapodikSiswaSummary);
+  const hasDapodikGtkStaging = Boolean(dapodikGtkBlock?.exists && dapodikGtkSummary);
 
   const calcMatchPct = (s?: { totalDapodik: number; totalAbsenta: number; matchCount: number } | null) => {
     if (!s) return 0;
@@ -221,18 +198,13 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
   const activeDapodikSummary = dapodikEntityTab === 'siswa' ? dapodikSiswaSummary : dapodikGtkSummary;
   const activeDapodikHasStaging = dapodikEntityTab === 'siswa' ? hasDapodikStaging : hasDapodikGtkStaging;
   const activeDapodikSavedAt =
-    dapodikEntityTab === 'siswa'
-      ? dapodikStagingMeta?.savedAt
-      : dapodikGtkRes?.data?.stagingMeta?.savedAt || dapodikGtkRes?.data?.lastCheckAt;
+    dapodikEntityTab === 'siswa' ? dapodikSiswaBlock?.savedAt : dapodikGtkBlock?.savedAt;
   const dapodikMatchPct = dapodikEntityTab === 'siswa' ? dapodikSiswaPct : dapodikGtkPct;
   const dapodikDiffTotal =
     (activeDapodikSummary?.mismatchCount ?? 0) +
     (activeDapodikSummary?.dapodikOnlyCount ?? 0) +
     (activeDapodikSummary?.absentaOnlyCount ?? 0);
-  const isDapodikLoading =
-    dapodikEntityTab === 'siswa'
-      ? isDapodikMetaLoading || (hasDapodikStaging && isDapodikCompareLoading)
-      : isDapodikGtkLoading;
+  const isDapodikLoading = !isDeferredReady || isDapodikSummaryLoading;
 
   // ── Lazy Viewport Loading for Security & Activity Logs ──
   // Defer fetching bottom-of-page activity audit trail until viewport approaches

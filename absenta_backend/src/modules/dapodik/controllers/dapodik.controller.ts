@@ -1,6 +1,12 @@
 import { dapodikService, DapodikService } from '../services/dapodik.service';
 import { dapodikGtkService, DapodikGtkService } from '../services/dapodik-gtk.service';
 import { clearDashboardActionHubCache } from '@/modules/dashboard/services/sub/dashboard-action-hub.service';
+import { cacheService } from '@/utils/cache.service';
+
+const getSummaryCacheKey = (tenantId: string) => `dapodik_dashboard_summary:v1:${tenantId}`;
+const invalidateSummaryCache = async (tenantId: string) => {
+  await cacheService.delete(getSummaryCacheKey(tenantId)).catch(() => null);
+};
 
 export const dapodikController = {
   /**
@@ -129,6 +135,9 @@ export const dapodikController = {
       const sourceMode: 'LIVE' | 'STAGING' = (q.source_mode || 'STAGING').toUpperCase() === 'LIVE' ? 'LIVE' : 'STAGING';
 
       const report = await dapodikService.compareStudents(tenantId, options, forceRefresh, sourceMode);
+      if (forceRefresh || sourceMode === 'LIVE') {
+        await invalidateSummaryCache(tenantId);
+      }
       return reply.status(200).send({
         success: true,
         data: report,
@@ -162,6 +171,91 @@ export const dapodikController = {
   },
 
   /**
+   * Ringkasan Cepat Keselarasan Dapodik (Siswa + GTK) untuk Dashboard Admin:
+   * - Hanya mengembalikan angka summary (~400 bytes, tanpa mengirim array ribuan siswa/GTK)
+   * - Di-cache 5 menit di Redis dan otomatis di-invalidasi saat sync/purge/live pull
+   */
+  async getDashboardSummary(request: any, reply: any) {
+    try {
+      const user = request.user!;
+      const tenantId = user.tenantId || user.tenant_id;
+      const cacheKey = getSummaryCacheKey(tenantId);
+      const forceRefresh = request.query?.force_refresh === 'true';
+
+      if (!forceRefresh) {
+        const cached = await cacheService.get<any>(cacheKey);
+        if (cached) {
+          return reply.status(200).send({ success: true, data: cached });
+        }
+      }
+
+      const [siswaMeta, gtkReport] = await Promise.all([
+        DapodikService.getStagingMeta(tenantId).catch(() => null),
+        dapodikGtkService.compareGtk(tenantId, false, 'STAGING').catch(() => null),
+      ]);
+
+      let siswaReport: any = null;
+      if (siswaMeta?.exists) {
+        siswaReport = await dapodikService
+          .compareStudents(
+            tenantId,
+            {
+              checkNama: true,
+              checkNis: true,
+              checkNisn: true,
+              checkNik: true,
+              checkKelas: true,
+              checkJenisKelamin: true,
+              checkTanggalLahir: true,
+              checkTempatLahir: true,
+              checkNoHp: true,
+              checkAlamat: true,
+              checkTinggiBadan: true,
+              checkBeratBadan: true,
+              checkNamaAyah: true,
+              checkNamaIbu: true,
+              ignoreClassWhitespace: true,
+              onlyActiveStudents: true,
+              onlyActivePeriodRegistered: true,
+            },
+            false,
+            'STAGING'
+          )
+          .catch(() => null);
+      }
+
+      const payload = {
+        siswa: {
+          exists: Boolean(siswaMeta?.exists && siswaReport?.summary),
+          savedAt: siswaMeta?.savedAt || siswaReport?.lastCheckAt || null,
+          summary: siswaReport?.summary || null,
+        },
+        gtk: {
+          exists: Boolean(
+            gtkReport?.stagingMeta?.exists ||
+              (gtkReport?.summary && (gtkReport.summary.totalDapodik > 0 || gtkReport.summary.totalAbsenta > 0))
+          ),
+          savedAt: gtkReport?.stagingMeta?.savedAt || gtkReport?.lastCheckAt || null,
+          summary: gtkReport?.summary || null,
+        },
+        generatedAt: new Date().toISOString(),
+      };
+
+      await cacheService.set(cacheKey, payload, 300).catch(() => null);
+
+      return reply.status(200).send({
+        success: true,
+        data: payload,
+      });
+    } catch (err: any) {
+      return reply.status(500).send({
+        success: false,
+        message: err.message || 'Gagal mengambil ringkasan sinkronisasi Dapodik',
+      });
+    }
+  },
+
+  /**
    * Menghancurkan Snapshot Staging dan In-Memory Cache di Platform (Purge Staging)
    */
   async purgeStagingSnapshot(request: any, reply: any) {
@@ -170,6 +264,7 @@ export const dapodikController = {
       const tenantId = user.tenantId || user.tenant_id;
       await DapodikService.clearStagingSnapshot(tenantId);
       await DapodikGtkService.clearStagingSnapshot(tenantId);
+      await invalidateSummaryCache(tenantId);
       return reply.status(200).send({
         success: true,
         message: 'Snapshot Staging Platform (Siswa & GTK) dan memori cache berhasil dihancurkan.',
@@ -214,6 +309,7 @@ export const dapodikController = {
       );
 
       clearDashboardActionHubCache(tenantId);
+      await invalidateSummaryCache(tenantId);
 
       return reply.status(200).send(result);
     } catch (err: any) {
@@ -236,6 +332,9 @@ export const dapodikController = {
       const sourceMode: 'LIVE' | 'STAGING' = (q.source_mode || 'STAGING').toUpperCase() === 'LIVE' ? 'LIVE' : 'STAGING';
 
       const report = await dapodikGtkService.compareGtk(tenantId, forceRefresh, sourceMode);
+      if (forceRefresh || sourceMode === 'LIVE') {
+        await invalidateSummaryCache(tenantId);
+      }
       return reply.status(200).send({
         success: true,
         data: report,
@@ -271,6 +370,7 @@ export const dapodikController = {
       );
 
       clearDashboardActionHubCache(tenantId);
+      await invalidateSummaryCache(tenantId);
 
       return reply.status(200).send(result);
     } catch (err: any) {

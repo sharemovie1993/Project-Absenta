@@ -42,6 +42,12 @@ export async function dapodikRoutes(fastify: any) {
     handler: dapodikController.getStagingMeta.bind(dapodikController),
   });
 
+  // 5b-2. Ringkasan Cepat Keselarasan Dapodik (Siswa + GTK, ~400B, Redis-cached 5m untuk Dashboard Admin)
+  fastify.get('/summary', {
+    preHandler: [requireCapability(dapodikViewCaps), determineDataScope()],
+    handler: dapodikController.getDashboardSummary.bind(dapodikController),
+  });
+
   // 5c. Hancurkan Metadata & Snapshot Staging Storage Platform (Purge)
   fastify.post('/staging/purge', {
     preHandler: [requireCapability('academic.dapodik.manage'), determineDataScope()],
