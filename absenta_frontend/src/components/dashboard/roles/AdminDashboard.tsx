@@ -65,7 +65,6 @@ import {
 import { AdminDashboardSkeleton } from './admin/AdminDashboardSkeleton';
 import { useMobileSubtabSidebar } from './common/subtabSidebarStore';
 import { UniversalMobileSubtabSidebar } from './common/UniversalMobileSubtabSidebar';
-import { useAdaptiveNavHeatmap } from './common/useAdaptiveNavHeatmap';
 
 // Default Tab Component (Directly imported with AdminDashboard to eliminate nested lazy waterfall delay)
 import { AdminRingkasanTab } from './admin/tabs/AdminRingkasanTab';
@@ -209,11 +208,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
     }
   }, [subtabParam]);
 
-  const navHeatmap = useAdaptiveNavHeatmap('admin');
-
   const handleTabSelect = useCallback(
     (tabId: AdminTabId) => {
-      navHeatmap.trackClick(tabId);
       setActiveTab(tabId);
       setVisitedTabs((prev) => (prev.has(tabId) ? prev : new Set(prev).add(tabId)));
 
@@ -364,7 +360,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
         shortLabel: 'Analitik',
         category: 'kontrol',
         icon: LayoutDashboard,
-        badge: '360°',
       },
       {
         id: 'audit',
@@ -386,7 +381,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
         shortLabel: 'PPID',
         category: 'kontrol',
         icon: Scale,
-        badge: 'KIP',
       },
       {
         id: 'kotak_saran',
@@ -401,7 +395,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
         shortLabel: 'PKKS',
         category: 'kontrol',
         icon: ClipboardCheck,
-        badge: 'GTK',
       },
       {
         id: 'perencanaan',
@@ -409,7 +402,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
         shortLabel: 'RKJM/RKAS',
         category: 'kontrol',
         icon: FileText,
-        badge: 'SNP',
       },
 
       // ⚙️ KATEGORI 2: DATA MASTER AKADEMIK (PERSIS MODUL AKADEMIK)
@@ -584,7 +576,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
         shortLabel: 'Web Sekolah',
         category: 'sistem',
         icon: Globe,
-        badge: 'CMS',
       },
       {
         id: 'pengaturan',
@@ -856,33 +847,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
 
                   <div className="space-y-0.5">
                     {/* Header Kategori */}
-                    <div className="px-2.5 pt-1 pb-1 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                      <span className={cn('flex items-center gap-1.5', cat.iconColor)}>
+                    <div className="px-2.5 pt-1 pb-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                      <span className="flex items-center gap-1.5">
                         <CatIcon className="w-3 h-3" />
                         {cat.label}
                       </span>
-                      <span className={cn('text-[9px] px-1.5 py-0.2 rounded font-bold', cat.badgeColor)}>
-                        {cat.badge}
-                      </span>
+                      {cat.badge && (
+                        <span className={cn('text-[9px] px-1.5 py-0.2 rounded font-bold', cat.badgeColor)}>
+                          {cat.badge}
+                        </span>
+                      )}
                     </div>
 
                     {/* Tombol Sub-tab dalam Kategori */}
                     {catTabs?.map((tab) => {
                       const Icon = tab.icon;
                       const isActive = activeTab === tab.id;
-                      const heatDot = !isActive ? navHeatmap.getHeatDotClassName(tab.id) : null;
 
                       return (
                         <button
                           key={tab.id}
                           type="button"
                           onClick={() => handleTabSelect(tab.id)}
-                          title={navHeatmap.getHeatTitle(tab.id, tab.label)}
                           className={cn(
                             'w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left',
                             isActive
                               ? `${getEcosystemTokens('admin').activeButton} shadow-xs font-bold`
-                              : navHeatmap.getHeatClassName(tab.id)
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
                           )}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -890,26 +881,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
                             <span className="truncate">{tab.label}</span>
                           </div>
 
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {heatDot && (
-                              <span
-                                className={cn('w-1.5 h-1.5 rounded-full shrink-0', heatDot)}
-                                aria-hidden="true"
-                              />
-                            )}
-                            {tab.badge !== undefined && (
-                              <span
-                                className={cn(
-                                  'px-2 py-0.5 rounded-full text-[10px] font-bold min-w-5 text-center transition-colors shrink-0',
-                                  isActive
-                                    ? 'bg-white/20 text-white'
-                                    : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/80 dark:text-indigo-300'
-                                )}
-                              >
-                                {tab.badge}
-                              </span>
-                            )}
-                          </div>
+                          {tab.badge !== undefined && (
+                            <span
+                              className={cn(
+                                'px-2 py-0.5 rounded-full text-[10px] font-bold min-w-5 text-center transition-colors shrink-0',
+                                isActive
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                              )}
+                            >
+                              {tab.badge}
+                            </span>
+                          )}
                         </button>
                       );
                     })}
@@ -917,19 +900,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
                 </React.Fragment>
               );
             })}
-
-            {navHeatmap.totalClicks > 0 && (
-              <div className="pt-1.5 mt-1 border-t border-slate-100 dark:border-slate-800/80 px-2 flex items-center justify-between text-[10px] text-slate-400">
-                <span>Warna adaptif aktif</span>
-                <button
-                  type="button"
-                  onClick={navHeatmap.resetHeatmap}
-                  className="font-bold text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer"
-                >
-                  Reset
-                </button>
-              </div>
-            )}
           </nav>
         </aside>
 
