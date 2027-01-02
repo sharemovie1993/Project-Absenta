@@ -45,7 +45,7 @@ import type { AdminTabId } from '../types';
 import type { DashboardOverviewStats, ChartData } from '@/types/dashboard';
 import type { AcademicStats } from '@/api/academic-stats.api';
 import { getTenantActivityLogs, getTenantSecurityCenter, type ActivityLogItem } from '@/api/activityLog.api';
-import { getComplianceEvaluation360 } from '@/api/whatsapp.api';
+import { getComplianceEvaluation360, getLocalWhatsappStatus } from '@/api/whatsapp.api';
 import { getActionBadgeStyle } from '@/pages/academic/activity-log/activityLog.helpers';
 import { cn } from '@/lib/utils';
 
@@ -117,9 +117,29 @@ function getLogMeta(action: string) {
 }
 
 export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
+  stats,
+  academicStats,
   recentLogs = [],
+  loading = false,
   onNavigateSubtab,
 }) => {
+  // Status Koneksi WhatsApp Gateway (Ringan, 60s staleTime)
+  const { data: waStatusRes, isLoading: isWaStatusLoading } = useQuery({
+    queryKey: ['admin-wa-gateway-status'],
+    queryFn: () => getLocalWhatsappStatus().catch(() => null),
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const waRawStatus = String(waStatusRes?.data?.status || waStatusRes?.status || '').toLowerCase();
+  const isWaConnected = waRawStatus === 'connected' || waRawStatus === 'open' || waRawStatus === 'ready';
+  const isWaConnecting = waRawStatus === 'connecting' || waRawStatus === 'qr';
+
+  const totalSiswa = stats?.total_siswa ?? academicStats?.total_siswa ?? 0;
+  const totalGuru = stats?.total_guru ?? academicStats?.total_guru ?? 0;
+  const totalKelas = academicStats?.total_kelas ?? stats?.total_kelas ?? 0;
+  const totalJurusan = academicStats?.total_jurusan ?? 0;
+
   // Monitoring Kepatuhan Pengguna Sistem (SSOT Compliance 360)
   const { data: complianceRes, isLoading: isComplianceLoading } = useQuery({
     queryKey: ['admin-compliance-evaluation-360'],
@@ -354,6 +374,105 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
 
   return (
     <div className="space-y-4 w-full max-w-full min-w-0">
+      {/* ── 0. STRIP RINGKAS MASTER DATA & STATUS LAYANAN (1-Card Flat Bento) ── */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-xs overflow-hidden">
+        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 dark:divide-slate-800/80">
+          <button
+            type="button"
+            onClick={() => onNavigateSubtab?.('siswa')}
+            className="px-4 py-3 text-left hover:bg-slate-50/90 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
+          >
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <span>Siswa Aktif</span>
+              <GraduationCap className="w-3.5 h-3.5 text-indigo-500 opacity-80" />
+            </div>
+            <div className="text-lg font-extrabold text-slate-900 dark:text-white tabular-nums mt-0.5">
+              {loading && totalSiswa === 0 ? '—' : totalSiswa.toLocaleString('id-ID')}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigateSubtab?.('guru')}
+            className="px-4 py-3 text-left hover:bg-slate-50/90 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
+          >
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <span>Guru &amp; PTK</span>
+              <Users className="w-3.5 h-3.5 text-blue-500 opacity-80" />
+            </div>
+            <div className="text-lg font-extrabold text-slate-900 dark:text-white tabular-nums mt-0.5">
+              {loading && totalGuru === 0 ? '—' : totalGuru.toLocaleString('id-ID')}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigateSubtab?.('kelas')}
+            className="px-4 py-3 text-left hover:bg-slate-50/90 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
+          >
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <span>Rombel Aktif</span>
+              <Layers className="w-3.5 h-3.5 text-emerald-500 opacity-80" />
+            </div>
+            <div className="flex items-baseline gap-1.5 mt-0.5">
+              <span className="text-lg font-extrabold text-slate-900 dark:text-white tabular-nums">
+                {loading && totalKelas === 0 ? '—' : totalKelas.toLocaleString('id-ID')}
+              </span>
+              {totalJurusan > 0 && (
+                <span className="text-[10px] font-medium text-slate-400">
+                  {totalJurusan} jurusan
+                </span>
+              )}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigateSubtab?.('wa_gateway')}
+            className="px-4 py-3 text-left hover:bg-slate-50/90 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
+          >
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <span>WhatsApp Gateway</span>
+              <MessageSquare className="w-3.5 h-3.5 text-emerald-500 opacity-80" />
+            </div>
+            <div className="flex items-center gap-1.5 mt-1">
+              <span
+                className={cn(
+                  'w-2 h-2 rounded-full shrink-0',
+                  isWaStatusLoading
+                    ? 'bg-slate-300 animate-pulse'
+                    : isWaConnected
+                    ? 'bg-emerald-500'
+                    : isWaConnecting
+                    ? 'bg-amber-400 animate-pulse'
+                    : 'bg-rose-500'
+                )}
+              />
+              <span
+                className={cn(
+                  'text-sm font-extrabold truncate',
+                  isWaStatusLoading
+                    ? 'text-slate-400'
+                    : isWaConnected
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : isWaConnecting
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-rose-600 dark:text-rose-400'
+                )}
+              >
+                {isWaStatusLoading
+                  ? 'Memeriksa...'
+                  : isWaConnected
+                  ? 'Terhubung'
+                  : isWaConnecting
+                  ? 'Menghubungkan'
+                  : 'Terputus'}
+              </span>
+            </div>
+          </button>
+        </div>
+      </div>
+
       {/* ── 1. RADAR TUGAS: Monitoring Tugas Lintas Jabatan / Divisi (Global Action Hub SSOT) ── */}
       <Suspense
         fallback={
