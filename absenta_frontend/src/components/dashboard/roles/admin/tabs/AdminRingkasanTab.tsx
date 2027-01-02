@@ -547,117 +547,105 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
         )}
       </div>
 
-      {/* ── 6. BLOK 6: Widget Ringkasan Keamanan + Jejak Aktivitas Terkini ── */}
+      {/* ── 6. BLOK 6: Keamanan + Aktivitas ── */}
       <div ref={logsRef} className="space-y-4">
-        {/* Widget Ringkasan Security Center Sekolah */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xs">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3.5">
-            <div className="flex items-center gap-2.5">
-              <div
+        {/* Widget Ringkasan Security Center */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-3">
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              {hasSecurityAlert ? (
+                <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+              ) : (
+                <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              )}
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                Keamanan
+              </h3>
+              <span
                 className={cn(
-                  'w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border',
+                  'px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0',
                   hasSecurityAlert
-                    ? 'bg-rose-50 text-rose-600 border-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/30'
-                    : 'bg-emerald-50 text-emerald-600 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30'
+                    ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30'
+                    : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
                 )}
               >
-                {hasSecurityAlert ? <ShieldAlert className="w-4 h-4" /> : <ShieldCheck className="w-4 h-4" />}
-              </div>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                    Ringkasan Keamanan Sekolah
-                  </h3>
-                  <span
-                    className={cn(
-                      'px-2 py-0.5 rounded-full text-[10px] font-bold border',
-                      hasSecurityAlert
-                        ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30'
-                        : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
-                    )}
-                  >
-                    {hasSecurityAlert ? 'Perlu Perhatian' : 'Aman & Terlindungi'}
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Pantauan lockout login 15m, blokir IP manual, dan sesi pengguna aktif
-                </p>
-              </div>
+                {hasSecurityAlert ? 'Waspada' : 'Aman'}
+              </span>
             </div>
 
             <button
               type="button"
               onClick={() => onNavigateSubtab?.('security_center')}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-bold transition self-start sm:self-auto shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline shrink-0 cursor-pointer"
             >
-              <span>Buka Security Center</span>
+              <span>Security Center</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <button
-              type="button"
-              onClick={() => onNavigateSubtab?.('security_center')}
-              className="text-left p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 hover:border-rose-300 dark:hover:border-rose-500/40 transition cursor-pointer"
-            >
-              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                <span>Lockout Aktif</span>
-                <Lock className="w-3.5 h-3.5 text-rose-500" />
-              </div>
-              <div className="text-lg font-black text-rose-600 dark:text-rose-400 mt-1">
-                {!isLogsInView || isSecurityLoading ? '—' : securitySummary?.activeLockoutsCount ?? 0}
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigateSubtab?.('security_center')}
-              className="text-left p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 hover:border-amber-300 dark:hover:border-amber-500/40 transition cursor-pointer"
-            >
-              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                <span>Login Gagal 24j</span>
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
-              </div>
-              <div className="text-lg font-black text-amber-600 dark:text-amber-400 mt-1">
-                {!isLogsInView || isSecurityLoading ? '—' : securitySummary?.failed24h ?? 0}
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigateSubtab?.('security_center')}
-              className="text-left p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 hover:border-red-300 dark:hover:border-red-500/40 transition cursor-pointer"
-            >
-              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                <span>IP Diblokir</span>
-                <Ban className="w-3.5 h-3.5 text-red-500" />
-              </div>
-              <div className="text-lg font-black text-red-600 dark:text-red-400 mt-1">
-                {!isLogsInView || isSecurityLoading ? '—' : securitySummary?.blockedIpsCount ?? 0}
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigateSubtab?.('security_center')}
-              className="text-left p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/40 transition cursor-pointer"
-            >
-              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                <span>Sesi Aktif</span>
-                <Users className="w-3.5 h-3.5 text-indigo-500" />
-              </div>
-              <div className="text-lg font-black text-indigo-600 dark:text-indigo-400 mt-1">
-                {!isLogsInView || isSecurityLoading ? '—' : securitySummary?.activeSessionsCount ?? 0}
-              </div>
-            </button>
+          <div className="grid grid-cols-2 sm:grid-cols-4 rounded-xl border border-slate-200/70 dark:border-slate-800 divide-y sm:divide-y-0 divide-x divide-slate-200/70 dark:divide-slate-800 overflow-hidden bg-slate-50/60 dark:bg-slate-950/60">
+            {[
+              {
+                label: 'Lockout',
+                value: securitySummary?.activeLockoutsCount ?? 0,
+                icon: Lock,
+                alertCls: 'text-rose-600 dark:text-rose-400',
+              },
+              {
+                label: 'Gagal 24j',
+                value: securitySummary?.failed24h ?? 0,
+                icon: AlertTriangle,
+                alertCls: 'text-amber-600 dark:text-amber-400',
+              },
+              {
+                label: 'IP Diblokir',
+                value: securitySummary?.blockedIpsCount ?? 0,
+                icon: Ban,
+                alertCls: 'text-red-600 dark:text-red-400',
+              },
+              {
+                label: 'Sesi Aktif',
+                value: securitySummary?.activeSessionsCount ?? 0,
+                icon: Users,
+                alertCls: 'text-indigo-600 dark:text-indigo-400',
+                alwaysAccent: true,
+              },
+            ].map((item) => {
+              const Icon = item.icon;
+              const isReady = isLogsInView && !isSecurityLoading;
+              const hasValue = item.value > 0;
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => onNavigateSubtab?.('security_center')}
+                  className="text-left px-3 py-2.5 hover:bg-white dark:hover:bg-slate-900/80 transition cursor-pointer"
+                >
+                  <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    <span>{item.label}</span>
+                    <Icon className="w-3.5 h-3.5 opacity-70" />
+                  </div>
+                  <div
+                    className={cn(
+                      'text-base font-extrabold tabular-nums mt-0.5',
+                      !isReady
+                        ? 'text-slate-400'
+                        : item.alwaysAccent || hasValue
+                        ? item.alertCls
+                        : 'text-slate-700 dark:text-slate-200'
+                    )}
+                  >
+                    {!isReady ? '—' : item.value}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
 
         <HubCard
-          title="Jejak Aktivitas Terkini"
-          subtitle="(Perubahan Data Operasional)"
-          actionLabel="Lihat Semua Log"
+          title="Aktivitas"
+          actionLabel="Semua Log"
           onAction={() => onNavigateSubtab?.('audit')}
           noPadding={true}
         >
@@ -665,19 +653,19 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
             {effectiveLogsLoading ? (
               <div className="py-8 flex items-center justify-center gap-2 text-xs text-slate-400">
                 <Loader size="sm" />
-                <span>Memuat log perubahan data terbaru...</span>
+                <span>Memuat aktivitas...</span>
               </div>
             ) : effectiveLogs.length > 0 ? (
               effectiveLogs?.map((log) => {
               const meta = getLogMeta(log.action);
-              const actorName = log.user?.name || 'Sistem Otomatis';
+              const actorName = log.user?.name || 'Sistem';
               return (
                 <HubListRow
                   key={log.id}
                   icon={meta.icon}
                   iconColorClass={meta.color}
                   title={log.description || `${log.action} pada ${log.entity}`}
-                  subtitle={`Oleh ${actorName} • ${formatRelativeTime(log.created_at)}`}
+                  subtitle={`${actorName} • ${formatRelativeTime(log.created_at)}`}
                   rightBadge={
                     <span
                       className={cn(
@@ -694,7 +682,7 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
             })
           ) : (
             <div className="py-6 text-center text-xs text-slate-400 dark:text-slate-500">
-              Belum ada rekaman perubahan data operasional terbaru
+              Belum ada aktivitas
             </div>
           )}
         </div>
