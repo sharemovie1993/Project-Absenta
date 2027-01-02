@@ -46,6 +46,11 @@ import type { DashboardOverviewStats, ChartData } from '@/types/dashboard';
 import type { AcademicStats } from '@/api/academic-stats.api';
 import { getTenantActivityLogs, getTenantSecurityCenter, type ActivityLogItem } from '@/api/activityLog.api';
 import { getComplianceEvaluation360, getLocalWhatsappStatus } from '@/api/whatsapp.api';
+import {
+  getDapodikStagingMeta,
+  getDapodikStudentComparison,
+  DEFAULT_COMPARE_OPTIONS,
+} from '@/api/dapodik.api';
 import { getActionBadgeStyle } from '@/pages/academic/activity-log/activityLog.helpers';
 import { cn } from '@/lib/utils';
 
@@ -149,6 +154,35 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
   });
 
   const complianceSummary = complianceRes?.data?.summary;
+
+  // Ringkasan Kesesuaian Data Dapodik (Mode STAGING — cepat & tidak memblokir port 5774)
+  const { data: dapodikStagingRes, isLoading: isDapodikMetaLoading } = useQuery({
+    queryKey: ['admin-dapodik-staging-meta'],
+    queryFn: () => getDapodikStagingMeta().catch(() => null),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const dapodikStagingMeta = dapodikStagingRes?.data;
+  const hasDapodikStaging = Boolean(dapodikStagingMeta?.exists);
+
+  const { data: dapodikCompareRes, isLoading: isDapodikCompareLoading } = useQuery({
+    queryKey: ['admin-dapodik-compare-staging'],
+    queryFn: () => getDapodikStudentComparison(DEFAULT_COMPARE_OPTIONS, false, 'STAGING').catch(() => null),
+    enabled: hasDapodikStaging,
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const dapodikSummary = dapodikCompareRes?.data?.summary;
+  const dapodikTotalBase = Math.max(dapodikSummary?.totalDapodik ?? 0, dapodikSummary?.totalAbsenta ?? 0);
+  const dapodikMatchPct =
+    dapodikTotalBase > 0 ? Math.round(((dapodikSummary?.matchCount ?? 0) / dapodikTotalBase) * 100) : 0;
+  const dapodikDiffTotal =
+    (dapodikSummary?.mismatchCount ?? 0) +
+    (dapodikSummary?.dapodikOnlyCount ?? 0) +
+    (dapodikSummary?.absentaOnlyCount ?? 0);
+  const isDapodikLoading = isDapodikMetaLoading || (hasDapodikStaging && isDapodikCompareLoading);
 
   // ── Lazy Viewport Loading for Security & Activity Logs ──
   // Defer fetching bottom-of-page activity audit trail until viewport approaches
@@ -607,6 +641,134 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
               )}
             </div>
           </div>
+        )}
+      </div>
+
+      {/* ── 4. SINKRONISASI DAPODIK (SSOT Staging Reconciliation) ── */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-3">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+            <Database className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+              Sinkronisasi Dapodik
+            </h3>
+            {!isDapodikLoading && (
+              hasDapodikStaging && dapodikSummary ? (
+                <span
+                  className={cn(
+                    'px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0',
+                    dapodikDiffTotal === 0
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
+                      : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30'
+                  )}
+                >
+                  {dapodikDiffTotal === 0 ? 'Selaras 100%' : `${dapodikMatchPct}% Selaras`}
+                </span>
+              ) : (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 shrink-0">
+                  Belum Sinkron
+                </span>
+              )
+            )}
+            {dapodikStagingMeta?.savedAt && (
+              <span className="text-[10px] text-slate-400 dark:text-slate-500 hidden sm:inline">
+                • Snapshot {formatRelativeTime(dapodikStagingMeta.savedAt)}
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigateSubtab?.('dapodik')}
+            className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline shrink-0 cursor-pointer"
+          >
+            <span>Integrasi Dapodik</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {isDapodikLoading ? (
+          <div className="h-14 rounded-xl bg-slate-100 dark:bg-slate-800/60 animate-pulse" />
+        ) : !hasDapodikStaging || !dapodikSummary ? (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800">
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              Belum ada snapshot data Dapodik tersimpan untuk dibandingkan dengan Absenta.
+            </span>
+            <button
+              type="button"
+              onClick={() => onNavigateSubtab?.('dapodik')}
+              className="text-xs font-bold text-cyan-700 dark:text-cyan-400 hover:underline shrink-0 text-left cursor-pointer"
+            >
+              Tarik Data Dapodik &rarr;
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-4 rounded-xl border border-slate-200/70 dark:border-slate-800 divide-y sm:divide-y-0 divide-x divide-slate-200/70 dark:divide-slate-800 overflow-hidden bg-slate-50/60 dark:bg-slate-950/60">
+              {[
+                {
+                  label: 'Selaras',
+                  value: dapodikSummary.matchCount,
+                  sub: `dari ${dapodikSummary.totalDapodik.toLocaleString('id-ID')} Dapodik`,
+                  valueCls: 'text-emerald-600 dark:text-emerald-400',
+                },
+                {
+                  label: 'Beda Data',
+                  value: dapodikSummary.mismatchCount,
+                  sub: 'perlu pemutakhiran',
+                  valueCls:
+                    dapodikSummary.mismatchCount > 0
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : 'text-slate-700 dark:text-slate-200',
+                },
+                {
+                  label: 'Hanya Dapodik',
+                  value: dapodikSummary.dapodikOnlyCount,
+                  sub: 'belum di Absenta',
+                  valueCls:
+                    dapodikSummary.dapodikOnlyCount > 0
+                      ? 'text-sky-600 dark:text-sky-400'
+                      : 'text-slate-700 dark:text-slate-200',
+                },
+                {
+                  label: 'Hanya Absenta',
+                  value: dapodikSummary.absentaOnlyCount,
+                  sub: 'tidak di Dapodik',
+                  valueCls:
+                    dapodikSummary.absentaOnlyCount > 0
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : 'text-slate-700 dark:text-slate-200',
+                },
+              ].map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => onNavigateSubtab?.('dapodik')}
+                  className="text-left px-3 py-2.5 hover:bg-white dark:hover:bg-slate-900/80 transition cursor-pointer"
+                >
+                  <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    {item.label}
+                  </div>
+                  <div className={cn('text-base font-extrabold tabular-nums mt-0.5', item.valueCls)}>
+                    {item.value.toLocaleString('id-ID')}
+                  </div>
+                  <div className="text-[10px] text-slate-400 dark:text-slate-500 truncate mt-0.5">
+                    {item.sub}
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div
+                className={cn(
+                  'h-full rounded-full transition-all duration-500',
+                  dapodikMatchPct >= 95 ? 'bg-emerald-500' : dapodikMatchPct >= 80 ? 'bg-cyan-500' : 'bg-amber-500'
+                )}
+                style={{ width: `${Math.min(100, dapodikMatchPct)}%` }}
+              />
+            </div>
+          </>
         )}
       </div>
 
