@@ -49,6 +49,7 @@ import { getComplianceEvaluation360, getLocalWhatsappStatus } from '@/api/whatsa
 import {
   getDapodikStagingMeta,
   getDapodikStudentComparison,
+  getDapodikGtkComparison,
   DEFAULT_DAPODIK_COMPARE_OPTIONS,
 } from '@/api/dapodik.api';
 import { getActionBadgeStyle } from '@/pages/academic/activity-log/activityLog.helpers';
@@ -166,6 +167,8 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
   const dapodikStagingMeta = dapodikStagingRes?.data;
   const hasDapodikStaging = Boolean(dapodikStagingMeta?.exists);
 
+  const [dapodikEntityTab, setDapodikEntityTab] = useState<'siswa' | 'gtk'>('siswa');
+
   const { data: dapodikCompareRes, isLoading: isDapodikCompareLoading } = useQuery({
     queryKey: ['admin-dapodik-compare-staging'],
     queryFn: () => getDapodikStudentComparison(DEFAULT_DAPODIK_COMPARE_OPTIONS, false, 'STAGING').catch(() => null),
@@ -174,15 +177,43 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
     refetchOnWindowFocus: false,
   });
 
-  const dapodikSummary = dapodikCompareRes?.data?.summary;
-  const dapodikTotalBase = Math.max(dapodikSummary?.totalDapodik ?? 0, dapodikSummary?.totalAbsenta ?? 0);
-  const dapodikMatchPct =
-    dapodikTotalBase > 0 ? Math.round(((dapodikSummary?.matchCount ?? 0) / dapodikTotalBase) * 100) : 0;
+  const { data: dapodikGtkRes, isLoading: isDapodikGtkLoading } = useQuery({
+    queryKey: ['admin-dapodik-gtk-compare-staging'],
+    queryFn: () => getDapodikGtkComparison(false, 'STAGING').catch(() => null),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const dapodikSiswaSummary = dapodikCompareRes?.data?.summary;
+  const dapodikGtkSummary = dapodikGtkRes?.data?.summary;
+  const hasDapodikGtkStaging = Boolean(
+    dapodikGtkRes?.data?.stagingMeta?.exists || (dapodikGtkSummary && (dapodikGtkSummary.totalDapodik > 0 || dapodikGtkSummary.totalAbsenta > 0))
+  );
+
+  const calcMatchPct = (s?: { totalDapodik: number; totalAbsenta: number; matchCount: number } | null) => {
+    if (!s) return 0;
+    const base = Math.max(s.totalDapodik ?? 0, s.totalAbsenta ?? 0);
+    return base > 0 ? Math.round(((s.matchCount ?? 0) / base) * 100) : 0;
+  };
+
+  const dapodikSiswaPct = calcMatchPct(dapodikSiswaSummary);
+  const dapodikGtkPct = calcMatchPct(dapodikGtkSummary);
+
+  const activeDapodikSummary = dapodikEntityTab === 'siswa' ? dapodikSiswaSummary : dapodikGtkSummary;
+  const activeDapodikHasStaging = dapodikEntityTab === 'siswa' ? hasDapodikStaging : hasDapodikGtkStaging;
+  const activeDapodikSavedAt =
+    dapodikEntityTab === 'siswa'
+      ? dapodikStagingMeta?.savedAt
+      : dapodikGtkRes?.data?.stagingMeta?.savedAt || dapodikGtkRes?.data?.lastCheckAt;
+  const dapodikMatchPct = dapodikEntityTab === 'siswa' ? dapodikSiswaPct : dapodikGtkPct;
   const dapodikDiffTotal =
-    (dapodikSummary?.mismatchCount ?? 0) +
-    (dapodikSummary?.dapodikOnlyCount ?? 0) +
-    (dapodikSummary?.absentaOnlyCount ?? 0);
-  const isDapodikLoading = isDapodikMetaLoading || (hasDapodikStaging && isDapodikCompareLoading);
+    (activeDapodikSummary?.mismatchCount ?? 0) +
+    (activeDapodikSummary?.dapodikOnlyCount ?? 0) +
+    (activeDapodikSummary?.absentaOnlyCount ?? 0);
+  const isDapodikLoading =
+    dapodikEntityTab === 'siswa'
+      ? isDapodikMetaLoading || (hasDapodikStaging && isDapodikCompareLoading)
+      : isDapodikGtkLoading;
 
   // ── Lazy Viewport Loading for Security & Activity Logs ──
   // Defer fetching bottom-of-page activity audit trail until viewport approaches
@@ -644,16 +675,16 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
         )}
       </div>
 
-      {/* ── 4. SINKRONISASI DAPODIK (SSOT Staging Reconciliation) ── */}
+      {/* ── 4. SINKRONISASI DAPODIK (SSOT Staging Reconciliation: Siswa + Guru/GTK) ── */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-3">
-        <div className="flex items-center justify-between gap-2.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 min-w-0 flex-wrap">
             <Database className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
             <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
               Sinkronisasi Dapodik
             </h3>
             {!isDapodikLoading && (
-              hasDapodikStaging && dapodikSummary ? (
+              activeDapodikHasStaging && activeDapodikSummary ? (
                 <span
                   className={cn(
                     'px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0',
@@ -670,29 +701,68 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
                 </span>
               )
             )}
-            {dapodikStagingMeta?.savedAt && (
-              <span className="text-[10px] text-slate-400 dark:text-slate-500 hidden sm:inline">
-                • Snapshot {formatRelativeTime(dapodikStagingMeta.savedAt)}
+            {activeDapodikSavedAt && (
+              <span className="text-[10px] text-slate-400 dark:text-slate-500 hidden md:inline">
+                • Snapshot {formatRelativeTime(activeDapodikSavedAt)}
               </span>
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => onNavigateSubtab?.('dapodik')}
-            className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline shrink-0 cursor-pointer"
-          >
-            <span>Integrasi Dapodik</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70">
+              <button
+                type="button"
+                onClick={() => setDapodikEntityTab('siswa')}
+                className={cn(
+                  'px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5',
+                  dapodikEntityTab === 'siswa'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                )}
+              >
+                <span>Siswa</span>
+                {hasDapodikStaging && dapodikSiswaSummary && (
+                  <span className="text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                    {dapodikSiswaPct}%
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDapodikEntityTab('gtk')}
+                className={cn(
+                  'px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5',
+                  dapodikEntityTab === 'gtk'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                )}
+              >
+                <span>Guru &amp; GTK</span>
+                {hasDapodikGtkStaging && dapodikGtkSummary && (
+                  <span className="text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                    {dapodikGtkPct}%
+                  </span>
+                )}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onNavigateSubtab?.('dapodik')}
+              className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline shrink-0 cursor-pointer"
+            >
+              <span>Integrasi Dapodik</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
 
         {isDapodikLoading ? (
           <div className="h-14 rounded-xl bg-slate-100 dark:bg-slate-800/60 animate-pulse" />
-        ) : !hasDapodikStaging || !dapodikSummary ? (
+        ) : !activeDapodikHasStaging || !activeDapodikSummary ? (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800">
             <span className="text-xs text-slate-500 dark:text-slate-400">
-              Belum ada snapshot data Dapodik tersimpan untuk dibandingkan dengan Absenta.
+              Belum ada snapshot {dapodikEntityTab === 'siswa' ? 'Siswa' : 'Guru & GTK'} Dapodik tersimpan untuk dibandingkan.
             </span>
             <button
               type="button"
@@ -708,34 +778,34 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
               {[
                 {
                   label: 'Selaras',
-                  value: dapodikSummary.matchCount,
-                  sub: `dari ${dapodikSummary.totalDapodik.toLocaleString('id-ID')} Dapodik`,
+                  value: activeDapodikSummary.matchCount,
+                  sub: `dari ${activeDapodikSummary.totalDapodik.toLocaleString('id-ID')} Dapodik`,
                   valueCls: 'text-emerald-600 dark:text-emerald-400',
                 },
                 {
                   label: 'Beda Data',
-                  value: dapodikSummary.mismatchCount,
+                  value: activeDapodikSummary.mismatchCount,
                   sub: 'perlu pemutakhiran',
                   valueCls:
-                    dapodikSummary.mismatchCount > 0
+                    activeDapodikSummary.mismatchCount > 0
                       ? 'text-amber-600 dark:text-amber-400'
                       : 'text-slate-700 dark:text-slate-200',
                 },
                 {
                   label: 'Hanya Dapodik',
-                  value: dapodikSummary.dapodikOnlyCount,
+                  value: activeDapodikSummary.dapodikOnlyCount,
                   sub: 'belum di Absenta',
                   valueCls:
-                    dapodikSummary.dapodikOnlyCount > 0
+                    activeDapodikSummary.dapodikOnlyCount > 0
                       ? 'text-sky-600 dark:text-sky-400'
                       : 'text-slate-700 dark:text-slate-200',
                 },
                 {
                   label: 'Hanya Absenta',
-                  value: dapodikSummary.absentaOnlyCount,
+                  value: activeDapodikSummary.absentaOnlyCount,
                   sub: 'tidak di Dapodik',
                   valueCls:
-                    dapodikSummary.absentaOnlyCount > 0
+                    activeDapodikSummary.absentaOnlyCount > 0
                       ? 'text-rose-600 dark:text-rose-400'
                       : 'text-slate-700 dark:text-slate-200',
                 },
