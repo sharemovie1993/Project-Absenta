@@ -144,6 +144,9 @@ const TeacherSosialisasiScanModal = React.lazy(() =>
 const RapatSosialisasiPanel = React.lazy(() =>
   import('@/components/management/compliance/RapatSosialisasiPanel').then((m) => ({ default: m.RapatSosialisasiPanel }))
 );
+const RapatManagementView = React.lazy(() =>
+  import('@/components/management/rapat/RapatManagementView').then((m) => ({ default: m.RapatManagementView }))
+);
 import { sosialisasiApi, sosialisasiQueryKeys } from '@/api/academic/sosialisasi.api';
 import { rapatApi, rapatQueryKeys } from '@/api/academic/rapat.api';
 import {
@@ -1524,7 +1527,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
   // Normalisasi tab aktif jika tab di URL tidak termasuk dalam daftar kapabilitas user
   useEffect(() => {
     // Tab binaan, kepsek, kaprog, kepegawaian, pembimbing_pkl, dan peran struktural lainnya valid jika user memiliki hak tersebut
-    if (activeTab === 'ringkasan' || activeTab === 'informasi_umum' || activeTab === 'kotak_saran' || activeTab === 'denah' || activeTab === 'profil' || activeTab === 'koperasi-saya') return;
+    if (activeTab === 'ringkasan' || activeTab === 'informasi_umum' || activeTab === 'kotak_saran' || activeTab === 'denah' || activeTab === 'profil' || activeTab === 'koperasi-saya' || activeTab === 'rapat') return;
     if (activeTab === 'sosialisasi_view' && (isGlobalRapatActive || isSosialisasiActive) && (isAdminRole || isKurikulum)) return;
     if (activeTab === 'binaan' && (isWaliKelas || Boolean(waliKelasId))) return;
     if (activeTab === 'kepsek' && (isKepsek || isAdminRole)) return;
@@ -2134,6 +2137,28 @@ export const UnifiedStaffDashboard: React.FC = () => {
           >
             <Suspense fallback={<div className="py-20 flex justify-center"><Loader /></div>}>
               <RapatSosialisasiPanel />
+            </Suspense>
+          </div>
+        )}
+        {/* 📋 TAB MANAJEMEN RAPAT & NOTULASI UNIVERSAL (AKSES DIRECT DARI ACTION HUB UNTUK NOTULIS / PIMPINAN / STAF) */}
+        {visitedTabs.has('rapat') && (
+          <div
+            key="tab-rapat"
+            role="tabpanel"
+            aria-hidden={activeTab !== 'rapat'}
+            className={cn("w-full min-w-0 space-y-3", activeTab === 'rapat' ? "block" : "hidden")}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => handleTabChange('ringkasan')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <span>← Kembali ke Beranda</span>
+              </button>
+            </div>
+            <Suspense fallback={<div className="py-20 flex justify-center"><Loader /></div>}>
+              <RapatManagementView />
             </Suspense>
           </div>
         )}

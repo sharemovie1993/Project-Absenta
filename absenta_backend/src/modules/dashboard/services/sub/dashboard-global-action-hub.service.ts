@@ -235,6 +235,8 @@ function resolveTargetPath(item: UnifiedActionItem): string {
       return '/dashboard?tab=sarpras';
     case 'TU':
       return '/dashboard?tab=kepegawaian';
+    case 'RAPAT':
+      return '/dashboard?tab=rapat';
     case 'KESISWAAN':
       return '/dashboard?tab=kesiswaan';
     default:

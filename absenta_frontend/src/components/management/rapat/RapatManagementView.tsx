@@ -1,4 +1,5 @@
-import React, { lazy, Suspense, useState, useMemo } from 'react';
+import React, { lazy, Suspense, useState, useMemo, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Calendar,
@@ -58,6 +59,8 @@ const RapatNotulenModal = lazy(() =>
 
 export const RapatManagementView: React.FC = () => {
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const deepLinkHandledRef = useRef<string | null>(null);
 
   // Filters State (Unified Academic Filter Engine + Status/Kategori)
   const filter = useAcademicFilter({
@@ -102,6 +105,34 @@ export const RapatManagementView: React.FC = () => {
   });
 
   const rapatItems = rapatData?.items || [];
+
+  // Deep-link dari Action Hub (?tab=rapat&rapatId=<id>&action=notulen): langsung buka modal Notulasi rapat terkait
+  const deepLinkRapatId = searchParams.get('rapatId');
+  const deepLinkAction = searchParams.get('action');
+
+  useEffect(() => {
+    if (!deepLinkRapatId || rapatItems.length === 0) return;
+    const key = `${deepLinkRapatId}:${deepLinkAction || ''}`;
+    if (deepLinkHandledRef.current === key) return;
+
+    const target = rapatItems.find((r) => r.id === deepLinkRapatId);
+    if (!target) return;
+
+    deepLinkHandledRef.current = key;
+    if (deepLinkAction === 'notulen') {
+      setNotulenModalRapat(target);
+    }
+    // Bersihkan parameter action/rapatId setelah dibuka agar menutup modal tidak memicu reopen
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('action');
+        next.delete('rapatId');
+        return next;
+      },
+      { replace: true }
+    );
+  }, [deepLinkRapatId, deepLinkAction, rapatItems, setSearchParams]);
 
   // Query: Detail Rapat yang dipilih untuk modal daftar peserta
   const { data: detailRapat, refetch: refetchDetail } = useQuery({

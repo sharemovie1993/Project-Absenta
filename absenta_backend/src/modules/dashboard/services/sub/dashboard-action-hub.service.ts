@@ -3653,7 +3653,7 @@ export class DashboardActionHubService {
           action: {
             label: 'Kelola Rapat ➔',
             type: 'NAVIGATE',
-            target: '/dashboard?tab=kepegawaian&subtab=rapat',
+            target: `/dashboard?tab=rapat&rapatId=${first.id}`,
           },
           sourceModule: {
             table: 'RapatMaster',
@@ -3683,7 +3683,7 @@ export class DashboardActionHubService {
           action: {
             label: 'Isi Notulasi ➔',
             type: 'NAVIGATE',
-            target: '/dashboard?tab=kepegawaian&subtab=rapat',
+            target: `/dashboard?tab=rapat&rapatId=${first.id}&action=notulen`,
           },
           sourceModule: {
             table: 'RapatMaster',
