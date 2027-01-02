@@ -58,9 +58,9 @@ const PkksPortfolioView = React.lazy(() =>
 );
 import { 
   UniversalMobileSubtabSidebar, 
-  useMobileSubtabSidebar,
   UniversalEcosystemTopbar,
 } from './common';
+import { useMobileSubtabSidebar } from './common/subtabSidebarStore';
 import {
   SARPRAS_CATEGORIES,
   getSarprasNavTabs,

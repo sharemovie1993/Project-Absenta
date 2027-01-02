@@ -580,9 +580,15 @@ export interface ComplianceGroupBroadcastSnapshot {
   totalGuru: number;
 }
 
-export const getComplianceEvaluation360 = async (inactiveDaysThreshold?: number) => {
+export const getComplianceEvaluation360 = async (
+  inactiveDaysThreshold?: number,
+  summaryOnly?: boolean
+) => {
+  const params: Record<string, any> = {};
+  if (inactiveDaysThreshold) params.inactiveDaysThreshold = inactiveDaysThreshold;
+  if (summaryOnly) params.summary_only = true;
   const response = await axiosInstance.get('/whatsapp/compliance-evaluation', {
-    params: inactiveDaysThreshold ? { inactiveDaysThreshold } : undefined,
+    params: Object.keys(params).length > 0 ? params : undefined,
   });
   return response.data as {
     success: boolean;

@@ -47,14 +47,17 @@ import { getLeaderboardGuru } from '@/api/attendanceGerbang.api';
 import { toLocalMonth } from '@/utils/attendance/time';
 import { TeacherAttendanceLeaderboardModal } from '@/components/attendance/my_attendance/TeacherAttendanceLeaderboardModal';
 import { KepsekDashboardSkeleton } from './kepsek/KepsekDashboardSkeleton';
-import { KepsekTvModeLayout } from './kepsek/KepsekTvModeLayout';
+const KepsekTvModeLayout = React.lazy(() =>
+  import('./kepsek/KepsekTvModeLayout').then((m) => ({ default: m.KepsekTvModeLayout }))
+);
 import { TvModeToggle } from '@/components/ui/TvModeToggle';
+import { useTvStore } from '@/store/tvStore';
 import type { KepsekTabId, KepsekNavTabItem } from './kepsek/types';
 import { 
   UniversalMobileSubtabSidebar, 
-  useMobileSubtabSidebar,
   UniversalEcosystemTopbar,
 } from './common';
+import { useMobileSubtabSidebar } from './common/subtabSidebarStore';
 import toast from 'react-hot-toast';
 
 // Subtabs
@@ -138,6 +141,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
   const [isTeacherLeaderboardOpen, setIsTeacherLeaderboardOpen] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set(['kesiswaan']));
   const { isMobileSidebarOpen, setIsMobileSidebarOpen, openMobileSidebar } = useMobileSubtabSidebar('kepsek');
+  const isTvMode = useTvStore((s) => s.isTvMode);
 
   // Active Tab State with Fallback Priority: searchParam -> currentPillar -> 'ringkasan'
   const [activeTab, setActiveTab] = useState<KepsekTabId>(() => {
@@ -545,22 +549,26 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
         </div>
       )}
 
-      {/* Executive Fullscreen TV Mode Overlay */}
-      <KepsekTvModeLayout
-        stats={stats}
-        chartData={chartData}
-        escalations={escalations}
-        sarprasData={sarprasData}
-        hubinData={hubinData}
-        bkkData={bkkData}
-        tuData={tuData}
-        violationData={violationData}
-        teacherLeaderboard={teacherLeaderboard}
-        careStudents={careStudents}
-        tpTahun={tpTahun}
-        semNama={semNama}
-        onRefresh={handleRefresh}
-      />
+      {/* Executive Fullscreen TV Mode Overlay (Lazy-loaded hanya saat Mode TV aktif) */}
+      {isTvMode && (
+        <React.Suspense fallback={null}>
+          <KepsekTvModeLayout
+            stats={stats}
+            chartData={chartData}
+            escalations={escalations}
+            sarprasData={sarprasData}
+            hubinData={hubinData}
+            bkkData={bkkData}
+            tuData={tuData}
+            violationData={violationData}
+            teacherLeaderboard={teacherLeaderboard}
+            careStudents={careStudents}
+            tpTahun={tpTahun}
+            semNama={semNama}
+            onRefresh={handleRefresh}
+          />
+        </React.Suspense>
+      )}
 
       {/* Dedicated Universal Mobile Subtab Sidebar Drawer */}
       <UniversalMobileSubtabSidebar

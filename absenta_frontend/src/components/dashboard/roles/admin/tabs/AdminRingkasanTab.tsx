@@ -157,10 +157,10 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
     };
   }, []);
 
-  // Monitoring Kepatuhan Pengguna Sistem (SSOT Compliance 360 — deferred below-the-fold)
+  // Monitoring Kepatuhan Pengguna Sistem (SSOT Compliance 360 — summary_only ~500B, Redis-cached 3m)
   const { data: complianceRes, isLoading: isComplianceLoading } = useQuery({
-    queryKey: ['admin-compliance-evaluation-360'],
-    queryFn: () => getComplianceEvaluation360(),
+    queryKey: ['admin-compliance-evaluation-360-summary'],
+    queryFn: () => getComplianceEvaluation360(undefined, true),
     enabled: isDeferredReady,
     staleTime: 3 * 60 * 1000,
     refetchOnWindowFocus: false,

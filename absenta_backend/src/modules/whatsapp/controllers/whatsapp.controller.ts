@@ -265,10 +265,33 @@ export class WhatsappController {
     }
     try {
       const q = (request.query || {}) as any;
-      const { waComplianceBroadcastService } = await import('../services/wa-compliance-broadcast.service');
-      const data = await waComplianceBroadcastService.evaluateTeachersCompliance360(tenantId, {
-        ...(q.inactiveDaysThreshold ? { inactiveDaysThreshold: Number(q.inactiveDaysThreshold) } : {}),
-      });
+      const threshold = q.inactiveDaysThreshold ? Number(q.inactiveDaysThreshold) : 7;
+      const summaryOnly = q.summary_only === 'true' || q.summary_only === true;
+      const forceRefresh = q.force_refresh === 'true' || q.force_refresh === true;
+
+      const { cacheService } = await import('@/utils/cache.service');
+      const cacheKey = `compliance_eval_360:v1:${tenantId}:${threshold}`;
+
+      let data: any = !forceRefresh ? await cacheService.get<any>(cacheKey) : null;
+      if (!data) {
+        const { waComplianceBroadcastService } = await import('../services/wa-compliance-broadcast.service');
+        data = await waComplianceBroadcastService.evaluateTeachersCompliance360(tenantId, {
+          ...(q.inactiveDaysThreshold ? { inactiveDaysThreshold: threshold } : {}),
+        });
+        await cacheService.set(cacheKey, data, 180).catch(() => null);
+      }
+
+      if (summaryOnly) {
+        return reply.send({
+          success: true,
+          data: {
+            teachers: [],
+            summary: data.summary,
+            evaluated_at: data.evaluated_at,
+          },
+        });
+      }
+
       return reply.send({ success: true, data });
     } catch (error: any) {
       return reply.status(500).send({ success: false, message: error.message });
