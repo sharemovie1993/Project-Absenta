@@ -49,18 +49,18 @@ export const StudentComplianceList: React.FC<StudentComplianceListProps> = ({
   const columns: Column[] = useMemo(() => [
     {
       key: 'nama',
-      label: 'Nama Siswa & Identitas',
+      label: 'Siswa',
       sortable: true,
       render: (_: unknown, row: StudentComplianceItem) => (
         <div>
           <div className="font-semibold text-gray-900 dark:text-gray-100">{row.nama}</div>
-          <div className="text-xs text-gray-500 dark:text-gray-400">NISN: {row.nisn || '-'} • Kelas {row.kelas}</div>
+          <div className="text-xs text-gray-500 dark:text-gray-400">NISN {row.nisn || '-'} • {row.kelas}</div>
         </div>
       )
     },
     {
       key: 'noWaOrtu',
-      label: 'Kontak WhatsApp Ortu',
+      label: 'WA Ortu',
       sortable: true,
       render: (value: unknown) => (
         <span className="text-xs font-mono font-medium text-slate-700 dark:text-slate-300">
@@ -70,11 +70,11 @@ export const StudentComplianceList: React.FC<StudentComplianceListProps> = ({
     },
     {
       key: 'rfidEnrolled',
-      label: 'Kartu RFID Siswa',
+      label: 'RFID',
       sortable: true,
       render: (value: unknown) => (
         <span className={cn(
-          "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border",
+          "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap",
           value 
             ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800/60"
             : "bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700"
@@ -85,11 +85,11 @@ export const StudentComplianceList: React.FC<StudentComplianceListProps> = ({
     },
     {
       key: 'hasUserAccount',
-      label: 'Akun Portal',
+      label: 'Akun',
       sortable: true,
       render: (value: unknown) => (
         <span className={cn(
-          "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border",
+          "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap",
           value 
             ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400 dark:border-blue-800/60"
             : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800/60"
@@ -110,21 +110,21 @@ export const StudentComplianceList: React.FC<StudentComplianceListProps> = ({
         return (
           <div className="flex items-center gap-1.5">
             <span className={`w-1.5 h-1.5 rounded-full ${isRecent ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
-            <span className="text-xs text-slate-700 dark:text-slate-300 font-medium">{text}</span>
+            <span className="text-xs text-slate-700 dark:text-slate-300 font-medium whitespace-nowrap">{text}</span>
           </div>
         );
       }
     },
     {
       key: 'complianceScore',
-      label: 'Status Kepatuhan',
+      label: 'Status',
       sortable: true,
       render: (value: unknown) => {
         const score = Number(value || 0);
         const badge = getComplianceBadge(score);
         return (
           <span className={cn(
-            "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border",
+            "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border whitespace-nowrap",
             badge.bg, badge.color, badge.border
           )}>
             {badge.grade} ({score}%)
@@ -143,10 +143,10 @@ export const StudentComplianceList: React.FC<StudentComplianceListProps> = ({
             size="xs"
             variant="outline"
             onClick={() => onNudge(row)}
-            className="rounded-xl px-2.5 py-1 font-bold text-xs border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer flex items-center gap-1"
+            className="rounded-xl px-2.5 py-1 font-bold text-xs border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer flex items-center gap-1 whitespace-nowrap"
           >
-            <Phone size={12} />
-            WA Ortu
+            <Phone size={12} className="shrink-0" />
+            <span>WA Ortu</span>
           </Button>
         </div>
       )

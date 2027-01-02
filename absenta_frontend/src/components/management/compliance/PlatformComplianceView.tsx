@@ -184,14 +184,30 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
   });
 
   const processedTeachers: TeacherComplianceItem[] = useMemo(() => {
-    // Sumber utama: evaluasi 360° server (sentuhan multi-kanal). Fallback: data daftar guru lama.
+    const dedupeCsv = (raw?: string | null) => {
+      if (!raw) return '';
+      const seen = new Set<string>();
+      return raw
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s) => {
+          if (!s) return false;
+          const key = s.toLowerCase();
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .join(', ');
+    };
+
+    // Sumber utama: evaluasi 360° server (aktivitas multi-kanal). Fallback: data daftar guru lama.
     if (evaluation360?.teachers && evaluation360.teachers.length > 0) {
       return evaluation360.teachers?.map((t) => ({
         id: t.guru_id,
         nama: t.nama,
         nip: t.nip,
         noWa: t.no_wa,
-        mapel: t.mapel,
+        mapel: dedupeCsv(t.mapel),
         jabatan: t.jabatan,
         rfidEnrolled: t.rfid_enrolled,
         hasUserAccount: t.has_user_account,
@@ -546,7 +562,11 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
             onChange={(val) => setActiveTab(val as 'GURU' | 'SISWA' | 'TREND' | 'SOSIALISASI')}
             tabs={[
               { id: 'GURU', label: `Guru (${filteredTeachers.length})`, icon: Users },
-              { id: 'SISWA', label: `Siswa (${filteredStudents.length})`, icon: GraduationCap },
+              {
+                id: 'SISWA',
+                label: processedStudents.length > 0 ? `Siswa (${filteredStudents.length})` : 'Siswa',
+                icon: GraduationCap,
+              },
               { id: 'TREND', label: 'Tren Adopsi', icon: TrendingUp },
               { id: 'SOSIALISASI', label: 'Rapat Sosialisasi', icon: QrCode },
             ]}
@@ -559,10 +579,10 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
                 size="toolbar"
                 onClick={handleBulkNudge}
                 disabled={selectedCount === 0}
-                className="h-8 text-xs px-3 rounded-xl"
+                className="h-8 text-xs px-3 rounded-xl whitespace-nowrap"
               >
                 <Phone className="w-3.5 h-3.5 mr-1.5" />
-                Nudge WA {selectedCount > 0 ? `(${selectedCount})` : ''}
+                Ingatkan WA {selectedCount > 0 ? `(${selectedCount})` : ''}
               </Button>
             )}
 
@@ -571,10 +591,10 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
                 variant="toolbarOutline"
                 size="toolbar"
                 onClick={() => setIsGroupBotOpen(true)}
-                className="h-8 text-xs px-3 rounded-xl border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300"
+                className="h-8 text-xs px-3 rounded-xl border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 whitespace-nowrap"
               >
                 <Bot className="w-3.5 h-3.5 mr-1.5" />
-                Sapaan Bot Grup WA
+                Bot Grup WA
               </Button>
             )}
 
@@ -583,10 +603,10 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
               size="toolbar"
               onClick={handleExport}
               disabled={isExporting}
-              className="h-8 text-xs px-3 rounded-xl"
+              className="h-8 text-xs px-3 rounded-xl whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5 mr-1.5" />
-              Export Excel
+              Excel
             </Button>
 
             <Button
@@ -617,12 +637,12 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
-              <div className="w-full sm:w-48">
+              <div className="w-full sm:w-44">
                 <SearchableSelect
                   value={statusFilter}
                   onValueChange={(val) => setStatusFilter(val as 'ALL' | 'ACTIVE' | 'PASSIVE' | 'DORMANT')}
                   options={[
-                    { label: 'Semua Status Kepatuhan', value: 'ALL' },
+                    { label: 'Semua Status', value: 'ALL' },
                     { label: 'Lengkap (≥80%)', value: 'ACTIVE' },
                     { label: 'Sebagian (50-79%)', value: 'PASSIVE' },
                     { label: 'Belum Lengkap (<50%)', value: 'DORMANT' },
@@ -634,14 +654,14 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
                 />
               </div>
 
-              <div className="w-full sm:w-48">
+              <div className="w-full sm:w-44">
                 <SearchableSelect
                   value={selectedIssueFilter}
                   onValueChange={setSelectedIssueFilter}
                   options={[
                     { label: 'Semua Kendala', value: 'ALL' },
-                    { label: 'Belum Ada Kartu RFID', value: 'NO_RFID' },
-                    { label: 'Belum Ada WhatsApp', value: 'NO_WA' },
+                    { label: 'Belum Ada RFID', value: 'NO_RFID' },
+                    { label: 'Belum Ada WA', value: 'NO_WA' },
                   ]}
                   placeholder="Semua Kendala"
                   searchPlaceholder="Cari Kendala..."
@@ -703,6 +723,7 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
                 toolbarLeft={toolbarNode}
                 selectedRowKeys={selectedTeacherIds}
                 onSelectedRowKeysChange={setSelectedTeacherIds}
+                isRfidEnforced={Boolean(evaluation360?.summary?.is_rfid_enforced)}
               />
             </Suspense>
           )}
@@ -815,34 +836,20 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
       <InfraErrorBoundary>
         <div className={cn('space-y-3 animate-in fade-in duration-200 w-full min-w-0', isModal ? 'p-3 sm:p-4' : 'pb-8')}>
           {/* Compact Header View Controller */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="p-2 bg-indigo-50 dark:bg-indigo-950/40 rounded-xl text-indigo-600 dark:text-indigo-400 shrink-0">
-                <ShieldCheck className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-tight">
-                    Pusat Evaluasi Kepatuhan &amp; Kelengkapan Data
-                  </h2>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300">
-                    Kepatuhan Sistem
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-500 truncate">
-                  Monitoring kelengkapan RFID presensi, kontak WhatsApp, akun portal mandiri, serta tindak lanjut instan.
-                </p>
-              </div>
+          <div className="flex items-center justify-between gap-2 pb-1">
+            <div className="flex items-center gap-2 min-w-0">
+              <ShieldCheck className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-tight truncate">
+                Kepatuhan Pengguna
+              </h2>
             </div>
 
-            <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-              {isModal && onClose && (
-                <Button variant="ghost" size="sm" onClick={onClose}>
-                  <X className="w-4 h-4 mr-1" />
-                  Tutup
-                </Button>
-              )}
-            </div>
+            {isModal && onClose && (
+              <Button variant="ghost" size="sm" onClick={onClose}>
+                <X className="w-4 h-4 mr-1" />
+                Tutup
+              </Button>
+            )}
           </div>
 
           {/* High-Density 1-Card Flat Bento Strip (Klikable ke Filter) */}

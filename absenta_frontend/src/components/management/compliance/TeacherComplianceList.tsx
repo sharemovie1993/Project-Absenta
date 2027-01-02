@@ -26,6 +26,7 @@ interface TeacherComplianceListProps {
   toolbarLeft?: React.ReactNode;
   selectedRowKeys?: Set<string>;
   onSelectedRowKeysChange?: (keys: Set<string>) => void;
+  isRfidEnforced?: boolean;
 }
 
 export const TeacherComplianceList: React.FC<TeacherComplianceListProps> = ({
@@ -42,25 +43,26 @@ export const TeacherComplianceList: React.FC<TeacherComplianceListProps> = ({
   onNudge,
   toolbarLeft,
   selectedRowKeys,
-  onSelectedRowKeysChange
+  onSelectedRowKeysChange,
+  isRfidEnforced = false,
 }) => {
   const isMobile = useIsMobile();
 
   const columns: Column[] = useMemo(() => [
     {
       key: 'nama',
-      label: 'Nama Guru & Identitas',
+      label: 'Guru',
       sortable: true,
       render: (_: unknown, row: TeacherComplianceItem) => (
         <div>
           <div className="font-semibold text-gray-900 dark:text-gray-100">{row.nama}</div>
-          <div className="text-xs text-gray-500 dark:text-gray-400">NIP: {row.nip || '-'} • {row.mapel || row.jabatan}</div>
+          <div className="text-xs text-gray-500 dark:text-gray-400">NIP {row.nip || '-'} • {row.mapel || row.jabatan}</div>
         </div>
       )
     },
     {
       key: 'noWa',
-      label: 'Kontak WhatsApp',
+      label: 'WhatsApp',
       sortable: true,
       render: (value: unknown, row: TeacherComplianceItem) => (
         <div className="flex flex-col gap-0.5">
@@ -81,27 +83,27 @@ export const TeacherComplianceList: React.FC<TeacherComplianceListProps> = ({
     },
     {
       key: 'rfidEnrolled',
-      label: 'Kartu RFID',
+      label: 'RFID',
       sortable: true,
       render: (value: unknown) => (
         <span className={cn(
-          "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border",
+          "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap",
           value 
             ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800/60"
             : "bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700"
         )}>
-          {value ? 'Terdaftar' : 'Belum Ada'}
+          {value ? 'Terdaftar' : isRfidEnforced ? 'Belum Ada' : 'Opsional'}
         </span>
       )
     },
     {
       key: 'hasUserAccount',
-      label: 'Akun & App HP',
+      label: 'Akun & App',
       sortable: true,
       render: (value: unknown, row: TeacherComplianceItem) => (
         <div className="flex flex-wrap items-center gap-1">
           <span className={cn(
-            "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border",
+            "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap",
             value 
               ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400 dark:border-blue-800/60"
               : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800/60"
@@ -110,10 +112,10 @@ export const TeacherComplianceList: React.FC<TeacherComplianceListProps> = ({
           </span>
           {row.isAppInstalled && (
             <span
-              className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800/60"
+              className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800/60 whitespace-nowrap"
               title={row.appVersion ? `Aplikasi Mobile v${row.appVersion}` : 'Aplikasi Mobile Terpasang'}
             >
-              📱 App
+              App
             </span>
           )}
         </div>
@@ -121,7 +123,7 @@ export const TeacherComplianceList: React.FC<TeacherComplianceListProps> = ({
     },
     {
       key: 'lastLogin',
-      label: 'Sentuhan Terakhir (360°)',
+      label: 'Aktivitas Terakhir',
       sortable: true,
       render: (value: unknown, row: TeacherComplianceItem) => {
         const effectiveTouch = row.lastTouchedAt || (value as string | null);
@@ -141,15 +143,15 @@ export const TeacherComplianceList: React.FC<TeacherComplianceListProps> = ({
             <div className="flex items-center gap-1.5">
               <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotCls}`} />
               <span className={cn(
-                'text-xs font-semibold',
+                'text-xs font-semibold whitespace-nowrap',
                 isStale ? 'text-rose-600 dark:text-rose-400' : 'text-slate-700 dark:text-slate-200'
               )}>
                 {text}
               </span>
             </div>
             {row.lastTouchChannelLabel && (
-              <span className="text-[10px] font-medium text-slate-400 pl-3">
-                via {row.lastTouchChannelLabel}
+              <span className="text-[10px] font-medium text-slate-400 pl-3 whitespace-nowrap">
+                {row.lastTouchChannelLabel}
               </span>
             )}
           </div>
@@ -158,14 +160,14 @@ export const TeacherComplianceList: React.FC<TeacherComplianceListProps> = ({
     },
     {
       key: 'complianceScore',
-      label: 'Status Kepatuhan',
+      label: 'Status',
       sortable: true,
       render: (value: unknown) => {
         const score = Number(value || 0);
         const badge = getComplianceBadge(score);
         return (
           <span className={cn(
-            "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border",
+            "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border whitespace-nowrap",
             badge.bg, badge.color, badge.border
           )}>
             {badge.grade} ({score}%)
@@ -184,15 +186,15 @@ export const TeacherComplianceList: React.FC<TeacherComplianceListProps> = ({
             size="xs"
             variant="outline"
             onClick={() => onNudge(row)}
-            className="rounded-xl px-2.5 py-1 font-bold text-xs border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer flex items-center gap-1"
+            className="rounded-xl px-2.5 py-1 font-bold text-xs border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer flex items-center gap-1 whitespace-nowrap"
           >
-            <Phone size={12} />
-            Nudge WA
+            <Phone size={12} className="shrink-0" />
+            <span>Ingatkan WA</span>
           </Button>
         </div>
       )
     }
-  ], [onNudge]);
+  ], [onNudge, isRfidEnforced]);
 
   const renderMobileTeacherComplianceCard = useCallback((guru: TeacherComplianceItem) => {
     const badge = getComplianceBadge(guru.complianceScore);
@@ -229,7 +231,7 @@ export const TeacherComplianceList: React.FC<TeacherComplianceListProps> = ({
             </span>
           </div>
           <div>
-            <span className="text-[10px] text-slate-400 block font-medium">Sentuhan Terakhir</span>
+            <span className="text-[10px] text-slate-400 block font-medium">Aktivitas Terakhir</span>
             <span className="font-semibold text-slate-700 dark:text-slate-200">
               {loginInfo.text}
               {guru.lastTouchChannelLabel ? ` (${guru.lastTouchChannelLabel})` : ''}
@@ -256,7 +258,7 @@ export const TeacherComplianceList: React.FC<TeacherComplianceListProps> = ({
             className="text-xs font-bold rounded-lg cursor-pointer flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white border-none shadow-xs"
           >
             <Phone size={12} />
-            Nudge WA
+            Ingatkan WA
           </Button>
         </div>
       </div>
