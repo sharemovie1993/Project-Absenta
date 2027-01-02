@@ -67,7 +67,7 @@ import {
 import toast from 'react-hot-toast';
 
 // Tab Subcomponents (Code-Split via React.lazy untuk eliminasi bundle overhead & zero network leak)
-const KurikulumBerandaTab = React.lazy(() => import('./kurikulum/tabs/KurikulumBerandaTab').then((m) => ({ default: m.KurikulumBerandaTab })));
+import { KurikulumBerandaTab } from './kurikulum/tabs/KurikulumBerandaTab';
 const PpidManagementView = React.lazy(() => import('@/components/ppid/PpidManagementView').then((m) => ({ default: m.PpidManagementView })));
 const KotakSaranView = React.lazy(() => import('@/components/saran/KotakSaranView').then((m) => ({ default: m.KotakSaranView })));
 const PkksPortfolioView = React.lazy(() => import('@/components/pkks/PkksPortfolioView').then((m) => ({ default: m.PkksPortfolioView })));
@@ -254,7 +254,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
   const semNama = academicFilter.selectedSemesterNama || academicFilter.activeSemester?.nama_semester?.replace(/\s*⭐\s*/g, '').trim() || '';
   const tpTahun = academicFilter.selectedTahunPelajaranNama || academicFilter.activeTpYear?.tahun || '';
 
-  const { jenjang, kelompokOptions, tingkatList } = useJenjang();
+  const { jenjang, kelompokOptions, tingkatList, teachingLoad } = useJenjang();
   const isVocational = useMemo(() => ['SMK', 'MAK'].includes(jenjang || ''), [jenjang]);
   const { can } = useCapabilities();
   const hasSupervisiAccess = can('curriculum.supervision.view.schedule');
@@ -326,8 +326,9 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
   const { data: jwR, isLoading: lJw } = useQuery({
     queryKey: ['attendance', 'jadwal-kbm-dash', resolvedSemesterId],
     queryFn: () => getJadwalKBM({ semester_id: resolvedSemesterId }),
-    enabled: (isBerandaActive || isGuruMapelActive) && !!resolvedSemesterId,
+    enabled: ((isBerandaActive && isDeferredReady) || isGuruMapelActive) && !!resolvedSemesterId,
     staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   const { data: perangkatR, isLoading: lPerangkat } = useQuery({
@@ -481,7 +482,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
     return safeArr<PerangkatRecentItem>(perangkatR).slice(0, 5);
   }, [perangkatR]);
 
-  const overloadCount = teachersLoad.filter((t) => t.jp > 24).length;
+  const overloadCount = teachersLoad.filter((t) => t.jp > teachingLoad.maxJp).length;
 
   // Nav Tabs Definition (SSOT - 100% DRY)
   const navTabs: KurikulumNavTabItem[] = useMemo(
@@ -554,9 +555,9 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
     }
   }, [activeTab]);
 
-  if (isInitialLoading) {
-    return <KurikulumDashboardSkeleton />;
-  }
+  // Shell & sidebar langsung tampil instan (progressive hydration per kartu, zero full-page blocker)
+  void isInitialLoading;
+  void KurikulumDashboardSkeleton;
 
   return (
     <div className="space-y-4 w-full max-w-full min-w-0">
