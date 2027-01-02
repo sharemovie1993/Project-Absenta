@@ -71,15 +71,16 @@ const CheckoutView = lazy(() => import('@/pages/billing/CheckoutPage').then(m =>
 
 /**
  * Pemetaan kategori katalog -> moduleKey layanan yang relevan.
- * KOPERASI memiliki dapur & entitas mandiri sehingga dikecualikan dari PAKET_LENGKAP.
+ * Modul divisi spesifik (KOPERASI, HUBIN, SARPRAS, BPBK) dikunci hanya ke modulnya sendiri
+ * agar Paket Lengkap sekolah tidak ikut tampil di ruang kerja divisi (selaras dengan filteredInvoicesData & UnifiedCatalog).
  */
 const CATEGORY_MODULE_KEYS: Record<string, string[]> = {
   KOPERASI: ['KOPERASI'],
   ABSENSI: ['ABSENSI', 'PAKET_LENGKAP'],
   CBT: ['CBT', 'PAKET_LENGKAP'],
-  HUBIN: ['HUBIN', 'PAKET_LENGKAP'],
-  SARPRAS: ['SARPRAS', 'PAKET_LENGKAP'],
-  BPBK: ['BPBK', 'KESISWAAN', 'PAKET_LENGKAP'],
+  HUBIN: ['HUBIN'],
+  SARPRAS: ['SARPRAS'],
+  BPBK: ['BPBK', 'KESISWAAN'],
   WHATSAPP: ['WHATSAPP', 'PAKET_LENGKAP'],
 };
 
