@@ -346,14 +346,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
   // Nav Tabs Definition (Dikategorisasi berdasarkan Separation of Concerns ala Kurikulum & Kaprog)
   const navTabs: AdminNavTabItem[] = useMemo(
     () => [
-      // ⚡ KATEGORI 1: PUSAT KONTROL & AUDIT
+      // ⚙️ KATEGORI 1: DATA MASTER AKADEMIK (PERSIS MODUL AKADEMIK)
       {
         id: 'ringkasan',
         label: 'Ringkasan',
         shortLabel: 'Ringkasan',
-        category: 'kontrol',
+        category: 'master',
         icon: LayoutDashboard,
       },
+      // ⚡ KATEGORI 2: PUSAT KONTROL & AUDIT
       {
         id: 'analitik',
         label: 'Analitik Holistik',
@@ -592,16 +593,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
   const categories: AdminCategoryConfig[] = useMemo(
     () => [
       {
-        id: 'kontrol',
-        label: 'Kontrol',
-        icon: LayoutDashboard,
-        iconColor: 'text-indigo-600 dark:text-indigo-400',
-      },
-      {
         id: 'master',
         label: 'Master',
         icon: Database,
         iconColor: 'text-blue-600 dark:text-blue-400',
+      },
+      {
+        id: 'kontrol',
+        label: 'Kontrol',
+        icon: LayoutDashboard,
+        iconColor: 'text-indigo-600 dark:text-indigo-400',
       },
       {
         id: 'keamanan',
