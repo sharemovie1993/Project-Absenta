@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useJenjang } from '@/hooks/useJenjang';
 import { raporApi } from '@/api/rapor.api';
@@ -99,6 +99,22 @@ export const KurikulumBerandaTab: React.FC<KurikulumBerandaTabProps> = React.mem
   const { jenjang, isJenjangSmk, teachingLoad } = useJenjang();
   const { minJp, maxJp, regulation } = teachingLoad;
 
+  // Phase 5 Audit Check 3: Deferral below-the-fold queries agar initial render & LCP instan
+  const [isDeferredReady, setIsDeferredReady] = useState(false);
+  useEffect(() => {
+    const win = window as any;
+    const handle = win.requestIdleCallback
+      ? win.requestIdleCallback(() => setIsDeferredReady(true), { timeout: 350 })
+      : setTimeout(() => setIsDeferredReady(true), 250);
+    return () => {
+      if (win.cancelIdleCallback && typeof handle === 'number') {
+        win.cancelIdleCallback(handle);
+      } else {
+        clearTimeout(handle);
+      }
+    };
+  }, []);
+
   // Query Ringkasan Kesiapan Rapor (cache shared dengan tab Kelola Rapor)
   const { data: raporMonitoringRes, isLoading: isRaporLoading } = useQuery({
     queryKey: ['school-teacher-monitoring', tahunPelajaranId, semesterId],
@@ -108,7 +124,7 @@ export const KurikulumBerandaTab: React.FC<KurikulumBerandaTabProps> = React.mem
         semester_id: semesterId,
         exclude_non_kbm: true,
       }),
-    enabled: Boolean(tahunPelajaranId && semesterId),
+    enabled: isDeferredReady && Boolean(tahunPelajaranId && semesterId),
     staleTime: 3 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
@@ -119,7 +135,7 @@ export const KurikulumBerandaTab: React.FC<KurikulumBerandaTabProps> = React.mem
   const { data: rawCalendarEvents, isLoading: isCalendarLoading } = useQuery({
     queryKey: ['kalender-akademik', tahunPelajaranId],
     queryFn: () => kurikulumApi.getCalendarEvents(tahunPelajaranId || undefined),
-    enabled: Boolean(tahunPelajaranId),
+    enabled: isDeferredReady && Boolean(tahunPelajaranId),
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
@@ -382,7 +398,7 @@ export const KurikulumBerandaTab: React.FC<KurikulumBerandaTabProps> = React.mem
       {/* 4B. RINGKASAN KESIAPAN RAPOR & AGENDA AKADEMIK TERDEKAT */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Kesiapan Rapor Semester */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between gap-3">
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between gap-3 min-h-[156px]">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <Award size={15} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
@@ -476,7 +492,7 @@ export const KurikulumBerandaTab: React.FC<KurikulumBerandaTabProps> = React.mem
         </div>
 
         {/* Agenda Akademik Terdekat */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between gap-3">
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between gap-3 min-h-[156px]">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <Calendar size={15} className="text-teal-600 dark:text-teal-400 shrink-0" />

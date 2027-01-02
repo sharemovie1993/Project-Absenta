@@ -49,7 +49,9 @@ import {
   type JadwalEntry,
 } from '@/components/kurikulum/dashboard/DashboardComponents';
 import { KurikulumDashboardSkeleton } from './kurikulum/KurikulumDashboardSkeleton';
-import { KurikulumTvModeLayout } from './kurikulum/KurikulumTvModeLayout';
+const KurikulumTvModeLayout = React.lazy(() =>
+  import('./kurikulum/KurikulumTvModeLayout').then((m) => ({ default: m.KurikulumTvModeLayout }))
+);
 import { TvModeToggle } from '@/components/ui/TvModeToggle';
 import { useTvStore } from '@/store/tvStore';
 import type { KurikulumTabId, KurikulumNavTabItem } from './kurikulum/types';
@@ -262,6 +264,23 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
   const isGuruMapelActive = activeTab === 'guru_mapel';
   const isSupervisiActive = activeTab === 'supervisi';
   const isPerangkatActive = activeTab === 'perangkat';
+  const isTvMode = useTvStore((s) => s.isTvMode);
+
+  // Phase 5 Audit Check 3: Below-the-Fold Query Deferral agar initial LCP & TBT tidak terblokir
+  const [isDeferredReady, setIsDeferredReady] = useState(false);
+  useEffect(() => {
+    const win = window as any;
+    const handle = win.requestIdleCallback
+      ? win.requestIdleCallback(() => setIsDeferredReady(true), { timeout: 400 })
+      : setTimeout(() => setIsDeferredReady(true), 300);
+    return () => {
+      if (win.cancelIdleCallback && typeof handle === 'number') {
+        win.cancelIdleCallback(handle);
+      } else {
+        clearTimeout(handle);
+      }
+    };
+  }, []);
 
   // React Query Caching with Smart Tab-Scope Execution Guard
   const { data: guruR, isLoading: lGuru } = useQuery({
@@ -299,8 +318,9 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
       tahun_pelajaran_id: resolvedTahunPelajaranId,
       semester_id: resolvedSemesterId,
     }),
-    enabled: (isBerandaActive || isSupervisiActive) && hasSupervisiAccess,
+    enabled: ((isBerandaActive && isDeferredReady) || isSupervisiActive) && hasSupervisiAccess,
     staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   const { data: jwR, isLoading: lJw } = useQuery({
@@ -317,8 +337,9 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
         tahun_pelajaran_id: resolvedTahunPelajaranId,
         semester_id: resolvedSemesterId,
       }),
-    enabled: (isBerandaActive || isPerangkatActive) && !!resolvedTahunPelajaranId && !!resolvedSemesterId,
+    enabled: ((isBerandaActive && isDeferredReady) || isPerangkatActive) && !!resolvedTahunPelajaranId && !!resolvedSemesterId,
     staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   // Derived Stats
@@ -567,23 +588,27 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
         }
       />
 
-      {/* Kurikulum Fullscreen TV Mode Overlay */}
-      <KurikulumTvModeLayout
-        tpTahun={tpTahun}
-        semNama={semNama}
-        totalGuru={totalGuru}
-        totalKelas={totalKelas}
-        totalMapel={totalMapel}
-        totalJpMinggu={totalJpMinggu}
-        distribusi={distribusi}
-        teachersLoad={teachersLoad}
-        conflicts={conflicts}
-        perangkatStats={perangkatStats}
-        recentPerangkat={recentPerangkat}
-        supPct={supPct}
-        recentSup={recentSup}
-        onRefresh={handleRefresh}
-      />
+      {/* Kurikulum Fullscreen TV Mode Overlay (Lazy-loaded hanya saat Mode TV aktif) */}
+      {isTvMode && (
+        <Suspense fallback={null}>
+          <KurikulumTvModeLayout
+            tpTahun={tpTahun}
+            semNama={semNama}
+            totalGuru={totalGuru}
+            totalKelas={totalKelas}
+            totalMapel={totalMapel}
+            totalJpMinggu={totalJpMinggu}
+            distribusi={distribusi}
+            teachersLoad={teachersLoad}
+            conflicts={conflicts}
+            perangkatStats={perangkatStats}
+            recentPerangkat={recentPerangkat}
+            supPct={supPct}
+            recentSup={recentSup}
+            onRefresh={handleRefresh}
+          />
+        </Suspense>
+      )}
 
       {/* Standalone Collapsible Mobile Filter Toolbar (Terpisah secara mandiri) */}
       {showMobileFilter && (

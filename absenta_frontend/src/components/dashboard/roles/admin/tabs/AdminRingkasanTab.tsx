@@ -146,20 +146,38 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
   const totalKelas = academicStats?.total_kelas ?? stats?.total_kelas ?? 0;
   const totalJurusan = academicStats?.total_jurusan ?? 0;
 
-  // Monitoring Kepatuhan Pengguna Sistem (SSOT Compliance 360)
+  // Phase 5 Audit Check 3: Below-the-Fold Query Deferral agar Strip Master & Radar Tugas selesai hidrasi dulu
+  const [isDeferredReady, setIsDeferredReady] = useState(false);
+  React.useEffect(() => {
+    const win = window as any;
+    const handle = win.requestIdleCallback
+      ? win.requestIdleCallback(() => setIsDeferredReady(true), { timeout: 350 })
+      : setTimeout(() => setIsDeferredReady(true), 250);
+    return () => {
+      if (win.cancelIdleCallback && typeof handle === 'number') {
+        win.cancelIdleCallback(handle);
+      } else {
+        clearTimeout(handle);
+      }
+    };
+  }, []);
+
+  // Monitoring Kepatuhan Pengguna Sistem (SSOT Compliance 360 — deferred below-the-fold)
   const { data: complianceRes, isLoading: isComplianceLoading } = useQuery({
     queryKey: ['admin-compliance-evaluation-360'],
     queryFn: () => getComplianceEvaluation360(),
+    enabled: isDeferredReady,
     staleTime: 3 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
 
   const complianceSummary = complianceRes?.data?.summary;
 
-  // Ringkasan Kesesuaian Data Dapodik (Mode STAGING — cepat & tidak memblokir port 5774)
+  // Ringkasan Kesesuaian Data Dapodik (Mode STAGING — deferred below-the-fold, aman dari port 5774)
   const { data: dapodikStagingRes, isLoading: isDapodikMetaLoading } = useQuery({
     queryKey: ['admin-dapodik-staging-meta'],
     queryFn: () => getDapodikStagingMeta().catch(() => null),
+    enabled: isDeferredReady,
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
@@ -172,7 +190,7 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
   const { data: dapodikCompareRes, isLoading: isDapodikCompareLoading } = useQuery({
     queryKey: ['admin-dapodik-compare-staging'],
     queryFn: () => getDapodikStudentComparison(DEFAULT_DAPODIK_COMPARE_OPTIONS, false, 'STAGING').catch(() => null),
-    enabled: hasDapodikStaging,
+    enabled: isDeferredReady && hasDapodikStaging,
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
@@ -180,6 +198,7 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
   const { data: dapodikGtkRes, isLoading: isDapodikGtkLoading } = useQuery({
     queryKey: ['admin-dapodik-gtk-compare-staging'],
     queryFn: () => getDapodikGtkComparison(false, 'STAGING').catch(() => null),
+    enabled: isDeferredReady,
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
@@ -553,7 +572,7 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
       </HubCard>
 
       {/* ── 3. KEPATUHAN PENGGUNA SISTEM (SSOT Compliance 360) ── */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-3">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-3 min-h-[144px]">
         <div className="flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 min-w-0">
             <UserCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
@@ -676,7 +695,7 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
       </div>
 
       {/* ── 4. SINKRONISASI DAPODIK (SSOT Staging Reconciliation: Siswa + Guru/GTK) ── */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-3">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-3 min-h-[144px]">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 min-w-0 flex-wrap">
             <Database className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
