@@ -76,6 +76,7 @@ interface GlobalCacheEntry {
 
 const globalActionHubCache = new Map<string, GlobalCacheEntry>();
 const inFlightScans = new Map<string, Promise<GlobalActionHubResult>>();
+const activeRedisLockKeys = new Set<string>();
 const GLOBAL_SOFT_TTL_MS = 10 * 60 * 1000; // 10 menit (setelah ini revalidate di background)
 const GLOBAL_HARD_TTL_SEC = 24 * 60 * 60; // 24 jam snapshot Redis lintas worker PM2 (zero cold-start setiap pagi!)
 const SCAN_LOCK_TTL_SEC = 120;
@@ -84,6 +85,35 @@ const SCAN_CONCURRENCY = 15;
 const getRedisCacheKey = (tenantId: string) => `global_action_hub:v3:${tenantId}`;
 const getRedisLockKey = (tenantId: string) => `global_action_hub:lock:v3:${tenantId}`;
 const getRedisStaleKey = (tenantId: string) => `global_action_hub:stale:v3:${tenantId}`;
+
+function isProcessAlive(pidRaw: string | null): boolean {
+  if (!pidRaw) return false;
+  const pid = Number(pidRaw);
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err: any) {
+    return err?.code === 'EPERM';
+  }
+}
+
+// Pastikan lock Redis langsung dilepas saat pm2 reload / graceful shutdown agar tidak meninggalkan lock yatim 120 detik
+let shutdownHookRegistered = false;
+function registerLockShutdownHook(): void {
+  if (shutdownHookRegistered) return;
+  shutdownHookRegistered = true;
+  const releaseActiveLocks = () => {
+    if (activeRedisLockKeys.size === 0) return;
+    const redis = getRedisConnection();
+    if (!redis) return;
+    const keys = Array.from(activeRedisLockKeys);
+    activeRedisLockKeys.clear();
+    redis.del(...keys).catch(() => null);
+  };
+  process.once('SIGINT', releaseActiveLocks);
+  process.once('SIGTERM', releaseActiveLocks);
+}
 
 function isTaskCompletedItem(task: GlobalActionTaskItem): boolean {
   if (task.progress && task.progress.total > 0 && task.progress.percent >= 100) {
@@ -254,7 +284,21 @@ export class DashboardGlobalActionHubService {
     if (redis) {
       try {
         if (!isCurrentlyScanning) {
-          isCurrentlyScanning = Boolean(await redis.get(getRedisLockKey(tenantId)));
+          const lockKey = getRedisLockKey(tenantId);
+          const lockPid = await redis.get(lockKey);
+          if (lockPid) {
+            if (isProcessAlive(lockPid)) {
+              isCurrentlyScanning = true;
+            } else {
+              // Orphaned lock dari worker PM2 lama yang sudah mati saat reload/deploy — bersihkan segera!
+              appLogger.warn(
+                { tenantId, deadPid: lockPid, currentPid: process.pid },
+                '[GlobalActionHub] Clearing orphaned Redis scan lock from dead worker'
+              );
+              await redis.del(lockKey);
+              isCurrentlyScanning = false;
+            }
+          }
         }
         if (!isStale && snapshot) {
           const markedStale = await redis.get(getRedisStaleKey(tenantId));
@@ -270,14 +314,29 @@ export class DashboardGlobalActionHubService {
       const existing = inFlightScans.get(tenantId);
       if (existing) return existing;
 
+      registerLockShutdownHook();
+      const lockKey = getRedisLockKey(tenantId);
+
       const p = (async () => {
+        let lockHeld = false;
         if (redis) {
           try {
             // Atomic lock NX agar tidak ada 2 worker PM2 memindai bersamaan
-            const acquired = await redis.set(getRedisLockKey(tenantId), String(process.pid), 'EX', SCAN_LOCK_TTL_SEC, 'NX');
+            let acquired = await redis.set(lockKey, String(process.pid), 'EX', SCAN_LOCK_TTL_SEC, 'NX');
+            if (!acquired) {
+              const holderPid = await redis.get(lockKey);
+              if (holderPid && !isProcessAlive(holderPid)) {
+                await redis.del(lockKey);
+                acquired = await redis.set(lockKey, String(process.pid), 'EX', SCAN_LOCK_TTL_SEC, 'NX');
+              }
+            }
             if (!acquired && !waitForScan) {
               inFlightScans.delete(tenantId);
               return snapshot as GlobalActionHubResult;
+            }
+            if (acquired) {
+              lockHeld = true;
+              activeRedisLockKeys.add(lockKey);
             }
           } catch (err: any) {
             appLogger.warn({ tenantId, err: err?.message }, '[GlobalActionHub] Redis lock set failed');
@@ -300,13 +359,22 @@ export class DashboardGlobalActionHubService {
             }
           }
           return fresh;
+        } catch (err: any) {
+          appLogger.error(
+            { tenantId, err: err?.message, stack: err?.stack },
+            '[GlobalActionHub] executeFullSsotScan failed'
+          );
+          throw err;
         } finally {
           inFlightScans.delete(tenantId);
-          if (redis) {
-            try {
-              await redis.del(getRedisLockKey(tenantId));
-            } catch (err: any) {
-              appLogger.warn({ tenantId, err: err?.message }, '[GlobalActionHub] Redis lock release failed');
+          if (lockHeld) {
+            activeRedisLockKeys.delete(lockKey);
+            if (redis) {
+              try {
+                await redis.del(lockKey);
+              } catch (err: any) {
+                appLogger.warn({ tenantId, err: err?.message }, '[GlobalActionHub] Redis lock release failed');
+              }
             }
           }
         }
