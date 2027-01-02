@@ -1,5 +1,8 @@
 import React, { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useJenjang } from '@/hooks/useJenjang';
+import { raporApi } from '@/api/rapor.api';
+import { kurikulumApi } from '@/api/kurikulum.api';
 import {
   CalendarDays,
   Users,
@@ -95,6 +98,78 @@ export const KurikulumBerandaTab: React.FC<KurikulumBerandaTabProps> = React.mem
 }) => {
   const { jenjang, isJenjangSmk, teachingLoad } = useJenjang();
   const { minJp, maxJp, regulation } = teachingLoad;
+
+  // Query Ringkasan Kesiapan Rapor (cache shared dengan tab Kelola Rapor)
+  const { data: raporMonitoringRes, isLoading: isRaporLoading } = useQuery({
+    queryKey: ['school-teacher-monitoring', tahunPelajaranId, semesterId],
+    queryFn: () =>
+      raporApi.getMonitoringProgressGuru({
+        tahun_pelajaran_id: tahunPelajaranId,
+        semester_id: semesterId,
+        exclude_non_kbm: true,
+      }),
+    enabled: Boolean(tahunPelajaranId && semesterId),
+    staleTime: 3 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const raporMeta = raporMonitoringRes?.data?.meta;
+
+  // Query Agenda Akademik Terdekat (cache shared dengan tab Kalender Akademik)
+  const { data: rawCalendarEvents, isLoading: isCalendarLoading } = useQuery({
+    queryKey: ['kalender-akademik', tahunPelajaranId],
+    queryFn: () => kurikulumApi.getCalendarEvents(tahunPelajaranId || undefined),
+    enabled: Boolean(tahunPelajaranId),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const upcomingAgenda = useMemo(() => {
+    const rawList: any[] = Array.isArray(rawCalendarEvents)
+      ? rawCalendarEvents
+      : Array.isArray((rawCalendarEvents as any)?.data)
+      ? (rawCalendarEvents as any).data
+      : [];
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const dayMs = 24 * 60 * 60 * 1000;
+
+    return rawList
+      .map((ev) => {
+        const startDate = new Date(ev.tanggal_mulai);
+        const endDate = new Date(ev.tanggal_selesai || ev.tanggal_mulai);
+        if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) return null;
+        const startMs = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate()).getTime();
+        const endMs = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate()).getTime();
+        if (endMs < todayStart) return null;
+
+        const isOngoing = startMs <= todayStart && endMs >= todayStart;
+        const daysUntil = Math.round((startMs - todayStart) / dayMs);
+        const fmtShort = (d: Date) =>
+          d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+        const dateLabel =
+          startMs === endMs ? fmtShort(startDate) : `${fmtShort(startDate)} – ${fmtShort(endDate)}`;
+
+        const countdownLabel = isOngoing
+          ? 'Berlangsung'
+          : daysUntil === 1
+          ? 'Besok'
+          : `${daysUntil} hari lagi`;
+
+        return {
+          id: ev.id || `${ev.judul}-${startMs}`,
+          judul: String(ev.judul || 'Agenda Akademik'),
+          dateLabel,
+          isOngoing,
+          daysUntil,
+          countdownLabel,
+          startMs,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null)
+      .sort((a, b) => a.startMs - b.startMs)
+      .slice(0, 3);
+  }, [rawCalendarEvents]);
 
   const overload = useMemo(() => teachersLoad.filter((t) => t.jp > maxJp), [teachersLoad, maxJp]);
   const underload = useMemo(() => teachersLoad.filter((t) => t.jp < minJp), [teachersLoad, minJp]);
@@ -302,6 +377,173 @@ export const KurikulumBerandaTab: React.FC<KurikulumBerandaTabProps> = React.mem
             }
           }}
         />
+      </div>
+
+      {/* 4B. RINGKASAN KESIAPAN RAPOR & AGENDA AKADEMIK TERDEKAT */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Kesiapan Rapor Semester */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Award size={15} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                Kesiapan Rapor
+              </h3>
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => onTabSelect('pleno')}
+                className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer"
+              >
+                Pleno
+              </button>
+              <button
+                type="button"
+                onClick={() => onTabSelect('rapor')}
+                className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+              >
+                Kelola Rapor <ChevronRight size={14} />
+              </button>
+            </div>
+          </div>
+
+          {isRaporLoading ? (
+            <div className="space-y-2 animate-pulse py-2">
+              <div className="h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full w-full" />
+              <div className="h-10 bg-slate-100 dark:bg-slate-800 rounded-xl w-full" />
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <div className="flex items-baseline justify-between text-xs">
+                  <span className="text-slate-500 dark:text-slate-400 font-medium">
+                    Progres Input Nilai ({raporMeta?.completed_tasks ?? 0}/{raporMeta?.total_tasks ?? 0} rombel)
+                  </span>
+                  <span className="text-sm font-extrabold text-indigo-600 dark:text-indigo-400 tabular-nums">
+                    {raporMeta?.percentage ?? 0}%
+                  </span>
+                </div>
+                <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-indigo-600 dark:bg-indigo-500 transition-all duration-500"
+                    style={{ width: `${Math.min(100, raporMeta?.percentage ?? 0)}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 rounded-xl border border-slate-200/70 dark:border-slate-800 divide-x divide-slate-200/70 dark:divide-slate-800 bg-slate-50/60 dark:bg-slate-950/60 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => onTabSelect('rapor')}
+                  className="px-3 py-2 text-left hover:bg-white dark:hover:bg-slate-900/80 transition cursor-pointer"
+                >
+                  <span className="text-[10px] font-medium text-slate-500 block">Guru Tuntas</span>
+                  <span className="text-sm font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                    {raporMeta?.guru_completed ?? 0}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onTabSelect('rapor')}
+                  className="px-3 py-2 text-left hover:bg-white dark:hover:bg-slate-900/80 transition cursor-pointer"
+                >
+                  <span className="text-[10px] font-medium text-slate-500 block">Sebagian</span>
+                  <span className="text-sm font-extrabold text-amber-600 dark:text-amber-400 tabular-nums">
+                    {raporMeta?.guru_partial ?? 0}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onTabSelect('rapor')}
+                  className="px-3 py-2 text-left hover:bg-white dark:hover:bg-slate-900/80 transition cursor-pointer"
+                >
+                  <span className="text-[10px] font-medium text-slate-500 block">Belum Input</span>
+                  <span
+                    className={cn(
+                      'text-sm font-extrabold tabular-nums',
+                      (raporMeta?.guru_empty ?? 0) > 0
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-slate-700 dark:text-slate-200'
+                    )}
+                  >
+                    {raporMeta?.guru_empty ?? 0}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Agenda Akademik Terdekat */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Calendar size={15} className="text-teal-600 dark:text-teal-400 shrink-0" />
+              <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                Agenda Akademik Terdekat
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => onTabSelect('kalender')}
+              className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-0.5 shrink-0 cursor-pointer"
+            >
+              Kalender <ChevronRight size={14} />
+            </button>
+          </div>
+
+          {isCalendarLoading ? (
+            <div className="space-y-2 animate-pulse py-1">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="h-9 bg-slate-100 dark:bg-slate-800 rounded-xl" />
+              ))}
+            </div>
+          ) : upcomingAgenda.length === 0 ? (
+            <div className="py-4 text-center space-y-1.5">
+              <p className="text-xs text-slate-400">Belum ada agenda akademik terjadwal ke depan.</p>
+              <button
+                type="button"
+                onClick={() => onTabSelect('kalender')}
+                className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+              >
+                Atur Kalender Akademik &rarr;
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              {upcomingAgenda.map((ev) => (
+                <button
+                  key={ev.id}
+                  type="button"
+                  onClick={() => onTabSelect('kalender')}
+                  className="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/50 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors text-left cursor-pointer"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                      {ev.judul}
+                    </p>
+                    <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+                      {ev.dateLabel}
+                    </p>
+                  </div>
+                  <span
+                    className={cn(
+                      'px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 whitespace-nowrap',
+                      ev.isOngoing
+                        ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/60'
+                        : ev.daysUntil <= 3
+                        ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60'
+                        : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                    )}
+                  >
+                    {ev.countdownLabel}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* 5. ANALYTICS ROW: DISTRIBUSI BEBAN JP & BEBAN GURU */}
