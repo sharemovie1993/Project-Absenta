@@ -7,7 +7,8 @@ import { toLocalDate, formatLocalTimeFromISO, getTimezoneLabel } from '../../../
 import { useSocket } from '../../../hooks/useSocket';
 import { Button } from '../../ui';
 import { Modal, ModalFooter } from '../../ui/Modal';
-import { BookOpen, ShieldAlert, ArrowRight, ArrowLeft, AlertTriangle, CheckCircle2, Sparkles, Activity, HeartPulse, Clock, UserCheck, MessageSquare, Send, UserX, Printer, LayoutGrid, Laptop, MoreHorizontal } from 'lucide-react';
+import { BookOpen, ShieldAlert, ArrowRight, ArrowLeft, AlertTriangle, CheckCircle2, Sparkles, Activity, HeartPulse, Clock, UserCheck, MessageSquare, Send, UserX, Printer, LayoutGrid, Laptop, MoreHorizontal, CalendarOff } from 'lucide-react';
+import { useSchoolPhase } from '../../../hooks/useSchoolPhase';
 import { JurnalKbmModal } from '../../kurikulum/JurnalKbmModal';
 import { RekapSesiKbmPrintModal } from '../../kurikulum/rekap-kbm/RekapSesiKbmPrintModal';
 
@@ -90,6 +91,7 @@ export const MonitoringKbmWidget: React.FC<MonitoringKbmWidgetProps> = ({
   const queryClient = useQueryClient();
   const { isConnected, subscribe, unsubscribe } = useSocket();
   const { tenantMode, user } = useAuthStore();
+  const { phase: schoolPhase } = useSchoolPhase();
   const [targetDate, setTargetDate] = useState(toLocalDate());
   const [sessionCategoryFilter, setSessionCategoryFilter] = useState<SesiCategoryType>('KBM');
   const [currentTime, setCurrentTime] = useState(new Date());
@@ -752,8 +754,20 @@ export const MonitoringKbmWidget: React.FC<MonitoringKbmWidgetProps> = ({
     stats.teacherLate > 0 ||
     stats.teacherAlpa > 0;
 
+  const isKbmOffToday = Boolean(
+    targetDate === toLocalDate() &&
+      schoolPhase &&
+      (schoolPhase.is_holiday || schoolPhase.is_weekend || schoolPhase.is_kbm_suspended) &&
+      categoryCounts.all === 0
+  );
+
   return (
-    <div className="space-y-4 relative rounded-2xl overflow-visible min-h-[260px]">
+    <div
+      className={cn(
+        'space-y-4 relative rounded-2xl overflow-visible',
+        !(isExecutive && !isInlineCommandCenterOpen && isKbmOffToday) && 'min-h-[260px]'
+      )}
+    >
       {showAnomalyRadar ? (
         <>
           {renderCategoryFilterBar()}
@@ -764,6 +778,52 @@ export const MonitoringKbmWidget: React.FC<MonitoringKbmWidgetProps> = ({
             />
           </Suspense>
         </>
+      ) : isExecutive && !isInlineCommandCenterOpen && isKbmOffToday ? (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl px-4 py-3.5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-sky-50 dark:bg-sky-950/50 border border-sky-200/70 dark:border-sky-800/60 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+              <CalendarOff size={17} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">
+                  Monitoring KBM Dijeda
+                </h3>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/60">
+                  {schoolPhase?.title || 'Hari Libur'}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                Tidak ada sesi KBM terjadwal hari ini{schoolPhase?.formatted_date ? ` • ${schoolPhase.formatted_date}` : ''}.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setShowAnomalyRadar(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+            >
+              <AlertTriangle size={12} />
+              <span>Radar Anomali</span>
+              {anomalyTotal > 0 && (
+                <span className="px-1.5 py-0.2 rounded text-[10px] font-black bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">
+                  {anomalyTotal}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => triggerOpenCommandCenter({ statusFilter: 'ALL', teacherStatusFilter: 'ALL' })}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-[11px] font-bold shadow-2xs transition-colors cursor-pointer"
+            >
+              <span>Riwayat &amp; Command Center</span>
+              <ArrowRight size={13} />
+            </button>
+          </div>
+        </div>
       ) : isExecutive && !isInlineCommandCenterOpen ? (
         <div className="space-y-3.5">
           {/* Header 1 Baris Bersih */}
