@@ -594,6 +594,8 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
           <KurikulumTvModeLayout
             tpTahun={tpTahun}
             semNama={semNama}
+            tahunPelajaranId={resolvedTahunPelajaranId}
+            semesterId={resolvedSemesterId}
             totalGuru={totalGuru}
             totalKelas={totalKelas}
             totalMapel={totalMapel}
@@ -603,7 +605,9 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
             conflicts={conflicts}
             perangkatStats={perangkatStats}
             recentPerangkat={recentPerangkat}
+            supRows={supRows}
             supPct={supPct}
+            pieData={pieData}
             recentSup={recentSup}
             onRefresh={handleRefresh}
           />
