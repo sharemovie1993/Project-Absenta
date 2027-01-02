@@ -202,7 +202,7 @@ export const KepsekRingkasanTab: React.FC<KepsekRingkasanTabProps> = React.memo(
   );
 
   return (
-    <div className="space-y-4 w-full max-w-full min-w-0">
+    <div className="space-y-3.5 w-full max-w-full min-w-0">
       <GlobalSchoolPhaseBanner />
 
       {/* 1. Bento Grid Executive KPI */}

@@ -355,83 +355,69 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
         }
         bodyClassName="p-3 sm:p-4 space-y-2.5"
       >
-        {/* 1. Ringkasan Cepat 4 Pilar (Ultra-Slim) */}
+        {/* 1. Toolbar Terpadu High-Density (Filter Status + Posisi + Pencarian dalam 1-2 Baris Ramping) */}
         {isLoading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-10 rounded-xl bg-slate-100 dark:bg-slate-800/60 animate-pulse" />
-            ))}
-          </div>
+          <div className="h-9 rounded-xl bg-slate-100 dark:bg-slate-800/60 animate-pulse" />
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <button
-              type="button"
-              onClick={() => setSelectedUrgency('ALL')}
-              className={cn(
-                'px-3 py-1.5 rounded-xl border text-left transition-all cursor-pointer flex items-baseline justify-between gap-2',
-                selectedUrgency === 'ALL'
-                  ? 'bg-slate-900 text-white border-slate-900 dark:bg-slate-100 dark:text-slate-900 dark:border-slate-100'
-                  : 'bg-slate-50/80 dark:bg-slate-800/40 border-slate-200/70 dark:border-slate-800 hover:border-slate-300'
-              )}
-            >
-              <span className="text-[11px] font-semibold opacity-80 truncate">
-                {showCompleted ? 'Semua Tugas' : 'Belum Tuntas'}
-              </span>
-              <span className="text-sm font-black tabular-nums shrink-0">
-                {computedSummary.totalTasks}
-              </span>
-            </button>
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+            {/* Segmented Filter Urgensi (Kompak, menggantikan 4 pil raksasa) */}
+            <div className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 overflow-x-auto no-scrollbar shrink-0">
+              {[
+                { id: 'ALL', label: showCompleted ? 'Semua' : 'Belum Tuntas', count: computedSummary.totalTasks, activeCls: 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' },
+                { id: 'CRITICAL', label: 'Kritis', count: computedSummary.criticalCount, activeCls: 'bg-rose-600 text-white' },
+                { id: 'WARNING', label: 'Tindak Lanjut', count: computedSummary.warningCount, activeCls: 'bg-amber-500 text-white' },
+                { id: 'INFO', label: 'Pantauan', count: computedSummary.infoCount, activeCls: 'bg-sky-600 text-white' },
+              ].map((pill) => {
+                const isActive = selectedUrgency === pill.id;
+                return (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setSelectedUrgency(isActive && pill.id !== 'ALL' ? 'ALL' : (pill.id as any))}
+                    className={cn(
+                      'px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0',
+                      isActive
+                        ? `${pill.activeCls} shadow-2xs`
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    )}
+                  >
+                    <span>{pill.label}</span>
+                    <span
+                      className={cn(
+                        'px-1.5 py-0.2 rounded-md text-[10px] font-black tabular-nums',
+                        isActive ? 'bg-white/20 text-current' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200'
+                      )}
+                    >
+                      {pill.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
 
-            <button
-              type="button"
-              onClick={() => setSelectedUrgency(selectedUrgency === 'CRITICAL' ? 'ALL' : 'CRITICAL')}
-              className={cn(
-                'px-3 py-1.5 rounded-xl border text-left transition-all cursor-pointer flex items-baseline justify-between gap-2',
-                selectedUrgency === 'CRITICAL'
-                  ? 'bg-rose-600 text-white border-rose-600'
-                  : 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200/70 dark:border-rose-800/50 text-rose-800 dark:text-rose-200 hover:border-rose-300'
+            {/* Filter Posisi (Select Ramping) + Pencarian + Toggle Tuntas */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1 lg:justify-end min-w-0">
+              {computedDivisions.length > 0 && (
+                <select
+                  value={selectedRole}
+                  onChange={(e) => {
+                    setSelectedRole(e.target.value);
+                    setShowAll(false);
+                  }}
+                  aria-label="Filter berdasarkan posisi atau divisi"
+                  className="h-8 px-2.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer shrink-0 sm:max-w-[200px]"
+                >
+                  <option value="ALL">Semua Posisi ({computedSummary.totalTasks})</option>
+                  {computedDivisions.map((div) => (
+                    <option key={div.roleKey} value={div.roleKey}>
+                      {div.roleLabel} {div.totalTasks > 0 ? `(${div.totalTasks})` : '(✓ Tuntas)'}
+                    </option>
+                  ))}
+                </select>
               )}
-            >
-              <span className="text-[11px] font-semibold opacity-85 truncate">Kritis</span>
-              <span className="text-sm font-black tabular-nums shrink-0">{computedSummary.criticalCount}</span>
-            </button>
 
-            <button
-              type="button"
-              onClick={() => setSelectedUrgency(selectedUrgency === 'WARNING' ? 'ALL' : 'WARNING')}
-              className={cn(
-                'px-3 py-1.5 rounded-xl border text-left transition-all cursor-pointer flex items-baseline justify-between gap-2',
-                selectedUrgency === 'WARNING'
-                  ? 'bg-amber-500 text-white border-amber-500'
-                  : 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200/70 dark:border-amber-800/50 text-amber-800 dark:text-amber-200 hover:border-amber-300'
-              )}
-            >
-              <span className="text-[11px] font-semibold opacity-85 truncate">Tindak Lanjut</span>
-              <span className="text-sm font-black tabular-nums shrink-0">{computedSummary.warningCount}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSelectedUrgency(selectedUrgency === 'INFO' ? 'ALL' : 'INFO')}
-              className={cn(
-                'px-3 py-1.5 rounded-xl border text-left transition-all cursor-pointer flex items-baseline justify-between gap-2',
-                selectedUrgency === 'INFO'
-                  ? 'bg-sky-600 text-white border-sky-600'
-                  : 'bg-sky-50/70 dark:bg-sky-950/30 border-sky-200/70 dark:border-sky-800/50 text-sky-800 dark:text-sky-200 hover:border-sky-300'
-              )}
-            >
-              <span className="text-[11px] font-semibold opacity-85 truncate">Pantauan</span>
-              <span className="text-sm font-black tabular-nums shrink-0">{computedSummary.infoCount}</span>
-            </button>
-          </div>
-        )}
-
-        {/* 2. Bar Pencarian + Toggle Tugas Tuntas + Navigasi Pill Posisi dengan Panah Kiri/Kanan */}
-        {!isLoading && computedDivisions.length > 0 && (
-          <div className="space-y-2">
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <div className="relative flex-1 min-w-0">
-                <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <div className="relative flex-1 sm:max-w-[260px] min-w-0">
+                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
                   value={searchQuery}
@@ -439,14 +425,14 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
                     setSearchQuery(e.target.value);
                     setShowAll(false);
                   }}
-                  placeholder="Cari nama PIC, guru, jurusan, atau jenis tugas..."
-                  className="w-full pl-8 pr-8 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400"
+                  placeholder="Cari PIC, guru, atau tugas..."
+                  className="w-full h-8 pl-8 pr-7 rounded-xl text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                     aria-label="Hapus pencarian"
                   >
                     <X size={13} />
@@ -462,121 +448,16 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
                     setShowAll(false);
                   }}
                   className={cn(
-                    'shrink-0 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition-colors cursor-pointer',
+                    'shrink-0 h-8 inline-flex items-center justify-center gap-1.5 px-2.5 rounded-xl text-[11px] font-semibold border transition-colors cursor-pointer',
                     showCompleted
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
                       : 'bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
                   )}
                 >
                   {showCompleted ? <EyeOff size={12} /> : <Eye size={12} />}
-                  <span>
-                    {showCompleted ? 'Sembunyikan Tuntas' : `Tuntas (${completedCount})`}
-                  </span>
+                  <span>{showCompleted ? 'Sembunyikan' : `Tuntas (${completedCount})`}</span>
                 </button>
               )}
-            </div>
-
-            {/* Filter Pill Posisi dengan Tombol Geser Kiri / Kanan */}
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => scrollPills('left')}
-                disabled={!canScrollLeft}
-                aria-label="Geser posisi ke kiri"
-                className={cn(
-                  'w-8 h-8 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center shrink-0 border transition-all select-none',
-                  canScrollLeft
-                    ? 'bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 cursor-pointer active:scale-95 shadow-2xs'
-                    : 'bg-slate-50 dark:bg-slate-900/50 text-slate-300 dark:text-slate-700 border-slate-200/50 dark:border-slate-800 cursor-default'
-                )}
-              >
-                <ChevronLeft size={14} />
-              </button>
-
-              <div
-                ref={pillScrollRef}
-                className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth py-0.5"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedRole('ALL');
-                    setShowAll(false);
-                  }}
-                  className={cn(
-                    'shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer flex items-center gap-1.5',
-                    selectedRole === 'ALL'
-                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
-                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
-                  )}
-                >
-                  <span>Semua Posisi</span>
-                  <span
-                    className={cn(
-                      'px-1.5 rounded text-[10px] font-black tabular-nums',
-                      selectedRole === 'ALL'
-                        ? 'bg-white/20 text-white'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                    )}
-                  >
-                    {computedSummary.totalTasks}
-                  </span>
-                </button>
-
-                {computedDivisions.map((div) => {
-                  const active = selectedRole === div.roleKey;
-                  const hasIssues = div.totalTasks > 0;
-                  return (
-                    <button
-                      key={div.roleKey}
-                      type="button"
-                      onClick={() => {
-                        setSelectedRole(div.roleKey);
-                        setShowAll(false);
-                      }}
-                      className={cn(
-                        'shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer flex items-center gap-1.5',
-                        active
-                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
-                          : hasIssues
-                          ? 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
-                          : 'bg-slate-50/70 dark:bg-slate-900/40 text-slate-400 dark:text-slate-500 border-slate-200/60 dark:border-slate-800'
-                      )}
-                    >
-                      <span>{div.roleLabel}</span>
-                      <span
-                        className={cn(
-                          'px-1.5 rounded text-[10px] font-black tabular-nums',
-                          active
-                            ? 'bg-white/20 text-white'
-                            : div.criticalCount > 0
-                            ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300'
-                            : hasIssues
-                            ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300'
-                            : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400'
-                        )}
-                      >
-                        {hasIssues ? div.totalTasks : '✓'}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => scrollPills('right')}
-                disabled={!canScrollRight}
-                aria-label="Geser posisi ke kanan"
-                className={cn(
-                  'w-8 h-8 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center shrink-0 border transition-all select-none',
-                  canScrollRight
-                    ? 'bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 cursor-pointer active:scale-95 shadow-2xs'
-                    : 'bg-slate-50 dark:bg-slate-900/50 text-slate-300 dark:text-slate-700 border-slate-200/50 dark:border-slate-800 cursor-default'
-                )}
-              >
-                <ChevronRight size={14} />
-              </button>
             </div>
           </div>
         )}

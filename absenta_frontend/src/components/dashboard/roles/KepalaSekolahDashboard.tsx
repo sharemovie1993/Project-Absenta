@@ -338,90 +338,74 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
         label: 'Analitik Holistik',
         shortLabel: 'Analitik',
         icon: BarChart3,
-        badge: '360°',
-        badgeColor: 'bg-indigo-600 text-white',
       },
       {
         id: 'kbm',
         label: 'KBM',
         shortLabel: 'KBM',
         icon: BookOpen,
-        badge: `${stats?.total_sesi_aktif || 0} Sesi`,
-        badgeColor: 'bg-indigo-500 text-white',
+        badge: (stats?.total_sesi_aktif || 0) > 0 ? `${stats.total_sesi_aktif}` : undefined,
+        badgeColor: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300',
       },
       {
         id: 'kesiswaan',
         label: 'Kesiswaan',
         shortLabel: 'Kesiswaan',
         icon: Users,
-        badge: `${violationData?.data?.total_today || 0} Poin`,
-        badgeColor: 'bg-rose-500 text-white',
+        badge: (violationData?.data?.total_today || 0) > 0 ? `${violationData.data.total_today}` : undefined,
+        badgeColor: 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300',
         children: [
           {
             id: 'kesiswaan',
             label: 'Disiplin & Poin',
             shortLabel: 'Disiplin',
             icon: Users,
-            badge: `${violationData?.data?.total_today || 0} Poin`,
-            badgeColor: 'bg-rose-500 text-white',
+            badge: (violationData?.data?.total_today || 0) > 0 ? `${violationData.data.total_today}` : undefined,
+            badgeColor: 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300',
           },
           {
             id: 'ketarunaan',
             label: 'Ketarunaan',
             shortLabel: 'Ketarunaan',
             icon: Shield,
-            badge: 'TARUNA',
-            badgeColor: 'bg-sky-600 text-white',
           },
           {
             id: 'ekologi',
             label: 'Ekologi & Adiwiyata',
             shortLabel: 'Ekologi',
             icon: Leaf,
-            badge: 'GPBLHS',
-            badgeColor: 'bg-emerald-600 text-white',
           },
         ],
       },
       {
         id: 'bk',
-        label: 'BK',
+        label: 'Konseling BK',
         shortLabel: 'BK',
         icon: HeartHandshake,
-        badge: 'EWS',
-        badgeColor: 'bg-purple-500 text-white',
       },
       {
         id: 'sarpras',
         label: 'Sarpras',
         shortLabel: 'Sarpras',
         icon: Building,
-        badge: 'ASET',
-        badgeColor: 'bg-amber-500 text-white',
       },
       {
         id: 'hubin',
-        label: 'Hubin',
+        label: 'Hubin & PKL',
         shortLabel: 'Hubin',
         icon: Briefcase,
-        badge: 'PKL',
-        badgeColor: 'bg-teal-500 text-white',
       },
       {
         id: 'tu',
-        label: 'TU',
+        label: 'Tata Usaha',
         shortLabel: 'TU',
         icon: FileText,
-        badge: 'SURAT',
-        badgeColor: 'bg-blue-500 text-white',
       },
       {
         id: 'ppid',
         label: 'PPID (Atasan)',
         shortLabel: 'PPID',
         icon: Scale,
-        badge: 'KIP',
-        badgeColor: 'bg-teal-600 text-white',
       },
       {
         id: 'kotak_saran',
@@ -434,40 +418,30 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
         label: 'Portofolio PKKS',
         shortLabel: 'PKKS',
         icon: ClipboardCheck,
-        badge: 'D3 • GTK',
-        badgeColor: 'bg-emerald-600 text-white',
       },
       {
         id: 'perencanaan',
         label: 'RKJM / RKT / RKAS',
         shortLabel: 'RKJM/RKAS',
         icon: FileText,
-        badge: 'SNP',
-        badgeColor: 'bg-sky-600 text-white',
       },
       {
         id: 'proker_divisi',
         label: 'Program Kerja Divisi',
         shortLabel: 'Proker',
         icon: ClipboardCheck,
-        badge: 'ACC',
-        badgeColor: 'bg-indigo-600 text-white',
       },
       {
         id: 'pleno',
         label: 'Sidang Pleno',
         shortLabel: 'Pleno',
         icon: Gavel,
-        badge: 'SIDANG',
-        badgeColor: 'bg-amber-600 text-white',
       },
       {
         id: 'aturan_absensi',
-        label: 'Aturan',
+        label: 'Aturan Presensi',
         shortLabel: 'Aturan',
         icon: Settings2,
-        badge: 'PLENO',
-        badgeColor: 'bg-emerald-600 text-white',
       },
     ],
     [stats?.total_sesi_aktif, violationData?.data?.total_today]
@@ -661,119 +635,137 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
             />
           )}
 
-          {/* Desktop Vertical Nav Menu (Mendukung Parent-Child Collapsible Group) */}
-          <nav className="p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1">
-            {navTabs?.map((tab) => {
-              const Icon = tab.icon;
-              if (tab.children && tab.children.length > 0) {
-                const isExpanded = expandedGroups.has(tab.id);
-                const hasActiveChild = tab.children.some((child) => child.id === activeTab);
+          {/* Desktop Vertical Nav Menu Terkelompok per Kategori (Tenang & Bebas Badge Pelangi) */}
+          <nav className="p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2">
+            {[
+              { title: 'Eksekutif', ids: ['ringkasan', 'analitik'] },
+              { title: 'Pengawasan Divisi', ids: ['kbm', 'kesiswaan', 'bk', 'sarpras', 'hubin', 'tu'] },
+              { title: 'Tata Kelola & Kebijakan', ids: ['ppid', 'kotak_saran', 'pkks', 'perencanaan', 'proker_divisi', 'pleno', 'aturan_absensi'] },
+            ].map((section, sIdx) => {
+              const sectionTabs = (navTabs || []).filter((t) => section.ids.includes(t.id));
+              if (sectionTabs.length === 0) return null;
+              return (
+                <React.Fragment key={section.title}>
+                  {sIdx > 0 && <div className="border-t border-slate-100 dark:border-slate-800/80 mx-1.5" />}
+                  <div className="space-y-0.5">
+                    <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                      {section.title}
+                    </div>
+                    {sectionTabs.map((tab) => {
+                      const Icon = tab.icon;
+                      if (tab.children && tab.children.length > 0) {
+                        const isExpanded = expandedGroups.has(tab.id);
+                        const hasActiveChild = tab.children.some((child) => child.id === activeTab);
 
-                return (
-                  <div key={tab.id} className="space-y-1">
-                    <button
-                      type="button"
-                      onClick={() => toggleGroupExpand(tab.id)}
-                      aria-expanded={isExpanded}
-                      className={cn(
-                        'w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left',
-                        hasActiveChild
-                          ? 'bg-indigo-50/90 dark:bg-indigo-950/50 text-indigo-900 dark:text-indigo-200 font-bold border border-indigo-200/70 dark:border-indigo-800/60'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      )}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <Icon className="w-4 h-4 shrink-0" />
-                        <span className="truncate">{tab.label}</span>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {tab.badge && (
-                          <span
-                            className={cn(
-                              'px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none',
-                              tab.badgeColor || 'bg-slate-200 text-slate-700'
-                            )}
-                          >
-                            {tab.badge}
-                          </span>
-                        )}
-                        <ChevronDown
-                          className={cn(
-                            'w-3.5 h-3.5 text-slate-400 transition-transform duration-200',
-                            isExpanded && 'rotate-180'
-                          )}
-                        />
-                      </div>
-                    </button>
-
-                    {isExpanded && (
-                      <div className="ml-3.5 pl-2.5 border-l-2 border-slate-200/80 dark:border-slate-700/80 space-y-0.5">
-                        {tab.children?.map((child) => {
-                          const ChildIcon = child.icon;
-                          const isChildActive = activeTab === child.id;
-                          return (
+                        return (
+                          <div key={tab.id} className="space-y-0.5">
                             <button
-                              key={child.id}
                               type="button"
-                              onClick={() => handleTabSelect(child.id)}
+                              onClick={() => toggleGroupExpand(tab.id)}
+                              aria-expanded={isExpanded}
                               className={cn(
-                                'w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left',
-                                isChildActive
-                                  ? `${getEcosystemTokens('kepsek').activeButton} shadow-xs font-bold`
+                                'w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left',
+                                hasActiveChild
+                                  ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white font-bold'
                                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
                               )}
                             >
-                              <div className="flex items-center gap-2 min-w-0">
-                                <ChildIcon className="w-3.5 h-3.5 shrink-0" />
-                                <span className="truncate">{child.label}</span>
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <Icon className="w-4 h-4 shrink-0" />
+                                <span className="truncate">{tab.label}</span>
                               </div>
-                              {child.badge && (
-                                <span
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {tab.badge && (
+                                  <span
+                                    className={cn(
+                                      'px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none',
+                                      tab.badgeColor || 'bg-slate-200 text-slate-700'
+                                    )}
+                                  >
+                                    {tab.badge}
+                                  </span>
+                                )}
+                                <ChevronDown
                                   className={cn(
-                                    'px-1.5 py-0.5 rounded-full text-[9.5px] font-bold leading-none shrink-0',
-                                    isChildActive ? 'bg-white/20 text-white' : child.badgeColor || 'bg-slate-200 text-slate-700'
+                                    'w-3.5 h-3.5 text-slate-400 transition-transform duration-200',
+                                    isExpanded && 'rotate-180'
                                   )}
-                                >
-                                  {child.badge}
-                                </span>
-                              )}
+                                />
+                              </div>
                             </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              }
 
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => handleTabSelect(tab.id)}
-                  className={cn(
-                    'w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left',
-                    isActive
-                      ? `${getEcosystemTokens('kepsek').activeButton} shadow-xs font-bold`
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  )}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span>{tab.label}</span>
+                            {isExpanded && (
+                              <div className="ml-3.5 pl-2.5 border-l border-slate-200/80 dark:border-slate-700/80 space-y-0.5">
+                                {tab.children?.map((child) => {
+                                  const ChildIcon = child.icon;
+                                  const isChildActive = activeTab === child.id;
+                                  return (
+                                    <button
+                                      key={child.id}
+                                      type="button"
+                                      onClick={() => handleTabSelect(child.id)}
+                                      className={cn(
+                                        'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer text-left',
+                                        isChildActive
+                                          ? `${getEcosystemTokens('kepsek').activeButton} shadow-xs font-bold`
+                                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                      )}
+                                    >
+                                      <div className="flex items-center gap-2 min-w-0">
+                                        <ChildIcon className="w-3.5 h-3.5 shrink-0" />
+                                        <span className="truncate">{child.label}</span>
+                                      </div>
+                                      {child.badge && (
+                                        <span
+                                          className={cn(
+                                            'px-1.5 py-0.5 rounded-full text-[9.5px] font-bold leading-none shrink-0',
+                                            isChildActive ? 'bg-white/20 text-white' : child.badgeColor || 'bg-slate-200 text-slate-700'
+                                          )}
+                                        >
+                                          {child.badge}
+                                        </span>
+                                      )}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      }
+
+                      const isActive = activeTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => handleTabSelect(tab.id)}
+                          className={cn(
+                            'w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left',
+                            isActive
+                              ? `${getEcosystemTokens('kepsek').activeButton} shadow-xs font-bold`
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          )}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <Icon className="w-4 h-4 shrink-0" />
+                            <span className="truncate">{tab.label}</span>
+                          </div>
+                          {tab.badge && (
+                            <span
+                              className={cn(
+                                'px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none shrink-0',
+                                isActive ? 'bg-white/20 text-white' : tab.badgeColor || 'bg-slate-200 text-slate-700'
+                              )}
+                            >
+                              {tab.badge}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
-                  {tab.badge && (
-                    <span
-                      className={cn(
-                        'px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none',
-                        isActive ? 'bg-white/20 text-white' : tab.badgeColor || 'bg-slate-200 text-slate-700'
-                      )}
-                    >
-                      {tab.badge}
-                    </span>
-                  )}
-                </button>
+                </React.Fragment>
               );
             })}
           </nav>
