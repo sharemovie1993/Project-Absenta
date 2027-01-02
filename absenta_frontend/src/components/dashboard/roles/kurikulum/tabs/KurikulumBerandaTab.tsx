@@ -1,4 +1,5 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
+import { useJenjang } from '@/hooks/useJenjang';
 import {
   CalendarDays,
   Users,
@@ -92,8 +93,24 @@ export const KurikulumBerandaTab: React.FC<KurikulumBerandaTabProps> = React.mem
   onTabSelect,
   onOpenCommandCenter,
 }) => {
-  const overload = useMemo(() => teachersLoad.filter((t) => t.jp > 24), [teachersLoad]);
-  const underload = useMemo(() => teachersLoad.filter((t) => t.jp < 12), [teachersLoad]);
+  const { jenjang, isJenjangSmk, teachingLoad } = useJenjang();
+  const { minJp, maxJp, regulation } = teachingLoad;
+
+  const overload = useMemo(() => teachersLoad.filter((t) => t.jp > maxJp), [teachersLoad, maxJp]);
+  const underload = useMemo(() => teachersLoad.filter((t) => t.jp < minJp), [teachersLoad, minJp]);
+  const [loadFilter, setLoadFilter] = useState<'overload' | 'underload' | 'all'>('overload');
+
+  const effectiveLoadFilter = useMemo(() => {
+    if (loadFilter === 'overload' && overload.length === 0 && underload.length > 0) return 'underload';
+    if (loadFilter === 'underload' && underload.length === 0 && overload.length > 0) return 'overload';
+    return loadFilter;
+  }, [loadFilter, overload.length, underload.length]);
+
+  const displayedTeachersLoad = useMemo(() => {
+    if (effectiveLoadFilter === 'overload') return overload;
+    if (effectiveLoadFilter === 'underload') return underload;
+    return teachersLoad;
+  }, [effectiveLoadFilter, overload, underload, teachersLoad]);
 
   const supSelesai = useMemo(
     () => supRows.filter((r) => r.status?.toUpperCase() === 'COMPLETED' || r.status?.toUpperCase() === 'SELESAI').length,
@@ -290,114 +307,166 @@ export const KurikulumBerandaTab: React.FC<KurikulumBerandaTabProps> = React.mem
       {/* 5. ANALYTICS ROW: DISTRIBUSI BEBAN JP & BEBAN GURU */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Distribusi JP */}
-        <div className="p-4 sm:p-5 rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-4">
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-3.5">
             <div>
               <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
-                Distribusi Alokasi Jam Mengajar
+                Alokasi Jam Mengajar
               </h3>
               <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
-                Beban JP KBM per jurusan dan tingkat rombel
+                {isJenjangSmk ? 'Total JP per jurusan / kelompok' : 'Total JP per tingkat kelas'}
               </p>
             </div>
             <button
               type="button"
               onClick={() => onTabSelect('struktur')}
-              className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
+              className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
             >
               Struktur <ChevronRight size={14} />
             </button>
           </div>
-          <div className="h-56 sm:h-64 w-full">
+          <div className="w-full">
             <DistribusiChart data={distribusi} loading={loading} />
           </div>
         </div>
 
-        {/* Status Beban Mengajar Guru (Overload / Underload) */}
-        <div className="p-4 sm:p-5 rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between">
+        {/* Status Beban Mengajar Guru (Dinamis via useJenjang SSOT) */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between mb-3">
             <div>
               <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
-                Keseimbangan Beban Pendidik
+                Beban Mengajar Guru
               </h3>
               <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
-                Standar Permendikbud: 12 - 24 Jam Pelajaran / Minggu
+                Standar {jenjang}: {minJp}–{maxJp} JP/minggu ({regulation})
               </p>
             </div>
             <button
               type="button"
               onClick={() => onTabSelect('guru_mapel')}
-              className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
+              className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
             >
               Lihat Semua <ChevronRight size={14} />
             </button>
           </div>
 
           <div className="grid grid-cols-2 gap-2 mb-3">
-            <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200/60 dark:border-rose-900/40">
-              <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wide">
-                Beban Lebih (&gt;24 JP)
+            <button
+              type="button"
+              onClick={() => setLoadFilter(effectiveLoadFilter === 'overload' ? 'all' : 'overload')}
+              className={cn(
+                'text-left p-2.5 rounded-xl border transition-all cursor-pointer',
+                effectiveLoadFilter === 'overload'
+                  ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-700 ring-1 ring-rose-200 dark:ring-rose-800'
+                  : 'bg-rose-50/50 dark:bg-rose-950/20 border-rose-200/50 dark:border-rose-900/40 hover:bg-rose-50'
+              )}
+            >
+              <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                Beban Lebih (&gt;{maxJp} JP)
               </span>
-              <div className="text-lg font-black text-rose-700 dark:text-rose-300 mt-0.5">
+              <div className="text-lg font-black text-rose-700 dark:text-rose-300 mt-0.5 tabular-nums">
                 {overload.length} Guru
               </div>
-            </div>
-            <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-900/40">
-              <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wide">
-                Beban Kurang (&lt;12 JP)
+            </button>
+            <button
+              type="button"
+              onClick={() => setLoadFilter(effectiveLoadFilter === 'underload' ? 'all' : 'underload')}
+              className={cn(
+                'text-left p-2.5 rounded-xl border transition-all cursor-pointer',
+                effectiveLoadFilter === 'underload'
+                  ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 ring-1 ring-amber-200 dark:ring-amber-800'
+                  : 'bg-amber-50/50 dark:bg-amber-950/20 border-amber-200/50 dark:border-amber-900/40 hover:bg-amber-50'
+              )}
+            >
+              <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                Beban Kurang (&lt;{minJp} JP)
               </span>
-              <div className="text-lg font-black text-amber-700 dark:text-amber-300 mt-0.5">
+              <div className="text-lg font-black text-amber-700 dark:text-amber-300 mt-0.5 tabular-nums">
                 {underload.length} Guru
               </div>
-            </div>
+            </button>
           </div>
 
-          <div className="space-y-1.5 max-h-[140px] overflow-y-auto pr-1">
-            {teachersLoad.slice(0, 5).map((t) => (
-              <div
-                key={t.id}
-                className="flex items-center justify-between p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50 text-xs"
-              >
-                <span className="font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[180px]">
-                  {t.nama}
-                </span>
-                <span
-                  className={cn(
-                    "px-2 py-0.5 rounded-full text-[10px] font-bold",
-                    t.jp > 24
-                      ? "bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300"
-                      : t.jp < 12
-                      ? "bg-amber-100 text-amber-700 dark:bg-amber-950/80 dark:text-amber-300"
-                      : "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300"
-                  )}
-                >
-                  {t.jp} JP / mg
-                </span>
+          <div className="space-y-1.5 max-h-[168px] overflow-y-auto pr-1">
+            {displayedTeachersLoad.length === 0 ? (
+              <div className="py-6 text-center text-xs text-slate-400">
+                Semua guru dalam rentang ideal ({minJp}–{maxJp} JP/minggu)
               </div>
-            ))}
+            ) : (
+              displayedTeachersLoad.slice(0, 6).map((t) => (
+                <div
+                  key={t.id}
+                  className="flex items-center justify-between px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/50 text-xs"
+                >
+                  <span className="font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[200px]">
+                    {t.nama}
+                  </span>
+                  <span
+                    className={cn(
+                      'px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums shrink-0',
+                      t.jp > maxJp
+                        ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300'
+                        : t.jp < minJp
+                        ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/80 dark:text-amber-300'
+                        : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300'
+                    )}
+                  >
+                    {t.jp} JP/mg
+                  </span>
+                </div>
+              ))
+            )}
           </div>
         </div>
       </div>
 
       {/* 6. PERANGKAT AJAR & SUPERVISI PREVIEW PANELS */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <PerangkatPanel
-          stats={perangkatStats}
-          recent={recentPerangkat}
-          loading={loading}
-          teachersCount={totalGuru}
-        />
-        <SupervisiPanel
-          pct={supPct}
-          pieData={pieData}
-          selesai={supSelesai}
-          terjadwal={supTerjadwal}
-          belum={supBelum}
-          total={supRows.length}
-          recent={recentSup}
-          loading={loading}
-          hasPermission={true}
-        />
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+              Perangkat Ajar
+            </h3>
+            <button
+              type="button"
+              onClick={() => onTabSelect('perangkat')}
+              className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+            >
+              Kelola <ChevronRight size={14} />
+            </button>
+          </div>
+          <PerangkatPanel
+            stats={perangkatStats}
+            recent={recentPerangkat}
+            loading={loading}
+            teachersCount={totalGuru}
+          />
+        </div>
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+              Supervisi Akademik
+            </h3>
+            <button
+              type="button"
+              onClick={() => onTabSelect('supervisi')}
+              className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+            >
+              Kelola <ChevronRight size={14} />
+            </button>
+          </div>
+          <SupervisiPanel
+            pct={supPct}
+            pieData={pieData}
+            selesai={supSelesai}
+            terjadwal={supTerjadwal}
+            belum={supBelum}
+            total={supRows.length}
+            recent={recentSup}
+            loading={loading}
+            hasPermission={true}
+          />
+        </div>
       </div>
     </div>
   );

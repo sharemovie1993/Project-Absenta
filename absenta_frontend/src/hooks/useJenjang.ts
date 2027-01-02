@@ -3,29 +3,43 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from './useAuth';
 import { getMyTenant, Tenant } from '../api/tenants.api';
 
+export interface TeachingLoadStandard {
+  minJp: number;
+  maxJp: number;
+  jpMinutes: number;
+  regulation: string;
+}
+
 export interface JenjangConfig {
   tingkatMin: number;
   tingkatMax: number;
   label: string;
+  teachingLoad: TeachingLoadStandard;
 }
 
 export const JENJANG_CONFIGS: Record<string, JenjangConfig> = {
-  SD:  { tingkatMin: 1,  tingkatMax: 6,  label: 'Sekolah Dasar' },
-  MI:  { tingkatMin: 1,  tingkatMax: 6,  label: 'Madrasah Ibtidaiyah' },
-  SMP: { tingkatMin: 7,  tingkatMax: 9,  label: 'Sekolah Menengah Pertama' },
-  MTs: { tingkatMin: 7,  tingkatMax: 9,  label: 'Madrasah Tsanawiyah' },
-  SMA: { tingkatMin: 10, tingkatMax: 12, label: 'Sekolah Menengah Atas' },
-  MA:  { tingkatMin: 10, tingkatMax: 12, label: 'Madrasah Aliyah' },
-  SMK: { tingkatMin: 10, tingkatMax: 13, label: 'Sekolah Menengah Kejuruan' },
-  MAK: { tingkatMin: 10, tingkatMax: 13, label: 'Madrasah Aliyah Kejuruan' },
+  SD:  { tingkatMin: 1,  tingkatMax: 6,  label: 'Sekolah Dasar',             teachingLoad: { minJp: 24, maxJp: 36, jpMinutes: 35, regulation: 'Permendikbud 15/2018' } },
+  MI:  { tingkatMin: 1,  tingkatMax: 6,  label: 'Madrasah Ibtidaiyah',       teachingLoad: { minJp: 24, maxJp: 36, jpMinutes: 35, regulation: 'Permendikbud 15/2018' } },
+  SMP: { tingkatMin: 7,  tingkatMax: 9,  label: 'Sekolah Menengah Pertama',  teachingLoad: { minJp: 24, maxJp: 40, jpMinutes: 40, regulation: 'Permendikbud 15/2018' } },
+  MTs: { tingkatMin: 7,  tingkatMax: 9,  label: 'Madrasah Tsanawiyah',       teachingLoad: { minJp: 24, maxJp: 40, jpMinutes: 40, regulation: 'Permendikbud 15/2018' } },
+  SMA: { tingkatMin: 10, tingkatMax: 12, label: 'Sekolah Menengah Atas',     teachingLoad: { minJp: 24, maxJp: 40, jpMinutes: 45, regulation: 'Permendikbud 15/2018' } },
+  MA:  { tingkatMin: 10, tingkatMax: 12, label: 'Madrasah Aliyah',           teachingLoad: { minJp: 24, maxJp: 40, jpMinutes: 45, regulation: 'Permendikbud 15/2018' } },
+  SMK: { tingkatMin: 10, tingkatMax: 13, label: 'Sekolah Menengah Kejuruan', teachingLoad: { minJp: 24, maxJp: 40, jpMinutes: 45, regulation: 'Permendikbud 15/2018' } },
+  MAK: { tingkatMin: 10, tingkatMax: 13, label: 'Madrasah Aliyah Kejuruan',  teachingLoad: { minJp: 24, maxJp: 40, jpMinutes: 45, regulation: 'Permendikbud 15/2018' } },
 };
 
 // Default fallback jika jenjang tidak diset atau tidak dikenali
 const DEFAULT_CONFIG: JenjangConfig = {
   tingkatMin: 10,
   tingkatMax: 12,
-  label: 'Sekolah Menengah Atas'
+  label: 'Sekolah Menengah Atas',
+  teachingLoad: { minJp: 24, maxJp: 40, jpMinutes: 45, regulation: 'Permendikbud 15/2018' },
 };
+
+export function getTeachingLoadStandard(jenjang?: string): TeachingLoadStandard {
+  const key = (jenjang || '').toUpperCase();
+  return (JENJANG_CONFIGS[key] || DEFAULT_CONFIG).teachingLoad;
+}
 
 export function useJenjang() {
   const { user } = useAuth();
@@ -83,6 +97,7 @@ export function useJenjang() {
     durasiSmk,
     kurikulum,
     config,
+    teachingLoad: config.teachingLoad,
     tingkatList,
     kelompokOptions,
     isJenjangSmk,

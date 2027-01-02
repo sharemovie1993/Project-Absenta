@@ -3,8 +3,9 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, ReferenceLine, Cell
 } from 'recharts';
-import { AlertTriangle, TrendingUp, Users } from 'lucide-react';
+import { AlertTriangle, TrendingUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useJenjang } from '@/hooks/useJenjang';
 
 interface BebanGuruItem {
   nama_guru: string;
@@ -18,14 +19,11 @@ interface BebanMengajarChartProps {
   standarMax?: number;
 }
 
-const STANDAR_MIN = 12;
-const STANDAR_MAX = 24;
-
-const CustomTooltip = ({ active, payload, label }: any) => {
+const CustomTooltip = ({ active, payload, label, minJp, maxJp }: any) => {
   if (!active || !payload?.length) return null;
   const jp = payload[0]?.value ?? 0;
-  const status = jp > STANDAR_MAX ? 'Overload' : jp < STANDAR_MIN ? 'Underload' : 'Normal';
-  const statusColor = jp > STANDAR_MAX ? 'text-rose-600' : jp < STANDAR_MIN ? 'text-amber-600' : 'text-emerald-600';
+  const status = jp > maxJp ? 'Overload' : jp < minJp ? 'Underload' : 'Normal';
+  const statusColor = jp > maxJp ? 'text-rose-600' : jp < minJp ? 'text-amber-600' : 'text-emerald-600';
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-3 shadow-xl text-xs">
       <p className="font-bold text-slate-700 dark:text-slate-200 mb-1 truncate max-w-[180px]">{label}</p>
@@ -35,18 +33,26 @@ const CustomTooltip = ({ active, payload, label }: any) => {
   );
 };
 
-const getBarColor = (jp: number) => {
-  if (jp > STANDAR_MAX) return '#f43f5e';   // rose — overload
-  if (jp < STANDAR_MIN) return '#f59e0b';   // amber — underload
-  return '#0d9488';                          // teal — normal
-};
-
 export const BebanMengajarChart: React.FC<BebanMengajarChartProps> = ({
-  data, isLoading = false,
+  data,
+  isLoading = false,
+  standarMin,
+  standarMax,
 }) => {
-  const overload = data.filter(d => d.total_jp > STANDAR_MAX).length;
-  const underload = data.filter(d => d.total_jp < STANDAR_MIN).length;
+  const { teachingLoad } = useJenjang();
+  const minJp = standarMin ?? teachingLoad.minJp;
+  const maxJp = standarMax ?? teachingLoad.maxJp;
+
+  const getBarColor = (jp: number) => {
+    if (jp > maxJp) return '#f43f5e';   // rose — overload
+    if (jp < minJp) return '#f59e0b';   // amber — underload
+    return '#0d9488';                   // teal — normal
+  };
+
+  const overload = data.filter(d => d.total_jp > maxJp).length;
+  const underload = data.filter(d => d.total_jp < minJp).length;
   const normal = data.length - overload - underload;
+  const maxChartY = Math.max(maxJp + 6, ...data.map(d => d.total_jp || 0));
 
   if (isLoading) {
     return (
@@ -99,12 +105,12 @@ export const BebanMengajarChart: React.FC<BebanMengajarChartProps> = ({
               textAnchor="end"
               interval={0}
             />
-            <YAxis stroke="#94a3b8" fontSize={10} tickLine={false} axisLine={false} domain={[0, 30]} />
-            <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(100,116,139,0.05)' }} />
-            <ReferenceLine y={STANDAR_MAX} stroke="#0d9488" strokeDasharray="4 4" strokeWidth={1.5}
-              label={{ value: `Maks ${STANDAR_MAX}JP`, position: 'insideTopRight', fontSize: 9, fill: '#0d9488' }} />
-            <ReferenceLine y={STANDAR_MIN} stroke="#f59e0b" strokeDasharray="4 4" strokeWidth={1.5}
-              label={{ value: `Min ${STANDAR_MIN}JP`, position: 'insideBottomRight', fontSize: 9, fill: '#f59e0b' }} />
+            <YAxis stroke="#94a3b8" fontSize={10} tickLine={false} axisLine={false} domain={[0, maxChartY]} />
+            <Tooltip content={<CustomTooltip minJp={minJp} maxJp={maxJp} />} cursor={{ fill: 'rgba(100,116,139,0.05)' }} />
+            <ReferenceLine y={maxJp} stroke="#0d9488" strokeDasharray="4 4" strokeWidth={1.5}
+              label={{ value: `Maks ${maxJp}JP`, position: 'insideTopRight', fontSize: 9, fill: '#0d9488' }} />
+            <ReferenceLine y={minJp} stroke="#f59e0b" strokeDasharray="4 4" strokeWidth={1.5}
+              label={{ value: `Min ${minJp}JP`, position: 'insideBottomRight', fontSize: 9, fill: '#f59e0b' }} />
             <Bar dataKey="total_jp" radius={[4, 4, 0, 0]} maxBarSize={28}>
               {chartData.map((entry, idx) => (
                 <Cell key={idx} fill={getBarColor(entry.total_jp)} />

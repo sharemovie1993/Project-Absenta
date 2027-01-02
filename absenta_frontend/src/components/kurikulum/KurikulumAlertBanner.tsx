@@ -1,6 +1,6 @@
 import React from 'react';
-import { AlertTriangle, TrendingDown, TrendingUp, Users } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { TrendingDown, TrendingUp, Users } from 'lucide-react';
+import { useJenjang } from '@/hooks/useJenjang';
 
 interface GuruBeban {
   nama_guru: string;
@@ -17,11 +17,15 @@ interface KurikulumAlertBannerProps {
 export const KurikulumAlertBanner: React.FC<KurikulumAlertBannerProps> = ({
   data,
   isLoading = false,
-  standarMin = 12,
-  standarMax = 24,
+  standarMin,
+  standarMax,
 }) => {
-  const overloaded  = data.filter(d => d.total_jp > standarMax);
-  const underloaded = data.filter(d => d.total_jp < standarMin);
+  const { teachingLoad } = useJenjang();
+  const minJp = standarMin ?? teachingLoad.minJp;
+  const maxJp = standarMax ?? teachingLoad.maxJp;
+
+  const overloaded  = data.filter(d => d.total_jp > maxJp);
+  const underloaded = data.filter(d => d.total_jp < minJp);
 
   if (isLoading) {
     return (
@@ -41,7 +45,7 @@ export const KurikulumAlertBanner: React.FC<KurikulumAlertBannerProps> = ({
         </div>
         <div>
           <p className="text-xs font-black text-emerald-700 dark:text-emerald-400">Beban Mengajar Normal</p>
-          <p className="text-[10px] text-emerald-600/70 dark:text-emerald-500">Semua guru memiliki beban jam mengajar dalam rentang standar ({standarMin}–{standarMax} JP/minggu)</p>
+          <p className="text-[10px] text-emerald-600/70 dark:text-emerald-500">Semua guru memiliki beban jam mengajar dalam rentang standar ({minJp}–{maxJp} JP/minggu)</p>
         </div>
       </div>
     );
@@ -57,7 +61,7 @@ export const KurikulumAlertBanner: React.FC<KurikulumAlertBannerProps> = ({
               <TrendingUp size={13} className="text-rose-600 dark:text-rose-400" />
             </div>
             <p className="text-[11px] font-black uppercase tracking-wider text-rose-700 dark:text-rose-400">
-              Overload Jam ({overloaded.length} guru) &gt;{standarMax} JP
+              Overload Jam ({overloaded.length} guru) &gt;{maxJp} JP
             </p>
           </div>
           <div className="space-y-1.5">
@@ -86,7 +90,7 @@ export const KurikulumAlertBanner: React.FC<KurikulumAlertBannerProps> = ({
               <TrendingDown size={13} className="text-amber-600 dark:text-amber-400" />
             </div>
             <p className="text-[11px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-400">
-              Underload Jam ({underloaded.length} guru) &lt;{standarMin} JP
+              Underload Jam ({underloaded.length} guru) &lt;{minJp} JP
             </p>
           </div>
           <div className="space-y-1.5">

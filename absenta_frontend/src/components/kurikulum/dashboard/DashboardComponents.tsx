@@ -132,30 +132,44 @@ export const EmptyState = React.memo(function EmptyState({ text, small }: { text
 export const DistribusiChart = React.memo(function DistribusiChart({ data, loading }: { data: { name: string; jp: number }[]; loading: boolean }) {
   if (loading) {
     return (
-      <div className="h-full flex items-end gap-3 animate-pulse px-2">
+      <div className="space-y-2.5 animate-pulse py-1">
         {[...Array(5)]?.map((_, i) => (
-          <div key={i} className="flex-1 bg-slate-100 dark:bg-slate-800 rounded-t-lg" style={{ height: `${30 + i * 14}%` }} />
+          <div key={i} className="space-y-1">
+            <div className="h-3 w-28 bg-slate-100 dark:bg-slate-800 rounded" />
+            <div className="h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full" style={{ width: `${90 - i * 12}%` }} />
+          </div>
         ))}
       </div>
     );
   }
   if (data.length === 0) return <EmptyState text="Belum ada data struktur kurikulum" />;
+
+  const maxJp = Math.max(...data.map((d) => d.jp || 0), 1);
+
   return (
-    <ResponsiveContainer minWidth={0} width="100%" height="100%">
-      <BarChart data={data} margin={{ top: 5, right: 10, left: -25, bottom: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" className="dark:stroke-slate-800" />
-        <XAxis dataKey="name" stroke="#94a3b8" fontSize={10} tickLine={false} axisLine={false} />
-        <YAxis stroke="#94a3b8" fontSize={10} tickLine={false} axisLine={false} />
-        <Tooltip
-          contentStyle={{ borderRadius: 12, border: '1px solid #e2e8f0', fontSize: 11, boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }}
-          formatter={(v: number) => [`${v} JP/minggu`, 'Total JP']}
-        />
-        <Bar dataKey="jp" radius={[5, 5, 0, 0]} maxBarSize={44}>
-          {data?.map((_, i) => <Cell key={i} fill={PALETTE[i % PALETTE.length]} />)}
-          <LabelList dataKey="jp" position="top" style={{ fill: '#475569', fontSize: 10, fontWeight: 'bold' }} formatter={(v: number) => `${v} JP`} />
-        </Bar>
-      </BarChart>
-    </ResponsiveContainer>
+    <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+      {data.map((item) => {
+        const pct = Math.max(4, Math.round((item.jp / maxJp) * 100));
+        return (
+          <div key={item.name} className="space-y-1">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-slate-700 dark:text-slate-200 truncate" title={item.name}>
+                {item.name}
+              </span>
+              <span className="font-bold text-slate-900 dark:text-white tabular-nums shrink-0">
+                {item.jp} JP
+              </span>
+            </div>
+            <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-teal-600 dark:bg-teal-500 transition-all duration-300"
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          </div>
+        );
+      })}
+    </div>
   );
 });
 
@@ -267,7 +281,7 @@ export const SupervisiPanel = React.memo(function SupervisiPanel({
                 (st === 'SCHEDULED' || st === 'TERJADWAL') ? 'bg-amber-50 text-amber-600 dark:bg-amber-900/20' :
                 'bg-slate-100 text-slate-500'
               )}>
-                {(st === 'COMPLETED' || st === 'SELESAI') ? 'Selesai' : (st === 'SCHEDULED' || st === 'TERJADWAL') ? 'Antrean' : 'Belum'}
+                {(st === 'COMPLETED' || st === 'SELESAI') ? 'Selesai' : (st === 'SCHEDULED' || st === 'TERJADWAL') ? 'Terjadwal' : 'Belum'}
               </span>
             </div>
           );
