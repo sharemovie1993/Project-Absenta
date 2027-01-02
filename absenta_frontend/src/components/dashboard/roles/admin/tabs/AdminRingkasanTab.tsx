@@ -419,17 +419,19 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
         <HubActionGrid items={actionItems} variant="slider" />
       </HubCard>
 
-      {/* ── 5. BLOK 5: Tren Analitik & Komposisi Rombel (Dual View) ── */}
+      {/* ── 5. BLOK 5: Presensi & Rombel (Dual View) ── */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-          <div>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-4">
+          <div className="flex items-center gap-2 flex-wrap">
             <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
               <Activity size={16} className="text-indigo-600 dark:text-indigo-400" />
-              <span>Analitik Presensi &amp; Distribusi Akademik</span>
+              <span>Presensi &amp; Rombel</span>
             </h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              Statistik fluktuasi harian dan persebaran rombongan belajar ({resolvedSemNama ? `${resolvedSemNama} ` : ''}{resolvedTpTahun})
-            </p>
+            {(resolvedSemNama || resolvedTpTahun) && (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                {resolvedSemNama ? `${resolvedSemNama} ` : ''}{resolvedTpTahun}
+              </span>
+            )}
           </div>
 
           {/* Toggle Tab Switcher */}
@@ -444,7 +446,7 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
               )}
             >
-              Tren Kehadiran
+              Kehadiran
             </button>
             <button
               type="button"
@@ -456,7 +458,7 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
               )}
             >
-              Distribusi Rombel
+              Rombel
             </button>
           </div>
         </div>

@@ -90,7 +90,7 @@ export const SchoolAttendanceAnalytics: React.FC<SchoolAttendanceAnalyticsProps>
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      <CompactSectionCard title="Tren Kehadiran Sekolah (Guru vs Siswa)" icon={TrendingUp} iconColor="blue">
+      <CompactSectionCard title="Tren Kehadiran" icon={TrendingUp} iconColor="blue">
         <div style={{ height }} className="w-full pt-2">
           {trendData.length > 0 ? (
             <ResponsiveContainer minWidth={0} width="100%" height="100%">
@@ -109,13 +109,13 @@ export const SchoolAttendanceAnalytics: React.FC<SchoolAttendanceAnalyticsProps>
             </ResponsiveContainer>
           ) : (
             <div className="flex items-center justify-center h-full text-xs text-slate-400">
-              Data tren kehadiran belum tersedia
+              Belum ada data
             </div>
           )}
         </div>
       </CompactSectionCard>
 
-      <CompactSectionCard title="Distribusi Kehadiran Siswa Hari Ini" icon={Users} iconColor="indigo">
+      <CompactSectionCard title="Kehadiran Hari Ini" icon={Users} iconColor="indigo">
         <div className="flex flex-col sm:flex-row items-center gap-6" style={{ minHeight: height }}>
           <div className="w-full sm:w-1/2 h-44">
             {distributionData.length > 0 ? (
@@ -139,7 +139,7 @@ export const SchoolAttendanceAnalytics: React.FC<SchoolAttendanceAnalyticsProps>
               </ResponsiveContainer>
             ) : (
               <div className="flex items-center justify-center h-full text-xs text-slate-400">
-                Belum ada presensi hari ini
+                Belum ada presensi
               </div>
             )}
           </div>

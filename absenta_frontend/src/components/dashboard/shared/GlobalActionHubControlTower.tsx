@@ -320,15 +320,11 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
         title={
           <span className="flex items-center gap-2 flex-wrap">
             <Radar size={15} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
-            <span>
-              {mode === 'executive'
-                ? 'Radar Kepatuhan Tugas Lintas Divisi'
-                : 'Control Tower • Radar Tugas per PIC'}
-            </span>
+            <span>Radar Tugas</span>
             {isScanning ? (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/70">
                 <RefreshCw size={10} className="animate-spin" />
-                <span>Memindai PTK...</span>
+                <span>Memindai...</span>
               </span>
             ) : groupedByPic.length > 0 ? (
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/70 tabular-nums">
@@ -363,7 +359,7 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
             {/* Segmented Filter Urgensi (Kompak, menggantikan 4 pil raksasa) */}
             <div className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 overflow-x-auto no-scrollbar shrink-0">
               {[
-                { id: 'ALL', label: showCompleted ? 'Semua' : 'Belum Tuntas', count: computedSummary.totalTasks, activeCls: 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' },
+                { id: 'ALL', label: showCompleted ? 'Semua' : 'Aktif', count: computedSummary.totalTasks, activeCls: 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' },
                 { id: 'CRITICAL', label: 'Kritis', count: computedSummary.criticalCount, activeCls: 'bg-rose-600 text-white' },
                 { id: 'WARNING', label: 'Tindak Lanjut', count: computedSummary.warningCount, activeCls: 'bg-amber-500 text-white' },
                 { id: 'INFO', label: 'Pantauan', count: computedSummary.infoCount, activeCls: 'bg-sky-600 text-white' },
@@ -407,7 +403,7 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
                   aria-label="Filter berdasarkan posisi atau divisi"
                   className="h-8 px-2.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer shrink-0 sm:max-w-[200px]"
                 >
-                  <option value="ALL">Semua Posisi ({computedSummary.totalTasks})</option>
+                  <option value="ALL">Semua Posisi</option>
                   {computedDivisions.map((div) => (
                     <option key={div.roleKey} value={div.roleKey}>
                       {div.roleLabel} {div.totalTasks > 0 ? `(${div.totalTasks})` : '(✓ Tuntas)'}
@@ -425,7 +421,7 @@ export const GlobalActionHubControlTower: React.FC<GlobalActionHubControlTowerPr
                     setSearchQuery(e.target.value);
                     setShowAll(false);
                   }}
-                  placeholder="Cari PIC, guru, atau tugas..."
+                  placeholder="Cari PIC atau tugas..."
                   className="w-full h-8 pl-8 pr-7 rounded-xl text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400"
                 />
                 {searchQuery && (
