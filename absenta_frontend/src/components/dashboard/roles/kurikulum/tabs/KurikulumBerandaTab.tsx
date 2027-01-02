@@ -674,7 +674,7 @@ export const KurikulumBerandaTab: React.FC<KurikulumBerandaTabProps> = React.mem
               onClick={() => onTabSelect('perangkat')}
               className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
             >
-              Kelola <ChevronRight size={14} />
+              {perangkatStats.pending > 0 ? `Verifikasi (${perangkatStats.pending})` : 'Kelola'} <ChevronRight size={14} />
             </button>
           </div>
           <PerangkatPanel
@@ -682,6 +682,7 @@ export const KurikulumBerandaTab: React.FC<KurikulumBerandaTabProps> = React.mem
             recent={recentPerangkat}
             loading={loading}
             teachersCount={totalGuru}
+            onOpenModule={() => onTabSelect('perangkat')}
           />
         </div>
         <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
@@ -694,7 +695,7 @@ export const KurikulumBerandaTab: React.FC<KurikulumBerandaTabProps> = React.mem
               onClick={() => onTabSelect('supervisi')}
               className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
             >
-              Kelola <ChevronRight size={14} />
+              Kelola Supervisi <ChevronRight size={14} />
             </button>
           </div>
           <SupervisiPanel
@@ -707,6 +708,7 @@ export const KurikulumBerandaTab: React.FC<KurikulumBerandaTabProps> = React.mem
             recent={recentSup}
             loading={loading}
             hasPermission={true}
+            onOpenModule={() => onTabSelect('supervisi')}
           />
         </div>
       </div>

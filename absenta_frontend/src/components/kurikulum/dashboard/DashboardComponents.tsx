@@ -1,5 +1,5 @@
 import React from 'react';
-import { ClipboardList, FileText, Lock } from 'lucide-react';
+import { ClipboardList, FileText, Lock, ChevronRight } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, PieChart, Pie, LabelList } from 'recharts';
 import { cn } from '@/lib/utils';
 
@@ -187,7 +187,7 @@ export interface SupervisiRecentItem {
 }
 
 export const SupervisiPanel = React.memo(function SupervisiPanel({
-  pct, pieData, selesai, terjadwal, belum, total, recent, loading, hasPermission = true,
+  pct, pieData, selesai, terjadwal, belum, total, recent, loading, hasPermission = true, onOpenModule,
 }: {
   pct: number;
   pieData: PieDataItem[];
@@ -198,6 +198,7 @@ export const SupervisiPanel = React.memo(function SupervisiPanel({
   recent: SupervisiRecentItem[];
   loading: boolean;
   hasPermission?: boolean;
+  onOpenModule?: () => void;
 }) {
   if (!hasPermission) {
     return (
@@ -267,22 +268,47 @@ export const SupervisiPanel = React.memo(function SupervisiPanel({
         {recent.length === 0 && <EmptyState text="Belum ada data supervisi" small />}
         {recent?.map((item, i) => {
           const st = item.status?.toUpperCase();
-          return (
-            <div key={i} className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 rounded-2xl hover:bg-slate-100/70 dark:hover:bg-slate-800/50 transition-colors">
-              <div className="min-w-0 flex-1">
+          const isCompleted = st === 'COMPLETED' || st === 'SELESAI';
+          const isScheduled = st === 'SCHEDULED' || st === 'TERJADWAL';
+          const itemTime = new Date(item.tanggal).getTime();
+          const todayStart = new Date().setHours(0, 0, 0, 0);
+          const isOverdue = isScheduled && !isNaN(itemTime) && itemTime < todayStart;
+
+          const rowContent = (
+            <>
+              <div className="min-w-0 flex-1 text-left">
                 <p className="text-[10px] font-bold text-slate-700 dark:text-slate-200 truncate">
                   {item.Guru?.nama_guru ?? '—'}
                 </p>
-                <p className="text-[9px] text-slate-400">{item.mapel} · {formatTgl(item.tanggal)}</p>
+                <p className="text-[9px] text-slate-400 truncate">{item.mapel} · {formatTgl(item.tanggal)}</p>
               </div>
-              <span className={cn(
-                'ml-2 flex-shrink-0 text-[8px] font-black uppercase px-2 py-0.5 rounded-full',
-                (st === 'COMPLETED' || st === 'SELESAI') ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/20' :
-                (st === 'SCHEDULED' || st === 'TERJADWAL') ? 'bg-amber-50 text-amber-600 dark:bg-amber-900/20' :
-                'bg-slate-100 text-slate-500'
-              )}>
-                {(st === 'COMPLETED' || st === 'SELESAI') ? 'Selesai' : (st === 'SCHEDULED' || st === 'TERJADWAL') ? 'Terjadwal' : 'Belum'}
-              </span>
+              <div className="ml-2 flex items-center gap-1.5 flex-shrink-0">
+                <span className={cn(
+                  'text-[8px] font-black uppercase px-2 py-0.5 rounded-full whitespace-nowrap',
+                  isCompleted ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/20 dark:text-emerald-400' :
+                  isOverdue ? 'bg-rose-50 text-rose-600 dark:bg-rose-900/20 dark:text-rose-400' :
+                  isScheduled ? 'bg-amber-50 text-amber-600 dark:bg-amber-900/20 dark:text-amber-400' :
+                  'bg-slate-100 text-slate-500'
+                )}>
+                  {isCompleted ? 'Selesai' : isOverdue ? 'Lewat Jadwal' : isScheduled ? 'Terjadwal' : 'Belum'}
+                </span>
+                {onOpenModule && <ChevronRight size={12} className="text-slate-300 dark:text-slate-600 group-hover:text-emerald-600 transition-colors" />}
+              </div>
+            </>
+          );
+
+          return onOpenModule ? (
+            <button
+              key={i}
+              type="button"
+              onClick={onOpenModule}
+              className="group w-full flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 rounded-2xl hover:bg-slate-100/80 dark:hover:bg-slate-800/70 hover:border-slate-200 dark:hover:border-slate-700 transition-colors cursor-pointer"
+            >
+              {rowContent}
+            </button>
+          ) : (
+            <div key={i} className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 rounded-2xl">
+              {rowContent}
             </div>
           );
         })}
@@ -310,12 +336,13 @@ export interface PerangkatRecentItem {
 }
 
 export const PerangkatPanel = React.memo(function PerangkatPanel({
-  stats, recent, loading, teachersCount
+  stats, recent, loading, teachersCount, onOpenModule,
 }: {
   stats: PerangkatStatsItem;
   recent: PerangkatRecentItem[];
   loading: boolean;
   teachersCount: number;
+  onOpenModule?: () => void;
 }) {
   if (loading) {
     return (
@@ -355,7 +382,7 @@ export const PerangkatPanel = React.memo(function PerangkatPanel({
           </ResponsiveContainer>
           <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
             <span className="text-sm font-black text-slate-800 dark:text-slate-100">{stats.pctCompleteness}%</span>
-            <span className="text-[7px] text-slate-400 uppercase font-black">Guru Lengkap</span>
+            <span className="text-[8px] text-slate-400 uppercase font-black">Lengkap</span>
           </div>
         </div>
         <div className="flex-1 space-y-1.5">
@@ -380,25 +407,43 @@ export const PerangkatPanel = React.memo(function PerangkatPanel({
         {recent.length === 0 && <EmptyState text="Belum ada perangkat ajar" small />}
         {recent?.map((item, i) => {
           const st = item.status?.toUpperCase();
-          return (
-            <div key={i} className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 rounded-2xl hover:bg-slate-100/70 dark:hover:bg-slate-800/50 transition-colors">
-              <div className="min-w-0 flex-1">
+          const rowContent = (
+            <>
+              <div className="min-w-0 flex-1 text-left">
                 <p className="text-[10px] font-bold text-slate-700 dark:text-slate-200 truncate">
                   {item.judul}
                 </p>
-                <p className="text-[9px] text-slate-400">
+                <p className="text-[9px] text-slate-400 truncate">
                   {item.Guru?.nama_guru ?? '—'} · {item.jenis}
                 </p>
               </div>
-              <span className={cn(
-                'ml-2 flex-shrink-0 text-[8px] font-black uppercase px-2 py-0.5 rounded-full',
-                st === 'APPROVED' ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/20' :
-                st === 'PENDING' ? 'bg-amber-50 text-amber-600 dark:bg-amber-900/20' :
-                st === 'REJECTED' ? 'bg-rose-50 text-rose-600 dark:bg-rose-900/20' :
-                'bg-slate-100 text-slate-500'
-              )}>
-                {st === 'APPROVED' ? 'Disetujui' : st === 'PENDING' ? 'Review' : st === 'REJECTED' ? 'Ditolak' : 'Proses'}
-              </span>
+              <div className="ml-2 flex items-center gap-1.5 flex-shrink-0">
+                <span className={cn(
+                  'text-[8px] font-black uppercase px-2 py-0.5 rounded-full whitespace-nowrap',
+                  st === 'APPROVED' ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/20 dark:text-emerald-400' :
+                  st === 'PENDING' ? 'bg-amber-50 text-amber-600 dark:bg-amber-900/20 dark:text-amber-400' :
+                  st === 'REJECTED' ? 'bg-rose-50 text-rose-600 dark:bg-rose-900/20 dark:text-rose-400' :
+                  'bg-slate-100 text-slate-500'
+                )}>
+                  {st === 'APPROVED' ? 'Disetujui' : st === 'PENDING' ? 'Review' : st === 'REJECTED' ? 'Ditolak' : 'Proses'}
+                </span>
+                {onOpenModule && <ChevronRight size={12} className="text-slate-300 dark:text-slate-600 group-hover:text-emerald-600 transition-colors" />}
+              </div>
+            </>
+          );
+
+          return onOpenModule ? (
+            <button
+              key={item.id || i}
+              type="button"
+              onClick={onOpenModule}
+              className="group w-full flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 rounded-2xl hover:bg-slate-100/80 dark:hover:bg-slate-800/70 hover:border-slate-200 dark:hover:border-slate-700 transition-colors cursor-pointer"
+            >
+              {rowContent}
+            </button>
+          ) : (
+            <div key={item.id || i} className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 rounded-2xl">
+              {rowContent}
             </div>
           );
         })}
