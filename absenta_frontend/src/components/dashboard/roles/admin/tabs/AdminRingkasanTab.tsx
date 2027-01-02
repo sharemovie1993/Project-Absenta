@@ -49,7 +49,7 @@ import { getComplianceEvaluation360, getLocalWhatsappStatus } from '@/api/whatsa
 import {
   getDapodikStagingMeta,
   getDapodikStudentComparison,
-  DEFAULT_COMPARE_OPTIONS,
+  DEFAULT_DAPODIK_COMPARE_OPTIONS,
 } from '@/api/dapodik.api';
 import { getActionBadgeStyle } from '@/pages/academic/activity-log/activityLog.helpers';
 import { cn } from '@/lib/utils';
@@ -168,7 +168,7 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
 
   const { data: dapodikCompareRes, isLoading: isDapodikCompareLoading } = useQuery({
     queryKey: ['admin-dapodik-compare-staging'],
-    queryFn: () => getDapodikStudentComparison(DEFAULT_COMPARE_OPTIONS, false, 'STAGING').catch(() => null),
+    queryFn: () => getDapodikStudentComparison(DEFAULT_DAPODIK_COMPARE_OPTIONS, false, 'STAGING').catch(() => null),
     enabled: hasDapodikStaging,
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
